@@ -38,6 +38,7 @@ impl Bauteil {
     }
 }
 pub struct Plan {
+    pub path: Option<std::path::PathBuf>,
     pub name: String,
     pub bezug: Bezug,
     pub teile: Vec<Bauteil>,
@@ -148,6 +149,7 @@ impl Plan {
             }
         }
         Self {
+            path: None,
             name: "Campus Lindenhof".into(),
             bezug: Bezug {
                 projekt_id: d["base"]["projectId"].as_str().unwrap().into(),
@@ -244,6 +246,7 @@ impl Plan {
         }
         let meta = h.book.meta;
         Ok(Self {
+            path: Some(path.to_owned()),
             name: meta.project,
             bezug: Bezug {
                 projekt_id: meta.uid,

@@ -5,7 +5,7 @@ use eframe::egui::*;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 const TYPEN: [&str; 3] = ["Fotos", "Videos", "Laserscans"];
-fn quelle(p: &Path) -> Option<usize> {
+pub(crate) fn quelle(p: &Path) -> Option<usize> {
     match p.extension()?.to_str()?.to_ascii_lowercase().as_str() {
         "jpg" | "jpeg" | "heic" | "png" | "tif" | "tiff" | "webp" | "dng" => Some(0),
         "mp4" | "mov" | "m4v" | "mkv" | "avi" | "webm" => Some(1),
@@ -16,6 +16,8 @@ fn quelle(p: &Path) -> Option<usize> {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Fach {
+    #[serde(default)]
+    pilot: crate::pilot::Pilot,
     anzahl: [usize; 3],
     aktiv: [bool; 3],
     lokal: bool,
@@ -28,6 +30,7 @@ pub struct Fach {
 impl Default for Fach {
     fn default() -> Self {
         Self {
+            pilot: Default::default(),
             anzahl: [126, 2, 3],
             aktiv: [true; 3],
             lokal: false,
@@ -40,6 +43,9 @@ impl Default for Fach {
     }
 }
 impl Fach {
+    pub fn bereit(&self) -> bool {
+        self.pilot.geometry().is_ok()
+    }
     pub fn gueltig(&self) -> bool {
         self.anzahl.iter().all(|n| *n <= 1000000)
             && self.weitere <= 1000000
@@ -52,7 +58,29 @@ impl Fach {
     pub fn sichten<'a>(&mut self, paths: impl Iterator<Item = &'a Path>) {
         let mut n = [0; 3];
         let mut rest = 0;
-        for p in paths.take(1_000_000) {
+        let mut files = Vec::new();
+        for p in paths.take(4096) {
+            if p.is_dir() {
+                if let Ok(entries) = p.read_dir() {
+                    files.extend(
+                        entries
+                            .flatten()
+                            .map(|e| e.path())
+                            .filter(|p| p.is_file() && quelle(p).is_some())
+                            .take(4096),
+                    );
+                }
+            } else {
+                files.push(p.to_owned())
+            }
+        }
+        files.sort();
+        files.dedup();
+        self.pilot = crate::pilot::Pilot {
+            paths: files,
+            ..Default::default()
+        };
+        for p in &self.pilot.paths {
             if let Some(i) = quelle(p) {
                 n[i] += 1;
             } else {
@@ -76,7 +104,10 @@ impl Fach {
         (self.kontrolle - self.modell).abs()
     }
     pub fn vorschlag(&self) -> Self {
+        let mut pilot = self.pilot.clone();
+        pilot.accepted = pilot.geometry().is_ok();
         Self {
+            pilot,
             auftrag: !self.quellen().is_empty(),
             ..self.clone()
         }
@@ -100,6 +131,9 @@ impl Fach {
         s
     }
     pub fn empfehlung(&self) -> String {
+        if self.pilot.report.is_some() {
+            return self.pilot.advice();
+        }
         let q = self.quellen();
         if q.is_empty() {
             return "Bitte mindestens eine Aufnahmeart auswählen. Bis dahin bleibt der Prüfplan leer.".into();
@@ -115,6 +149,27 @@ impl Fach {
         format!("{q} in den Prüfplan aufnehmen. {text}")
     }
     pub fn fakten(&self) -> Vec<(&'static str, String)> {
+        if self.pilot.report.is_some() {
+            return vec![
+                ("Bezug", "Wandebene · lokal".into()),
+                (
+                    "Breite",
+                    if self.pilot.width > 0. {
+                        format!("{:.3} m", self.pilot.width)
+                    } else {
+                        "Relativ".into()
+                    },
+                ),
+                (
+                    "Dicke",
+                    if self.pilot.depth > 0. {
+                        format!("{:.3} m", self.pilot.depth)
+                    } else {
+                        "Offen".into()
+                    },
+                ),
+            ];
+        }
         if self.lokal {
             vec![
                 ("Zuordnung", "Dateiendungen".into()),
@@ -191,10 +246,12 @@ impl Fach {
                     ("Sonstige", self.weitere.to_string()),
                 ],
             );
-            ui.label("Dateitypen über Namen ermittelt. Es wurden noch keine Bildinhalte oder Punktwolken ausgewertet.");
+            if self.aktiv != alt.aktiv {
+                self.pilot.invalidate()
+            }
         }
         band(ui, "Aufnahmen zuordnen");
-        ui.label(txt("Dateien ins Fenster ziehen. Jede Auswahl ersetzt die vorige Liste. Im Entwurf werden nur die Anzahlen gespeichert."));
+        ui.label(txt("Dateien oder Ordner hier ablegen. Neue Auswahl ersetzt die Liste. Lokale Entwürfe enthalten Pfade und ein Vorschaubild."));
         ui.horizontal_wrapped(|ui| {
             #[cfg(windows)]
             if ui.button("Dateien auswählen").clicked() {
@@ -209,6 +266,20 @@ impl Fach {
                 *self = Self::default();
             }
         });
+        if self.lokal {
+            #[cfg(windows)]
+            if ui.button("Nachaufnahme ergänzen").clicked() {
+                if let Some(paths) = rfd::FileDialog::new().pick_files() {
+                    let mut pilot = self.pilot.clone();
+                    pilot.invalidate();
+                    pilot.consent = false;
+                    self.sichten(pilot.paths.iter().chain(paths.iter()).map(|p| p.as_path()));
+                    pilot.paths = std::mem::take(&mut self.pilot.paths);
+                    self.pilot = pilot;
+                }
+            }
+            self.pilot.show(ui, plan, self.aktiv);
+        }
         if *self != alt {
             self.auftrag = false;
         }

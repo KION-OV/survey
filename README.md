@@ -26,7 +26,7 @@ Ziehe zum Beispiel eine JPEG-, eine MP4- und eine E57-Datei gemeinsam ins Fenste
 
 **Entwicklungsgrenze**
 
-Die Sichtung klassifiziert Dateiendungen. Sie liest keine Bildinhalte und rekonstruiert noch keine Geometrie. Nur Anzahlen und Auswahl werden gespeichert. Die Maße und die Visualisierung des Beispiels sind synthetisch.
+Die erste Sichtung zählt Dateiendungen. Der [Wandpilot](docs/Wandpilot.md) wertet nach Bestätigung JPEG, MP4 und zugeschnittene XYZ-Stationen lokal aus. E57 benötigt zusätzlich pye57. Der Pilot arbeitet in einer Wandebene. Die Startansicht und ihre Maße bleiben synthetisch.
 
 Astra verwendet hier lokale Regeln. Vorschläge lassen sich prüfen, übernehmen und zurücknehmen. Ein KI-Dienst ist noch nicht angebunden. Der [Produktentwurf](docs/Produkt.md) beschreibt den geplanten Ausbau.
 
@@ -55,9 +55,9 @@ cargo run --locked -- --grat
 
 `--check` gibt lokal eine JSON-Zusammenfassung aus. Bei echten Projekten kann sie Projektangaben enthalten. Für Screenshots einen freien Dateinamen wählen. `--grat` zeigt den App-Rahmen ohne zweite Wortmarke. Eine Integration in die Systemleiste wird dadurch nicht simuliert.
 
-**Nächster konkreter Schritt**
+**Wand mit Öffnung prüfen**
 
-Aufnahmen mit Herkunft, Einwilligung und Projektbezug registrieren. Die kontrollierte Rekonstruktion einer Wand mit Öffnung durch alle drei Eingangswege aufbauen. Erst nach Maßkontrolle einen änderbaren BIM-Vorschlag an PLAN übergeben.
+[Lokale Werkzeuge einrichten und eine Wand prüfen](docs/Wandpilot.md). Nach unabhängiger Höhenkontrolle lassen sich der P27-Testentwurf und bei gemessener Dicke eine lokale IFC4-Datei mit Quellenmanifest speichern. Die produktive Übernahme in PLAN bleibt offen.
 
 Die [Entwicklungsanleitung](docs/Entwicklung.md) beschreibt die Codebereiche, den optionalen Windows-Build und die Testdaten. [Design.html](docs/Design.html) nach dem Klonen direkt im Browser öffnen. Die Galerie enthält den laufenden Arbeitsplatz und 3 Entwurfsansichten. Die Anzeige auf GitHub funktioniert über [Design.md](docs/Design.md).
 

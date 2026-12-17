@@ -821,7 +821,9 @@ impl App {
         ui.add_space(4.);
         if primary(
             ui,
-            if demo {
+            if demo && self.stand.fach.bereit() {
+                "Vorschlag übernehmen"
+            } else if demo {
                 AKTION
             } else {
                 "Prüfhinweis vormerken"

@@ -7,6 +7,7 @@ mod design;
 mod entwurf;
 mod fach;
 mod kplan;
+mod pilot;
 mod plan;
 mod profil;
 

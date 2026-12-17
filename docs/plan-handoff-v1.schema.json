@@ -1,0 +1,963 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "KIONOV.plan · Fachübergabe 1",
+  "description": "Gemeinsamer Auftrag, Katalogbeispiel oder gekoppelter Ergebnisentwurf. Die Laufzeit prüft Identität, Rechte, Quellstand und Rücknahmebezug.",
+  "oneOf": [
+    {
+      "$ref": "#/definitions/request"
+    },
+    {
+      "$ref": "#/definitions/fixture"
+    },
+    {
+      "$ref": "#/definitions/exchange"
+    }
+  ],
+  "definitions": {
+    "identifier": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S"
+    },
+    "request": {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "const": "kionov.plan-handoff/1"
+        },
+        "source": {
+          "const": "KIONOV.plan"
+        },
+        "appId": {
+          "enum": [
+            "struct",
+            "cde",
+            "energy",
+            "survey",
+            "view",
+            "coordinate",
+            "rebar",
+            "timber",
+            "cost",
+            "site",
+            "schedule"
+          ]
+        },
+        "projectId": {
+          "$ref": "#/definitions/identifier"
+        },
+        "modelId": {
+          "$ref": "#/definitions/identifier"
+        },
+        "revisionId": {
+          "$ref": "#/definitions/identifier"
+        },
+        "snapshotHash": {
+          "type": "string",
+          "pattern": "^sha256:[a-f0-9]{64}$"
+        },
+        "scope": {
+          "type": "string"
+        },
+        "focus": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/identifier"
+          },
+          "uniqueItems": true
+        },
+        "tool": {
+          "type": "string"
+        },
+        "operationId": {
+          "$ref": "#/definitions/identifier"
+        },
+        "release": {
+          "type": "object",
+          "properties": {
+            "use": {
+              "const": "construction"
+            },
+            "issue": {
+              "$ref": "#/definitions/identifier"
+            },
+            "via": {
+              "const": "KIONOV.cde"
+            }
+          },
+          "required": [
+            "use",
+            "issue",
+            "via"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "source",
+        "appId",
+        "projectId",
+        "modelId",
+        "revisionId",
+        "snapshotHash",
+        "scope",
+        "focus",
+        "tool",
+        "operationId"
+      ],
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "properties": {
+            "appId": {
+              "const": "struct"
+            },
+            "tool": {
+              "const": "deriveSystem"
+            },
+            "scope": {
+              "const": "wholeBuilding"
+            }
+          },
+          "not": {
+            "required": [
+              "release"
+            ]
+          }
+        },
+        {
+          "properties": {
+            "appId": {
+              "const": "cde"
+            },
+            "tool": {
+              "const": "prepareIssue"
+            },
+            "scope": {
+              "const": "drawingRegister"
+            }
+          },
+          "not": {
+            "required": [
+              "release"
+            ]
+          }
+        },
+        {
+          "properties": {
+            "appId": {
+              "const": "energy"
+            },
+            "tool": {
+              "const": "compareRuns"
+            },
+            "scope": {
+              "const": "wholeBuilding"
+            }
+          },
+          "not": {
+            "required": [
+              "release"
+            ]
+          }
+        },
+        {
+          "properties": {
+            "appId": {
+              "const": "survey"
+            },
+            "tool": {
+              "const": "proposeElements"
+            },
+            "scope": {
+              "const": "surveyArea"
+            }
+          },
+          "not": {
+            "required": [
+              "release"
+            ]
+          }
+        },
+        {
+          "properties": {
+            "appId": {
+              "const": "view"
+            },
+            "tool": {
+              "const": "compareElement"
+            },
+            "scope": {
+              "const": "modelView"
+            }
+          },
+          "not": {
+            "required": [
+              "release"
+            ]
+          }
+        },
+        {
+          "properties": {
+            "appId": {
+              "const": "coordinate"
+            },
+            "tool": {
+              "const": "draftTopic"
+            },
+            "scope": {
+              "const": "federation"
+            }
+          },
+          "not": {
+            "required": [
+              "release"
+            ]
+          }
+        },
+        {
+          "properties": {
+            "appId": {
+              "const": "rebar"
+            },
+            "tool": {
+              "const": "layoutLinks"
+            },
+            "scope": {
+              "const": "selectionWithContext"
+            }
+          },
+          "not": {
+            "required": [
+              "release"
+            ]
+          }
+        },
+        {
+          "properties": {
+            "appId": {
+              "const": "timber"
+            },
+            "tool": {
+              "const": "inspectJoint"
+            },
+            "scope": {
+              "const": "selectionWithContext"
+            }
+          },
+          "not": {
+            "required": [
+              "release"
+            ]
+          }
+        },
+        {
+          "properties": {
+            "appId": {
+              "const": "cost"
+            },
+            "tool": {
+              "const": "previewForecast"
+            },
+            "scope": {
+              "const": "quantities"
+            }
+          },
+          "not": {
+            "required": [
+              "release"
+            ]
+          }
+        },
+        {
+          "properties": {
+            "appId": {
+              "const": "site"
+            },
+            "tool": {
+              "const": "draftQuestion"
+            },
+            "scope": {
+              "const": "releasedPackage"
+            }
+          },
+          "required": [
+            "release"
+          ]
+        },
+        {
+          "properties": {
+            "appId": {
+              "const": "schedule"
+            },
+            "tool": {
+              "const": "simulateDelay"
+            },
+            "scope": {
+              "const": "constructionPhase"
+            }
+          },
+          "not": {
+            "required": [
+              "release"
+            ]
+          }
+        }
+      ]
+    },
+    "fixture": {
+      "type": "object",
+      "properties": {
+        "fixtureOnly": {
+          "const": true
+        },
+        "request": {
+          "$ref": "#/definitions/request"
+        },
+        "expected": {
+          "$ref": "#/definitions/expected"
+        }
+      },
+      "required": [
+        "fixtureOnly",
+        "request",
+        "expected"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "request": {
+                "properties": {
+                  "appId": {
+                    "const": "struct"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "expected": {
+                "properties": {
+                  "type": {
+                    "const": "structure.proposal"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "request": {
+                "properties": {
+                  "appId": {
+                    "const": "cde"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "expected": {
+                "properties": {
+                  "type": {
+                    "const": "delivery.draft"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "request": {
+                "properties": {
+                  "appId": {
+                    "const": "energy"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "expected": {
+                "properties": {
+                  "type": {
+                    "const": "energy.scenarios"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "request": {
+                "properties": {
+                  "appId": {
+                    "const": "survey"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "expected": {
+                "properties": {
+                  "type": {
+                    "const": "survey.candidates"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "request": {
+                "properties": {
+                  "appId": {
+                    "const": "view"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "expected": {
+                "properties": {
+                  "type": {
+                    "const": "viewpoint.created"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "request": {
+                "properties": {
+                  "appId": {
+                    "const": "coordinate"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "expected": {
+                "properties": {
+                  "type": {
+                    "const": "coordination.topicDraft"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "request": {
+                "properties": {
+                  "appId": {
+                    "const": "rebar"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "expected": {
+                "properties": {
+                  "type": {
+                    "const": "rebar.layoutDraft"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "request": {
+                "properties": {
+                  "appId": {
+                    "const": "timber"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "expected": {
+                "properties": {
+                  "type": {
+                    "const": "timber.check"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "request": {
+                "properties": {
+                  "appId": {
+                    "const": "cost"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "expected": {
+                "properties": {
+                  "type": {
+                    "const": "cost.variance"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "request": {
+                "properties": {
+                  "appId": {
+                    "const": "site"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "expected": {
+                "properties": {
+                  "type": {
+                    "const": "site.draft"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "request": {
+                "properties": {
+                  "appId": {
+                    "const": "schedule"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "expected": {
+                "properties": {
+                  "type": {
+                    "const": "schedule.variant"
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "expected": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "enum": [
+            "structure.proposal",
+            "delivery.draft",
+            "energy.scenarios",
+            "survey.candidates",
+            "viewpoint.created",
+            "coordination.topicDraft",
+            "rebar.layoutDraft",
+            "timber.check",
+            "cost.variance",
+            "site.draft",
+            "schedule.variant"
+          ]
+        },
+        "baseRevision": {
+          "$ref": "#/definitions/identifier"
+        },
+        "automaticApproval": {
+          "const": false
+        },
+        "automaticPublication": {
+          "const": false
+        },
+        "undoRef": {
+          "$ref": "#/definitions/identifier"
+        }
+      },
+      "required": [
+        "type",
+        "baseRevision",
+        "automaticApproval",
+        "automaticPublication",
+        "undoRef"
+      ],
+      "additionalProperties": false
+    },
+    "exchange": {
+      "type": "object",
+      "properties": {
+        "request": {
+          "$ref": "#/definitions/request"
+        },
+        "result": {
+          "$ref": "#/definitions/result"
+        }
+      },
+      "required": [
+        "request",
+        "result"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "request": {
+                "properties": {
+                  "appId": {
+                    "const": "struct"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "result": {
+                "properties": {
+                  "type": {
+                    "const": "structure.proposal"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "request": {
+                "properties": {
+                  "appId": {
+                    "const": "cde"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "result": {
+                "properties": {
+                  "type": {
+                    "const": "delivery.draft"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "request": {
+                "properties": {
+                  "appId": {
+                    "const": "energy"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "result": {
+                "properties": {
+                  "type": {
+                    "const": "energy.scenarios"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "request": {
+                "properties": {
+                  "appId": {
+                    "const": "survey"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "result": {
+                "properties": {
+                  "type": {
+                    "const": "survey.candidates"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "request": {
+                "properties": {
+                  "appId": {
+                    "const": "view"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "result": {
+                "properties": {
+                  "type": {
+                    "const": "viewpoint.created"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "request": {
+                "properties": {
+                  "appId": {
+                    "const": "coordinate"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "result": {
+                "properties": {
+                  "type": {
+                    "const": "coordination.topicDraft"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "request": {
+                "properties": {
+                  "appId": {
+                    "const": "rebar"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "result": {
+                "properties": {
+                  "type": {
+                    "const": "rebar.layoutDraft"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "request": {
+                "properties": {
+                  "appId": {
+                    "const": "timber"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "result": {
+                "properties": {
+                  "type": {
+                    "const": "timber.check"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "request": {
+                "properties": {
+                  "appId": {
+                    "const": "cost"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "result": {
+                "properties": {
+                  "type": {
+                    "const": "cost.variance"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "request": {
+                "properties": {
+                  "appId": {
+                    "const": "site"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "result": {
+                "properties": {
+                  "type": {
+                    "const": "site.draft"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "request": {
+                "properties": {
+                  "appId": {
+                    "const": "schedule"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "result": {
+                "properties": {
+                  "type": {
+                    "const": "schedule.variant"
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "result": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "enum": [
+            "structure.proposal",
+            "delivery.draft",
+            "energy.scenarios",
+            "survey.candidates",
+            "viewpoint.created",
+            "coordination.topicDraft",
+            "rebar.layoutDraft",
+            "timber.check",
+            "cost.variance",
+            "site.draft",
+            "schedule.variant"
+          ]
+        },
+        "baseRevision": {
+          "$ref": "#/definitions/identifier"
+        },
+        "automaticApproval": {
+          "const": false
+        },
+        "automaticPublication": {
+          "const": false
+        },
+        "undoRef": {
+          "$ref": "#/definitions/identifier"
+        },
+        "payload": {
+          "type": "object",
+          "description": "Fachspezifischer Inhalt. Seine Semantik prüft das jeweilige Modul."
+        }
+      },
+      "required": [
+        "type",
+        "baseRevision",
+        "automaticApproval",
+        "automaticPublication",
+        "undoRef",
+        "payload"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

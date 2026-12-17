@@ -41,4 +41,4 @@ Bearbeitbare Bauteile und Beziehungen mit Messherkunft, offenen Maßen, Korrektu
 4. Betroffene Objekte markieren, die vorgeschlagene Änderung erklären und Korrekturen zulassen. Übernehmen und Rücknahme protokollieren.
 5. Nur eine berechtigte Person entscheidet über die Weitergabe. Das Ergebnis muss erneut gegen den Ausgangsstand geprüft werden. Einen identischen Auftrag höchstens einmal anwenden.
 
-Der aktuelle Astra-Bereich verwendet lokale Regeln aus [fach.rs](../src/fach.rs). Modellzugriff, KI-Dienst, Werkzeugberechtigungen und sicherer Rückkanal sind getrennte Entwicklungsaufgaben.
+Der aktuelle Astra-Bereich verwendet lokale Regeln aus [fach.rs](../src/fach.rs) und dem [Wandpiloten](Wandpilot.md). Die Testausgabe enthält request und result gemäß [Koordination](Koordination.md). thicknessM bleibt ohne Messung null. toPlan bleibt offen, solange die geprüfte räumliche Zuordnung fehlt. Modellzugriff, KI-Dienst, Werkzeugberechtigungen und sicherer Rückkanal sind getrennte Entwicklungsaufgaben.

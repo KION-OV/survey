@@ -36,6 +36,6 @@ Die Sichtprobe in diesem Repository stammt aus der nativen Windows-Anwendung. Di
 
 ## Grenzen des aktuellen Stands
 
-Die Sichtung klassifiziert Dateiendungen. Sie liest keine Bildinhalte und rekonstruiert noch keine Geometrie. Nur Anzahlen und Auswahl werden gespeichert. Die Maße und die Visualisierung des Beispiels sind synthetisch.
+Die erste Sichtung zählt Dateiendungen. Der [Wandpilot](Wandpilot.md) wertet nach Bestätigung JPEG, MP4 und zugeschnittene XYZ-Stationen lokal aus. E57 benötigt zusätzlich pye57. Der Pilot arbeitet in einer Wandebene. Die Startansicht und ihre Maße bleiben synthetisch.
 
 Das Programm verwendet keine Telemetrie und benötigt für die lokalen Beispiele keinen Netzzugriff. Aus Quellstand und Nutzertexten können vertrauliche Daten in einem selbst gespeicherten Entwurf entstehen. Nur synthetische Testfälle in dieses Repository aufnehmen. Das betrifft auch Bildschirmfotos und Ausgaben der Kommandozeile.
