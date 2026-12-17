@@ -212,21 +212,118 @@ fn bind(p: &Plan) -> Resultat<Value> {
     }
     let b = &p.bezug;
     let r = planauftrag::auftrag("survey", &b.projekt_id, &b.revision, &b.digest)?;
-    for token in r["focus"].as_array().ok_or("Fokus fehlt")? {
-        let s = token.as_str().ok_or("Fokus ungültig")?;
-        if p.teile.iter().filter(|o| o.token == s).count()
-            + p.ebenen.iter().filter(|l| *l == s).count()
-            + p.hoehen
-                .geschosse
+    Focus::resolve(p, &r)?;
+    Ok(r)
+}
+
+// Store only the original request in the draft. Resolve it against the open
+// snapshot for display and again after re-reading PLAN before export.
+#[derive(Default)]
+struct Focus {
+    levels: BTreeSet<usize>,
+    objects: BTreeMap<String, usize>,
+}
+impl Focus {
+    fn resolve(p: &Plan, request: &Value) -> Resultat<Self> {
+        let mut result = Self::default();
+        for entry in request["focus"].as_array().ok_or("Auftragsfokus fehlt.")? {
+            let key = entry
+                .as_str()
+                .filter(|v| !v.trim().is_empty())
+                .ok_or("Leere Fokuskennung.")?;
+            let mut candidates = p
+                .teile
                 .iter()
-                .filter(|e| e.storey.as_deref() == Some(s))
-                .count()
-            != 1
+                .filter(|o| o.token == key)
+                .map(|v| (v.geschoss, true))
+                .chain(
+                    p.ebenen
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, name)| name.as_str() == key)
+                        .map(|(ix, _)| (ix, false)),
+                )
+                .chain(
+                    p.hoehen
+                        .geschosse
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, e)| e.storey.as_deref() == Some(key))
+                        .map(|(ix, _)| (ix, false)),
+                );
+            let (ix, object) = candidates
+                .next()
+                .ok_or_else(|| format!("Fokus {key} fehlt im PLAN-Stand."))?;
+            let name = p.ebenen.get(ix).ok_or("Geschoss des Auftrags fehlt.")?;
+            if candidates.next().is_some() || p.ebene(name).is_none() {
+                return Err(format!(
+                    "Fokus {key} oder zugehöriges Geschoss ist mehrdeutig."
+                ));
+            }
+            if object {
+                result.objects.insert(key.to_owned(), ix);
+            } else {
+                result.levels.insert(ix);
+            }
+        }
+        Ok(result)
+    }
+    fn unrestricted(&self) -> bool {
+        self.levels.is_empty() && self.objects.is_empty()
+    }
+    fn check(&self, p: &Plan, i: &Item) -> Resultat<()> {
+        if p.ebene(&i.level).is_none() {
+            return Err(format!("{} · Geschoss fehlt oder ist mehrdeutig.", i.id));
+        }
+        let same = |ix: &usize| p.ebenen.get(*ix) == Some(&i.level);
+        if self.unrestricted()
+            || self.levels.iter().any(same)
+            || self.objects.get(&i.target).is_some_and(same)
         {
-            return Err(format!("Fokus {s} nicht eindeutig in PLAN"));
+            Ok(())
+        } else {
+            Err(format!(
+                "{} · {} liegt außerhalb des PLAN-Auftrags.",
+                i.id, i.level
+            ))
         }
     }
-    Ok(r)
+    fn show(&self, ui: &mut Ui, p: &Plan, level: &str) {
+        if self.unrestricted() {
+            ui.label("Entwurfsauftrag für das gesamte Modell.");
+            return;
+        }
+        for &ix in &self.levels {
+            let mut text = format!("Geschoss · {}", p.ebenentext(ix));
+            if let Some(key) = &p.hoehen.geschosse[ix].storey {
+                text.push_str(&format!(" · {key}"));
+            }
+            ui.label(text);
+        }
+        for (key, ix) in &self.objects {
+            if let Some(obj) = p.index(key) {
+                ui.label(format!("{} · {}", p.teile[obj].label(), p.ebenentext(*ix)));
+            }
+        }
+        if level.is_empty() {
+            ui.label("Aufnahmegeschoss auswählen.");
+        } else if p.ebene(level).is_none()
+            || !self
+                .levels
+                .iter()
+                .chain(self.objects.values())
+                .any(|ix| p.ebenen[*ix] == level)
+        {
+            ui.colored_label(
+                crate::design::WARNUNG,
+                "Das gewählte Aufnahmegeschoss gehört nicht eindeutig zum Auftrag.",
+            );
+        } else if !self.levels.iter().any(|ix| p.ebenen[*ix] == level) {
+            ui.label("Für dieses Geschoss gilt der Auftrag nur für die genannten Zielobjekte.");
+        } else {
+            ui.label("Das gewählte Aufnahmegeschoss gehört zum Auftrag.");
+        }
+    }
 }
 impl Item {
     fn plan_shot(&mut self) {
@@ -718,15 +815,9 @@ impl Survey {
         if bind(p)? != *req {
             return Err("Auftrag veraltet".into());
         }
-        let focus = req["focus"].as_array().ok_or("Fokus fehlt")?;
+        let focus = Focus::resolve(p, req)?;
         for i in self.items.iter().filter(|i| i.accepted) {
-            if !focus.is_empty()
-                && !focus.iter().any(|v| {
-                    v.as_str() == Some(i.level.as_str()) || v.as_str() == Some(i.target.as_str())
-                })
-            {
-                return Err(format!("{} liegt außerhalb des Auftrags.", i.id));
-            }
+            focus.check(p, i)?;
         }
         planauftrag::rueckgabe(req, &p.bezug.digest, payload)
     }
@@ -1341,7 +1432,12 @@ impl Survey {
                     }));
                 }
                 if let Some(r) = &self.request {
-                    ui.label(format!("{} · Fokus {}", r["operationId"], r["focus"]));
+                    ui.label(format!(
+                        "Entwurf für {} · Vorgang {}",
+                        p.name,
+                        r["operationId"].as_str().unwrap_or("offen")
+                    ));
+                    ui.label(&p.bezug.revision);
                     if ui.button("Lösen").clicked() {
                         self.request = None;
                     }
@@ -1383,6 +1479,15 @@ impl Survey {
         field(ui, "Aufnahmebereich", &mut self.area);
         level(ui, p, &mut self.level);
         review::levels(ui, p, &self.level);
+        let scope = self.request.as_ref().map(|r| Focus::resolve(p, r));
+        match &scope {
+            Some(Ok(focus)) => focus.show(ui, p, &self.level),
+            Some(Err(message)) => {
+                ui.colored_label(crate::design::WARNUNG, message);
+            }
+            None => (),
+        }
+        let focus = scope.as_ref().and_then(|v| v.as_ref().ok());
         if !self.items.is_empty() {
             ComboBox::from_label("Aufnahmeziel")
                 .selected_text(if self.follow.is_empty() {
@@ -1804,8 +1909,25 @@ impl Survey {
                 ui.strong(&entry.id);
                 review::preview(ui, entry, p);
                 review::height(ui, entry, p);
+                if let Some(focus) = focus {
+                    match focus.check(p, entry) {
+                        Ok(()) => {
+                            ui.label("Im Auftragsbereich");
+                        }
+                        Err(msg) => {
+                            ui.colored_label(crate::design::WARNUNG, msg);
+                        }
+                    }
+                }
             }
         });
+        if let Some(focus) = focus {
+            for entry in self.items.iter().filter(|o| o.accepted) {
+                if let Err(message) = focus.check(p, entry) {
+                    ui.colored_label(crate::design::WARNUNG, message);
+                }
+            }
+        }
         if ui.button("Nur dieses Bauteil zurücknehmen").clicked() {
             let removed = self.items.remove(i);
             if self.follow == removed.id {
@@ -1829,12 +1951,12 @@ impl Survey {
             ] {
                 if ui
                     .add_enabled(
-                        ifc || (self.request.is_some()
-                            && self
-                                .items
-                                .iter()
-                                .filter(|i| i.accepted)
-                                .all(|i| review::check_height(i, p).is_ok())),
+                        ifc || focus.is_some_and(|scope| {
+                            self.items.iter().any(|i| i.accepted)
+                                && self.items.iter().filter(|i| i.accepted).all(|i| {
+                                    review::check_height(i, p).is_ok() && scope.check(p, i).is_ok()
+                                })
+                        }),
                         Button::new(name),
                     )
                     .clicked()
@@ -1849,6 +1971,41 @@ impl Survey {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn auftragsfokus() {
+        let mut p = Plan::beispiel();
+        p.hoehen
+            .geschosse
+            .resize_with(p.ebenen.len(), Default::default);
+        let wall = p.teile.iter().find(|t| t.art == "Wand").unwrap();
+        let idx = wall.geschoss;
+        let key = wall.token.clone();
+        let other = 1 - idx;
+        p.hoehen.geschosse[idx].storey = Some("kPermanent".into());
+        p.hoehen.geschosse[other].storey = Some("storey/0".into());
+        let mut i = Item {
+            level: p.ebenen[idx].clone(),
+            ..Default::default()
+        };
+        let resolve = |p: &Plan, key: &str| Focus::resolve(p, &json!({"focus":[key]}));
+        let storey = resolve(&p, "kPermanent").unwrap();
+        assert!(storey.check(&p, &i).is_ok());
+        assert!(resolve(&p, "storey/0").unwrap().check(&p, &i).is_err());
+        assert!(resolve(&p, &i.level).unwrap().check(&p, &i).is_ok());
+        let object = resolve(&p, &key).unwrap();
+        assert!(object.check(&p, &i).is_err());
+        i.target = key.clone();
+        assert!(object.check(&p, &i).is_ok());
+        i.level = p.ebenen[other].clone();
+        assert!(object.check(&p, &i).is_err());
+        assert!(storey.check(&p, &i).is_err());
+        p.hoehen.geschosse[idx].storey = None;
+        assert!(resolve(&p, "kPermanent").is_err());
+        p.hoehen.geschosse[idx].storey = Some(key.clone());
+        assert!(resolve(&p, &key).is_err());
+        p.ebenen[idx] = i.level.clone();
+        assert!(resolve(&p, "storey/0").is_err());
+    }
     #[test]
     fn spatial_workflow() {
         use std::io::{BufRead, BufReader};
