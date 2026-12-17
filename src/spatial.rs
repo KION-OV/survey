@@ -1,5 +1,6 @@
 //! Räumliches Aufmaß. Messläufe bleiben getrennt von bearbeitbaren Objekten.
 pub(crate) mod dialog;
+mod messung;
 mod review;
 use crate::{
     pilot::{worker, Pilot},
@@ -53,7 +54,7 @@ struct RefPoint {
     label: String,
     group: usize,
     index: usize,
-    target: [f64; 3],
+    target: [Option<f64>; 3],
     check: bool,
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Default)]
@@ -89,6 +90,8 @@ struct Fit {
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Default)]
 struct Hole {
+    #[serde(default)]
+    control: messung::Opening,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     target: String,
     #[serde(default)]
@@ -102,6 +105,8 @@ struct Hole {
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Default)]
 struct Item {
+    #[serde(default)]
+    correcting: bool,
     #[serde(default)]
     proof: review::Proof,
     #[serde(default)]
@@ -164,6 +169,8 @@ pub struct Survey {
     paths: Vec<PathBuf>,
     capture: Capture,
     refs: Vec<RefPoint>,
+    #[serde(default)]
+    distances: Vec<messung::Distance>,
     limit: f64,
     resolution: f64,
     fit: Fit,
@@ -363,6 +370,10 @@ impl Item {
         }
         review::association(self, p)?;
         review::proof(self)?;
+        messung::check(self)?;
+        if self.correcting {
+            return Err("Korrektur der Einpassung noch offen.".into());
+        }
         if ifc && t <= 0. {
             return Err("Dicke fehlt für IFC.".into());
         }
@@ -420,6 +431,7 @@ impl Run {
         }
         let mut roles = BTreeMap::new();
         for r in &self.registration {
+            messung::verify(r, self.limit)?;
             let errors = r["errors"].as_array().ok_or("Restfehler fehlen")?;
             let mut ids = BTreeSet::new();
             let mut fit = 0;
@@ -497,6 +509,7 @@ impl Survey {
         self.capture = Default::default();
         self.paths.clear();
         self.refs.clear();
+        self.distances.clear();
         self.fit = Default::default();
         self.consent = false;
         self.proposal = Value::Null;
@@ -504,6 +517,14 @@ impl Survey {
     pub fn ready(&self) -> bool {
         self.consent
             && self.fit.passed
+            && self.items.iter().filter(|i| i.correcting).all(|i| {
+                i.id == self.follow
+                    && i.pending.is_empty()
+                    && self
+                        .runs
+                        .get(&i.run)
+                        .is_some_and(|run| self.matches_capture(run))
+            })
             && (self.follow.is_empty()
                 || self.fit.items.get(self.follow_face).is_some_and(|d| {
                     self.items
@@ -727,6 +748,7 @@ impl Survey {
         let mut ids = BTreeSet::new();
         let mut targets = BTreeSet::new();
         let mut elements = vec![];
+        let mut opening_refs = BTreeSet::new();
         for (index, i) in selected.iter().enumerate() {
             if selected[..index].iter().any(|other| {
                 review::duplicate(i, other, i.proof.tolerance.max(other.proof.tolerance))
@@ -746,6 +768,12 @@ impl Survey {
                 return Err("Doppelter Objektbezug.".into());
             }
             for h in &i.holes {
+                if !opening_refs.insert(h.control.reference.trim().to_lowercase()) {
+                    return Err(format!(
+                        "{} · Kontrollkennung bereits für eine andere Öffnung verwendet.",
+                        h.id
+                    ));
+                }
                 if !ids.insert(h.id.clone()) || (!h.target.is_empty() && !targets.insert(&h.target))
                 {
                     return Err("Doppelte Öffnung".into());
@@ -769,6 +797,7 @@ impl Survey {
                 runs.insert(run_id.clone(), v);
             }
             let mut value = serde_json::to_value(i).unwrap();
+            messung::annotate(i, &mut value);
             if !ifc {
                 if let Some(e) = p.ebene(&i.level) {
                     value["levelReference"] = json!({"storey":e.storey,"slab":e.slab,"covering":e.covering,"finishedFloorM":e.z,"clearM":e.clear});
@@ -857,7 +886,7 @@ impl Survey {
             return Ok("Abgebrochen".into());
         };
         let mut data = self.package(p, ifc)?;
-        let mut files = vec![];
+        let mut files = vec![("Messbericht.txt", messung::text(self, p).into_bytes())];
         if ifc {
             let mut q = data.clone();
             q["action"] = json!("ifc");
@@ -1095,6 +1124,27 @@ fn item_editor(ui: &mut Ui, p: &Plan, item: &mut Item) -> Option<String> {
                 befund.geom
             ));
             ui.horizontal_wrapped(|ui| {
+                if item.correcting {
+                    if ui
+                        .button("Neue Einpassung übernehmen · Entwurf behalten")
+                        .clicked()
+                    {
+                        choice = Some((key.clone(), 1));
+                    }
+                    if ui
+                        .add_enabled(
+                            !item.locked && !item.holes.iter().any(|o| o.locked),
+                            Button::new("Neue Einpassung und Umriss übernehmen"),
+                        )
+                        .clicked()
+                    {
+                        choice = Some((key.clone(), 2));
+                    }
+                    if ui.button("Vergleich verwerfen").clicked() {
+                        choice = Some((key.clone(), 0));
+                    }
+                    return;
+                }
                 if !item.locked && item.kind == "Wand" && item.old_base.is_none() {
                     if let Some((min, max)) = review::depth(item, befund) {
                         if ui
@@ -1149,7 +1199,18 @@ fn item_editor(ui: &mut Ui, p: &Plan, item: &mut Item) -> Option<String> {
             }
             if action > 0 {
                 applied = Some(key.clone());
-                if item.old_base.take().is_some() {
+                if item.old_base.take().is_some() || item.correcting {
+                    item.correcting = false;
+                    item.proof.alignment.clear();
+                    item.proof.decisions.clear();
+                    if item.proof.opposite.take().is_some() {
+                        item.proof.depth_ref.clear();
+                        item.proof.depth_control.clear();
+                        item.proof.measured[2] = 0.;
+                    }
+                    for h in &mut item.holes {
+                        h.confirmed = false;
+                    }
                     item.run = key;
                     item.proof.unresolved = d.quality["unresolved"]
                         .as_array()
@@ -1289,6 +1350,7 @@ fn item_editor(ui: &mut Ui, p: &Plan, item: &mut Item) -> Option<String> {
             }
         }
     });
+    messung::controls(ui, item);
     if before != *item {
         item.changed()
     }
@@ -1309,8 +1371,15 @@ fn item_editor(ui: &mut Ui, p: &Plan, item: &mut Item) -> Option<String> {
         });
     }
     dialog::viewpoint(ui, item);
+    let prior = item.witness.clone();
     field(ui, "Messbeleg und Korrekturgrund", &mut item.witness);
+    if prior != item.witness {
+        item.changed();
+    }
     ui.checkbox(&mut item.checked, "Abmessungen, Lage und Sperren geprüft");
+    ui.collapsing("Maßabweichungen dieses Bauteils", |ui| {
+        ui.label(messung::item_text(item));
+    });
     match item.valid(p, false) {
         Err(e) => {
             item.accepted = false;
@@ -1353,6 +1422,7 @@ impl Survey {
             Some("capture") => {
                 self.capture = serde_json::from_value(data).map_err(|e| e.to_string())?;
                 self.refs.clear();
+                self.distances.clear();
                 self.fit = Default::default();
                 Ok("Quellen verarbeitet. Jetzt Passpunkte wählen.".into())
             }
@@ -1468,9 +1538,9 @@ impl Survey {
                     self.migration=Some(json!(old));self.items=f.survey.items;self.seq=f.survey.seq;
                     self.request=None;
                     for item in &mut self.items{
-                        item.old_base=Some(json!(old));item.pending.clear();item.supplements.clear();item.target.clear();
+                        item.old_base=Some(json!(old));item.correcting=false;item.pending.clear();item.supplements.clear();item.target.clear();
                         item.proof=Default::default();item.witness.clear();item.changed();
-                        for h in &mut item.holes{h.target.clear();h.confirmed=false;h.evidence.clear();}
+                        for h in &mut item.holes{h.target.clear();h.confirmed=false;h.evidence.clear();h.control=Default::default();}
                     }
                     Ok("Korrekturen und Sperren übernommen. Quellen neu einpassen und jede Fläche zuordnen.".into())
                 }));
@@ -1488,7 +1558,26 @@ impl Survey {
             None => (),
         }
         let focus = scope.as_ref().and_then(|v| v.as_ref().ok());
-        if !self.items.is_empty() {
+        if let Some(item) = self.items.iter().find(|i| i.correcting) {
+            if self.follow != item.id {
+                self.follow_face = usize::MAX;
+            }
+            self.follow = item.id.clone();
+            ui.label(format!(
+                "Einpassung korrigieren · {} · {}",
+                item.level, item.id
+            ));
+            if !self
+                .runs
+                .get(&item.run)
+                .is_some_and(|run| self.matches_capture(run))
+            {
+                ui.colored_label(
+                    crate::design::WARNUNG,
+                    "Originalaufnahmen erneut laden oder die Korrektur am Bauteil beenden.",
+                );
+            }
+        } else if !self.items.is_empty() {
             ComboBox::from_label("Aufnahmeziel")
                 .selected_text(if self.follow.is_empty() {
                     "Gesamter Bereich"
@@ -1571,6 +1660,7 @@ impl Survey {
             self.capture = Default::default();
             self.fit = Default::default();
             self.refs.clear();
+            self.distances.clear();
         }
         if ui.button("Räumlich rekonstruieren").clicked() {
             launch = Some(json!({"action":"capture"}));
@@ -1592,6 +1682,7 @@ impl Survey {
             });
             let old = (
                 self.refs.clone(),
+                self.distances.clone(),
                 self.limit,
                 self.resolution,
                 self.crop,
@@ -1652,8 +1743,8 @@ impl Survey {
  ui.horizontal_wrapped(|ui|{
  field(ui,"Messpunkt-ID",&mut r.label);
  ui.add(DragValue::new(&mut r.index).range(0..=g.size.saturating_sub(1)).prefix("#"));
- for (v,label) in r.target.iter_mut().zip(["X","Y","Z"]){number(ui,label,v);}
- ui.checkbox(&mut r.check,"Kontrolle");
+ for (v,label) in r.target.iter_mut().zip(["X","Y","Z"]){messung::optional(ui,label,v);}
+ ui.selectable_value(&mut r.check,false,"Einpassen");ui.selectable_value(&mut r.check,true,"Unabhängig prüfen");
  if ui.button("Original").clicked(){launch=Some(json!({"action":"observe","paths":self.paths,"files":self.capture.files,"group":g,"point":r.index}));}
  if ui.button("Entfernen").clicked(){del=Some(j)}
  });});
@@ -1661,6 +1752,19 @@ impl Survey {
             if let Some(i) = del {
                 self.refs.remove(i);
             }
+            let fit_count = self
+                .refs
+                .iter()
+                .filter(|r| r.group == group && !r.check)
+                .count();
+            let check_count = self
+                .refs
+                .iter()
+                .filter(|r| r.group == group && r.check)
+                .count();
+            ui.label(format!("{fit_count} Passpunkte · {check_count} unabhängige Kontrollpunkte · Koordinaten in m, auch Null ausdrücklich eintragen."));
+            ui.label("Optionale 3D-Kontrollstrecke · zwei Originalpunkte außerhalb der Einpassung wählen.");
+            messung::distances(ui, &mut self.distances, group, g.size);
             number(ui, "Kontrollgrenze in m", &mut self.limit);
             number(ui, "Ebenentoleranz in m", &mut self.resolution);
             field(ui, "Prüfperson, Datum, Messart", &mut self.witness);
@@ -1680,6 +1784,7 @@ impl Survey {
             if old
                 != (
                     self.refs.clone(),
+                    self.distances.clone(),
                     self.limit,
                     self.resolution,
                     self.crop,
@@ -1699,9 +1804,19 @@ impl Survey {
                         r["maximum"].as_f64().unwrap_or_default() * 1000.
                     ),
                     |ui| {
-                        ui.monospace(serde_json::to_string_pretty(r).unwrap());
+                        ui.label(messung::report(r, self.limit));
+                        ui.collapsing("Matrix und Rohwerte", |ui| {
+                            ui.monospace(serde_json::to_string_pretty(r).unwrap());
+                        });
                     },
                 );
+            }
+            if !self.fit.registration.is_empty() {
+                ui.label(if self.fit.passed {
+                    "Einpassung und unabhängige Kontrollen innerhalb der Grenze."
+                } else {
+                    "Gesperrt · Abweichungen je Gruppe prüfen und danach neu einpassen."
+                });
             }
             if !self.fit.preview.is_empty() {
                 let preview = self
@@ -1787,14 +1902,20 @@ impl Survey {
                     && !self.capture.groups.is_empty()
                     && self.limit > 0.
                     && self.resolution > 0.
-                    && self.refs.iter().all(|r| !r.label.trim().is_empty());
-                job = json!({"action":"fit","bounds":self.crop.then_some(self.bounds),"groups":self.capture.groups,"refs":self.refs,"limit":self.limit,"resolution":self.resolution});
+                    && self.refs.iter().all(|r| {
+                        !r.label.trim().is_empty() && r.target.iter().all(Option::is_some)
+                    })
+                    && self
+                        .distances
+                        .iter()
+                        .all(|d| !d.label.trim().is_empty() && d.measured.is_some_and(|v| v > 0.));
+                job = json!({"action":"fit","bounds":self.crop.then_some(self.bounds),"groups":self.capture.groups,"refs":self.refs,"distances":self.distances,"limit":self.limit,"resolution":self.resolution});
             }
             if ok {
                 start(ui, root, job);
             } else {
                 report(Err(
-                    "Quellen, Einwilligung, Herkunft, Punktkennungen und Toleranzen prüfen.".into(),
+                    "Quellen, Einwilligung, Herkunft, Messkennungen, XYZ, Kontrollstrecken und Toleranzen prüfen.".into(),
                 ))
             }
         }
@@ -1834,6 +1955,11 @@ impl Survey {
                         run.groups.len(),
                         run.witness
                     ));
+                    for (n, registration) in run.registration.iter().enumerate() {
+                        ui.collapsing(format!("Gruppe {} · Prüfwerte", n + 1), |ui| {
+                            ui.label(messung::report(registration, run.limit));
+                        });
+                    }
                     if ui
                         .button("Lauf zurücknehmen · manuelle Bearbeitungen behalten")
                         .clicked()
@@ -1851,6 +1977,15 @@ impl Survey {
             return;
         }
         let i = self.selected;
+        if self.items[i].correcting{
+            ui.colored_label(crate::design::WARNUNG,"Korrektur offen. Punkte bearbeiten, neu einpassen und die passende Messfläche zuordnen. Bisherige Messwerte bleiben bis zum Vergleich erhalten.");
+            if self.items[i].pending.is_empty()&&ui.button("Bisherige Einpassung beibehalten").clicked(){
+                self.items[i].correcting=false;
+                if self.follow==self.items[i].id{self.follow.clear();} self.fit=Default::default();
+            }
+        }else if ui.button("Einpassung für dieses Bauteil korrigieren").on_hover_text("Ersetzt die aktuell eingegebenen Punkte durch die Werte des Messlaufs. Andere Bauteile behalten ihren Lauf.").clicked(){
+            report(self.revise_registration(i).map(|_|"Messpunkte geladen. Korrektur neu einpassen und Fläche wählen.".into()));
+        }
         if self.items[i].kind == "Wand" && !self.items[i].locked {
             let mut choice = None;
             ui.collapsing("Dicke aus gemessener Gegenfläche",|ui|{
@@ -1900,6 +2035,16 @@ impl Survey {
                 self.items[i].plan_shot();
             }
         }
+        let error = std::iter::once(&self.items[i].run)
+            .chain(self.items[i].supplements.keys())
+            .find_map(|key| {
+                let run = self.runs.get(key)?;
+                review::evidence_check(&self.items[i], run).err()
+            });
+        if let Some(e) = error {
+            self.items[i].accepted = false;
+            ui.colored_label(crate::design::WARNUNG, e);
+        }
         ui.collapsing("Vorschau der PLAN-Zuordnungen", |ui| {
             for entry in self
                 .items
@@ -1928,6 +2073,13 @@ impl Survey {
                 }
             }
         }
+        ui.collapsing("Messbericht · aktuelle Auswahl", |ui| {
+            if !self.items.iter().any(|entry| entry.accepted) {
+                ui.label("Keine Bauteile zur Übergabe ausgewählt.");
+            } else {
+                ui.label(messung::text(self, p));
+            }
+        });
         if ui.button("Nur dieses Bauteil zurücknehmen").clicked() {
             let removed = self.items.remove(i);
             if self.follow == removed.id {
@@ -2028,7 +2180,24 @@ mod tests {
         let paths = vec![root.join("a.xyz"), root.join("b.e57")];
         let capture = worker(json!({"action":"capture","paths":paths,"unit":"m"})).unwrap();
         assert_eq!(capture["groups"].as_array().unwrap().len(), 3);
-        let fit=worker(json!({"action":"fit","groups":capture["groups"],"refs":info["refs"],"limit":0.012,"resolution":0.014})).unwrap();
+        let mut job = json!({"action":"fit","groups":capture["groups"],"refs":info["refs"],"distances":[{"label":"K-2","group":0,"indices":[1,101],"measured":4.05}],"limit":0.012,"resolution":0.014});
+        let failed = worker(job.clone()).unwrap();
+        assert_eq!(failed["passed"], false);
+        assert!(failed["items"].as_array().unwrap().is_empty());
+        job["distances"][0]["measured"] = json!(4.005);
+        let fit = worker(job).unwrap();
+        assert_eq!(
+            fit["registration"][0]["matrix"],
+            failed["registration"][0]["matrix"]
+        );
+        assert!(
+            (fit["registration"][0]["distances"][0]["deltaM"]
+                .as_f64()
+                .unwrap()
+                + 0.005)
+                .abs()
+                < 1e-8
+        );
         assert_eq!(fit["passed"], true);
         let mut s = Survey {
             capture: serde_json::from_value(capture).unwrap(),
@@ -2059,6 +2228,16 @@ mod tests {
         i_confirm(&mut s.items[0]);
         let restored: Survey = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
         let mut request = restored.package(&p, true).unwrap();
+        assert_eq!(
+            request["items"][0]["measurementReport"]["openings"][0]["checkId"],
+            "Feldbuch F"
+        );
+        assert!(messung::text(&restored, &p).contains("K-2"));
+        let mut correction = restored.clone();
+        correction.revise_registration(0).unwrap();
+        assert_eq!(correction.refs.len(), 12);
+        assert_eq!(correction.distances[0].measured, Some(4.005));
+        assert!(correction.items[0].correcting && !correction.items[0].accepted);
         request["action"] = json!("ifc");
         let model = worker(request.clone()).unwrap();
         request["text"] = model["text"].clone();
@@ -2119,6 +2298,11 @@ mod tests {
         i.proof.depth_control = "D2".into();
         i.proof.measured = [5., 3., 0.2];
         i.proof.tolerance = 0.012;
+        i.holes[0].control = messung::Opening {
+            reference: "Feldbuch F".into(),
+            measured: [Some(1.), Some(0.88), Some(1.12), Some(1.4)],
+            from_end: false,
+        };
         i.holes[0].evidence = "Testansicht".into();
         i.holes[0].confirmed = true;
         i.holes[0].kind = "Fenster".into();

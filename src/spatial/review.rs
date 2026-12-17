@@ -67,6 +67,7 @@ pub(super) fn turn(i: &mut Item) {
     i.geom[3] = (angle + 180.).rem_euclid(360.);
     for h in &mut i.holes {
         h.rect[0] = (width - h.rect[0] - h.rect[2]).max(0.);
+        h.control.from_end = !h.control.from_end;
         h.confirmed = false;
     }
     i.proof.reversed = !i.proof.reversed;
@@ -327,14 +328,20 @@ pub(super) fn evidence_check(i: &Item, run: &Run) -> Resultat<()> {
         return Err("Bauteiltoleranz überschreitet die Messlaufgrenze.".into());
     }
     for group in &run.registration {
-        for e in group["errors"].as_array().ok_or("Kontrollbelege fehlen")? {
+        for e in group["errors"]
+            .as_array()
+            .ok_or("Kontrollbelege fehlen")?
+            .iter()
+            .chain(group["distances"].as_array().into_iter().flatten())
+        {
             let label = e["label"].as_str().unwrap_or("");
             if blank(label) {
                 return Err("Pass- und Kontrollpunktkennungen ergänzen und neu einpassen.".into());
             }
-            if [i.proof.reference.as_str(), i.proof.depth_control.as_str()]
-                .iter()
-                .any(|s| same(s, label))
+            if i.holes.iter().any(|h| same(&h.control.reference, label))
+                || [i.proof.reference.as_str(), i.proof.depth_control.as_str()]
+                    .iter()
+                    .any(|s| same(s, label))
             {
                 return Err("Streckenkontrolle benötigt einen getrennten Beleg.".into());
             }

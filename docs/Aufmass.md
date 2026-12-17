@@ -70,3 +70,15 @@ Bei einer Sichtlücke nennt die Fachfläche den betroffenen Rand, die Abdeckung 
 Rückläufe nahe einer Laibung können zum Rahmen gehören. Eine durchgehende Kante weiter innen oder eine in Lage und Tiefe übereinstimmende Kante an einem anderen ungesicherten Rand erfordert eine Sichtprüfung. Die Zuordnung arbeitet ausschließlich mit Messpunkten. Beim manuellen Anlegen aus einem solchen Befund bleibt die betroffene Spannweite bis zur Messung offen. Ein unklarer Befund ist kein Nachweis einer Verdeckung.
 
 „Nachaufnahme bei …“ setzt das Aufnahmeziel auf die betreffende Wand und schlägt eine veränderbare Kameraposition vor. Die Zielhöhe bezeichnet den Suchbereich. Abstand zur Fassade und die tatsächliche Laibung unabhängig messen. An den Höhenextremen zeigt SURVEY, in wie vielen Streifen die Messung den Rand erreicht. Auch eine dicht belegte obere Messgrenze kann durch den Aufnahmeausschnitt entstehen. Wandfuß und Abschluss gemeinsam mit Überstand erfassen und die Höhe an derselben Station kontrollieren. Die PLAN-Ziele der Wand und ihrer Öffnungen bleiben beim Anlegen des Messauftrags bestehen.
+
+## Einpassung und Abnahme nachprüfen
+
+Für jede Station die Punktnummer und eine eindeutige Kennung angeben. X, Y und Z in Metern ausdrücklich eintragen, auch bei Null. Dieselbe Punktkennung in mehreren Stationen setzt dieselben Zielkoordinaten und dieselbe Rolle voraus. Nur die Passpunkte bestimmen die Transformation.
+
+Optional unter „Unabhängige Kontrollstrecke ergänzen“ zwei Punktnummern derselben Aufnahme außerhalb der Passpunkte wählen. Die gemessene räumliche Länge und eine eigene Streckenkennung eintragen. Die Strecke ergänzt die Lagekontrolle. Für Passpunkte und Kontrollpunkte zeigt der Bericht getrennt den quadratischen Mittelwert der Fehlerbeträge (RMS), das Maximum und die Abweichungen je Achse. Bei Strecken gilt eingepasste Länge minus Feldmaß. Überschreitet auch nur ein Betrag die Grenze, bleibt der Bericht sichtbar und es entstehen keine übernehmbaren Flächen.
+
+Unter „Einpassung für dieses Bauteil korrigieren“ die gespeicherten Werte zurückholen. Dazu müssen die ursprünglichen Aufnahmen in derselben Reihenfolge geladen sein. Die Korrektur neu einpassen und die zugehörige Fläche ausdrücklich auswählen. Entwurf beibehalten oder den neuen Umriss übernehmen, anschließend erneut kontrollieren. Andere Bauteile behalten ihren bisherigen Messlauf.
+
+Für jede Öffnung eine eigene Kontrollkennung, Abstand zur nächstgelegenen Laibung vom gewählten Wandende aus, Brüstung, Breite und Höhe erfassen. Bei bodengleichen Türen die Null ausdrücklich eintragen. Der Wechsel des Messendes leert das Abstandsmaß. Beim Wenden der ganzen Wand bleibt das physische Bezugsende erhalten. Fehlende Kontrollen in älteren Entwürfen vor der Ausgabe ergänzen.
+
+Der Messbericht zeigt Abweichungen in Millimetern, jeweils Entwurf minus Feldmaß. Beim Speichern der PLAN-Rückgabe oder des IFC-Pakets entsteht im gewählten Ordner auch Messbericht.txt. Die Kennungen machen Bezüge prüfbar. Die tatsächliche Unabhängigkeit der Messungen muss die Prüfperson vor Ort sicherstellen.

@@ -217,9 +217,38 @@ def transform(points,m):
 
 def register(job):
     require(0<job["limit"] and .001<=job["resolution"]<=.15,"Grenzwerte prüfen")
+    distances=job.get("distances",[])
+    stations=job["groups"]
+    require(stations and all(0<=r["group"]<len(stations) for r in job["refs"]+distances),
+            "Messpunkt oder Strecke ohne gültige Station")
+    identifiers={}
+    for r in job["refs"]:
+        label=r["label"].strip().casefold()
+        require(label and len(r["target"])==3 and all(isinstance(v,(int,float)) and np.isfinite(v) for v in r["target"]),
+                "Messpunkt-ID und alle drei PLAN-Koordinaten eintragen")
+        identity=(r["check"],tuple(r["target"]))
+        require(identifiers.setdefault(label,identity)==identity,
+                "Gleiche Punktkennung hat unterschiedliche Rollen oder Zielkoordinaten")
+    pairs=set()
+    for r in distances:
+        key=r["label"].strip().casefold()
+        a,b=r["indices"]
+        group=stations[r["group"]]
+        pair=(group["key"],min(a,b),max(a,b))
+        require(key and key not in identifiers and pair not in pairs and a!=b and
+                0<=min(a,b)<=max(a,b)<group["size"] and (r["measured"] or 0)>0,
+                "Unabhängige Kontrollstrecke braucht eigene ID, zwei verschiedene Punkte und ein positives Feldmaß")
+        pairs.add(pair)
+        identifiers[key]=None
     all_fit=[r for r in job["refs"] if not r["check"]]
+    fit_sources={(stations[f["group"]]["key"],f["index"]) for f in all_fit}
+    for line in distances:
+        require(all((stations[line["group"]]["key"],ix) not in fit_sources for ix in line["indices"]),
+                "Für eine unabhängige Kontrollstrecke zwei Punkte außerhalb der Einpassung wählen")
     for r in job["refs"]:
         if r["check"]:
+            require((stations[r["group"]]["key"],r["index"]) not in fit_sources,
+                    "Kontrollpunkt ist bereits ein Passpunkt der Aufnahme")
             require(not any(np.linalg.norm(np.subtract(r["target"],f["target"]))<1e-6 or
                             (r.get("label") and r["label"].strip().casefold()==f.get("label","").strip().casefold())
                             for f in all_fit),"Kontrolle wurde auch als Passpunkt verwendet")
@@ -240,6 +269,10 @@ def register(job):
         spread=np.linalg.svd(dst-dst.mean(0),compute_uv=False)
         require(spread[1] > max(2*job["limit"],spread[0]*.01),
                 "Passpunkte stärker verteilen. Ihre Querstreuung reicht für die geforderte Genauigkeit nicht.")
+        independent=[r for r in distances if r["group"]==number]
+        for ix in [r["index"] for r in check]+[ix for line in independent for ix in line["indices"]]:
+            require(np.min(np.linalg.norm(src-points[ix],axis=1))>1.e-9,
+                    "Kontrolle und Einpassung verwenden denselben Quellpunkt")
         mat=similarity(src,dst,group["metric"])
         # Robust diagnostic fit. All submitted points still count for acceptance.
         if len(src)>3:
@@ -261,7 +294,20 @@ def register(job):
         errors=[]
         for r in refs:
             delta=aligned[r["index"]]-r["target"]
-            errors.append(dict(**r, delta=delta.tolist(),residual=float(np.linalg.norm(delta))))
+            errors.append(dict(**r,source=points[r["index"]].tolist(),alignedM=aligned[r["index"]].tolist(),
+                               delta=delta.tolist(),residual=float(np.linalg.norm(delta))))
+        lines=[]
+        for line in independent:
+            ends=aligned[line["indices"]]
+            length=float(np.linalg.norm(ends[0]-ends[1]))
+            require(length>1e-9,"Kontrollstrecke hat zusammenfallende Endpunkte")
+            lines.append(dict(**line,source=points[line["indices"]].tolist(),endsM=ends.tolist(),
+                              lengthM=length,deltaM=length-line["measured"]))
+        line_max=max((abs(v["deltaM"]) for v in lines),default=0.)
+        def summary(control):
+            norms=np.array([v["residual"] for v in errors if v["check"]==control])
+            return dict(count=len(norms),rmsM=float(np.sqrt(np.mean(norms**2))),
+                        maxM=float(norms.max()),medianM=float(np.median(norms)))
         holdout=max(e["residual"] for e in errors if e["check"])
         fitting=max(e["residual"] for e in errors if not e["check"])
         overlap=None
@@ -271,9 +317,11 @@ def register(job):
             overlap=float(np.mean(dist<max(.05,job["limit"])))
         reports.append(dict(matrix=mat.tolist(),scale=float(np.linalg.norm(mat[:3,0])),
                             overlap=overlap,errors=errors,checkMax=holdout,fitMax=fitting,spreadM=spread.tolist(),
+                            fitSummary=summary(False),checkSummary=summary(True),distances=lines,
+                            limitM=job["limit"],distanceMaxM=line_max if lines else None,
                             median=float(np.median([e["residual"] for e in errors])),
                             p95=float(np.percentile([e["residual"] for e in errors],95)) if len(errors)>=20 else None,
-                            maximum=max(e["residual"] for e in errors)))
+                            maximum=max(fitting,holdout,line_max)))
         clouds.append(aligned)
         ids.append(np.column_stack([np.full(len(points),number),np.arange(len(points))]))
     points=np.concatenate(clouds)
