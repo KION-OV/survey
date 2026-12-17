@@ -93,7 +93,18 @@ class Registration:
 
 
 def stations(path, unit):
-    if path.suffix.lower() == ".e57":
+    if path.suffix.lower() in (".pcd", ".las"):
+        if unit not in ("m", "mm"):
+            raise ValueError("Einheit der Punktwolke wählen")
+        if path.suffix.lower()==".pcd":
+            from pypcd4 import PointCloud
+            cloud=PointCloud.from_path(path)
+            xyz=cloud.numpy(("x","y","z")).astype(float)
+        else:
+            import laspy
+            xyz=laspy.read(path).xyz
+        yield xyz/(1000 if unit=="mm" else 1)
+    elif path.suffix.lower() == ".e57":
         import pye57
         data = pye57.E57(str(path))
         for index in range(data.scan_count):
@@ -146,8 +157,8 @@ def analyze(job):
     reg = Registration()
     rows, scans, files = [], [], []
     for path in map(Path, job["paths"]):
-        if path.suffix.lower() not in (".jpeg", ".jpg", ".mp4", ".xyz", ".e57"):
-            raise ValueError(f"{path.name} · nur JPEG, MP4, E57 oder XYZ")
+        if path.suffix.lower() not in (".jpeg", ".jpg", ".mp4", ".xyz", ".e57", ".pcd", ".las"):
+            raise ValueError(f"{path.name} · nur JPEG, MP4, E57, PCD, LAS oder XYZ")
         if not path.is_file():
             raise ValueError(f"{path.name} fehlt")
         sha = digest(path)
@@ -155,7 +166,7 @@ def analyze(job):
             rows.append(dict(file=path.name, sha=sha, status="Duplikat"))
             continue
         files.append(sha)
-        if path.suffix.lower() in (".xyz", ".e57"):
+        if path.suffix.lower() in (".xyz", ".e57", ".pcd", ".las"):
             for i, points in enumerate(stations(path, job["unit"])):
                 raster, meta = plane(points)
                 scans.append((raster, meta))

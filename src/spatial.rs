@@ -17,6 +17,34 @@ use std::{
 
 type Resultat<T> = Result<T, String>;
 type Task = Arc<Mutex<Option<Resultat<Value>>>>;
+type Stop = Arc<std::sync::atomic::AtomicBool>;
+fn cancel(ui: &mut Ui, root: Id) -> bool {
+    let key = root.with("stop");
+    let flag = ui.data_mut(|d| d.get_temp::<Stop>(key));
+    let ai = flag.is_some();
+    if ui
+        .button(if ai {
+            "KI-Anfrage abbrechen"
+        } else {
+            "Ergebnis verwerfen"
+        })
+        .clicked()
+    {
+        if let Some(flag) = flag {
+            flag.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+        ui.data_mut(|d| {
+            d.remove::<Task>(root);
+            d.remove::<Stop>(key);
+            d.insert_temp(
+                root.with("message"),
+                String::from("Abgebrochen. Keine Änderung übernommen."),
+            );
+        });
+        return true;
+    }
+    false
+}
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Default)]
 struct RefPoint {
     group: usize,
@@ -105,6 +133,8 @@ pub struct Survey {
     origin: String,
     consent: bool,
     unit: String,
+    #[serde(default)]
+    planes: bool,
     paths: Vec<PathBuf>,
     capture: Capture,
     refs: Vec<RefPoint>,
@@ -274,7 +304,29 @@ impl Run {
             let mut f = std::fs::File::open(path).map_err(|e| e.to_string())?;
             let mut hash = Sha256::new();
             std::io::copy(&mut f, &mut hash).map_err(|e| e.to_string())?;
-            seen.insert(format!("{:x}", hash.finalize()));
+            let fingerprint = format!("{:x}", hash.finalize());
+            if let Some(basis) = self
+                .files
+                .iter()
+                .find(|f| f["sha"] == fingerprint)
+                .and_then(|f| f.get("basis"))
+            {
+                let mut name = path.file_stem().ok_or("Dateiname fehlt")?.to_owned();
+                name.push("_polygon_0.json");
+                let sidecar = path.with_file_name(name);
+                if std::fs::metadata(&sidecar)
+                    .map_err(|e| e.to_string())?
+                    .len()
+                    > 65536
+                {
+                    return Err("Ebenenbeschreibung zu groß".into());
+                }
+                let bytes = std::fs::read(sidecar).map_err(|e| e.to_string())?;
+                if basis["sha"] != format!("{:x}", Sha256::digest(bytes)) {
+                    return Err("Ebenenbezug geändert. Neu einpassen.".into());
+                }
+            }
+            seen.insert(fingerprint);
         }
         let wanted = self
             .files
@@ -858,9 +910,17 @@ fn start(ui: &Ui, key: Id, job: Value) {
     let t: Task = Default::default();
     ui.data_mut(|d| d.insert_temp(key, t.clone()));
     let ctx = ui.ctx().clone();
+    let stop = if job["action"] == "ai" {
+        let flag: Stop = Default::default();
+        ui.data_mut(|d| d.insert_temp(key.with("stop"), flag.clone()));
+        Some(flag)
+    } else {
+        None
+    };
     std::thread::spawn(move || {
         let action = job["action"].clone();
-        let res = worker(job).map(|data| json!({"action":action,"value":data}));
+        let res = crate::pilot::controlled_worker(job, stop)
+            .map(|data| json!({"action":action,"value":data}));
         *t.lock().unwrap() = Some(res);
         ctx.request_repaint();
     });
@@ -926,6 +986,12 @@ impl Survey {
         let root = Id::new(("spatial", &p.bezug.digest, &pilot.paths, active));
         if ui.data_mut(|d| d.get_temp::<Task>(root)).is_some() {
             ui.label("Werkzeug läuft …");
+            if ui
+                .data_mut(|d| d.get_temp::<Stop>(root.with("stop")))
+                .is_some()
+            {
+                cancel(ui, root);
+            }
             return;
         }
         let count = pilot.paths.len();
@@ -935,10 +1001,12 @@ impl Survey {
             ctx.data_mut(|d| d.insert_temp(root.with("ai-error"), res.unwrap_or_else(|e| e)))
         };
         ui.collapsing("Astra · lokale KI",|ui|{
- ui.label("Nur lokaler Inferenzserver. Eingabe und numerische Geometrie ohne Dateien, Namen oder Bilder.");
+ ui.label("Lokaler Server · bis zu 50 Sekunden. Nur Frage, Objekttypen, Indizes und Status. Keine vertraulichen Angaben eingeben.");
+ if let Some(msg)=ui.data_mut(|d|d.get_temp::<String>(root.with("message"))){if msg.contains("KI")||msg.contains("Werkzeug")||msg.contains("Abgebrochen"){ui.label(msg);}}
  ui.text_edit_multiline(&mut self.prompt);
  if ui.button("Werkzeug vorschlagen").clicked(){
- let items=self.items.iter().enumerate().map(|(i,x)|json!({"index":i,"kind":x.kind,"geometry":x.geom,"locked":x.locked,"checked":x.checked})).collect::<Vec<_>>();
+ self.proposal=Value::Null;
+ let items=self.items.iter().enumerate().map(|(i,x)|json!({"index":i,"kind":x.kind,"locked":x.locked,"checked":x.checked})).collect::<Vec<_>>();
  launch=Some(json!({"action":"ai","prompt":self.prompt,"items":items,"files":count,"references":self.refs.len()}));
  }
  if !self.proposal.is_null(){
@@ -974,7 +1042,10 @@ impl Survey {
         if let Some(t) = task {
             let result = t.lock().unwrap().take();
             if let Some(res) = result {
-                ui.data_mut(|d| d.remove::<Task>(root));
+                ui.data_mut(|d| {
+                    d.remove::<Task>(root);
+                    d.remove::<Stop>(root.with("stop"));
+                });
                 report(res.and_then(|mut v| {
                     if let Some(image) = v["value"]
                         .as_object_mut()
@@ -990,9 +1061,7 @@ impl Survey {
             } else {
                 ui.spinner();
                 ui.label("Astra verarbeitet die Auswahl lokal …");
-                if ui.button("Ergebnis verwerfen").clicked() {
-                    ui.data_mut(|d| d.remove::<Task>(root));
-                }
+                cancel(ui, root);
                 return;
             }
         }
@@ -1035,14 +1104,30 @@ impl Survey {
         level(ui, p, &mut self.level);
         let origin = self.origin.clone();
         let unit = self.unit.clone();
+        let use_planes = self.planes;
         field(ui, "Herkunft", &mut self.origin);
         ui.horizontal_wrapped(|ui| {
-            ui.label("XYZ");
+            ui.label("XYZ · PCD · LAS");
             for s in ["m", "mm"] {
                 ui.selectable_value(&mut self.unit, s.to_string(), s);
             }
         });
-        if origin != self.origin || unit != self.unit || self.paths != paths {
+        if paths
+            .iter()
+            .any(|f| f.extension().is_some_and(|s| s.eq_ignore_ascii_case("xyz")))
+        {
+            ui.checkbox(
+                &mut self.planes,
+                "XYZ als lokale Ebenen mit zugehöriger _polygon_0.json einpassen",
+            );
+        } else {
+            self.planes = false;
+        }
+        if use_planes != self.planes
+            || origin != self.origin
+            || unit != self.unit
+            || self.paths != paths
+        {
             self.reset_selection();
             self.paths = paths.clone();
         }
@@ -1214,7 +1299,8 @@ impl Survey {
             let mut ok = true;
             if job["action"] == "capture" {
                 ok = self.consent && !self.origin.trim().is_empty() && !paths.is_empty();
-                job = json!({"action":"capture","paths":paths,"unit":self.unit});
+                job =
+                    json!({"action":"capture","paths":paths,"unit":self.unit,"planes":self.planes});
             } else if job["action"] == "fit" {
                 ok = self.consent
                     && !self.capture.groups.is_empty()

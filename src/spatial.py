@@ -44,6 +44,23 @@ def sample(points, count=2000):
     return np.column_stack([ids, points[ids]]).tolist()
 
 
+def projected_plane(path,xyz,unit):
+    # The first point is a point on the fitted plane, not the local UV origin.
+    sidecar=path.with_name(path.stem+"_polygon_0.json")
+    require(sidecar.is_file() and sidecar.stat().st_size<=65536,
+            f"{path.name} · Ebenenbezug _polygon_0.json fehlt oder zu groß")
+    blob=sidecar.read_bytes()
+    meta=json.loads(blob)
+    axes=np.array([meta[k] for k in ("u","v","normal")],dtype=float)
+    require(axes.shape==(3,3) and np.allclose(axes@axes.T,np.eye(3),atol=1e-5)
+            and np.linalg.det(axes)>.999,"Ebenenachsen sind nicht rechtshändig orthonormal")
+    offset=float(meta["offset"])
+    require(abs(np.dot(axes[2],meta["first_point"])-offset)<1e-4,"Ebenenversatz widersprüchlich")
+    shift=axes[2]*offset/(1000 if unit=="mm" else 1)
+    return xyz@axes+shift,dict(file=sidecar.name,sha=hashlib.sha256(blob).hexdigest(),
+                                axes=axes.tolist(),translationM=shift.tolist())
+
+
 def ingest(job):
     files, groups, views, last = [], [], {}, None
     with tempfile.TemporaryDirectory() as tmp:
@@ -51,6 +68,11 @@ def ingest(job):
         folder = root/"views"
         folder.mkdir()
         seen = set()
+        projected=[]
+        spans=[]
+        if job.get("planes"):
+            require(len({Path(p).parent for p in job["paths"] if Path(p).suffix.lower()==".xyz"})==1,
+                    "Für Ebenenbezüge XYZ aus einem gemeinsamen Ordner wählen")
         for filename in job["paths"]:
             p = Path(filename)
             sha = digest(p)
@@ -60,11 +82,18 @@ def ingest(job):
             rec = dict(file=p.name, sha=sha)
             files.append(rec)
             ext = p.suffix.lower()
-            if ext in (".xyz",".e57"):
+            if ext in (".xyz",".e57",".pcd",".las"):
                 rec["unit"] = "m" if ext==".e57" else job["unit"]
                 for i, points in enumerate(stations(p,job["unit"])):
                     size = np.linalg.norm(np.ptp(points,axis=0))
                     require(.05<size<2000, f"{p.name} · Einheit oder Ausreißer prüfen")
+                    if ext==".xyz" and job.get("planes"):
+                        world,basis=projected_plane(p,points,job["unit"])
+                        rec["basis"]=basis
+                        start=sum(len(q) for q in projected)
+                        spans.append(dict(first=start,end=start+len(world),source=sha,basis=basis))
+                        projected.append(world)
+                        continue
                     groups.append(dict(source=sha, station=i, key=store_cloud(points), metric=True,
                                        size=len(points), sample=sample(points)))
             elif ext in (".jpg",".jpeg",".mp4"):
@@ -92,8 +121,12 @@ def ingest(job):
                     (folder/name).write_bytes(cv.imencode(".jpg",im,[cv.IMWRITE_JPEG_QUALITY,96])[1].tobytes())
                 require(any(m.get("view") for m in rec["observations"]) or ext!=".mp4","Video ohne scharfes Bild")
             else:
-                raise ValueError(f"{p.name} · JPEG, MP4, E57 oder XYZ wählen")
+                raise ValueError(f"{p.name} · JPEG, MP4, E57, PCD, LAS oder XYZ wählen")
             require(digest(p)==sha,"Quelle wurde während der Auswertung verändert")
+        if projected:
+            world=np.concatenate(projected)
+            groups.append(dict(planes=spans,key=store_cloud(world),metric=True,
+                               size=len(world),sample=sample(world)))
         if any("observations" in r for r in files):
             require(len(views)>=3,"Mindestens drei scharfe, versetzte Aufnahmen erforderlich")
             exe=os.environ.get("SURVEY_SFM_PYTHON",str(Path(sys.executable).parents[2]/"venv"/"Scripts"/"python.exe"))
@@ -122,6 +155,10 @@ def observe(job):
     group=job["group"]
     xyz=read_cloud(group["key"])[job["point"]]
     result=dict(original=xyz.tolist(),index=job["point"],source=group.get("source"))
+    for span in group.get("planes",[]):
+        if span["first"]<=job["point"]<span["end"]:
+            result["source"]=span["source"]
+            result["fileIndex"]=job["point"]-span["first"]
     if "tracks" in group:
         flat=read_cloud(group["tracks"]).ravel()
         tracks=flat[:len(flat)//4*4].reshape(-1,4)
@@ -226,7 +263,18 @@ def register(job):
         require(keep.sum()>=30,"Zu wenige Punkte im gewählten Bereich")
         points,indices=points[keep],indices[keep]
     passed=all(r["maximum"]<=job["limit"] for r in reports)
-    candidates=segment(points,indices,job["resolution"]) if passed else []
+    candidates=[]
+    if passed:
+        if len(job["groups"])==1 and job["groups"][0].get("planes"):
+            # Preserve the measured extent of each face at intersecting edges.
+            for span in job["groups"][0]["planes"]:
+                mask=(indices[:,1]>=span["first"])&(indices[:,1]<span["end"])
+                detected=face_candidate(points[mask],indices[mask],job["resolution"],
+                                        span,np.array(reports[0]["matrix"]))
+                if detected:
+                    candidates.append(detected)
+        else:
+            candidates=segment(points,indices,job["resolution"])
     return dict(registration=reports,passed=passed,items=candidates,preview=sample(points,3500))
 
 
@@ -245,6 +293,42 @@ def gaps(x,z,width,height,eps):
         if i>0 and i+w<nx and j+h<nz and min(w,h)*step>.25 and area>.72*w*h:
             holes.append([i*step,j*step,w*step,h*step])
     return holes
+
+
+def face_candidate(points,refs,eps,span,matrix):
+    # A segmented plane already has a measured normal. Do not lose reveals and edge
+    # observations by fitting another strip of fixed depth to these points.
+    if len(points)<30:
+        return None
+    basis=span["basis"]
+    axes=np.asarray(basis["axes"])@matrix[:3,:3].T
+    normal=axes[2]
+    base=transform(np.asarray(basis["translationM"]),matrix)
+    slab=abs(normal[2])>np.cos(np.deg2rad(3))
+    if not slab and abs(normal[2])>np.sin(np.deg2rad(3)):
+        return None
+    horizontal=axes[0].copy() if slab else np.cross([0,0,1],normal)
+    horizontal[2]=0
+    horizontal/=np.linalg.norm(horizontal)
+    if np.dot(horizontal,axes[0])<0:
+        horizontal*=-1
+    vertical=np.cross(normal,horizontal)
+    if not slab and vertical[2]<0:
+        vertical*=-1
+    relative=points-base
+    x,z=relative@horizontal,relative@vertical
+    origin=base+x.min()*horizontal+z.min()*vertical
+    w,h=float(np.ptp(x)),float(np.ptp(z))
+    if min(w,h)<.35:
+        return None
+    holes=[] if slab else gaps(x-x.min(),z-z.min(),w,h,eps)
+    residual=np.abs(relative@normal)
+    return dict(kind="Decke" if slab else "Wand",geom=[*origin,
+                float(np.degrees(np.arctan2(horizontal[1],horizontal[0]))),w,h,0.],
+                holes=holes,error=float(np.percentile(residual,95)),
+                evidence=[dict(group=int(refs[0,0]),source=span["source"],count=len(points),
+                               indices=refs[:32,1].tolist(),normal=normal.tolist(),
+                               tiltDeg=float(np.degrees(np.arccos(np.clip(abs(normal[2] if slab else vertical[2]),0,1)))))])
 
 
 def segment(points,refs,eps):
@@ -289,6 +373,13 @@ def segment(points,refs,eps):
             left,bottom=u[part].min(),v[part].min()
             w,h=np.ptp(u[part]),np.ptp(v[part])
             if min(w,h)<.35:
+                continue
+            # Reject lines, isolated strips and sparse remnants of already extracted planes.
+            grid=np.histogram2d(u[part],v[part],bins=(12,10))[0]
+            occupied=grid>=max(1,len(part)/2400)
+            if occupied.mean()<.30 or np.count_nonzero(occupied.any(axis=0))<6:
+                continue
+            if len(points)>10000 and len(part)<max(90,min(1200,.002*len(points))):
                 continue
             base=center[:2]+left*axis+(bottom*yaxis if slab else 0)
             z=center[2] if slab else bottom
@@ -367,38 +458,5 @@ def export_model(job):
     return dict(text=text,ids=mapping)
 
 
-def assistant(job):
-    import http.client
-    model=os.environ.get("SURVEY_AI_MODEL","").strip()
-    require(model,"SURVEY_AI_MODEL und lokalen OpenAI-kompatiblen Inferenzserver einrichten")
-    port=int(os.environ.get("SURVEY_AI_PORT","11434"))
-    conn=http.client.HTTPConnection("127.0.0.1",port,timeout=90)
-    tools=[]
-    for name,description in [("select","Bauteil anzeigen"),("resurvey","Gezielte Nachaufnahme mit Begründung"),
-                             ("correct","Nur eine vom Nutzer ausdrücklich bezifferte Korrektur vorschlagen"),
-                             ("reconstruct","Auswahl räumlich auswerten"),("register","Einpassen und Bauteile erkennen")]:
-        properties={"reason":{"type":"string"}}
-        if name=="correct":
-            properties.update(field={"type":"string","enum":["X","Y","Z","Winkel","Breite","Höhe","Dicke"]},
-                              value={"type":"number"})
-        if name in ("select","correct","resurvey"):
-            properties["index"]={"type":"integer"}
-        tools.append(dict(type="function",function=dict(name=name,description=description,
-                     parameters=dict(type="object",properties=properties,required=list(properties)))))
-    data=dict(model=model,temperature=0,tools=tools,messages=[
-        dict(role="system",content="Du bist Astra. Verwende genau ein Werkzeug. Maße in Meter, Winkel in Grad. Indizes ab null. Keine Maße schätzen. Begründe knapp auf Deutsch."),
-        dict(role="user",content=json.dumps(job,ensure_ascii=False))])
-    conn.request("POST","/v1/chat/completions",json.dumps(data),{"Content-Type":"application/json"})
-    response=conn.getresponse()
-    require(response.status==200,f"Lokale KI meldet HTTP {response.status}")
-    message=json.loads(response.read(256000))["choices"][0]["message"]
-    calls=message.get("tool_calls",[])
-    require(len(calls)==1,"Modell lieferte keinen eindeutigen Werkzeugvorschlag")
-    call=calls[0]["function"]
-    args=call["arguments"]
-    return dict(tool=call["name"],args=json.loads(args) if isinstance(args,str) else args)
-
-
 def spatial(job):
-    return {"capture":ingest,"fit":register,"observe":observe,"ifc":export_model,
-            "ai":assistant}[job["action"]](job)
+    return {"capture":ingest,"fit":register,"observe":observe,"ifc":export_model}[job["action"]](job)

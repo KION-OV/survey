@@ -47,6 +47,12 @@ type Answer = Result<Value, String>;
 type Task = Arc<Mutex<Option<Answer>>>;
 
 pub(crate) fn worker(job: Value) -> Answer {
+    controlled_worker(job, None)
+}
+pub(crate) fn controlled_worker(
+    job: Value,
+    stop: Option<Arc<std::sync::atomic::AtomicBool>>,
+) -> Answer {
     let python = std::env::var_os("SURVEY_PYTHON")
         .map(PathBuf::from)
         .unwrap_or_else(|| {
@@ -64,7 +70,8 @@ pub(crate) fn worker(job: Value) -> Answer {
         use std::os::windows::process::CommandExt;
         cmd.creation_flags(0x08000000);
     }
-    let job = if job.get("action").is_some() {
+    let ai = job["action"] == "ai";
+    let job = if !ai && job.get("action").is_some() {
         json!([
             include_str!("pilot.py"),
             include_str!("spatial.py"),
@@ -74,9 +81,11 @@ pub(crate) fn worker(job: Value) -> Answer {
     } else {
         job
     };
-    let code = if job.is_array() {
+    let code = if ai {
+        include_str!("astra.py")
+    } else if job.is_array() {
         r#"import sys,json
-base,spatial_code,SFM,job=json.loads(sys.stdin.buffer.read())
+base,spatial_code,SFM,job=json.loads(sys.stdin.buffer.readline())
 __name__="survey"
 try:
  exec(base)
@@ -94,13 +103,41 @@ except Exception as error:
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|e| format!("Lokales Fotowerkzeug fehlt · SURVEY_PYTHON prüfen. {e}"))?;
-    child
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(job.to_string().as_bytes())
-        .map_err(|e| e.to_string())?;
-    let out = child.wait_with_output().map_err(|e| e.to_string())?;
+    let mut pipe = child.stdin.take().unwrap();
+    writeln!(pipe, "{job}").map_err(|e| e.to_string())?;
+
+    let out = if ai {
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = tx.send(child.wait_with_output());
+        });
+        let since = std::time::Instant::now();
+        loop {
+            if stop
+                .as_ref()
+                .is_some_and(|s| s.load(std::sync::atomic::Ordering::Relaxed))
+            {
+                return Err("KI-Anfrage abgebrochen.".into());
+            }
+            if since.elapsed().as_secs() >= 50 {
+                return Err(
+                    "Zeitlimit für lokale KI erreicht. Auslastung prüfen und erneut versuchen."
+                        .into(),
+                );
+            }
+            match rx.recv_timeout(std::time::Duration::from_millis(100)) {
+                Ok(result) => break result,
+                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                    return Err("Lokaler KI-Prozess beendet.".into())
+                }
+                Err(_) => (),
+            }
+        }
+    } else {
+        drop(pipe);
+        child.wait_with_output()
+    }
+    .map_err(|e| e.to_string())?;
     let v: Value = serde_json::from_slice(&out.stdout)
         .map_err(|_| String::from_utf8_lossy(&out.stderr).to_string())?;
     if let Some(e) = v["error"].as_str() {
@@ -374,7 +411,7 @@ impl Pilot {
             "Einwilligung für diese lokale Verarbeitung liegt vor",
         );
         ui.horizontal_wrapped(|ui| {
-            ui.label("XYZ");
+            ui.label("XYZ · PCD · LAS");
             for s in ["m", "mm"] {
                 ui.selectable_value(&mut self.unit, s.into(), s);
             }

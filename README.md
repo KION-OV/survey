@@ -26,7 +26,7 @@ Ziehe zum Beispiel eine JPEG-, eine MP4- und eine E57-Datei gemeinsam ins Fenste
 
 **Eigene Aufnahmen**
 
-Nach dem Öffnen des PLAN-Stands unter Aufnahmen das räumliche Aufmaß wählen. Die [lokalen Werkzeuge](docs/Aufmass.md) verarbeiten JPEG, MP4, E57 und XYZ. Für eine frontal zugeschnittene Wand gibt es zusätzlich die [Einzelansicht](docs/Wandpilot.md). Startbild und Beispielmaße sind synthetisch.
+Nach dem Öffnen des PLAN-Stands unter Aufnahmen das räumliche Aufmaß wählen. Die [lokalen Werkzeuge](docs/Aufmass.md) verarbeiten JPEG, MP4, E57, PCD, LAS und XYZ. Für eine frontal zugeschnittene Wand gibt es zusätzlich die [Einzelansicht](docs/Wandpilot.md). Startbild und Beispielmaße sind synthetisch.
 
 Astra trennt die lokale regelbasierte Schnellprüfung von der optionalen KI-Anbindung an einen lokalen Inferenzserver. Werkzeugvorschläge prüfen und vor dem Anwenden korrigieren. Die App verschickt keine Nachrichten.
 
