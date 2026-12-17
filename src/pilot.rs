@@ -119,7 +119,7 @@ except Exception as error:
             {
                 return Err("KI-Anfrage abgebrochen.".into());
             }
-            if since.elapsed().as_secs() >= 50 {
+            if since.elapsed().as_secs() >= 165 {
                 return Err(
                     "Zeitlimit für lokale KI erreicht. Auslastung prüfen und erneut versuchen."
                         .into(),
@@ -523,8 +523,8 @@ impl Pilot {
         );
         input(ui, "Wandkennung", &mut self.object);
         ui.horizontal_wrapped(|ui| {
-            for level in &p.ebenen {
-                ui.selectable_value(&mut self.level, level.clone(), level);
+            for (i, level) in p.ebenen.iter().enumerate() {
+                ui.selectable_value(&mut self.level, level.clone(), p.ebenentext(i));
             }
         });
         ui.checkbox(&mut self.lock, "Öffnung bei Nachaufnahme fixieren");

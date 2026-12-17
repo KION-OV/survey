@@ -24,11 +24,12 @@ impl Ansicht {
             ui.selectable_value(&mut self.liste, false, "Grundriss");
             ui.selectable_value(&mut self.liste, true, "Objekte");
             ComboBox::from_id_salt("geschoss")
-                .width(97.)
-                .selected_text(&p.ebenen[p.aktiv])
+                .width(180.)
+                .selected_text(p.ebenentext(p.aktiv))
                 .show_ui(ui, |ui| {
-                    for (i, s) in p.ebenen.iter().enumerate() {
-                        if ui.selectable_value(&mut p.aktiv, i, s).changed() {
+                    for i in 0..p.ebenen.len() {
+                        let label = p.ebenentext(i);
+                        if ui.selectable_value(&mut p.aktiv, i, label).changed() {
                             self.zoom = 1.;
                             self.verschiebung = Vec2::ZERO;
                             *wahl = p
@@ -59,6 +60,30 @@ impl Ansicht {
             .filter(|v| v.geschoss == p.aktiv)
             .collect::<Vec<_>>();
         let count = idx.len();
+        let floor = p.hoehen.geschosse.get(p.aktiv);
+        let mut contours = Vec::new();
+        if let Some(e) = floor {
+            if let Some(plate) = &e.plate {
+                contours.push((&plate.outline, TEAL));
+            }
+            for hole in &e.holes {
+                contours.push((hole, WARNUNG));
+            }
+            if p.aktiv + 1 == p.ebenen.len() {
+                if let Some(roof) = &p.hoehen.dach {
+                    contours.push((&roof.outline, SUB));
+                }
+            }
+        }
+        contours.retain(|(line, _)| {
+            line.len() >= 3
+                && line
+                    .iter()
+                    .all(|q| q.x.abs() <= 100000. && q.y.abs() <= 100000.)
+        });
+        if !self.liste && !contours.is_empty() {
+            ui.label("PLAN · Platte in Türkis, Treppenöffnungen in Orange, Dachplatte in Grau");
+        }
         if self.liste {
             ui.add(
                 TextEdit::singleline(&mut self.suchtext)
@@ -96,7 +121,7 @@ impl Ansicht {
                         }
                     }
                 });
-        } else if count == 0 {
+        } else if count == 0 && contours.is_empty() {
             ui.label("Dieses Geschoss enthält keine lesbaren Zeichenobjekte.");
         } else {
             let (pen, r, a) = flaeche(
@@ -113,6 +138,11 @@ impl Ansicht {
                 extent.extend_with(xy(v.a));
                 extent.extend_with(xy(v.b));
             }
+            for (line, _) in &contours {
+                for point in *line {
+                    extent.extend_with(xy(*point));
+                }
+            }
             let scale = ((r.width() - 28.) / extent.width().max(1.))
                 .min((r.height() - 28.) / extent.height().max(1.))
                 * self.zoom;
@@ -120,6 +150,12 @@ impl Ansicht {
                 .verschiebung
                 .clamp(-r.size() * self.zoom, r.size() * self.zoom);
             let at = |p: Pt| r.center() + self.verschiebung + (xy(p) - extent.center()) * scale;
+            for (line, color) in contours {
+                pen.add(Shape::closed_line(
+                    line.iter().copied().map(at).collect(),
+                    Stroke::new(1.3_f32, color),
+                ));
+            }
             let pick = a.interact_pointer_pos().filter(|_| a.clicked());
             let mut best = 11.;
             let mut next = None;

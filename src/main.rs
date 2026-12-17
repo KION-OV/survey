@@ -71,7 +71,7 @@ fn main() -> Result<(), String> {
         println!(
             "{}",
             serde_json::json!({"module":profil::ID,"plan":quelle.bezug,"levels":quelle.ebenen.len(),"objects":quelle.teile.len(),
-            "summary":(!quelle.bezug.beispiel).then(||serde_json::json!({"columns":auswertung::SPALTEN,"levels":auswertung::gruppieren(&quelle)})),"hint":fach::pruefe(&quelle),"preview":quelle.bezug.beispiel.then(||d.empfehlung())})
+            "summary":(!quelle.bezug.beispiel).then(||serde_json::json!({"columns":auswertung::SPALTEN,"levels":auswertung::gruppieren(&quelle),"elevationsM":quelle.hoehen.geschosse.iter().map(|g|g.z).collect::<Vec<_>>(),"stairOpenings":quelle.hoehen.geschosse.iter().map(|g|g.holes.len()).collect::<Vec<_>>(),"levelIssue":quelle.hoehen.zuordnung})),"hint":fach::pruefe(&quelle),"preview":quelle.bezug.beispiel.then(||d.empfehlung())})
         );
         return Ok(());
     }

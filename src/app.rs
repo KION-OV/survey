@@ -66,6 +66,7 @@ struct Suche {
     focus: Option<Id>,
 }
 pub struct App {
+    dialog: crate::spatial::dialog::Dialog,
     ui: Workspace,
     menu: Menu,
     grat: bool,
@@ -129,6 +130,7 @@ impl App {
             basis.fach.sichten(std::iter::empty())
         }
         Self {
+            dialog: Default::default(),
             ui: Workspace::new(c),
             menu,
             grat,
@@ -240,6 +242,7 @@ impl App {
         };
         self.wahl = startziel(&p);
         self.plan = p;
+        self.dialog = Default::default();
         self.stand = Stand::default();
         if !self.plan.bezug.beispiel {
             self.stand.fach.sichten(std::iter::empty())
@@ -315,6 +318,7 @@ impl App {
             },
             Datei::Entwurf => match entwurf::lesen(path, &self.plan) {
                 Ok(s) => {
+                    self.dialog = Default::default();
                     self.stand = s.clone();
                     self.gesichert = s;
                     self.historie.clear();
@@ -745,7 +749,7 @@ impl App {
         } else if let Some(v) = self.auswahl() {
             ui.label(title(&v.art, 20.));
             ui.label(txt(&v.token));
-            textzeile(ui, "Ebene", &self.plan.ebenen[v.geschoss]);
+            textzeile(ui, "Ebene", &self.plan.ebenentext(v.geschoss));
             if v.laenge() > 0. && v.art != "Decke" {
                 textzeile(ui, "Länge", &format!("{} m", zahl(v.laenge(), 3)));
             }
@@ -796,7 +800,7 @@ impl App {
                 }
             }
             ui.label(title("Astra", 19.));
-            ui.label(txt("Lokale Regeln"));
+            ui.label(txt("Schnellprüfung · lokale Regeln"));
         });
         let frage = if demo {
             AUFTRAG
@@ -818,13 +822,36 @@ impl App {
         };
         ui.add_space(3.);
         ui.label(&hint);
-        if demo {
-            let alt = self.stand.clone();
-            self.stand.fach.ai(ui, &self.plan);
-            if alt != self.stand {
-                self.stand.vorschlag = None;
-                self.merke(alt, "Astra · Werkzeug");
+        let last = self.historie.last().map(|s| s.titel.as_str());
+        let action = self
+            .dialog
+            .ui(ui, &self.plan, &self.stand.fach, self.wahl.as_deref(), last);
+        use crate::spatial::dialog::Action;
+        match action {
+            Some(Action::Undo) => self.rueck(false),
+            Some(Action::Import) => {
+                #[cfg(windows)]
+                if let Some(files) = rfd::FileDialog::new()
+                    .set_title("Aufnahmen für Scan-to-BIM")
+                    .pick_files()
+                {
+                    if !files.is_empty() {
+                        let alt = self.stand.clone();
+                        self.stand.fach.sichten(files.iter().map(|p| p.as_path()));
+                        self.stand.fach.survey.detail = false;
+                        self.merke(alt, "Aufnahmen sichten");
+                    }
+                }
+                self.weg(Seite::Arbeit);
             }
+            Some(Action::Apply(next)) => {
+                let alt = self.stand.clone();
+                self.stand.fach.survey = *next;
+                self.stand.vorschlag = None;
+                self.merke(alt, "Astra · Aufmaß");
+                self.weg(Seite::Arbeit);
+            }
+            None => (),
         }
         ui.add_space(4.);
         if primary(
@@ -868,7 +895,7 @@ impl App {
             ui.label(txt(t));
         }
         ui.label(txt(
-            "Die Schnellprüfung nutzt lokale Regeln. Für KI-Werkzeuge öffne „Astra · lokale KI“ in dieser Leiste beim räumlichen Aufmaß.",
+            "Die Schnellprüfung nutzt lokale Regeln. Das Gespräch verwendet das lokale Sprachmodell.",
         ));
         ui.separator();
         ui.add_space(3.);

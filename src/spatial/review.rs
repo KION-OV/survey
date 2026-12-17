@@ -726,3 +726,110 @@ pub(super) fn inspection(ui: &mut Ui, item: &mut Item) -> bool {
     }
     false
 }
+
+pub(super) fn levels(ui: &mut Ui, p: &Plan, name: &str) {
+    if p.bezug.beispiel {
+        return;
+    }
+    if let Some(err) = &p.hoehen.zuordnung {
+        ui.colored_label(crate::design::WARNUNG, err);
+    }
+    if let Some(e) = p.ebene(name) {
+        ui.collapsing("PLAN · Höhen und Platten", |ui| {
+            let m = |v: Option<f64>| v.map_or_else(|| "offen".into(), |x| format!("{x:.3} m"));
+            ui.label(format!(
+                "{} · OK Fertigfußboden {} · lichte Höhe {}",
+                name,
+                m(e.z),
+                m(e.clear)
+            ));
+            if let Some(id) = &e.storey {
+                ui.label(format!("Geschoss · {id}"));
+            }
+            if let Some(plate) = &e.plate {
+                ui.label(format!(
+                    "Platte {} · {} · Aufbau {} · {} · Unterkante {} · {} Treppenöffnungen",
+                    e.slab.as_deref().unwrap_or(""),
+                    m(plate.slab),
+                    e.covering.as_deref().unwrap_or(""),
+                    m(plate.finish),
+                    m(e.z.zip(plate.tiefe()).map(|(z, d)| z - d)),
+                    e.holes.len()
+                ));
+            }
+            if let (Some(last), Some(roof)) = (p.hoehen.geschosse.last(), &p.hoehen.dach) {
+                let bottom = last.z.zip(last.clear).map(|(z, h)| z + h);
+                ui.label(format!(
+                    "Dachplatte {} · Unterkante {} · Oberkante {}",
+                    p.hoehen.dach_token.as_deref().unwrap_or(""),
+                    m(bottom),
+                    m(bottom.zip(roof.tiefe()).map(|(z, d)| z + d))
+                ));
+            }
+            for (label, z) in &p.hoehen.arbeit {
+                ui.label(format!("Arbeitsebene {label} · {}", m(*z)));
+            }
+        });
+    } else if !name.is_empty() {
+        ui.label("Geschoss fehlt oder ist mehrdeutig.");
+    }
+}
+pub(super) fn residual(ui: &mut Ui, label: &str, z: f64, base: f64) {
+    let t = format!("{label} · Z {z:+.4} m · Δ {:+.2} mm", (z - base) * 1000.);
+    if (z - base).abs() > 0.001 {
+        ui.colored_label(crate::design::WARNUNG, t);
+    } else {
+        ui.label(t);
+    }
+}
+pub(super) fn check_height(i: &Item, p: &Plan) -> Resultat<()> {
+    if p.bezug.beispiel {
+        return Ok(());
+    }
+    if let Some(err) = &p.hoehen.zuordnung {
+        return Err(err.clone());
+    }
+    let e = p.ebene(&i.level).ok_or("PLAN-Geschoss nicht eindeutig")?;
+    if i.kind == "Wand" {
+        p.wandbezug(&i.level, i.geom[2], i.geom[5])?;
+        if e.z.is_some_and(|z| (i.source.geom[2] - z).abs() > 0.001)
+            && i.proof.alignment.trim().is_empty()
+        {
+            return Err(
+                "Eingepasster Fußpunkt weicht ab. Höhenkorrektur unter Kantenprüfung belegen."
+                    .into(),
+            );
+        }
+    }
+    Ok(())
+}
+pub(super) fn height(ui: &mut Ui, i: &Item, p: &Plan) {
+    if p.bezug.beispiel {
+        return;
+    }
+    if let Some(e) = p.ebene(&i.level) {
+        if let Some(z) = e.z {
+            if i.kind == "Wand" {
+                ui.label(format!(
+                    "PLAN · {} · OK Fertigfußboden {z:+.3} m · maximal 1 mm Abweichung",
+                    i.level
+                ));
+                residual(ui, "Eingepasst", i.source.geom[2], z);
+                for (key, d) in i.supplements.iter().chain(&i.pending) {
+                    residual(
+                        ui,
+                        &format!("Zusatzmessung {}", key.chars().take(8).collect::<String>()),
+                        d.geom[2],
+                        z,
+                    );
+                }
+                residual(ui, "Entwurf", i.geom[2], z);
+            } else if let Some(d) = e.plate.as_ref().and_then(|plate| plate.tiefe()) {
+                ui.label(format!("UK Geschossplatte {:+.3} m · gemessene Fläche {:+.3} m. Bezug vor Übernahme klären.",z-d,i.source.geom[2]));
+            }
+        }
+    }
+    if let Err(msg) = check_height(i, p) {
+        ui.colored_label(crate::design::WARNUNG, format!("PLAN gesperrt · {msg}"));
+    }
+}

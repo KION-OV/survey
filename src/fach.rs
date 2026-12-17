@@ -21,8 +21,8 @@ pub struct Fach {
     #[serde(default)]
     pub(crate) survey: crate::spatial::Survey,
     anzahl: [usize; 3],
-    aktiv: [bool; 3],
-    lokal: bool,
+    pub(crate) aktiv: [bool; 3],
+    pub(crate) lokal: bool,
     weitere: usize,
     kontrolle: i32,
     modell: i32,
@@ -46,11 +46,6 @@ impl Default for Fach {
     }
 }
 impl Fach {
-    pub fn ai(&mut self, ui: &mut Ui, p: &Plan) {
-        if self.spatial() {
-            self.survey.ai(ui, p, &self.pilot, self.aktiv);
-        }
-    }
     fn spatial(&self) -> bool {
         self.lokal && !self.survey.detail
     }

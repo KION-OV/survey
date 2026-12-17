@@ -1,6 +1,8 @@
 //! Eingaben kommen entweder aus dem mitgelieferten Teststand oder aus genau einer .kplan.
 //! Das Original wird nie als Fachentwurf verwendet oder verändert.
+mod hoehen;
 use crate::kplan;
+use hoehen::*;
 use serde::{Deserialize, Serialize};
 use std::{
     path::Path,
@@ -13,7 +15,7 @@ pub struct Bezug {
     pub digest: String,
     pub beispiel: bool,
 }
-#[derive(Clone, Copy, Debug, Default, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize)]
 pub struct Pt {
     pub x: f64,
     pub y: f64,
@@ -43,12 +45,15 @@ pub struct Plan {
     pub bezug: Bezug,
     pub teile: Vec<Bauteil>,
     pub ebenen: Vec<String>,
+    pub hoehen: Hoehen,
     pub aktiv: usize,
 }
 #[derive(Deserialize)]
 struct Header {
     book: Book,
     levels: Vec<Vec<u32>>,
+    #[serde(default)]
+    other: Vec<Eintrag>,
 }
 #[derive(Deserialize)]
 struct Book {
@@ -67,11 +72,20 @@ struct Haus {
     active: usize,
     #[serde(default)]
     datum: Datum,
+    #[serde(default)]
+    levels: Vec<Stock>,
+    roof: Option<Platte>,
+    #[serde(default)]
+    stairs: Vec<Treppe>,
 }
 #[derive(Deserialize, Default)]
 struct Datum {
     #[serde(default)]
     ground: usize,
+    #[serde(default)]
+    offset: f64,
+    #[serde(default)]
+    planes: Vec<Arbeitsebene>,
     #[serde(default)]
     names: std::collections::BTreeMap<usize, String>,
 }
@@ -160,6 +174,7 @@ impl Plan {
             teile,
             ebenen: vec!["EG".into(), "1. OG".into()],
             aktiv: 0,
+            hoehen: Default::default(),
         }
     }
     pub fn oeffnen(path: &Path, stop: &AtomicBool) -> Result<Self, String> {
@@ -170,14 +185,14 @@ impl Plan {
         if !(1..=512).contains(&n) || h.book.meta.uid.trim().is_empty() {
             return Err("Projekt- oder Geschosskennung fehlt.".into());
         }
-        let (aktiv, datum) = h
-            .book
-            .house
-            .map(|b| (b.active, b.datum))
-            .unwrap_or_default();
+        let haus = h.book.house.as_ref();
+        let fallback = Datum::default();
+        let aktiv = haus.map_or(0, |b| b.active);
+        let datum = haus.map_or(&fallback, |b| &b.datum);
         if aktiv >= n || datum.ground >= n {
             return Err("Unbekanntes aktives Geschoss.".into());
         }
+        let hoehen = Hoehen::lesen(&h, bild.rows.keys().map(String::as_str))?;
         let ebenen = (0..n)
             .map(|i| {
                 datum
@@ -255,6 +270,7 @@ impl Plan {
                 beispiel: false,
             },
             ebenen,
+            hoehen,
             aktiv,
             teile,
         })

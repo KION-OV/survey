@@ -1,4 +1,5 @@
 //! Räumliches Aufmaß. Messläufe bleiben getrennt von bearbeitbaren Objekten.
+pub(crate) mod dialog;
 mod review;
 use crate::{
     pilot::{worker, Pilot},
@@ -215,6 +216,11 @@ fn bind(p: &Plan) -> Resultat<Value> {
         let s = token.as_str().ok_or("Fokus ungültig")?;
         if p.teile.iter().filter(|o| o.token == s).count()
             + p.ebenen.iter().filter(|l| *l == s).count()
+            + p.hoehen
+                .geschosse
+                .iter()
+                .filter(|e| e.storey.as_deref() == Some(s))
+                .count()
             != 1
         {
             return Err(format!("Fokus {s} nicht eindeutig in PLAN"));
@@ -635,6 +641,9 @@ impl Survey {
             }
         }
         for i in selected {
+            if !ifc {
+                review::check_height(i, p).map_err(|e| format!("{} · {e}", i.id))?;
+            }
             i.valid(p, ifc).map_err(|e| format!("{} · {e}", i.id))?;
             if !ids.insert(i.id.clone()) || (!i.target.is_empty() && !targets.insert(&i.target)) {
                 return Err("Doppelter Objektbezug.".into());
@@ -663,6 +672,17 @@ impl Survey {
                 runs.insert(run_id.clone(), v);
             }
             let mut value = serde_json::to_value(i).unwrap();
+            if !ifc {
+                if let Some(e) = p.ebene(&i.level) {
+                    value["levelReference"] = json!({"storey":e.storey,"slab":e.slab,"covering":e.covering,"finishedFloorM":e.z,"clearM":e.clear});
+                    if i.kind == "Wand" {
+                        value["levelReference"]["footResidualM"] =
+                            json!(e.z.map(|z| i.geom[2] - z));
+                        value["levelReference"]["measuredFootResidualM"] =
+                            json!(e.z.map(|z| i.source.geom[2] - z));
+                    }
+                }
+            }
             let t = i.geom[6];
             value["controlResidualsM"] = json!([
                 i.geom[4] - i.proof.measured[0],
@@ -826,14 +846,22 @@ fn number(ui: &mut Ui, label: &str, v: &mut f64) {
 }
 fn level(ui: &mut Ui, p: &Plan, value: &mut String) {
     ComboBox::from_label("Geschoss")
-        .selected_text(if value.is_empty() {
-            "auswählen"
-        } else {
-            value.as_str()
-        })
+        .selected_text(
+            p.ebenen
+                .iter()
+                .position(|name| name == value)
+                .map(|ix| p.ebenentext(ix))
+                .unwrap_or_else(|| {
+                    if value.is_empty() {
+                        "auswählen".to_string()
+                    } else {
+                        format!("{value} · Bezug fehlt")
+                    }
+                }),
+        )
         .show_ui(ui, |ui| {
-            for name in &p.ebenen {
-                ui.selectable_value(value, name.clone(), name);
+            for (ix, name) in p.ebenen.iter().enumerate() {
+                ui.selectable_value(value, name.clone(), p.ebenentext(ix));
             }
         });
 }
@@ -1173,6 +1201,7 @@ fn item_editor(ui: &mut Ui, p: &Plan, item: &mut Item) -> Option<String> {
     if before != *item {
         item.changed()
     }
+    review::height(ui, item, p);
     review::controls(ui, item);
     ui.label("Messauftrag für die Nachaufnahme");
     ui.text_edit_multiline(&mut item.note);
@@ -1188,6 +1217,7 @@ fn item_editor(ui: &mut Ui, p: &Plan, item: &mut Item) -> Option<String> {
             }
         });
     }
+    dialog::viewpoint(ui, item);
     field(ui, "Messbeleg und Korrekturgrund", &mut item.witness);
     ui.checkbox(&mut item.checked, "Abmessungen, Lage und Sperren geprüft");
     match item.valid(p, false) {
@@ -1226,63 +1256,6 @@ fn start(ui: &Ui, key: Id, job: Value) {
     });
 }
 impl Survey {
-    fn ai_context(&self) -> String {
-        sha(&(
-            &self.items,
-            &self.prompt,
-            &self.refs,
-            &self.paths,
-            &self.area,
-            &self.level,
-            &self.follow,
-            self.selected,
-            self.consent,
-            self.bounds,
-            self.crop,
-            self.limit,
-            self.resolution,
-            self.window,
-            &self.unit,
-            self.planes,
-        ))
-    }
-    fn tool(&mut self) -> Resultat<Option<String>> {
-        if self.proposal["context"] != self.ai_context() {
-            return Err("Auswahl verändert. Vorschlag aktualisieren.".into());
-        }
-        let a = &self.proposal["args"];
-        let tool = self.proposal["tool"].as_str().ok_or("Werkzeug fehlt")?;
-        if matches!(tool, "capture" | "reconstruct" | "register") {
-            return Ok(Some(tool.into()));
-        }
-        let index = a["index"].as_u64().ok_or("Auswahl fehlt")? as usize;
-        let item = self.items.get_mut(index).ok_or("Bauteil fehlt")?;
-        match tool {
-            "select" => (),
-            "turn" => {
-                if !review::can_turn(item) {
-                    return Err("Dicke, Sichtlücken und Sperren prüfen.".into());
-                }
-                review::turn(item)
-            }
-            "resurvey" => {
-                item.plan_shot();
-                item.note = a["reason"].as_str().ok_or("Begründung fehlt")?.into();
-                self.level = item.level.clone();
-                self.follow = item.id.clone();
-            }
-            "correct" => {
-                let axis = LABELS
-                    .iter()
-                    .position(|k| a["field"] == *k)
-                    .ok_or("Feld fehlt")?;
-                item.set(axis, a["value"].as_f64().ok_or("Maß fehlt")?)?;
-            }
-            _ => return Err("Unbekanntes Werkzeug".into()),
-        }
-        self.selected = index;
-        Ok(None)
-    }
     fn receive(&mut self, res: Value) -> Resultat<String> {
         let data = res["value"].clone();
         match res["action"].as_str() {
@@ -1305,65 +1278,8 @@ impl Survey {
                     }
                 ))
             }
-            Some("ai") => {
-                self.proposal = data;
-                self.proposal["context"] = res["context"].clone();
-                Ok("Lokaler KI-Vorschlag · noch nicht angewandt".into())
-            }
             Some("observe") => Ok(serde_json::to_string_pretty(&data).unwrap()),
             _ => Err("Unbekanntes Ergebnis".into()),
-        }
-    }
-    pub fn ai(&mut self, ui: &mut Ui, p: &Plan, pilot: &Pilot, active: [bool; 3]) {
-        let root = Id::new(("spatial", &p.bezug.digest, &pilot.paths, active));
-        if ui.data_mut(|d| d.get_temp::<Task>(root)).is_some() {
-            ui.label("Werkzeug läuft …");
-            if ui
-                .data_mut(|d| d.get_temp::<Stop>(root.with("stop")))
-                .is_some()
-            {
-                cancel(ui, root);
-            }
-            return;
-        }
-        let count = pilot.paths.len();
-        let mut launch = None;
-        let ctx = ui.ctx().clone();
-        let report = |res: Resultat<String>| {
-            ctx.data_mut(|d| d.insert_temp(root.with("ai-error"), res.unwrap_or_else(|e| e)))
-        };
-        ui.collapsing("Astra · lokale KI",|ui|{
- ui.label("Lokaler Server · bis zu 50 Sekunden. Nur Frage, Objekttypen, Indizes und Status. Keine vertraulichen Angaben eingeben.");
- if let Some(msg)=ui.data_mut(|d|d.get_temp::<String>(root.with("message"))){if msg.contains("KI")||msg.contains("Werkzeug")||msg.contains("Abgebrochen"){ui.label(msg);}}
- ui.text_edit_multiline(&mut self.prompt);
- if ui.button("Werkzeug vorschlagen").clicked(){
- self.proposal=Value::Null;
- let items=self.items.iter().enumerate().map(|(i,x)|json!({"index":i,"kind":x.kind,"locked":x.locked,"checked":x.checked})).collect::<Vec<_>>();
- launch=Some(json!({"action":"ai","context":self.ai_context(),"prompt":self.prompt,"items":items,"files":count,"references":self.refs.len()}));
- }
- if !self.proposal.is_null(){
- ui.strong(match self.proposal["tool"].as_str().unwrap_or_default(){
- "select"=>"Bauteil anzeigen · Geometrie bleibt erhalten",
- "turn"=>"Wandachse wenden",
- "resurvey"=>"Messposition und Ziel für die nächste Aufnahme festlegen",
- "register"=>"Passpunkte einpassen und Abweichungen prüfen",
- "reconstruct"=>"Ausgewählte Quellen auswerten · bisherige Einpassung wird ersetzt",
- "correct"=>"Maß korrigieren · bisherige Bestätigung zurücksetzen",
- _=>"Vorschlag prüfen"});
- ui.label(self.proposal["args"]["reason"].as_str().unwrap_or_default());
- if let Some(i)=self.proposal["args"]["index"].as_u64().and_then(|i|self.items.get(i as usize)){ui.label(format!("{} · {}",i.kind,i.id));}
- if self.proposal["tool"]=="turn"{ui.label("Start auf die Gegenfläche verlegen, Richtung um 180° drehen und Öffnungsstationen spiegeln. Danach Maße neu bestätigen.");}
- if let Some(mut value)=self.proposal["args"]["value"].as_f64(){number(ui,self.proposal["args"]["field"].as_str().unwrap_or("Wert"),&mut value);self.proposal["args"]["value"]=json!(value);}
- if ui.button("Vorschlag anwenden").clicked(){
- match self.tool(){Ok(tool)=>{if let Some(action)=tool{launch=Some(json!({"action":if action=="register"{"fit"}else{"capture"}}))}self.proposal=Value::Null;}
- Err(e)=>report(Err(e))}
- }
- if ui.button("Vorschlag verwerfen").clicked(){self.proposal=Value::Null;}
- }
- });
-
-        if let Some(q) = launch {
-            ui.data_mut(|d| d.insert_temp(root.with("ai-request"), q));
         }
     }
     pub fn show(&mut self, ui: &mut Ui, p: &Plan, pilot: &Pilot, active: [bool; 3]) {
@@ -1466,6 +1382,7 @@ impl Survey {
         }
         field(ui, "Aufnahmebereich", &mut self.area);
         level(ui, p, &mut self.level);
+        review::levels(ui, p, &self.level);
         if !self.items.is_empty() {
             ComboBox::from_label("Aufnahmeziel")
                 .selected_text(if self.follow.is_empty() {
@@ -1700,6 +1617,19 @@ impl Survey {
                         ..Default::default()
                     })
                     .collect::<Vec<_>>();
+                if let Some(z) = p.ebene(&self.level).and_then(|e| e.z) {
+                    ui.collapsing("Eingepasste Wandfüße gegenüber PLAN", |ui| {
+                        for (n, d) in self
+                            .fit
+                            .items
+                            .iter()
+                            .enumerate()
+                            .filter(|(_, d)| d.kind == "Wand")
+                        {
+                            review::residual(ui, &format!("Wand {}", n + 1), d.geom[2], z);
+                        }
+                    });
+                }
                 ui.push_id("Überlagerung", |ui| {
                     canvas(
                         ui,
@@ -1873,6 +1803,7 @@ impl Survey {
             {
                 ui.strong(&entry.id);
                 review::preview(ui, entry, p);
+                review::height(ui, entry, p);
             }
         });
         if ui.button("Nur dieses Bauteil zurücknehmen").clicked() {
@@ -1897,7 +1828,15 @@ impl Survey {
                 ("PLAN-Entwurf speichern", false),
             ] {
                 if ui
-                    .add_enabled(ifc || self.request.is_some(), Button::new(name))
+                    .add_enabled(
+                        ifc || (self.request.is_some()
+                            && self
+                                .items
+                                .iter()
+                                .filter(|i| i.accepted)
+                                .all(|i| review::check_height(i, p).is_ok())),
+                        Button::new(name),
+                    )
                     .clicked()
                 {
                     report(self.save(p, ifc));
