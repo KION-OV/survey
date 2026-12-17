@@ -1053,8 +1053,8 @@ fn item_editor(ui: &mut Ui, p: &Plan, item: &mut Item) -> Option<String> {
         for (index, obs) in item.proof.unresolved.iter().enumerate() {
             ui.push_id(("unsicher", index), |ui| {
                 ui.label(format!(
-                    "Sichtlücke · {} · {} abweichende Tiefenpunkte",
-                    obs["rect"], obs["obstructed"]
+                    "Sichtlücke {} · {} · {} abweichende Tiefenpunkte",
+                    index+1,obs["rect"], obs["obstructed"]
                 ));
                 ui.horizontal_wrapped(|ui| {
                     if ui.button("Als Öffnung prüfen").clicked() {
@@ -1072,7 +1072,19 @@ fn item_editor(ui: &mut Ui, p: &Plan, item: &mut Item) -> Option<String> {
                 .decisions
                 .push(json!({"observation":record,"opening":include}));
             if include {
-                if let Ok(rect) = serde_json::from_value(record["rect"].clone()) {
+                if let Ok(mut rect) = serde_json::from_value::<[f64;4]>(record["rect"].clone()) {
+                    // A raster boundary is only a search location. Leave the
+                    // affected span open until a separate measurement exists.
+                    for (n,support) in record["support"].as_array().into_iter().flatten().take(4).enumerate(){
+                        if support.as_f64().is_some_and(|s|s<0.6){
+                            rect[2+n/2]=0.;
+                        }
+                    }
+                    for edge in record["secondaryEdges"].as_array().into_iter().flatten(){
+                        if edge["interior"]==true||edge.get("competingIndex").is_some(){
+                            rect[if edge["axis"]==0{2}else{3}]=0.;
+                        }
+                    }
                     item.holes.push(Hole {
                         id: format!("{}/R{}", item.id, &sha(&record)[..12]),
                         kind: "Öffnung".into(),
@@ -1117,6 +1129,9 @@ fn item_editor(ui: &mut Ui, p: &Plan, item: &mut Item) -> Option<String> {
                             h.confirmed = false;
                         }
                         review::hole_ui(ui, h, &item.target, p);
+                        if h.rect[2]<=0. || h.rect[3]<=0. {
+                            ui.colored_label(crate::design::WARNUNG,"Maß offen. Suchposition am Original prüfen und die fehlende Spannweite unabhängig messen.");
+                        }
                         let prev = h.rect;
                         ui.horizontal_wrapped(|ui| {
                             for (label, v) in ["Links", "Brüstung", "Breite", "Höhe"]
@@ -1159,7 +1174,8 @@ fn item_editor(ui: &mut Ui, p: &Plan, item: &mut Item) -> Option<String> {
         item.changed()
     }
     review::controls(ui, item);
-    field(ui, "Nachaufnahme", &mut item.note);
+    ui.label("Messauftrag für die Nachaufnahme");
+    ui.text_edit_multiline(&mut item.note);
     if ui.button("Messauftrag anlegen").clicked() {
         item.plan_shot();
         item.note=format!("{} · {} bei X {:.3}, Y {:.3}, Z {:.3} m. Gegenfläche und Laibung mit Maßstab erfassen, unabhängige Strecke prüfen.",item.level,item.id,item.geom[0],item.geom[1],item.geom[2]);
@@ -1818,6 +1834,16 @@ impl Survey {
                 target.supplements.insert(key, evidence);
             }
         }
+        if ui
+            .push_id(("inspection", &self.items[i].id.clone()), |ui| {
+                review::inspection(ui, &mut self.items[i])
+            })
+            .inner
+        {
+            self.follow = self.items[i].id.clone();
+            self.level = self.items[i].level.clone();
+            self.follow_face = usize::MAX;
+        }
         let applied = ui
             .push_id(&self.items[i].id.clone(), |ui| {
                 item_editor(ui, p, &mut self.items[i])
@@ -1835,7 +1861,9 @@ impl Survey {
         {
             self.follow = self.items[i].id.clone();
             self.level = self.items[i].level.clone();
-            self.items[i].plan_shot();
+            if self.items[i].proof.station.is_none() {
+                self.items[i].plan_shot();
+            }
         }
         ui.collapsing("Vorschau der PLAN-Zuordnungen", |ui| {
             for entry in self

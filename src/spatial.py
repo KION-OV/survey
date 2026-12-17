@@ -611,7 +611,8 @@ def inspect_face(x,z,depth,refs,eps,slab=False):
         return (x0,z0,width,height),holes,stats
     # Compare each rim in strips along its length. The median resists single returns
     # from hardware, vegetation and other foreground objects.
-    normal=np.abs(depth-np.median(depth))
+    signed=depth-np.median(depth)
+    normal=np.abs(signed)
     limit=max(eps,2.5*np.median(normal))
     surface=inside&(normal<=limit)
     step=max(.04,eps*2,width/900,height/900)
@@ -620,6 +621,18 @@ def inspect_face(x,z,depth,refs,eps,slab=False):
         occupied=np.unique(np.floor(x[surface]/step)+np.floor(z[surface]/step)*(1+int(width/step)))
         sparse=len(occupied)*step**2/(width*height)<.12
     stats["sparse"]=bool(sparse)
+    # Endpoints describe observed bounds only. Even a well sampled edge may
+    # terminate at the crop boundary rather than at the physical roof line.
+    ends=[]
+    for sign,level in ((1,0.),(-1,height)):
+        band=surface&((z-level)*sign<=eps)
+        positions=np.flatnonzero(band)
+        end=dict(count=len(positions),bins=int(len(np.unique(np.floor(10*x[band]/width).clip(0,9)))))
+        if len(positions):
+            ix=positions[np.argmin(sign*z[positions])]
+            end.update(stationM=float(x[ix]),heightM=float(z[ix]),group=int(refs[ix,0]),index=int(refs[ix,1]))
+        ends.append(end)
+    stats["verticalEnds"]=ends
     if sparse:
         return (x0,z0,width,height),holes,stats
     for rect in gaps(x[inside],z[inside],width,height,eps):
@@ -659,14 +672,85 @@ def inspect_face(x,z,depth,refs,eps,slab=False):
         expected=max(1.,density*interior_area)
         occlusion=coverage(inner&~surface)/expected
         infill=coverage(inner&surface)/expected
+        # Test missing rims separately. A coherent return at another depth
+        # can explain an apparent edge but cannot supply a sill measurement.
+        offsets=[]
+        for side,(q,along,border,start,length) in enumerate((
+                (x,z,l,s,t-s),(x,z,r,s,t-s),(z,x,s,l,r-l),(z,x,t,l,r-l))):
+            if support[side]>=.6 or length<=0:
+                continue
+            mask=inside&~surface&(abs(q-border)<step)&(along>start)&(along<start+length)
+            if not mask.any():
+                continue
+            shift=float(np.median(signed[mask]))
+            rows=np.flatnonzero(mask&(abs(signed-shift)<=eps))
+            bins=len(np.unique(np.floor((along[rows]-start)*10/length)))
+            if bins>=6 and abs(shift)>limit:
+                ix=rows[np.argmin(abs(signed[rows]-shift))]
+                offsets.append(dict(side=side,offsetM=shift,bins=bins,count=len(rows),
+                                    group=int(refs[ix,0]),index=int(refs[ix,1])))
+        # A thin, continuous secondary edge can occupy little area yet
+        # contradict the clear width. Check repeatability in both directions.
+        traces=[]
+        for axis,(q,along,origin,start,span,length) in enumerate((
+                (x,z,l,s,r-l,t-s),(z,x,s,l,t-s,r-l))):
+            if min(span,length)<=2*step:
+                continue
+            mid=inner&~surface&(along>start+step)&(along<start+length-step)
+            indexes=np.flatnonzero(mid)
+            if len(indexes)<6:
+                continue
+            # The outermost half cell is already excluded by the interior mask.
+            # Group returns in lateral and depth space before counting strips.
+            for direction in (1,-1):
+                rows=indexes[direction*signed[indexes]>limit]
+                if len(rows)<6:
+                    continue
+                pos=np.median(q[rows])
+                shift=np.median(signed[rows])
+                rows=rows[(abs(q[rows]-pos)<=eps/2)&(abs(signed[rows]-shift)<=eps/2)]
+                bins=len(np.unique(np.floor((along[rows]-start)*10/length)))
+                if bins>=6:
+                    ix=rows[len(rows)//2]
+                    traces.append(dict(axis=axis,positionM=float(pos),offsetM=float(shift),bins=bins,
+                                       interior=bool(min(pos-origin,origin+span-pos)>step),
+                                       group=int(refs[ix,0]),index=int(refs[ix,1])))
         record=dict(rect=opening,support=support,scatterM=spread,obstructed=obstructed,
+                    displacedRims=offsets,secondaryEdges=traces,
                     depthCoverage=occlusion,faceCoverage=infill,
                     interior=filled,observations=observations)
-        if b==0 or min(support)<.6 or occlusion>.25 or infill>.05 or any(v is None or v>eps for v in spread):
+        if any(line["interior"] for line in traces) or b==0 or min(support)<.6 or occlusion>.25 or infill>.05 or any(v is None or v>eps for v in spread):
             doubtful.append(record)
         else:
             visible.append(record)
-            holes.append(opening)
+    # Returns within a raster cell of a rim can be the frame itself. Flag
+    # only a competing line that continues at a separate, unsupported jamb
+    # or sill at the same depth. Do not cascade newly raised conflicts.
+    unsupported=[]
+    for gap in doubtful:
+        for line in gap["secondaryEdges"]:
+            axis=line["axis"]
+            low=gap["rect"][axis]
+            high=low+gap["rect"][axis+2]
+            side=2*axis+int(line["positionM"]>(low+high)/2)
+            if gap["support"][side]<.6:
+                unsupported.append((line,gap["rect"]))
+    for gap in visible[:]:
+        for line in gap["secondaryEdges"]:
+            k=1-line["axis"]
+            start=gap["rect"][k]
+            end=start+gap["rect"][k+2]
+            for other,rect in unsupported:
+                if (line["axis"]==other["axis"] and (rect[k]>end or rect[k]+rect[k+2]<start)
+                        and abs(other["positionM"]-line["positionM"])<=eps
+                        and abs(other["offsetM"]-line["offsetM"])<=eps):
+                    line["competingIndex"]=other["index"]
+                    line["competingGroup"]=other["group"]
+                    break
+        if any("competingIndex" in line for line in gap["secondaryEdges"]):
+            visible.remove(gap)
+            doubtful.append(gap)
+    holes=[gap["rect"] for gap in visible]
     return (x0,z0,width,height),holes,stats
 
 

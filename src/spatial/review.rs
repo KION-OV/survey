@@ -598,3 +598,131 @@ fn draw_section(ui: &mut Ui, i: &mut Item) {
         }
     }
 }
+
+/// Keep the camera suggestion separate from measured positions and PLAN targets.
+pub(super) fn inspection(ui: &mut Ui, item: &mut Item) -> bool {
+    if item.kind != "Wand" {
+        return false;
+    }
+    let mut shot = None;
+    let [x, y, z, theta, width, height, _] = item.geom;
+    let mut checks = Vec::new();
+    for (number, obs) in item.proof.unresolved.iter().enumerate() {
+        let Ok([l, b, w, h]) = serde_json::from_value::<[f64; 4]>(obs["rect"].clone()) else {
+            continue;
+        };
+        let mut why = Vec::new();
+        let mut aim = [l + w / 2., b + h / 2.];
+        let mut action="Laibungen und Wandfläche von beiden Seiten schräg mit Maßstab erfassen. Freie Breite und Höhe separat messen.";
+        for edge in obs["secondaryEdges"].as_array().into_iter().flatten() {
+            if let Some(point) = edge["competingIndex"].as_u64() {
+                why.push(format!("Gleiche Tiefenkante am ungesicherten Rand einer anderen Sichtlücke · Gruppe {} Punkt {point}",edge["competingGroup"].as_u64().unwrap_or_default()+1));
+            }
+            let axis = if edge["axis"] == 0 { 0 } else { 1 };
+            if let Some(position) = edge["positionM"].as_f64() {
+                aim[axis] = position;
+            }
+            why.push(format!("Weitere {} Kante in {} von 10 Streifen · Tiefenversatz {:+.0} mm · Gruppe {} Punkt {}",
+                if axis==0{"senkrechte"}else{"waagrechte"},edge["bins"],1000.*edge["offsetM"].as_f64().unwrap_or_default(),edge["group"].as_u64().unwrap_or_default()+1,edge["index"]));
+            action="Den Zwischenrand von links und rechts aufnehmen. Freie Öffnung, Rahmen und mögliche Verdeckung getrennt messen.";
+        }
+        let sides = ["linker Rand", "rechter Rand", "Unterkante", "Oberkante"];
+        for (k, v) in obs["support"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .take(4)
+            .enumerate()
+        {
+            if v.as_f64().is_some_and(|s| s < 0.6) {
+                aim[k / 2] = [l, l + w, b, b + h][k];
+                why.push(format!(
+                    "{} · nur {:.0} % Randabdeckung",
+                    sides[k],
+                    100. * v.as_f64().unwrap()
+                ));
+            }
+        }
+        for rim in obs["displacedRims"].as_array().into_iter().flatten() {
+            let Some(label) = rim["side"].as_u64().and_then(|n| sides.get(n as usize)) else {
+                continue;
+            };
+            why.push(format!("{} · abgesetzte Fläche mit {:+.0} mm Versatz zur Messebene in {} von 10 Streifen · Gruppe {} Punkt {}",
+                label,1000.*rim["offsetM"].as_f64().unwrap_or_default(),rim["bins"],rim["group"].as_u64().unwrap_or_default()+1,rim["index"]));
+            action="Versetzten Rand von innen und außen schräg erfassen. Abstand zur Fassade und Höhe der tatsächlichen Öffnungskante über dem Wandfuß unabhängig messen.";
+        }
+        if why.is_empty() {
+            why.push(
+                "Randstreuung, Verdeckung oder widersprechende Punkte im Ausschnitt prüfen".into(),
+            );
+        }
+        checks.push((
+            format!("Sichtlücke {} · {}", number + 1, why.join(" · ")),
+            aim,
+            action,
+        ));
+    }
+    if let Some(ends) = item.source.quality["verticalEnds"].as_array() {
+        for (k, end) in ends.iter().take(2).enumerate() {
+            let Some(count) = end["bins"].as_u64() else {
+                continue;
+            };
+            let label = if k == 0 { "Wandfuß" } else { "Wandabschluss" };
+            let station = end["stationM"].as_f64().unwrap_or(width / 2.);
+            let level =
+                end["heightM"]
+                    .as_f64()
+                    .unwrap_or(if k == 0 { 0. } else { item.source.geom[5] });
+            let Some([u, v, _, _]) = projected(item.geom, &item.source, [station, level, 0., 0.])
+            else {
+                continue;
+            };
+            if count < 6
+                || item.source.quality["z"]["weak"] == true
+                || item.source.error > item.proof.tolerance
+            {
+                let location = if count == 0 {
+                    "kein Randpunkt in der Messebene".to_string()
+                } else {
+                    format!(
+                        "Gruppe {} Punkt {}",
+                        end["group"].as_u64().unwrap_or_default() + 1,
+                        end["index"]
+                    )
+                };
+                checks.push((format!("{label} · {count} von 10 Streifen an der Messgrenze · {location}. Die Punktwolke kann dort abgeschnitten sein."),[u,v],
+                    "Wandfuß und oberen Abschluss an beiden Enden aus einem zweiten Standpunkt mit Überstand erfassen. Höhe an derselben Station unabhängig messen."));
+            }
+        }
+    }
+    if !checks.is_empty() {
+        ui.label("Offene Sichtprüfung · Station und Höhe ab Wandanfang in Metern");
+        for (n, (reason, [u, v], action)) in checks.iter().enumerate() {
+            ui.push_id(("inspection", n), |ui| {
+                ui.colored_label(crate::design::WARNUNG, reason);
+                ui.label(*action);
+                if ui
+                    .button(format!("Nachaufnahme bei {:.3} m · Höhe {:.3} m", u, v))
+                    .clicked()
+                {
+                    shot = Some((*u, *v, reason.clone(), *action));
+                }
+            });
+        }
+    }
+    if let Some((u, v, reason, action)) = shot {
+        let (s, c) = theta.to_radians().sin_cos();
+        let offset = (width / 2.).clamp(1., 4.);
+        let tx = x + u * c;
+        let ty = y + u * s;
+        item.proof.station = Some([tx + s * offset, ty - c * offset, z + height.min(1.6)]);
+        item.note = format!(
+            "{} · {} · Ziel XYZ ({tx:.3}, {ty:.3}, {:.3}) m · {reason} {action}",
+            item.level,
+            item.id,
+            z + v
+        );
+        return true;
+    }
+    false
+}
