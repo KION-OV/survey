@@ -297,6 +297,49 @@ mod tests {
         let stop = AtomicBool::new(false);
         let doc = Plan::oeffnen(&file, &stop).unwrap();
         assert_eq!(doc.name, "Leseprobe");
+        // Exercise the real read-only adapter in an isolated child account directory.
+        if std::env::var_os("SURVEY_REGISTER_TEST_CHILD").is_some() {
+            crate::spatial::verify_binding(&doc);
+        } else {
+            let area = root.join("account");
+            let register = area.join(".kionov/plan");
+            fs::create_dir_all(&register).unwrap();
+            let registry = register.join("auftraege-v1.sqlite");
+            let conn = Connection::open(&registry).unwrap();
+            conn.execute_batch(
+                "CREATE TABLE grants(app,project,revision,digest,state,model,op,focus)",
+            )
+            .unwrap();
+            conn.execute(
+                "INSERT INTO grants VALUES('survey',?1,?2,?3,'active','building','test-01',?4)",
+                params![
+                    doc.bezug.projekt_id,
+                    doc.bezug.revision,
+                    doc.bezug.digest,
+                    r#"["item/1"]"#
+                ],
+            )
+            .unwrap();
+            drop(conn);
+            let result = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "kplan::tests::echtes_format_nur_lesen"])
+                .env(
+                    if cfg!(windows) {
+                        "LOCALAPPDATA"
+                    } else {
+                        "HOME"
+                    },
+                    &area,
+                )
+                .env("SURVEY_REGISTER_TEST_CHILD", "1")
+                .status()
+                .unwrap();
+            fs::remove_file(registry).unwrap();
+            fs::remove_dir(register).unwrap();
+            fs::remove_dir(area.join(".kionov")).unwrap();
+            fs::remove_dir(area).unwrap();
+            assert!(result.success());
+        }
         assert_eq!(doc.teile[0].laenge(), 4.5);
         assert_eq!(doc.bezug.revision, "D · Stand 1");
         assert!(!doc.bezug.beispiel);

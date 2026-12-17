@@ -36,6 +36,6 @@ Die Sichtprobe in diesem Repository stammt aus der nativen Windows-Anwendung. Di
 
 ## Grenzen des aktuellen Stands
 
-Die erste Sichtung zählt Dateiendungen. Der [Wandpilot](Wandpilot.md) wertet nach Bestätigung JPEG, MP4 und zugeschnittene XYZ-Stationen lokal aus. E57 benötigt zusätzlich pye57. Der Pilot arbeitet in einer Wandebene. Die Startansicht und ihre Maße bleiben synthetisch.
+Die erste Sichtung zählt Dateiendungen. Das [räumliche Aufmaß](Aufmass.md) trennt Bildrekonstruktion, Einpassung und Bauteilbearbeitung. src/spatial.rs verwaltet den Arbeitsstand, src/spatial.py verarbeitet Messdaten, src/sfm.py führt COLMAP aus. Die [Einzelansicht](Wandpilot.md) bleibt für ebene Wandzuschnitte verfügbar. Die Startansicht und ihre Maße bleiben synthetisch.
 
 Das Programm verwendet keine Telemetrie und benötigt für die lokalen Beispiele keinen Netzzugriff. Aus Quellstand und Nutzertexten können vertrauliche Daten in einem selbst gespeicherten Entwurf entstehen. Nur synthetische Testfälle in dieses Repository aufnehmen. Das betrifft auch Bildschirmfotos und Ausgaben der Kommandozeile.

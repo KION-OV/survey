@@ -41,4 +41,16 @@ Bearbeitbare Bauteile und Beziehungen mit Messherkunft, offenen Maßen, Korrektu
 4. Betroffene Objekte markieren, die vorgeschlagene Änderung erklären und Korrekturen zulassen. Übernehmen und Rücknahme protokollieren.
 5. Nur eine berechtigte Person entscheidet über die Weitergabe. Das Ergebnis muss erneut gegen den Ausgangsstand geprüft werden. Einen identischen Auftrag höchstens einmal anwenden.
 
-Der aktuelle Astra-Bereich verwendet lokale Regeln aus [fach.rs](../src/fach.rs) und dem [Wandpiloten](Wandpilot.md). Die Testausgabe enthält request und result gemäß [Koordination](Koordination.md). thicknessM bleibt ohne Messung null. toPlan bleibt offen, solange die geprüfte räumliche Zuordnung fehlt. Modellzugriff, KI-Dienst, Werkzeugberechtigungen und sicherer Rückkanal sind getrennte Entwicklungsaufgaben.
+## Laufender Stand
+
+[Aufmaß und Ausgabe](Aufmass.md) verwenden den lokal kopierten Adapter src/planauftrag.rs. Bei der Verknüpfung prüft die App den frisch gelesenen PLAN-Stand, den persönlichen Auftrag und die Eindeutigkeit aller Fokuskennungen. Vor der Ausgabe prüft sie Stand, Fokus und Aktivität erneut. Das Register wird ausschließlich gelesen. Die Rückgabe ist eine explizit gespeicherte Datei für den PLAN-Eingang. Der lokale Fingerabdruck der Operation unter .kionov/plan/survey verhindert eine abweichende Wiederverwendung desselben Vorgangs. Empfang, Berechtigungsprüfung, Dublettenschutz und Rücknahme im Zielsystem bleiben Aufgaben von PLAN.
+
+Der Fachinhalt enthält items mit stabiler id, level, target, kind und geom in der angegebenen Reihenfolge, verschachtelte holes mit host, Messbelege und runs mit der jeweiligen 4×4-Transformation nach PLAN, Maßstab, Restfehlern und Aufnahmeprüfwerten. thicknessM ist ohne Nachweis null. Dateipfade werden aus dem Manifest entfernt. Der separate W-07-Test in der Einzelansicht hat keinen räumlichen PLAN-Bezug.
+
+Die KI-Anbindung verwendet ausschließlich einen explizit konfigurierten lokalen Server. Das Werkzeug darf Vorschläge zu Korrekturen, Auswahl, Nachaufnahme, Rekonstruktion und Einpassung machen. Jede Anwendung erfordert einen eigenen Klick.
+
+## Aufnahme in die Zeichnung
+
+Der Empfänger im PLAN-Zweig feature/bau-01-fachuebergabe (Stand da8975f) unterscheidet Journal und CAD-Übernahme. Für neue Wände den Auftrag ohne Objektfokus anlegen, das Feld PLAN-Objekt leer lassen und nur geprüfte Wände mit positiver Dicke und belegten Fenstern oder bodenbündigen Türen gemeinsam ausgeben. Die gemessene Vorderkante beginnt auf Geschosshöhe mit höchstens 1 mm Differenz. Die Wandachse liegt um die halbe Dicke in positiver lokaler Y-Richtung versetzt. Der Geschossname muss eindeutig sein. Decken, unspezifische Öffnungen, unbekannte Dicken und Änderungen bestehender Objekte getrennt zur Prüfung im Journal ablegen.
+
+Die lokale Rücknahme in SURVEY betrifft den Arbeitsentwurf. Für bereits übernommene CAD-Elemente den zugehörigen Journalvorgang in PLAN verwenden. Das Exportieren einer Datei löst keine Änderung der Zeichnung aus.

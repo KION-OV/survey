@@ -1,0 +1,42 @@
+# Räumliches Aufmaß
+
+## Einrichten
+
+Die Rust-App liest PLAN, verwaltet Entwürfe und enthält den Quelltext der lokalen Fachwerkzeuge. Für die Verarbeitung werden zwei Python-Umgebungen benötigt. Die folgenden Befehle installieren die unter Windows verwendeten Pakete mit uv. Bereits eingerichtete Umgebungen weiterverwenden.
+
+```powershell
+$base = Join-Path $env:LOCALAPPDATA KionovSurvey
+$env:SURVEY_PYTHON = Join-Path $base 'tools312\Scripts\python.exe'
+$env:SURVEY_SFM_PYTHON = Join-Path $base 'venv\Scripts\python.exe'
+if (!(Test-Path $env:SURVEY_PYTHON)) { uv venv --python 3.12 "$base\tools312" }
+if (!(Test-Path $env:SURVEY_SFM_PYTHON)) { uv venv --python 3.11 "$base\venv" }
+uv pip install --python $env:SURVEY_PYTHON -r requirements.txt
+uv pip install --python $env:SURVEY_SFM_PYTHON pycolmap==4.2.1 numpy==2.4.6
+```
+
+Der Windows-Build findet diese Standardorte selbst. Bei abweichenden Orten die beiden Variablen auch beim Start setzen. Zum Starten der Beispielansicht braucht man die Pakete nicht.
+
+## Vom PLAN-Stand zum Messlauf
+
+1. Ein neues Projekt mit Geschossen in PLAN anlegen oder ein bestehendes öffnen und speichern. In SURVEY mit Strg+O die .kplan öffnen. Für die Rückgabe in PLAN unter Baustelle → Fachmodule einen Auftrag erstellen und in SURVEY unter Aufnahmen ausdrücklich verknüpfen. Ein abgelaufener oder fehlender Auftrag sperrt die PLAN-Ausgabe. Das lokale Aufmaß kann weiter bearbeitet werden.
+2. Unter Aufnahmen Dateien oder einen Ordner ablegen. Die Auswahl ersetzt die aktuelle Quellenliste. Übernommene Bauteile bleiben erhalten. Die oberste Ordnerebene wird berücksichtigt. In „Räumliches Aufmaß“ Bereich, Geschoss, Herkunft und Einheit für XYZ angeben. Die lokale Einwilligung prüfen. Für getrennte Einwilligungen und unterschiedliche XYZ-Einheiten getrennte Messläufe anlegen.
+3. „Räumlich rekonstruieren“ starten. JPEG und MP4 benötigen mindestens drei verwertbare, überlappende und seitlich versetzte Ansichten. Am besten mehrere scharfe Ansichten mit deutlicher Parallaxe und texturierten Flächen aufnehmen. E57 liefert eine Gruppe pro Station. XYZ erwartet die ersten drei Spalten X Y Z mit Punkt als Dezimalzeichen und Leerraum als Trenner. Die Messpunkte einer Station werden in Metern gehalten. Die Kameralösung bleibt bis zur Einpassung relativ.
+4. Eine Gruppe wählen. Die Vorschau lässt sich drehen, neigen und zoomen. Mit einem Klick einen Punkt auswählen oder einen Punktindex eintragen. „Original“ zeigt die Originalkoordinate und bei Bildpunkten die zugehörigen Bildmessungen mit markierter erster Ansicht. Index 0 bezeichnet den ersten gültigen eingelesenen Punkt. In E57 können ungültige Zeilen entfallen. Die Anzeige zeigt nur eine Stichprobe.
+5. Mindestens drei räumlich verteilte Passpunkte und mindestens einen zusätzlichen Kontrollpunkt pro Gruppe zuordnen. Zielwerte im lokalen PLAN-System in Metern eintragen. Die tatsächliche unabhängige Messung muss vor Ort erfolgen. Die App prüft verschiedene Punktindizes und Zielkoordinaten. Prüfperson, Datum, Messart, zulässige Abweichung und Ebenentoleranz in Metern dokumentieren. Mit Bereichsgrenzen eine Teilmenge in PLAN-Koordinaten auswählen.
+6. „Einpassen und Flächen erkennen“ berechnet die Transformation je Gruppe. Die Scans behalten ihren Maßstab. Bildverbände erhalten einen Maßstab durch die zugeordneten Punkte. Ein fehlerhafter Bezug sperrt die Modellbildung. Die Restfehler umfassen XYZ, Betrag, Median, Maximum und bei mindestens 20 Beobachtungen das 95. Perzentil. Der Überlappungswert beschreibt den Anteil naher Punkte gegenüber bereits eingepassten Gruppen.
+7. Flächen mit der Punktwolke vergleichen und in den Entwurf übernehmen. Jeder Lauf erhält einen Prüfwert. Wand, Decke und rechteckige Aussparungen einzeln bearbeiten. Der Ursprung liegt unten links, der Winkel dreht um Z. Die Wand verläuft entlang der lokalen X-Achse, ihre Dicke entlang +Y. Bei Decken entspricht die zweite Ausdehnung der lokalen Y-Richtung. Die Dicke wächst entlang +Z. Unbekannte Dicken bleiben offen. Eine Lücke braucht einen bestätigten Randbeleg. Bei Verdeckung die vermutete Öffnung verwerfen. Tür oder Fenster erst nach Befund wählen.
+8. Für eine Nachaufnahme am Bauteil einen Messauftrag anlegen, ergänzen und bei Bedarf Geometrie fixieren. Neue Quellen einlesen und mit Bereichsgrenzen auf die betroffene Stelle eingrenzen. Der Vergleich nutzt Geschoss, Typ, Anfangspunkt, Richtung und Ausdehnung. Starke Abweichungen können neue Kandidaten erzeugen. Manuelle, gesperrte und ausgewählte Bauteile bleiben bei erkannter Übereinstimmung erhalten. Den neuen Befund mit der bestehenden Geometrie vergleichen und als Zusatzbeleg behalten, verwerfen oder den nicht fixierten Umriss ersetzen. Bei zwei parallelen Messflächen kann die Dicke aus der ausgewählten Gegenfläche abgeleitet werden. Dazu die Zugehörigkeit vor Ort prüfen. Im Abschnitt „Messläufe und selektive Rücknahme“ kann ein Lauf zurückgenommen werden. Strg+Z und Strg+Y bearbeiten den lokalen Verlauf.
+9. Für die Übernahme das betroffene PLAN-Objekt über seine Kennung referenzieren oder für neue Elemente das Feld frei lassen. Messbelege ergänzen, Geometrie prüfen und eine Teilmenge auswählen. Strg+S speichert unter neuem Namen. Zum Fortsetzen dieselbe .kplan öffnen und den JSON-Entwurf laden. Die App prüft beim Export Quellstand und Aufnahmeprüfwerte.
+10. Ein freies Verzeichnis für IFC4 mit Quellenmanifest oder für survey.candidates.json wählen. Der IFC-Export benötigt vollständige Dicken und verwendet stabile Objektkennungen. Öffnungen verweisen auf ihre Wände. Die App liest die erzeugte IFC-Struktur vor dem Schreiben zurück. Der PLAN-Entwurf trennt offene Eigenschaften vom Prüfergebnis. Ein anderer Inhalt für denselben Vorgang erfordert einen neuen Auftrag. Import, konkrete Modelländerung und Rücknahme in PLAN sind separate Aktionen im empfangenden Programm.
+
+## Astra
+
+Die rechte Leiste kennzeichnet lokale Regeln. „Astra · lokale KI“ verwendet nur einen lokal betriebenen, OpenAI-kompatiblen Inferenzserver mit Werkzeugaufrufen auf 127.0.0.1. SURVEY_AI_MODEL enthält die Kennung eines vorhandenen Modells. SURVEY_AI_PORT wählt den Port, standardmäßig 11434. Kein Modell wird geladen oder heruntergeladen. Nur einen Server ohne externe Weiterleitung einsetzen. Der Dienst erhält die eingegebene Frage, numerische Geometrie, Typen, Prüf- und Sperrzustände sowie Anzahlen. Keine vertraulichen Angaben in die Frage schreiben. Die Vorschau erklärt das vorgeschlagene Werkzeug. Korrekturwert prüfen, anwenden oder verwerfen. Das Modell hat keinen Schreib-, Freigabe- oder Versandzugriff.
+
+## Datenhaltung und Grenzen
+
+Lokale Entwürfe bis 32 MiB enthalten Pfade, Geometrie, Prüfdaten und gegebenenfalls Bildvorschauen. Die vollständigen Punktbestände und Bildzuordnungen liegen separat unter %LOCALAPPDATA%\KionovSurvey\clouds. Sie sind durch SHA-256 adressiert. Für weitere Messungen Originale und Cache verfügbar halten, nach einem Cacheverlust neu rekonstruieren. „Ergebnis verwerfen“ verwirft die Antwort, der Rechenprozess kann noch fertiglaufen. Nur vertrauenswürdige lokale Dateien öffnen. Das externe Manifest enthält Dateinamen, Quellenbezüge und Messprotokoll. Weitergabe separat prüfen.
+
+COLMAP liefert eine dünne Punktwolke. Texturarme, spiegelnde oder verdeckte Bereiche erfordern Nachaufnahmen. Die Segmentierung sucht vertikale Wandebenen und horizontale Rechteckflächen. Kurven, geneigte Bauteile und unregelmäßige Begrenzungen erfordern gesonderte Bearbeitung. Eine horizontale Fläche ist zunächst eine Deckenhypothese. Fehlende Messpunkte allein belegen keine Tür. Dichte Oberflächenrekonstruktion, vollautomatische semantische Klassifikation und eine formale IFC-Konformitätsprüfung gehören nicht zum nachgewiesenen Stand.
+
+Der Test spatial_workflow verwendet temporäre Messungen. Der in SURVEY-05 erwähnte Originaldatensatz und eine reale Baustellenabnahme sind separat erforderlich.

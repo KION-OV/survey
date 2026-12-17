@@ -796,7 +796,7 @@ impl App {
                 }
             }
             ui.label(title("Astra", 19.));
-            ui.label(txt("Lokale Vorschau"));
+            ui.label(txt("Lokale Regeln"));
         });
         let frage = if demo {
             AUFTRAG
@@ -818,6 +818,14 @@ impl App {
         };
         ui.add_space(3.);
         ui.label(&hint);
+        if demo {
+            let alt = self.stand.clone();
+            self.stand.fach.ai(ui, &self.plan);
+            if alt != self.stand {
+                self.stand.vorschlag = None;
+                self.merke(alt, "Astra · Werkzeug");
+            }
+        }
         ui.add_space(4.);
         if primary(
             ui,
@@ -860,7 +868,7 @@ impl App {
             ui.label(txt(t));
         }
         ui.label(txt(
-            "Vorschläge folgen lokalen Regeln. Kein KI-Dienst verbunden.",
+            "Die Schnellprüfung nutzt lokale Regeln. Für KI-Werkzeuge öffne „Astra · lokale KI“ in dieser Leiste beim räumlichen Aufmaß.",
         ));
         ui.separator();
         ui.add_space(3.);
@@ -959,7 +967,7 @@ impl App {
                 Seite::Hilfe=>{
                     ui.label(title(NAME,20.));ui.label(KURZ);band(ui,"Bedienung");
                     for a in ["Strg+K öffnet die Suche. Wähle mit den Pfeiltasten und bestätige mit Eingabe. Esc führt zurück.","Strg+O öffnet eine .kplan-Datei. Du kannst sie auch auf das Fenster ziehen. Zum Laden eines Fachentwurfs zuerst denselben PLAN-Stand öffnen.","Strg+S sichert eine neue .json-Datei. Vorhandene Dateien bleiben unverändert. Strg+Z nimmt einen Arbeitsschritt zurück, Strg+Y wiederholt ihn.","Die Lupe und das Menü sind auch bei schmalen Fenstern erreichbar. Details zeigt Auswahl und Astra. F1 öffnet die Hilfe."]{ui.label(a);}
-                    band(ui,"Entwicklungsstand");ui.label(GRENZE);ui.label("Der lokale Vorschlag dient dem Test der Bedienung. Es gibt keinen externen KI-Aufruf, keine automatische Freigabe und keinen Versand.");
+                    band(ui,"Entwicklungsstand");ui.label(GRENZE);ui.label("KI-Vorschläge erfordern einen lokal konfigurierten Dienst. Keine automatische Freigabe und kein Versand.");
                     if ui.button("Zurück").clicked(){self.weg(self.letzte)}
                 }
             }
@@ -1229,6 +1237,11 @@ mod tests {
                 assert!(test_frame(&c, &mut app, w, h, vec![]) > 10);
                 test_frame(&c, &mut app, w, h, vec![]);
             }
+            app.weg(Seite::Arbeit);
+            app.stand
+                .fach
+                .sichten(std::iter::once(std::path::Path::new("Bestand.xyz")));
+            test_frame(&c, &mut app, w, h, vec![]);
             app.menu = Menu::Symbole;
             app.details = true;
             test_frame(&c, &mut app, w, h, vec![]);

@@ -97,7 +97,7 @@ def stations(path, unit):
         import pye57
         data = pye57.E57(str(path))
         for index in range(data.scan_count):
-            scan = data.read_scan(index, transform=True)
+            scan = data.read_scan(index, transform=True, ignore_missing_fields=True)
             yield np.column_stack([scan["cartesian"+axis] for axis in "XYZ"])
     else:
         if unit not in ("m", "mm"):

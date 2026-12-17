@@ -1,5 +1,5 @@
 //! Aufnahmesichtung und Arbeitsauftrag für Scan-to-BIM.
-//! Nur Erweiterungen werden gelesen. Keine Medien, Pfade oder Bildinhalte im Fachentwurf.
+//! Die Erstsichtung zählt Dateitypen. Erst nach Einwilligung werden Inhalte verarbeitet.
 use crate::{anzeige::*, design::*, plan::Plan};
 use eframe::egui::*;
 use serde::{Deserialize, Serialize};
@@ -18,6 +18,8 @@ pub(crate) fn quelle(p: &Path) -> Option<usize> {
 pub struct Fach {
     #[serde(default)]
     pilot: crate::pilot::Pilot,
+    #[serde(default)]
+    survey: crate::spatial::Survey,
     anzahl: [usize; 3],
     aktiv: [bool; 3],
     lokal: bool,
@@ -31,6 +33,7 @@ impl Default for Fach {
     fn default() -> Self {
         Self {
             pilot: Default::default(),
+            survey: Default::default(),
             anzahl: [126, 2, 3],
             aktiv: [true; 3],
             lokal: false,
@@ -43,8 +46,20 @@ impl Default for Fach {
     }
 }
 impl Fach {
+    pub fn ai(&mut self, ui: &mut Ui, p: &Plan) {
+        if self.spatial() {
+            self.survey.ai(ui, p, &self.pilot, self.aktiv);
+        }
+    }
+    fn spatial(&self) -> bool {
+        self.lokal && !self.survey.detail
+    }
     pub fn bereit(&self) -> bool {
-        self.pilot.geometry().is_ok()
+        if self.spatial() {
+            self.survey.ready()
+        } else {
+            self.pilot.geometry().is_ok()
+        }
     }
     pub fn gueltig(&self) -> bool {
         self.anzahl.iter().all(|n| *n <= 1000000)
@@ -76,6 +91,7 @@ impl Fach {
         }
         files.sort();
         files.dedup();
+        self.survey.reset_selection();
         self.pilot = crate::pilot::Pilot {
             paths: files,
             ..Default::default()
@@ -104,6 +120,11 @@ impl Fach {
         (self.kontrolle - self.modell).abs()
     }
     pub fn vorschlag(&self) -> Self {
+        if self.spatial() && self.survey.ready() {
+            let mut next = self.clone();
+            next.survey.apply();
+            return next;
+        }
         let mut pilot = self.pilot.clone();
         pilot.accepted = pilot.geometry().is_ok();
         Self {
@@ -131,6 +152,9 @@ impl Fach {
         s
     }
     pub fn empfehlung(&self) -> String {
+        if self.spatial() && self.survey.counts() != (0, 0) {
+            return self.survey.advice();
+        }
         if self.pilot.report.is_some() {
             return self.pilot.advice();
         }
@@ -149,6 +173,13 @@ impl Fach {
         format!("{q} in den Prüfplan aufnehmen. {text}")
     }
     pub fn fakten(&self) -> Vec<(&'static str, String)> {
+        if self.spatial() {
+            let (groups, items) = self.survey.counts();
+            return vec![
+                ("Verbände und Stationen", groups.to_string()),
+                ("Bauteile", items.to_string()),
+            ];
+        }
         if self.pilot.report.is_some() {
             return vec![
                 ("Bezug", "Wandebene · lokal".into()),
@@ -251,7 +282,7 @@ impl Fach {
             }
         }
         band(ui, "Aufnahmen zuordnen");
-        ui.label(txt("Dateien oder Ordner hier ablegen. Neue Auswahl ersetzt die Liste. Lokale Entwürfe enthalten Pfade und ein Vorschaubild."));
+        ui.label(txt("Dateien oder Ordner ablegen. Die Auswahl ersetzt die Quellenliste. Übernommene Bauteile bleiben erhalten. Entwürfe enthalten lokale Pfade und Messdaten."));
         ui.horizontal_wrapped(|ui| {
             #[cfg(windows)]
             if ui.button("Dateien auswählen").clicked() {
@@ -278,7 +309,15 @@ impl Fach {
                     self.pilot = pilot;
                 }
             }
-            self.pilot.show(ui, plan, self.aktiv);
+            ui.horizontal_wrapped(|ui| {
+                ui.selectable_value(&mut self.survey.detail, false, "Räumliches Aufmaß");
+                ui.selectable_value(&mut self.survey.detail, true, "Einzelne Wandansicht");
+            });
+            if self.survey.detail {
+                self.pilot.show(ui, plan, self.aktiv);
+            } else {
+                self.survey.show(ui, plan, &self.pilot, self.aktiv);
+            }
         }
         if *self != alt {
             self.auftrag = false;

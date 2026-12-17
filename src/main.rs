@@ -9,7 +9,9 @@ mod fach;
 mod kplan;
 mod pilot;
 mod plan;
+mod planauftrag;
 mod profil;
+mod spatial;
 
 use eframe::egui;
 use std::{path::PathBuf, sync::atomic::AtomicBool};

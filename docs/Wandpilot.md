@@ -1,4 +1,6 @@
-# Eine Wand mit Öffnung erfassen
+# Einzelansicht einer Wand mit Öffnung
+
+Für mehrere Bauteile, räumliche Rekonstruktion und echte PLAN-Aufträge den [räumlichen Arbeitsablauf](Aufmass.md) verwenden. Die folgenden Grenzen gelten für die separat wählbare Einzelansicht.
 
 Der Pilot bearbeitet genau eine senkrechte, rechteckige Wand in einem lokalen Koordinatensystem. Die erste geeignete Ansicht muss frontal sein und die Wand genau bis an die Bildgrenzen zeigen. Die Blickrichtung und die linke Seite müssen für die Scanansicht passen. Bei perspektivischer Verkürzung, geneigten Wänden oder fehlenden Rändern die Ausgabe verwerfen. Ein bestandener Höhenvergleich belegt nur diese Strecke.
 
@@ -13,7 +15,7 @@ $env:SURVEY_PYTHON = Join-Path $ort 'Scripts\python.exe'
 uv pip install --python $env:SURVEY_PYTHON -r requirements.txt
 ```
 
-Der Windows-Build findet diese Umgebung auch ohne gesetzte Variable. Für E57 zusätzlich pye57 installieren. Der eingebettete Python-Code läuft lokal. Auf anderen Plattformen SURVEY_PYTHON auf den Interpreter setzen. Dateiauswahl und Ausgabeordner des Piloten verwenden den Windows-Dialog.
+Der Windows-Build findet diese Umgebung auch ohne gesetzte Variable. pye57 ist in requirements.txt enthalten. Der eingebettete Python-Code läuft lokal. Auf anderen Plattformen SURVEY_PYTHON auf den Interpreter setzen. Dateiauswahl und Ausgabeordner des Piloten verwenden den Windows-Dialog.
 
 ## Ablauf
 
@@ -21,7 +23,7 @@ Der Windows-Build findet diese Umgebung auch ohne gesetzte Variable. Für E57 zu
 2. Herkunft und Einwilligung eintragen. XYZ enthält X Y Z als drei durch Leerzeichen getrennte Spalten mit Punkt als Dezimalzeichen, Z nach oben, eine vorab zugeschnittene Wand je Datei. Meter oder Millimeter wählen. E57 verwendet metrische kartesische Stationen mit gespeicherter Transformation.
 3. „Mit Astra auswerten“ starten. Unter „Quellen und Zuordnung“ stehen SHA-256, verfügbare EXIF-Daten, Schärfe und Registrierungsbefunde oder Stationsdaten. Videobelege speichern PTS, Zeitbasis und Sekunden ab dem ersten Bild. „Ergebnis verwerfen“ verwirft die Antwort, der laufende Prozess kann noch zu Ende rechnen.
 4. Maßstab über die gesamte Wandbreite oder die Scanbreite festlegen. Einpassung benennen und die gemeinsamen Ränder bestätigen. Geschoss und Wandkennung wählen. Für den Testauftrag W-07 und EG verwenden. Die grüne Kontur korrigieren. Die vier Werte beziehen sich auf die Wandbreite, auch die vertikalen. Nur belegte Öffnungen bestätigen. Die Fixierung schützt diese Werte bei einer Nachaufnahme. Die Wanddicke an der Laibung messen oder offen lassen.
-5. Die Höhe unabhängig messen. Eine andere Kontrollkennung, Protokoll und Toleranz angeben. Astra nennt fehlende Angaben. Die Person verantwortet die tatsächliche Unabhängigkeit. Vorschlag übernehmen, mit Strg+Z zurücknehmen oder korrigieren und erneut übernehmen. Strg+S speichert den lokalen Arbeitsstand einschließlich Pfaden, Belegen und Vorschaubild bis 4 MiB. Nur vertrauenswürdige Entwürfe öffnen.
+5. Die Höhe unabhängig messen. Eine andere Kontrollkennung, Protokoll und Toleranz angeben. Astra nennt fehlende Angaben. Die Person verantwortet die tatsächliche Unabhängigkeit. Vorschlag übernehmen, mit Strg+Z zurücknehmen oder korrigieren und erneut übernehmen. Strg+S speichert den lokalen Arbeitsstand einschließlich Pfaden, Belegen und Vorschaubild bis 32 MiB. Nur vertrauenswürdige Entwürfe öffnen.
 6. In einem freien Ordner den lokalen IFC4-Entwurf mit Quellen.json oder die P27-Testrückgabe speichern. Die App prüft die Originale erneut. Die IFC-Ausgabe braucht eine gemessene Dicke. Ihr Ursprung liegt links unten an der Wand. Die Öffnung ist über IfcRelVoidsElement zugeordnet. Vor dem Schreiben wird die IFC-Darstellung im Speicher wieder eingelesen. Eine Rücknahme im Arbeitsstand löscht keine ausgegebenen Dateien.
 
 ## Reichweite der Arbeitspakete

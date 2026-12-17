@@ -46,7 +46,7 @@ pub struct Report {
 type Answer = Result<Value, String>;
 type Task = Arc<Mutex<Option<Answer>>>;
 
-fn worker(job: Value) -> Answer {
+pub(crate) fn worker(job: Value) -> Answer {
     let python = std::env::var_os("SURVEY_PYTHON")
         .map(PathBuf::from)
         .unwrap_or_else(|| {
@@ -64,8 +64,31 @@ fn worker(job: Value) -> Answer {
         use std::os::windows::process::CommandExt;
         cmd.creation_flags(0x08000000);
     }
+    let job = if job.get("action").is_some() {
+        json!([
+            include_str!("pilot.py"),
+            include_str!("spatial.py"),
+            include_str!("sfm.py"),
+            job
+        ])
+    } else {
+        job
+    };
+    let code = if job.is_array() {
+        r#"import sys,json
+base,spatial_code,SFM,job=json.loads(sys.stdin.buffer.read())
+__name__="survey"
+try:
+ exec(base)
+ exec(spatial_code)
+ print(json.dumps(spatial(job),allow_nan=False))
+except Exception as error:
+ print(json.dumps(dict(error=str(error) or type(error).__name__)))"#
+    } else {
+        include_str!("pilot.py")
+    };
     let mut child = cmd
-        .args(["-I", "-c", include_str!("pilot.py")])
+        .args(["-I", "-c", code])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -300,13 +323,12 @@ impl Pilot {
         }
         Ok(format!("Lokaler Entwurf in {}", dir.display()))
     }
-    fn preview(&self, ui: &mut Ui, r: &Report) {
-        let id = Id::new(("preview", &r.preview));
+    pub(crate) fn texture(ui: &mut Ui, preview: &str) -> Option<TextureHandle> {
+        let id = Id::new(("preview", preview));
         let texture = ui
             .data_mut(|d| d.get_temp::<TextureHandle>(id))
             .or_else(|| {
-                let bytes = r
-                    .preview
+                let bytes = preview
                     .as_bytes()
                     .chunks_exact(2)
                     .map(|p| u8::from_str_radix(std::str::from_utf8(p).ok()?, 16).ok())
@@ -325,7 +347,10 @@ impl Pilot {
                 ui.data_mut(|d| d.insert_temp(id, t.clone()));
                 Some(t)
             });
-        if let Some(t) = texture {
+        texture
+    }
+    fn preview(&self, ui: &mut Ui, r: &Report) {
+        if let Some(t) = Self::texture(ui, &r.preview) {
             if r.ratio <= 0. {
                 return;
             }

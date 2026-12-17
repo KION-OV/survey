@@ -9,7 +9,7 @@ pub const QUELLE: &str = "Arbeitsbereich · Scan-to-BIM";
 pub const AUFTRAG: &str = "Sind alle Quellen für die Modellierung bereit?";
 pub const AKTION: &str = "Prüfplan anlegen";
 pub const GRENZE: &str =
-    "Lokaler Wandpilot · JPEG, MP4, XYZ und optional E57. Astra verwendet lokale Regeln.";
+    "JPEG, MP4, XYZ und E57 · lokale Fachwerkzeuge. KI nur auf ausdrückliche Anfrage an den lokalen Server.";
 pub const ID: &str = "survey";
 pub const NAME: &str = "KIONOV.survey";
 pub const ZUSATZ: &str = ".survey";

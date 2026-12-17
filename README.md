@@ -2,7 +2,7 @@
 
 **Agentengesteuertes Scan-to-BIM** · Entwicklungsstand 0.1.0
 
-Fotos, Videos und Laserscans einzeln oder kombiniert sichten. Astra erzeugt aus der Auswahl einen Ablauf für Scan-to-BIM. Im Beispiel wird W-07 über ein Kontrollmaß geprüft.
+Fotos, Videos und Laserscans in einem Aufmaß zusammenführen. Kameraposen rekonstruieren, Stationen einpassen und geprüfte Bauteile als IFC4 oder PLAN-Entwurf ausgeben. [Einrichtung und Arbeitsablauf](docs/Aufmass.md).
 
 [Arbeitsablauf](#ausprobieren) · [Produktziel](docs/Produkt.md) · [Websitetext](docs/Website.md) · [Arbeitspakete](docs/Arbeitspakete.md) · [Design](docs/Design.md) · [PLAN und Astra](docs/Anbindung.md)
 
@@ -24,11 +24,11 @@ Der erste Build kann Pakete von crates.io laden. Mit vorhandenem Cargo-Cache lä
 
 Ziehe zum Beispiel eine JPEG-, eine MP4- und eine E57-Datei gemeinsam ins Fenster. Die Zähler zeigen je eine Quelle. Deaktiviere die Videos und erstelle einen Prüfplan. Er enthält dann keinen Schritt zur Einzelbildauswahl. Im Beispiel liegt das Kontrollmaß 18 mm neben dem Kandidaten, die Vorgabe beträgt 10 mm.
 
-**Entwicklungsgrenze**
+**Eigene Aufnahmen**
 
-Die erste Sichtung zählt Dateiendungen. Der [Wandpilot](docs/Wandpilot.md) wertet nach Bestätigung JPEG, MP4 und zugeschnittene XYZ-Stationen lokal aus. E57 benötigt zusätzlich pye57. Der Pilot arbeitet in einer Wandebene. Die Startansicht und ihre Maße bleiben synthetisch.
+Nach dem Öffnen des PLAN-Stands unter Aufnahmen das räumliche Aufmaß wählen. Die [lokalen Werkzeuge](docs/Aufmass.md) verarbeiten JPEG, MP4, E57 und XYZ. Für eine frontal zugeschnittene Wand gibt es zusätzlich die [Einzelansicht](docs/Wandpilot.md). Startbild und Beispielmaße sind synthetisch.
 
-Astra verwendet hier lokale Regeln. Vorschläge lassen sich prüfen, übernehmen und zurücknehmen. Ein KI-Dienst ist noch nicht angebunden. Der [Produktentwurf](docs/Produkt.md) beschreibt den geplanten Ausbau.
+Astra trennt die lokale regelbasierte Schnellprüfung von der optionalen KI-Anbindung an einen lokalen Inferenzserver. Werkzeugvorschläge prüfen und vor dem Anwenden korrigieren. Die App verschickt keine Nachrichten.
 
 ## Mit einem PLAN-Projekt arbeiten
 
@@ -55,9 +55,7 @@ cargo run --locked -- --grat
 
 `--check` gibt lokal eine JSON-Zusammenfassung aus. Bei echten Projekten kann sie Projektangaben enthalten. Für Screenshots einen freien Dateinamen wählen. `--grat` zeigt den App-Rahmen ohne zweite Wortmarke. Eine Integration in die Systemleiste wird dadurch nicht simuliert.
 
-**Wand mit Öffnung prüfen**
-
-[Lokale Werkzeuge einrichten und eine Wand prüfen](docs/Wandpilot.md). Nach unabhängiger Höhenkontrolle lassen sich der P27-Testentwurf und bei gemessener Dicke eine lokale IFC4-Datei mit Quellenmanifest speichern. Die produktive Übernahme in PLAN bleibt offen.
+Für die integrierten Python-Tests SURVEY_PYTHON wie in der [Einrichtung](docs/Aufmass.md) setzen. Das Auftragsregister ist für die PLAN-Rückgabe erforderlich. Ohne Auftrag bleiben lokale Aufmaße und IFC-Ausgaben möglich.
 
 Die [Entwicklungsanleitung](docs/Entwicklung.md) beschreibt die Codebereiche, den optionalen Windows-Build und die Testdaten. [Design.html](docs/Design.html) nach dem Klonen direkt im Browser öffnen. Die Galerie enthält den laufenden Arbeitsplatz und 3 Entwurfsansichten. Die Anzeige auf GitHub funktioniert über [Design.md](docs/Design.md).
 
