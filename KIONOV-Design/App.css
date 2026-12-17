@@ -1,0 +1,48 @@
+/* KIONOV Apps 1.0 · gemeinsam mit den Markenwerten aus kionov.css einbinden.
+   .k-app auf den äußeren App-Rahmen setzen. #app und #shell sind die Studien. */
+:root {
+  --k-app-bar: var(--k-size-coreBar, 60px);
+  --k-app-nav: 224px;
+  --k-app-compact: 72px;
+  --k-app-status: 34px;
+  --k-app-detail: clamp(340px, 25vw, 440px);
+  --k-app-selected: #223850;
+}
+@media screen {
+  :is(.k-app, #app, #shell) > header {
+    background: var(--k-color-white);
+    border-bottom: 1px solid var(--k-color-line);
+    color: var(--k-color-ink);
+  }
+  :is(.k-app, #app, #shell) > nav {
+    background: var(--k-color-nav);
+    scrollbar-color: #526278 transparent;
+    scrollbar-width: thin;
+  }
+  :is(.k-app, #app, #shell) > nav button {
+    border-radius: var(--k-radius-control);
+    font-family: var(--k-fonts-body), Arial, sans-serif;
+    transition: background-color var(--k-motion-quick), color var(--k-motion-quick);
+  }
+  :is(.k-app, #app, #shell) > nav button[aria-current="page"] {
+    color: white;
+    background: var(--k-app-selected);
+    box-shadow: inset 3px 0 var(--k-color-ice);
+    font-weight: 600;
+  }
+  :is(.k-app, #app, #shell) > nav button[aria-current="page"] svg {color: var(--k-color-ice)}
+  :is(.k-app, #app, #shell) > header :is(.collapse,.search) {
+    height: var(--k-size-control);
+    border-radius: var(--k-radius-control);
+  }
+  :is(.k-app, #app, #shell, dialog) :focus-visible {
+    outline: var(--k-size-focus) solid var(--k-color-focus);
+    outline-offset: 2px;
+  }
+  :is(.k-app, #app, #shell) > nav :focus-visible {outline-color:var(--k-color-ice)}
+  :is(.k-app, #app, #shell) > footer {font-variant-numeric:tabular-nums}
+  dialog {border-radius:var(--k-radius-dialog)}
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.k-app, #app, #shell, dialog) * {transition:none!important;animation:none!important;scroll-behavior:auto!important}
+}

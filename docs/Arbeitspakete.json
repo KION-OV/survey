@@ -1,0 +1,72 @@
+[
+  {
+    "code": "SURVEY-01",
+    "product": "KIONOV.survey",
+    "title": "Fotoimport",
+    "detail": "JPEG-Bildfolge mit Kameradaten, Orientierung, Überlappung und Schärfe auswerten. Zunächst eine relative Rekonstruktion erlauben.",
+    "accept": "Eine geeignete Serie erzeugt registrierte Ansichten. Ohne metrischen Bezug bleibt die Ausgabe relativer Geometrie gekennzeichnet und der maßhaltige Export gesperrt.",
+    "source": "PLAN · surveyArea",
+    "order": 1,
+    "state": "Vorgeschlagen"
+  },
+  {
+    "code": "SURVEY-02",
+    "product": "KIONOV.survey",
+    "title": "Videorundgang",
+    "detail": "MP4-Beispiel auf Zeitbasis und Dekodierbarkeit prüfen. Schlüsselbilder nach Bewegung, Schärfe und neuer Abdeckung auswählen.",
+    "accept": "Ein Standbildabschnitt erzeugt keine Serie identischer Ansichten. Der Beleg V02 führt zum ursprünglichen Zeitpunkt 01:14, auch bei variabler Bildrate.",
+    "source": "PLAN · surveyArea",
+    "order": 2,
+    "state": "Vorgeschlagen"
+  },
+  {
+    "code": "SURVEY-03",
+    "product": "KIONOV.survey",
+    "title": "Laserscan",
+    "detail": "Zunächst E57 und XYZ laden, Einheiten und Lage klären, Stationen getrennt halten und einen Ausschnitt auf Originalpunkte zurückführen.",
+    "accept": "Bei drei Teststationen bleiben Überschneidungen identifizierbar. Ein mm/m-Fehler stoppt die Zusammenführung. Eine reduzierte Anzeige verändert die Messwerte der Originalpunkte nicht.",
+    "source": "PLAN · surveyArea",
+    "order": 3,
+    "state": "Vorgeschlagen"
+  },
+  {
+    "code": "SURVEY-04",
+    "product": "KIONOV.survey",
+    "title": "Gemeinsamer Bezug",
+    "detail": "Bildrekonstruktion und Laserscans über bestätigte Zuordnungen zusammenführen. Anpassungspunkte strikt von unabhängigen Kontrollen trennen.",
+    "accept": "Der kombinierte Lauf protokolliert Restfehler und Kontrollpunkte. Eine wiederverwendete Einpassstrecke zählt nicht als unabhängige Kontrolle.",
+    "source": "PLAN · surveyArea",
+    "order": 4,
+    "state": "Vorgeschlagen"
+  },
+  {
+    "code": "SURVEY-05",
+    "product": "KIONOV.survey",
+    "title": "Astra modelliert",
+    "detail": "Geschoss, Wandflächen und Öffnungen mit Quellen anlegen. Sichtbar fehlende Information als Aufgabe anlegen.",
+    "accept": "Im festgelegten Demonstrationsdatensatz entstehen 18 Kandidaten mit zwei offenen Maßen. W-07 besitzt keine erfundene Dicke. Eine freie Stelle hinter einem Schrank wird nicht zur Tür.",
+    "source": "PLAN · surveyArea",
+    "order": 5,
+    "state": "Vorgeschlagen"
+  },
+  {
+    "code": "SURVEY-06",
+    "product": "KIONOV.survey",
+    "title": "Gezielte Nachaufnahme",
+    "detail": "Am Objekt Fotoposition und Messauftrag erzeugen. Neuen Beleg zuordnen und nur abhängige Kandidaten aktualisieren.",
+    "accept": "Eine Innenaufnahme mit unabhängiger Kontrolle ergänzt W-07. Gesperrte Kanten und eine manuell verschobene Nachbarwand bleiben erhalten.",
+    "source": "PLAN · surveyArea",
+    "order": 6,
+    "state": "Vorgeschlagen"
+  },
+  {
+    "code": "SURVEY-07",
+    "product": "KIONOV.survey",
+    "title": "Übergabe und Rücknahme",
+    "detail": "Eine geprüfte Teilmenge in eine PLAN-Arbeitskopie übertragen. IFC-Datei mit Quellmanifest wieder einlesen.",
+    "accept": "Wand und Öffnung sind einzeln editierbar, die Öffnung kennt ihre Wand. Wiederholen erzeugt keine Dublette. Rücknahme entfernt genau den Import und lässt unabhängige Nacharbeit stehen.",
+    "source": "PLAN · surveyArea",
+    "order": 7,
+    "state": "Vorgeschlagen"
+  }
+]

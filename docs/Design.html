@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KIONOV.survey · Design</title>
+<style>
+@font-face{font-family:Inter;src:url(../assets/Inter-Regular.ttf)}
+@font-face{font-family:Inter;src:url(../assets/Inter-SemiBold.ttf);font-weight:600 900}
+@font-face{font-family:Montserrat;src:url(../assets/Montserrat-SemiBold.ttf)}
+*{box-sizing:border-box}body{font:15px/1.5 Inter,system-ui,sans-serif;background:#f6f8fa;color:#101d2d;display:grid;grid-template-columns:224px 1fr;grid-template-rows:60px 1fr;min-height:100vh;margin:0}
+header{display:flex;align-items:center;gap:14px;background:white;border-bottom:1px solid #d5dee7;grid-column:span 2;padding:0 20px}
+header img{width:32px;height:32px}h1{font:20px Montserrat;margin:0}header a{margin-left:auto;color:#006e7d;font-weight:600}
+nav{display:flex;flex-direction:column;gap:6px;max-height:calc(100vh - 60px);overflow-y:auto;scrollbar-color:#466278 #101d2d;padding:24px 12px;background:#101d2d}nav small{display:block;color:#abc0d1;letter-spacing:.08em;text-transform:uppercase;padding:14px 10px 6px}
+button{color:inherit;background:white;font:inherit;border:1px solid #c8d6e1;cursor:pointer;border-radius:8px;min-height:40px;padding:8px 14px}button:hover{border-color:#00b3ca}nav button{flex-shrink:0;background:transparent;text-align:left;color:#ecf7ff;border-color:transparent;padding:9px 10px;font-size:14px}nav button[aria-current]{background:#20384e;box-shadow:inset 4px 0 #23cde0;font-weight:600}
+:focus-visible{outline:3px solid #00acbe;outline-offset:2px}
+main{min-width:0;padding:24px clamp(16px,2.4vw,48px) 28px}.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+h2{font:clamp(20px,2vw,30px) Montserrat;margin:0 auto 0 0}.index{color:#506478;font-variant-numeric:tabular-nums}
+figure{margin:18px 0 0}figure a{display:block}figure img{display:block;max-height:calc(100vh - 255px);width:100%;object-fit:contain;object-position:top left;margin:0 auto}
+figcaption{max-width:84ch;color:#40576c;margin-top:12px}figcaption b{color:#007484}
+@media(max-width:850px){body{display:block}header{height:60px;padding:0 12px;gap:7px}h1{font-size:17px}nav{flex-direction:row;overflow-x:auto;max-height:none;padding:8px}nav button{white-space:nowrap}nav small{display:none}figure img{max-height:none}main{padding:18px 12px}.row h2{flex-basis:100%}header a{font-size:13px}}
+</style>
+<header><img alt="" src="../assets/KIONOV-128.png"><h1>KIONOV.survey</h1><a href="https://github.com/KION-OV/survey">GitHub</a></header>
+<nav aria-label="Ansicht wechseln"></nav>
+<main>
+<div class="row"><h2 id="titel"></h2><span class="index"></span><button id="prev" aria-label="Vorige Ansicht">←</button><button id="next" aria-label="Nächste Ansicht">→</button><button id="gross">Originalgröße</button></div>
+<figure><a id="link" target="_blank" rel="noopener"><img id="bild" alt=""></a><figcaption aria-live="polite"></figcaption></figure>
+</main>
+<script>
+const views=[{"art": "Anwendung", "name": "Arbeitsplatz", "key": "desktop", "datei": "Arbeitsplatz.png", "beschreibung": "Fenster mit Projekt, Fachinhalt, Auswahl und Astra."}, {"art": "Anwendung", "name": "1280 × 720", "key": "abnahme-mittel", "datei": "Kompakt.png", "beschreibung": "Der Arbeitsbereich mit kurzer Fensterhöhe. Die Fachinhalte sind scrollbar."}, {"art": "Anwendung", "name": "720 × 620", "key": "abnahme-klein", "datei": "Schmal.png", "beschreibung": "Die Bereiche öffnen über ein Menü. Auswahl und Astra liegen unter Details."}, {"art": "Anwendung", "name": "Grat-Modus", "key": "abnahme-grat", "datei": "Grat.png", "beschreibung": "Darstellungsmodus ohne zweite KIONOV-Wortmarke, unter Windows gestartet."}, {"art": "Zielbild", "name": "Scan-to-BIM", "key": "survey", "datei": "Bilder/KIONOV.survey.webp", "beschreibung": "Der Altbau geht von farbigen Laserpunkten in ein BIM-Modell über. Bei W-07 fehlt die Innenseite. Fotos, Videos und drei Scanpositionen sind zugeordnet."}, {"art": "Zielbild", "name": "Videobilder", "key": "survey-quellen", "datei": "Bilder/KIONOV.survey-quellen.webp", "beschreibung": "Videorundgang auswerten · Ich habe 42 Schlüsselbilder vorgeschlagen und die Fensterreihe mit Station S03 abgeglichen. Der Blick hinter das Vordach fehlt noch."}, {"art": "Zielbild", "name": "Maßkontrolle", "key": "survey-kontrolle", "datei": "Bilder/KIONOV.survey-kontrolle.webp", "beschreibung": "Modell und Messpunkte · Ich habe vier Strecken geprüft. K-04 liegt 18 mm über dem Modellmaß. Die Projektgrenze beträgt hier 10 mm. Die betroffene Wand bleibt zur Prüfung offen."}];
+const one=s=>document.querySelector(s),nav=one('nav');
+let n=0;
+const items=views.map((v,i)=>{
+ if(i===0||v.art!==views[i-1].art){const h=document.createElement('small');h.textContent=v.art;nav.append(h)}
+ const b=document.createElement('button');b.textContent=v.name;b.onclick=()=>go(i);nav.append(b);return b
+});
+function render(){
+ const j=views.findIndex(v=>location.hash==='#'+v.key);
+ n=Math.max(j,0);const v=views[n];
+ items.forEach((b,i)=>{if(n===i)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
+ one('#titel').textContent=v.name;one('.index').textContent=(n+1)+' / '+views.length;
+ one('#link').href=v.datei;one('#bild').src=v.datei;one('#bild').alt=v.beschreibung;
+ const title=document.createElement('b');title.textContent=v.art+' · ';
+ one('figcaption').replaceChildren(title,document.createTextNode(v.beschreibung));
+ if(nav.scrollWidth>nav.clientWidth)nav.scrollLeft=Math.max(0,items[n].offsetLeft-16);
+ if(nav.scrollHeight>nav.clientHeight){
+  const button=items[n].getBoundingClientRect(),box=nav.getBoundingClientRect();
+  if(button.top<box.top||button.bottom>box.bottom)nav.scrollTop+=button.top-box.top-10;
+ }
+}
+function go(i){location.hash=views[(i+views.length)%views.length].key}
+one('#prev').onclick=()=>go(n-1);one('#next').onclick=()=>go(n+1);one('#gross').onclick=()=>one('#link').click();
+onhashchange=render;
+addEventListener('keydown',e=>{if(e.metaKey||e.ctrlKey||e.altKey)return;if(e.key==='ArrowRight')go(n+1);if(e.key==='ArrowLeft')go(n-1);if(e.key==='Escape')go(0)});
+render();
+</script>
+</html>

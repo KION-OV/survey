@@ -1,0 +1,26 @@
+{
+  "fixtureOnly": true,
+  "request": {
+    "schemaVersion": "kionov.plan-handoff/1",
+    "source": "KIONOV.plan",
+    "appId": "survey",
+    "projectId": "lindenhof",
+    "modelId": "schule",
+    "revisionId": "P27",
+    "snapshotHash": "sha256:84419f3deec6cab1a18e9f55bf7e51863d282083b2c1b6517602446390607470",
+    "scope": "surveyArea",
+    "focus": [
+      "W-07",
+      "EG"
+    ],
+    "tool": "proposeElements",
+    "operationId": "survey-test-01"
+  },
+  "expected": {
+    "type": "survey.candidates",
+    "baseRevision": "P27",
+    "automaticApproval": false,
+    "automaticPublication": false,
+    "undoRef": "survey-test-01"
+  }
+}
