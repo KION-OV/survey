@@ -17,14 +17,14 @@ def assistant(job):
     port=int(os.environ.get("SURVEY_AI_PORT","11434"))
     conn=http.client.HTTPConnection("127.0.0.1",port,timeout=42)
     tools=[]
-    for name,description in [("select","Bauteil anzeigen"),("resurvey","Gezielte Nachaufnahme mit Begründung"),
+    for name,description in [("turn","Wandachse umkehren und Öffnungen spiegeln"),("select","Bauteil anzeigen"),("resurvey","Gezielte Nachaufnahme mit Begründung"),
                              ("correct","Nur eine vom Nutzer ausdrücklich bezifferte Korrektur vorschlagen"),
                              ("reconstruct","Auswahl räumlich auswerten"),("register","Einpassen und Bauteile erkennen")]:
         properties={"reason":{"type":"string"}}
         if name=="correct":
             properties.update(field={"type":"string","enum":["X","Y","Z","Winkel","Breite","Höhe","Dicke"]},
                               value={"type":"number"})
-        if name in ("select","correct","resurvey"):
+        if name in ("turn","select","correct","resurvey"):
             properties["index"]={"type":"integer"}
         tools.append(dict(type="function",function=dict(name=name,description=description,
                      parameters=dict(type="object",properties=properties,required=list(properties)))))
@@ -37,7 +37,7 @@ def assistant(job):
         context=[[x["index"],x["kind"],int(x["locked"])] for x in job["items"][:48]]
         data.pop("tools")
         data.update(max_tokens=64,response_format={"type":"json_object"},messages=[
-            dict(role="system",content='Genau ein JSON-Objekt {"tool":"select","index":0,"reason":"kurz"}. Werkzeuge select, resurvey, reconstruct, register, correct. Nur correct mit explizitem field (X,Y,Z,Winkel,Breite,Höhe,Dicke) und value in m oder Grad.'),
+            dict(role="system",content='Genau ein JSON-Objekt {"tool":"select","index":0,"reason":"Begründung auf Deutsch"}. Werkzeuge select, turn (Wand wenden), resurvey, reconstruct, register, correct. Nur correct mit explizitem field (X,Y,Z,Winkel,Breite,Höhe,Dicke) und value in m oder Grad.'),
             dict(role="user",content=json.dumps([job["prompt"],context],ensure_ascii=False,separators=(",",":")))])
     try:
         conn.request("POST","/v1/chat/completions",json.dumps(data),{"Content-Type":"application/json"})
@@ -65,9 +65,17 @@ def assistant(job):
         args=json.loads(args)
     require(isinstance(args,dict) and call["name"] in {t["function"]["name"] for t in tools},
             "Ungültiger Werkzeugvorschlag")
-    if call["name"] in ("select","correct","resurvey"):
+    if call["name"] in ("turn","select","correct","resurvey"):
         require(type(args.get("index")) is int and 0<=args["index"]<len(job["items"]),
                 "Bauteil im Vorschlag fehlt. Index angeben.")
+    if call["name"]=="correct":
+        import re,math
+        value=args.get("value")
+        require(args.get("field") in ("X","Y","Z","Winkel","Breite","Höhe","Dicke") and
+                type(value) in (float,int) and math.isfinite(value),"Feld oder Messwert fehlt")
+        numbers=re.findall(r"(?<![\w.,])[-+]?\d+(?:[.,]\d+)?",job["prompt"])
+        require(any(float(n.replace(",","."))==value for n in numbers),
+                "Korrektur ausdrücklich in Metern oder Grad angeben. Keine Schätzung übernommen.")
     require(isinstance(args.get("reason"),str) and args["reason"].strip(),"Begründung fehlt")
     return dict(tool=call["name"],args=args)
 

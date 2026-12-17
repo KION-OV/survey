@@ -16,7 +16,10 @@ extract.num_threads = 2
 pc.extract_features(db, images, device=cpu, extraction_options=extract)
 match = pc.FeatureMatchingOptions()
 match.num_threads = 2
-pc.match_exhaustive(db, device=cpu, matching_options=match)
+if len(list(images.glob("*.jpg")))>60:
+    pc.match_sequential(db,device=cpu,matching_options=match)
+else:
+    pc.match_exhaustive(db, device=cpu, matching_options=match)
 options = pc.IncrementalPipelineOptions()
 options.num_threads = 2
 options.min_model_size = 3
@@ -33,9 +36,19 @@ for k, model in models.items():
                                  parameters=camera.params.tolist())
     points = []
     tracks = []
+    angles = []
+    weak = 0
     for key, pt in model.points3D.items():
         if pt.error > 3 or len(pt.track.elements)<2:
             continue
+        centers=np.array([cameras[str(e.image_id)]["center"] for e in pt.track.elements])
+        rays=pt.xyz-centers
+        rays/=np.maximum(np.linalg.norm(rays,axis=1,keepdims=True),1e-10)
+        angle=np.degrees(np.arccos(np.clip(np.abs(rays@rays.T).min(),0,1)))
+        if angle<1.5:
+            weak+=1
+            continue
+        angles.append(angle)
         row = len(points)
         points.append(pt.xyz)
         for link in pt.track.elements:
@@ -45,7 +58,7 @@ for k, model in models.items():
         continue
     np.save(root/f"{k}.npy", np.array(points))
     np.save(root/f"{k}-tracks.npy", np.array(tracks))
-    summary.append(dict(index=k, cameras=cameras, errorPx=model.compute_mean_reprojection_error()))
+    summary.append(dict(index=k, cameras=cameras, errorPx=model.compute_mean_reprojection_error(),weakParallax=weak,medianAngle=float(np.median(angles))))
 if not summary:
     raise ValueError("Zu wenige stabile 3D-Punkte")
 (root/"summary.json").write_text(json.dumps(summary))

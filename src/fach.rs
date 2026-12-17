@@ -17,9 +17,9 @@ pub(crate) fn quelle(p: &Path) -> Option<usize> {
 #[serde(deny_unknown_fields)]
 pub struct Fach {
     #[serde(default)]
-    pilot: crate::pilot::Pilot,
+    pub(crate) pilot: crate::pilot::Pilot,
     #[serde(default)]
-    survey: crate::spatial::Survey,
+    pub(crate) survey: crate::spatial::Survey,
     anzahl: [usize; 3],
     aktiv: [bool; 3],
     lokal: bool,

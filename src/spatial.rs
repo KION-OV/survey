@@ -1,4 +1,5 @@
 //! Räumliches Aufmaß. Messläufe bleiben getrennt von bearbeitbaren Objekten.
+mod review;
 use crate::{
     pilot::{worker, Pilot},
     plan::Plan,
@@ -47,6 +48,8 @@ fn cancel(ui: &mut Ui, root: Id) -> bool {
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Default)]
 struct RefPoint {
+    #[serde(default)]
+    label: String,
     group: usize,
     index: usize,
     target: [f64; 3],
@@ -68,6 +71,8 @@ struct Capture {
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Default)]
 struct Detection {
+    #[serde(default)]
+    quality: Value,
     kind: String,
     geom: [f64; 7],
     holes: Vec<[f64; 4]>,
@@ -83,6 +88,12 @@ struct Fit {
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Default)]
 struct Hole {
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    target: String,
+    #[serde(default)]
+    locked: bool,
+    #[serde(default)]
+    evidence: String,
     id: String,
     kind: String,
     rect: [f64; 4],
@@ -90,6 +101,10 @@ struct Hole {
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Default)]
 struct Item {
+    #[serde(default)]
+    proof: review::Proof,
+    #[serde(default)]
+    old_base: Option<Value>,
     id: String,
     level: String,
     kind: String,
@@ -124,7 +139,17 @@ struct Run {
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Default)]
 pub struct Survey {
+    #[serde(default)]
+    window: [f64; 2],
+    #[serde(default)]
+    follow: String,
+    #[serde(default)]
+    follow_face: usize,
+    #[serde(default)]
+    migration: Option<Value>,
     pub detail: bool,
+    #[serde(default)]
+    applied: BTreeMap<String, Vec<Item>>,
     crop: bool,
     bounds: [[f64; 3]; 2],
     previous: BTreeMap<String, Vec<Item>>,
@@ -198,7 +223,19 @@ fn bind(p: &Plan) -> Resultat<Value> {
     Ok(r)
 }
 impl Item {
+    fn plan_shot(&mut self) {
+        let [x, y, z, theta, w, h, _] = self.geom;
+        let (s, c) = theta.to_radians().sin_cos();
+        let (u, v) = self.holes.first().map_or((w / 2., h / 2.), |o| {
+            (o.rect[0], o.rect[1] + o.rect[3] / 2.)
+        });
+        let offset = (w / 2.).clamp(1., 4.);
+        self.proof.station = Some([x + u * c + s * offset, y + u * s - c * offset, z + v]);
+    }
     fn valid(&self, p: &Plan, ifc: bool) -> Resultat<()> {
+        if self.old_base.is_some() {
+            return Err("Frühere Revision. Erst neu einpassen und ausdrücklich zuordnen.".into());
+        }
         let [x, y, z, angle, w, h, t] = self.geom;
         if ![x, y, z, angle, w, h, t]
             .iter()
@@ -221,6 +258,8 @@ impl Item {
         if !self.checked || self.witness.trim().is_empty() {
             return Err("Umriss und Messbeleg prüfen.".into());
         }
+        review::association(self, p)?;
+        review::proof(self)?;
         if ifc && t <= 0. {
             return Err("Dicke fehlt für IFC.".into());
         }
@@ -276,6 +315,7 @@ impl Run {
         {
             return Err("Messlauf unvollständig".into());
         }
+        let mut roles = BTreeMap::new();
         for r in &self.registration {
             let errors = r["errors"].as_array().ok_or("Restfehler fehlen")?;
             let mut ids = BTreeSet::new();
@@ -288,6 +328,16 @@ impl Run {
                         .is_none_or(|v| v < 0. || v > self.limit)
                 {
                     return Err("Kontrolle doppelt oder außerhalb der Grenze".into());
+                }
+                let label = e["label"].as_str().unwrap_or("").trim().to_lowercase();
+                if label.is_empty()
+                    || roles
+                        .insert(label, e["check"] == true)
+                        .is_some_and(|check| check != (e["check"] == true))
+                {
+                    return Err(
+                        "Kennungen für Passpunkte und Kontrollen müssen getrennt sein.".into(),
+                    );
                 }
                 if e["check"] == true {
                     control += 1
@@ -351,6 +401,12 @@ impl Survey {
     pub fn ready(&self) -> bool {
         self.consent
             && self.fit.passed
+            && (self.follow.is_empty()
+                || self.fit.items.get(self.follow_face).is_some_and(|d| {
+                    self.items
+                        .iter()
+                        .any(|i| i.id == self.follow && i.kind == d.kind && i.level == self.level)
+                }))
             && !self.fit.items.is_empty()
             && !self.witness.trim().is_empty()
             && !self.area.trim().is_empty()
@@ -413,6 +469,27 @@ impl Survey {
             consent: self.consent,
         };
         let key = sha(&run);
+        if !self.follow.is_empty() {
+            let index = self.items.iter().position(|i| i.id == self.follow).unwrap();
+            let item = &mut self.items[index];
+            if (item.run != key || item.old_base.is_some())
+                && !item.supplements.contains_key(&key)
+                && !item.pending.contains_key(&key)
+            {
+                self.previous
+                    .entry(key.clone())
+                    .or_default()
+                    .push(item.clone());
+                item.pending
+                    .insert(key.clone(), self.fit.items[self.follow_face].clone());
+                item.accepted = false;
+                self.runs.insert(key, run);
+                self.selected = index;
+            }
+            self.follow.clear();
+            self.fit.items.clear();
+            return;
+        }
         if self.runs.contains_key(&key) {
             self.fit.items.clear();
             return;
@@ -424,7 +501,8 @@ impl Survey {
             let old = self.items.iter().position(|i| {
                 let a = i.source.geom;
                 let b = source.geom;
-                i.level == self.level
+                i.old_base.is_none()
+                    && i.level == self.level
                     && i.kind == source.kind
                     && !matched.contains(&i.id)
                     && (0..3).all(|n| (a[n] - b[n]).abs() < 0.25)
@@ -434,13 +512,10 @@ impl Survey {
             let id = if let Some(j) = old {
                 let i = &mut self.items[j];
                 matched.insert(i.id.clone());
-                if i.locked || i.edited || i.accepted {
-                    i.pending.insert(key.clone(), source.clone());
-                    i.accepted = false;
-                    continue;
-                }
                 replaced.push(i.clone());
-                i.id.clone()
+                i.pending.insert(key.clone(), source.clone());
+                i.accepted = false;
+                continue;
             } else {
                 self.seq += 1;
                 format!("S-{}-{}", &key[..10], self.seq)
@@ -450,6 +525,13 @@ impl Survey {
                 level: self.level.clone(),
                 kind: source.kind.clone(),
                 geom: source.geom,
+                proof: review::Proof {
+                    unresolved: source.quality["unresolved"]
+                        .as_array()
+                        .cloned()
+                        .unwrap_or_default(),
+                    ..Default::default()
+                },
                 source: source.clone(),
                 run: key.clone(),
                 ..Default::default()
@@ -460,6 +542,7 @@ impl Survey {
                     rect: *rect,
                     kind: "Öffnung".into(),
                     confirmed: false,
+                    ..Default::default()
                 });
             }
             matched.insert(id);
@@ -475,7 +558,44 @@ impl Survey {
     }
     fn retract(&mut self, run: &str) {
         let mut replaced = self.previous.remove(run).unwrap_or_default();
-        self.items.retain(|i| i.run != run || i.edited || i.locked);
+        let applied = self.applied.remove(run).unwrap_or_default();
+        for old in &replaced {
+            if let Some(item) = self.items.iter_mut().find(|i| i.id == old.id) {
+                if let Some(after) = applied.iter().find(|a| a.id == item.id) {
+                    if item == after {
+                        *item = old.clone();
+                    } else {
+                        for n in 0..7 {
+                            if item.geom[n] == after.geom[n] {
+                                item.geom[n] = old.geom[n]
+                            }
+                        }
+                        if item.holes == after.holes {
+                            item.holes = old.holes.clone();
+                        }
+                        if item.proof == after.proof {
+                            item.proof = old.proof.clone();
+                        }
+                        if item.run == after.run {
+                            item.run = old.run.clone();
+                            item.source = old.source.clone();
+                            item.old_base = old.old_base.clone();
+                        }
+                        item.supplements.remove(run);
+                        item.changed();
+                    }
+                } else if item.pending.contains_key(run) {
+                    let mut state = item.clone();
+                    state.pending.remove(run);
+                    state.accepted = old.accepted;
+                    if state == *old {
+                        *item = old.clone();
+                    }
+                }
+            }
+        }
+        self.items
+            .retain(|i| i.old_base.is_some() || i.run != run || i.edited || i.locked);
         replaced.retain(|old| !self.items.iter().any(|i| i.id == old.id));
         self.items.extend(replaced);
         for item in &mut self.items {
@@ -504,13 +624,24 @@ impl Survey {
         let mut ids = BTreeSet::new();
         let mut targets = BTreeSet::new();
         let mut elements = vec![];
+        for (index, i) in selected.iter().enumerate() {
+            if selected[..index].iter().any(|other| {
+                review::duplicate(i, other, i.proof.tolerance.max(other.proof.tolerance))
+            }) {
+                return Err(format!(
+                    "{} · Mehrfachkante mit ausgewählter Fläche prüfen.",
+                    i.id
+                ));
+            }
+        }
         for i in selected {
             i.valid(p, ifc).map_err(|e| format!("{} · {e}", i.id))?;
             if !ids.insert(i.id.clone()) || (!i.target.is_empty() && !targets.insert(&i.target)) {
                 return Err("Doppelter Objektbezug.".into());
             }
             for h in &i.holes {
-                if !ids.insert(h.id.clone()) {
+                if !ids.insert(h.id.clone()) || (!h.target.is_empty() && !targets.insert(&h.target))
+                {
                     return Err("Doppelte Öffnung".into());
                 }
             }
@@ -518,6 +649,7 @@ impl Survey {
                 return Err(format!("{} · Nachaufnahme zuerst abgleichen.", i.id));
             }
             for run_id in std::iter::once(&i.run).chain(i.supplements.keys()) {
+                review::evidence_check(i, self.runs.get(run_id).ok_or("Messlauf fehlt")?)?;
                 if runs.contains_key(run_id) {
                     continue;
                 }
@@ -532,6 +664,11 @@ impl Survey {
             }
             let mut value = serde_json::to_value(i).unwrap();
             let t = i.geom[6];
+            value["controlResidualsM"] = json!([
+                i.geom[4] - i.proof.measured[0],
+                i.geom[5] - i.proof.measured[1],
+                (t > 0.).then_some(t - i.proof.measured[2])
+            ]);
             value["thicknessM"] = json!((t > 0.).then_some(t));
             value["open"] = if t > 0. {
                 json!([])
@@ -540,12 +677,20 @@ impl Survey {
                 json!(["thicknessM"])
             };
             value["source"]["geom"][6] = Value::Null;
+            if t <= 0. {
+                value["proof"]["measured"][2] = Value::Null;
+            }
+            if let Some(extra) = value["supplements"].as_object_mut() {
+                for e in extra.values_mut() {
+                    e["geom"][6] = Value::Null;
+                }
+            }
             for h in value["holes"].as_array_mut().unwrap() {
                 h["host"] = json!(i.id)
             }
             elements.push(value);
         }
-        let payload = json!({"project":p.bezug.projekt_id,"base":p.bezug,"fixtureOnly":p.bezug.beispiel,"unit":"m","frame":"PLAN XYZ Z-up","geometryFields":["x","y","z","angleDeg","width","heightOrSpan","thickness"],"items":elements,"runs":runs});
+        let payload = json!({"previousBase":self.migration,"project":p.bezug.projekt_id,"base":p.bezug,"fixtureOnly":p.bezug.beispiel,"unit":"m","frame":"PLAN XYZ Z-up","geometryFields":["x","y","z","angleDeg","width","heightOrSpan","thickness"],"items":elements,"runs":runs});
         if ifc {
             return Ok(payload);
         }
@@ -566,6 +711,36 @@ impl Survey {
         planauftrag::rueckgabe(req, &p.bezug.digest, payload)
     }
     #[cfg(windows)]
+    fn check_pair(&self, p: &Plan, dir: &std::path::Path) -> Resultat<String> {
+        let source = dir.join("Quellen.json");
+        let model = dir.join("Bestand.ifc");
+        for (path, max) in [(&source, 32 << 20), (&model, 64 << 20)] {
+            if std::fs::metadata(path).map_err(|e| e.to_string())?.len() > max {
+                return Err("Paket zu groß für den Vergleich.".into());
+            }
+        }
+        let mut data: Value =
+            serde_json::from_slice(&std::fs::read(source).map_err(|e| e.to_string())?)
+                .map_err(|e| e.to_string())?;
+        let text = std::fs::read_to_string(model).map_err(|e| e.to_string())?;
+        if data["ifcSha256"] != format!("{:x}", Sha256::digest(text.as_bytes())) {
+            return Err("IFC und Manifest gehören nicht zusammen.".into());
+        }
+        let mut expected = self.package(p, true)?;
+        expected["ifcSha256"] = data["ifcSha256"].clone();
+        expected["ifcIds"] = data["ifcIds"].clone();
+        if data != expected {
+            return Err("Manifest weicht vom aktuellen Entwurf oder dessen Quellen ab.".into());
+        }
+        data["action"] = json!("check_model");
+        data["text"] = json!(text);
+        let checked = worker(data)?;
+        Ok(format!(
+            "{} IFC-Elemente gegen Entwurf, Quellen und Wandbezüge geprüft.",
+            checked["count"]
+        ))
+    }
+    #[cfg(windows)]
     fn save(&self, p: &Plan, ifc: bool) -> Resultat<String> {
         let Some(dir) = rfd::FileDialog::new().pick_folder() else {
             return Ok("Abgebrochen".into());
@@ -578,6 +753,10 @@ impl Survey {
             let result = worker(q)?;
             current(p)?;
             data["ifcIds"] = result["ids"].clone();
+            data["ifcSha256"] = json!(format!(
+                "{:x}",
+                Sha256::digest(result["text"].as_str().ok_or("Keine IFC-Daten")?.as_bytes())
+            ));
             files.push((
                 "Bestand.ifc",
                 result["text"]
@@ -767,7 +946,14 @@ fn canvas(ui: &mut Ui, cloud: &[[f64; 4]], items: &[Item], selected: usize) -> O
     }
     None
 }
-fn item_editor(ui: &mut Ui, p: &Plan, item: &mut Item) {
+fn item_editor(ui: &mut Ui, p: &Plan, item: &mut Item) -> Option<String> {
+    let mut applied = None;
+    if let Some(base) = &item.old_base {
+        ui.label(format!(
+            "Früherer Stand {} · Maße und Zielbezüge neu bestätigen.",
+            base["revision"]
+        ));
+    }
     ui.horizontal_wrapped(|ui| {
         ui.strong(format!("{} · {}", item.kind, item.id));
         ui.checkbox(&mut item.locked, "Geometrie fixieren");
@@ -790,11 +976,28 @@ fn item_editor(ui: &mut Ui, p: &Plan, item: &mut Item) {
                 befund.geom
             ));
             ui.horizontal_wrapped(|ui| {
+                if !item.locked && item.kind == "Wand" && item.old_base.is_none() {
+                    if let Some((min, max)) = review::depth(item, befund) {
+                        if ui
+                            .button(format!(
+                                "Als Gegenfläche verwenden · {:.1} bis {:.1} mm",
+                                1000. * min,
+                                1000. * max
+                            ))
+                            .clicked()
+                        {
+                            choice = Some((key.clone(), 3));
+                        }
+                    }
+                }
                 if ui.button("Als Zusatzbeleg behalten").clicked() {
                     choice = Some((key.clone(), 1))
                 }
                 if ui
-                    .add_enabled(!item.locked, Button::new("Umriss aktualisieren"))
+                    .add_enabled(
+                        !item.locked && !item.holes.iter().any(|h| h.locked),
+                        Button::new("Umriss aktualisieren"),
+                    )
                     .clicked()
                 {
                     choice = Some((key.clone(), 2))
@@ -807,22 +1010,78 @@ fn item_editor(ui: &mut Ui, p: &Plan, item: &mut Item) {
     }
     if let Some((key, action)) = choice {
         if let Some(d) = item.pending.remove(&key) {
+            if action == 3 {
+                if let Some((min, max)) = review::depth(item, &d) {
+                    review::assign_depth(item, "Nachaufnahme", &key, min, max);
+                }
+            }
             if action == 2 {
+                item.proof = review::Proof {
+                    unresolved: d.quality["unresolved"]
+                        .as_array()
+                        .cloned()
+                        .unwrap_or_default(),
+                    ..Default::default()
+                };
                 item.geom[..6].copy_from_slice(&d.geom[..6]);
                 for h in &mut item.holes {
                     h.confirmed = false;
                 }
             }
             if action > 0 {
-                item.supplements.insert(key, d);
+                applied = Some(key.clone());
+                if item.old_base.take().is_some() {
+                    item.run = key;
+                    item.proof.unresolved = d.quality["unresolved"]
+                        .as_array()
+                        .cloned()
+                        .unwrap_or_default();
+                    item.source = d;
+                } else {
+                    item.supplements.insert(key, d);
+                }
                 item.changed();
             }
         }
     }
     let before = item.clone();
+    review::section(ui, item);
     ui.add_enabled_ui(!item.locked, |ui| {
         level(ui, p, &mut item.level);
-        field(ui, "PLAN-Objekt · optional", &mut item.target);
+        review::target_ui(ui, item, p);
+        let mut decision = None;
+        for (index, obs) in item.proof.unresolved.iter().enumerate() {
+            ui.push_id(("unsicher", index), |ui| {
+                ui.label(format!(
+                    "Sichtlücke · {} · {} abweichende Tiefenpunkte",
+                    obs["rect"], obs["obstructed"]
+                ));
+                ui.horizontal_wrapped(|ui| {
+                    if ui.button("Als Öffnung prüfen").clicked() {
+                        decision = Some((index, true));
+                    }
+                    if ui.button("Verdeckung markieren").clicked() {
+                        decision = Some((index, false));
+                    }
+                });
+            });
+        }
+        if let Some((index, include)) = decision {
+            let record = item.proof.unresolved.remove(index);
+            item.proof
+                .decisions
+                .push(json!({"observation":record,"opening":include}));
+            if include {
+                if let Ok(rect) = serde_json::from_value(record["rect"].clone()) {
+                    item.holes.push(Hole {
+                        id: format!("{}/R{}", item.id, &sha(&record)[..12]),
+                        kind: "Öffnung".into(),
+                        rect,
+                        ..Default::default()
+                    });
+                }
+            }
+        }
         ui.label("Meter · Winkel in Grad · 0 bei Dicke bedeutet offen");
         ui.horizontal_wrapped(|ui| {
             for (k, v) in item.geom.iter_mut().enumerate() {
@@ -842,30 +1101,39 @@ fn item_editor(ui: &mut Ui, p: &Plan, item: &mut Item) {
             for (n, h) in item.holes.iter_mut().enumerate() {
                 ui.push_id(&h.id.clone(), |ui| {
                     ui.separator();
-                    ui.horizontal_wrapped(|ui| {
-                        for kind in ["Öffnung", "Fenster", "Tür"] {
-                            ui.selectable_value(&mut h.kind, kind.into(), kind);
+                    ui.checkbox(&mut h.locked, "Laibung fixieren");
+                    ui.add_enabled_ui(!h.locked, |ui| {
+                        let old_kind = h.kind.clone();
+                        ui.horizontal_wrapped(|ui| {
+                            for kind in ["Öffnung", "Fenster", "Tür"] {
+                                ui.selectable_value(&mut h.kind, kind.into(), kind);
+                            }
+                            if ui.button("Verwerfen").clicked() {
+                                remove = Some(n)
+                            }
+                        });
+                        if old_kind != h.kind {
+                            h.target.clear();
+                            h.confirmed = false;
                         }
-                        if ui.button("Verwerfen").clicked() {
-                            remove = Some(n)
+                        review::hole_ui(ui, h, &item.target, p);
+                        let prev = h.rect;
+                        ui.horizontal_wrapped(|ui| {
+                            for (label, v) in ["Links", "Brüstung", "Breite", "Höhe"]
+                                .into_iter()
+                                .zip(&mut h.rect)
+                            {
+                                number(ui, label, v);
+                            }
+                        });
+                        if h.rect != prev {
+                            h.confirmed = false;
                         }
+                        ui.checkbox(
+                            &mut h.confirmed,
+                            "Rand am Original belegt · keine Verdeckung",
+                        );
                     });
-                    let prev = h.rect;
-                    ui.horizontal_wrapped(|ui| {
-                        for (label, v) in ["Links", "Brüstung", "Breite", "Höhe"]
-                            .into_iter()
-                            .zip(&mut h.rect)
-                        {
-                            number(ui, label, v);
-                        }
-                    });
-                    if h.rect != prev {
-                        h.confirmed = false;
-                    }
-                    ui.checkbox(
-                        &mut h.confirmed,
-                        "Rand am Original belegt · keine Verdeckung",
-                    );
                 });
             }
             if let Some(i) = remove {
@@ -890,9 +1158,19 @@ fn item_editor(ui: &mut Ui, p: &Plan, item: &mut Item) {
     if before != *item {
         item.changed()
     }
+    review::controls(ui, item);
     field(ui, "Nachaufnahme", &mut item.note);
     if ui.button("Messauftrag anlegen").clicked() {
+        item.plan_shot();
         item.note=format!("{} · {} bei X {:.3}, Y {:.3}, Z {:.3} m. Gegenfläche und Laibung mit Maßstab erfassen, unabhängige Strecke prüfen.",item.level,item.id,item.geom[0],item.geom[1],item.geom[2]);
+    }
+    if let Some(xyz) = &mut item.proof.station {
+        ui.label("Vorgeschlagene Kameraposition · Zugänglichkeit vor Ort prüfen");
+        ui.horizontal_wrapped(|ui| {
+            for (v, label) in xyz.iter_mut().zip(["X", "Y", "Z"]) {
+                number(ui, label, v);
+            }
+        });
     }
     field(ui, "Messbeleg und Korrekturgrund", &mut item.witness);
     ui.checkbox(&mut item.checked, "Abmessungen, Lage und Sperren geprüft");
@@ -905,6 +1183,7 @@ fn item_editor(ui: &mut Ui, p: &Plan, item: &mut Item) {
             ui.checkbox(&mut item.accepted, "Für Übergabe auswählen");
         }
     }
+    applied
 }
 fn start(ui: &Ui, key: Id, job: Value) {
     let t: Task = Default::default();
@@ -919,15 +1198,40 @@ fn start(ui: &Ui, key: Id, job: Value) {
     };
     std::thread::spawn(move || {
         let action = job["action"].clone();
+        let context = job.as_object().and_then(|_| job.get("context")).cloned();
+        let mut job = job;
+        if let Some(m) = job.as_object_mut() {
+            m.remove("context");
+        }
         let res = crate::pilot::controlled_worker(job, stop)
-            .map(|data| json!({"action":action,"value":data}));
+            .map(|data| json!({"action":action,"value":data,"context":context}));
         *t.lock().unwrap() = Some(res);
         ctx.request_repaint();
     });
 }
 impl Survey {
+    fn ai_context(&self) -> String {
+        sha(&(
+            &self.items,
+            &self.prompt,
+            &self.refs,
+            &self.paths,
+            &self.area,
+            &self.level,
+            &self.follow,
+            self.selected,
+            self.consent,
+            self.bounds,
+            self.crop,
+            self.limit,
+            self.resolution,
+            self.window,
+            &self.unit,
+            self.planes,
+        ))
+    }
     fn tool(&mut self) -> Resultat<Option<String>> {
-        if self.proposal["context"] != sha(&self.items) {
+        if self.proposal["context"] != self.ai_context() {
             return Err("Auswahl verändert. Vorschlag aktualisieren.".into());
         }
         let a = &self.proposal["args"];
@@ -939,7 +1243,18 @@ impl Survey {
         let item = self.items.get_mut(index).ok_or("Bauteil fehlt")?;
         match tool {
             "select" => (),
-            "resurvey" => item.note = a["reason"].as_str().ok_or("Begründung fehlt")?.into(),
+            "turn" => {
+                if !review::can_turn(item) {
+                    return Err("Dicke, Sichtlücken und Sperren prüfen.".into());
+                }
+                review::turn(item)
+            }
+            "resurvey" => {
+                item.plan_shot();
+                item.note = a["reason"].as_str().ok_or("Begründung fehlt")?.into();
+                self.level = item.level.clone();
+                self.follow = item.id.clone();
+            }
             "correct" => {
                 let axis = LABELS
                     .iter()
@@ -963,6 +1278,7 @@ impl Survey {
             }
             Some("fit") => {
                 self.fit = serde_json::from_value(data).map_err(|e| e.to_string())?;
+                self.follow_face = usize::MAX;
                 Ok(format!(
                     "{} Flächen · Kontrollstatus {}",
                     self.fit.items.len(),
@@ -975,7 +1291,7 @@ impl Survey {
             }
             Some("ai") => {
                 self.proposal = data;
-                self.proposal["context"] = json!(sha(&self.items));
+                self.proposal["context"] = res["context"].clone();
                 Ok("Lokaler KI-Vorschlag · noch nicht angewandt".into())
             }
             Some("observe") => Ok(serde_json::to_string_pretty(&data).unwrap()),
@@ -1007,12 +1323,20 @@ impl Survey {
  if ui.button("Werkzeug vorschlagen").clicked(){
  self.proposal=Value::Null;
  let items=self.items.iter().enumerate().map(|(i,x)|json!({"index":i,"kind":x.kind,"locked":x.locked,"checked":x.checked})).collect::<Vec<_>>();
- launch=Some(json!({"action":"ai","prompt":self.prompt,"items":items,"files":count,"references":self.refs.len()}));
+ launch=Some(json!({"action":"ai","context":self.ai_context(),"prompt":self.prompt,"items":items,"files":count,"references":self.refs.len()}));
  }
  if !self.proposal.is_null(){
- ui.strong(self.proposal["tool"].as_str().unwrap_or_default());
+ ui.strong(match self.proposal["tool"].as_str().unwrap_or_default(){
+ "select"=>"Bauteil anzeigen · Geometrie bleibt erhalten",
+ "turn"=>"Wandachse wenden",
+ "resurvey"=>"Messposition und Ziel für die nächste Aufnahme festlegen",
+ "register"=>"Passpunkte einpassen und Abweichungen prüfen",
+ "reconstruct"=>"Ausgewählte Quellen auswerten · bisherige Einpassung wird ersetzt",
+ "correct"=>"Maß korrigieren · bisherige Bestätigung zurücksetzen",
+ _=>"Vorschlag prüfen"});
  ui.label(self.proposal["args"]["reason"].as_str().unwrap_or_default());
  if let Some(i)=self.proposal["args"]["index"].as_u64().and_then(|i|self.items.get(i as usize)){ui.label(format!("{} · {}",i.kind,i.id));}
+ if self.proposal["tool"]=="turn"{ui.label("Start auf die Gegenfläche verlegen, Richtung um 180° drehen und Öffnungsstationen spiegeln. Danach Maße neu bestätigen.");}
  if let Some(mut value)=self.proposal["args"]["value"].as_f64(){number(ui,self.proposal["args"]["field"].as_str().unwrap_or("Wert"),&mut value);self.proposal["args"]["value"]=json!(value);}
  if ui.button("Vorschlag anwenden").clicked(){
  match self.tool(){Ok(tool)=>{if let Some(action)=tool{launch=Some(json!({"action":if action=="register"{"fit"}else{"capture"}}))}self.proposal=Value::Null;}
@@ -1100,11 +1424,75 @@ impl Survey {
         if let Some(e) = ui.data_mut(|d| d.remove_temp::<String>(root.with("ai-error"))) {
             report(Err(e));
         }
+        #[cfg(windows)]
+        if !p.bezug.beispiel
+            && self.items.is_empty()
+            && self.capture.groups.is_empty()
+            && paths.is_empty()
+            && ui.button("Frühere PLAN-Revision neu zuordnen").clicked()
+        {
+            if let Some(file) = rfd::FileDialog::new()
+                .add_filter("Fachentwurf", &["json"])
+                .pick_file()
+            {
+                report(crate::entwurf::neu_zuordnen(&file,p).and_then(|(old,f)|{
+                    if f.survey.items.is_empty(){return Err("Entwurf enthält keine räumlichen Bauteile.".into())}
+                    self.migration=Some(json!(old));self.items=f.survey.items;self.seq=f.survey.seq;
+                    self.request=None;
+                    for item in &mut self.items{
+                        item.old_base=Some(json!(old));item.pending.clear();item.supplements.clear();item.target.clear();
+                        item.proof=Default::default();item.witness.clear();item.changed();
+                        for h in &mut item.holes{h.target.clear();h.confirmed=false;h.evidence.clear();}
+                    }
+                    Ok("Korrekturen und Sperren übernommen. Quellen neu einpassen und jede Fläche zuordnen.".into())
+                }));
+            }
+        }
         field(ui, "Aufnahmebereich", &mut self.area);
         level(ui, p, &mut self.level);
+        if !self.items.is_empty() {
+            ComboBox::from_label("Aufnahmeziel")
+                .selected_text(if self.follow.is_empty() {
+                    "Gesamter Bereich"
+                } else {
+                    &self.follow
+                })
+                .show_ui(ui, |ui| {
+                    ui.selectable_value(&mut self.follow, String::new(), "Gesamter Bereich");
+                    for item in &self.items {
+                        if ui
+                            .selectable_value(
+                                &mut self.follow,
+                                item.id.clone(),
+                                format!("{} · {}", item.level, item.id),
+                            )
+                            .clicked()
+                        {
+                            self.level = item.level.clone();
+                        }
+                    }
+                });
+        } else {
+            self.follow.clear();
+        }
+        if let Some(base) = &self.migration {
+            ui.label(format!(
+                "Zuordnung aus {} · offene Bezüge {}",
+                base["revision"],
+                self.items.iter().filter(|i| i.old_base.is_some()).count()
+            ));
+        }
         let origin = self.origin.clone();
         let unit = self.unit.clone();
         let use_planes = self.planes;
+        let previous_window = self.window;
+        if active[1] {
+            ui.label("Videoausschnitt in Sekunden · Ende 0 bis zum Schluss");
+            ui.horizontal_wrapped(|ui| {
+                number(ui, "Start", &mut self.window[0]);
+                number(ui, "Ende", &mut self.window[1]);
+            });
+        }
         field(ui, "Herkunft", &mut self.origin);
         ui.horizontal_wrapped(|ui| {
             ui.label("XYZ · PCD · LAS");
@@ -1123,7 +1511,8 @@ impl Survey {
         } else {
             self.planes = false;
         }
-        if use_planes != self.planes
+        if previous_window != self.window
+            || use_planes != self.planes
             || origin != self.origin
             || unit != self.unit
             || self.paths != paths
@@ -1223,6 +1612,7 @@ impl Survey {
             {
                 ui.push_id(j,|ui|{
  ui.horizontal_wrapped(|ui|{
+ field(ui,"Messpunkt-ID",&mut r.label);
  ui.add(DragValue::new(&mut r.index).range(0..=g.size.saturating_sub(1)).prefix("#"));
  for (v,label) in r.target.iter_mut().zip(["X","Y","Z"]){number(ui,label,v);}
  ui.checkbox(&mut r.check,"Kontrolle");
@@ -1283,14 +1673,55 @@ impl Survey {
                     .map(|d| Item {
                         kind: d.kind.clone(),
                         geom: d.geom,
+                        holes: d
+                            .holes
+                            .iter()
+                            .map(|rect| Hole {
+                                rect: *rect,
+                                ..Default::default()
+                            })
+                            .collect(),
                         ..Default::default()
                     })
                     .collect::<Vec<_>>();
                 ui.push_id("Überlagerung", |ui| {
-                    canvas(ui, &self.fit.preview, &preview, usize::MAX);
+                    canvas(
+                        ui,
+                        &self.fit.preview,
+                        &preview,
+                        if self.follow.is_empty() {
+                            usize::MAX
+                        } else {
+                            self.follow_face
+                        },
+                    );
                 });
+                if !self.follow.is_empty() {
+                    ui.label("Nur die markierte Messfläche wird als Vergleich vorgeschlagen. Andere Bauteile bleiben erhalten.");
+                    for (n, d) in self.fit.items.iter().enumerate() {
+                        ui.selectable_value(
+                            &mut self.follow_face,
+                            n,
+                            format!(
+                                "{} {} · {:.3} × {:.3} m",
+                                n + 1,
+                                d.kind,
+                                d.geom[4],
+                                d.geom[5]
+                            ),
+                        );
+                    }
+                }
                 ui.label(self.advice());
-                if self.ready() && ui.button("Bauteile als Entwurf übernehmen").clicked() {
+                if self.ready()
+                    && ui
+                        .button(if self.follow.is_empty() {
+                            "Bauteile als Entwurf übernehmen"
+                        } else {
+                            "Messfläche zur Prüfung zuordnen"
+                        })
+                        .clicked()
+                {
                     self.apply();
                 }
             }
@@ -1299,24 +1730,24 @@ impl Survey {
             let mut ok = true;
             if job["action"] == "capture" {
                 ok = self.consent && !self.origin.trim().is_empty() && !paths.is_empty();
-                job =
-                    json!({"action":"capture","paths":paths,"unit":self.unit,"planes":self.planes});
+                job = json!({"action":"capture","paths":paths,"unit":self.unit,"planes":self.planes,"window":self.window});
             } else if job["action"] == "fit" {
                 ok = self.consent
                     && !self.capture.groups.is_empty()
                     && self.limit > 0.
-                    && self.resolution > 0.;
+                    && self.resolution > 0.
+                    && self.refs.iter().all(|r| !r.label.trim().is_empty());
                 job = json!({"action":"fit","bounds":self.crop.then_some(self.bounds),"groups":self.capture.groups,"refs":self.refs,"limit":self.limit,"resolution":self.resolution});
             }
             if ok {
                 start(ui, root, job);
             } else {
                 report(Err(
-                    "Quellen, Einwilligung, Herkunft und Toleranzen prüfen.".into(),
+                    "Quellen, Einwilligung, Herkunft, Punktkennungen und Toleranzen prüfen.".into(),
                 ))
             }
         }
-        if self.items.is_empty() {
+        if self.items.is_empty() && self.runs.is_empty() {
             return;
         }
         ui.separator();
@@ -1324,7 +1755,7 @@ impl Survey {
             "{} Bauteile einschließlich Öffnungen",
             self.counts().1
         ));
-        self.selected = self.selected.min(self.items.len() - 1);
+        self.selected = self.selected.min(self.items.len().saturating_sub(1));
         canvas(ui, &[], &self.items, self.selected);
         ui.horizontal_wrapped(|ui| {
             for (j, i) in self.items.iter().enumerate() {
@@ -1365,44 +1796,74 @@ impl Survey {
             self.retract(&key);
             return;
         }
+        if self.items.is_empty() {
+            return;
+        }
         let i = self.selected;
         if self.items[i].kind == "Wand" && !self.items[i].locked {
-            let [x, y, z, angle, w, h, _] = self.items[i].geom;
-            let (s, c) = angle.to_radians().sin_cos();
             let mut choice = None;
             ui.collapsing("Dicke aus gemessener Gegenfläche",|ui|{
                 ui.label("Nur eine nachweislich zugehörige, parallele Innenfläche wählen. Die Dicke wächst entlang der lokalen positiven Y-Achse.");
                 for (j,other) in self.items.iter().enumerate(){
-                    if j==i||other.kind!="Wand"||other.level!=self.items[i].level{continue}
-                    let [a,b,d,theta,l,r,_]=other.source.geom;
-                    let delta=(theta-angle).to_radians();
-                    let distance=(b-y)*c-(a-x)*s;
-                    let offset=(a-x)*c+(b-y)*s;
-                    let end=offset+l*delta.cos();
-                    if delta.sin().abs()>0.02||distance<=0.||offset.min(end)>=w||offset.max(end)<=0.||z>=d+r||z+h<=d{continue}
-                    if ui.button(format!("{} · {:.1} mm als Messvorschlag",other.id,distance*1000.)).clicked(){
-                        choice=Some((other.id.clone(),other.run.clone(),other.source.clone(),distance));
+                    if j==i||other.old_base.is_some()||other.kind!="Wand"||other.level!=self.items[i].level{continue}
+                    let Some((min,max))=review::depth(&self.items[i],&other.source) else{continue};
+                    if ui.button(format!("{} · {:.1} bis {:.1} mm",other.id,min*1000.,max*1000.)).clicked(){
+                        choice=Some((other.id.clone(),other.run.clone(),other.source.clone(),min,max));
                     }
                 }
             });
-            if let Some((id, key, evidence, value)) = choice {
+            if let Some((id, key, evidence, min, max)) = choice {
                 let target = &mut self.items[i];
-                target.geom[6] = value;
+                review::assign_depth(target, &id, &key, min, max);
                 target.supplements.insert(key, evidence);
-                target.note =
-                    format!("Dicke über Gegenfläche {id}. Zugehörigkeit und Versatz prüfen.");
-                target.changed();
             }
         }
-        ui.push_id(&self.items[i].id.clone(), |ui| {
-            item_editor(ui, p, &mut self.items[i])
+        let applied = ui
+            .push_id(&self.items[i].id.clone(), |ui| {
+                item_editor(ui, p, &mut self.items[i])
+            })
+            .inner;
+        if let Some(key) = applied {
+            self.applied
+                .entry(key)
+                .or_default()
+                .push(self.items[i].clone());
+        }
+        if ui
+            .button("Nächste Aufnahme diesem Bauteil zuordnen")
+            .clicked()
+        {
+            self.follow = self.items[i].id.clone();
+            self.level = self.items[i].level.clone();
+            self.items[i].plan_shot();
+        }
+        ui.collapsing("Vorschau der PLAN-Zuordnungen", |ui| {
+            for entry in self
+                .items
+                .iter()
+                .filter(|o| o.accepted || o.id == self.items[i].id)
+            {
+                ui.strong(&entry.id);
+                review::preview(ui, entry, p);
+            }
         });
         if ui.button("Nur dieses Bauteil zurücknehmen").clicked() {
-            self.items.remove(i);
+            let removed = self.items.remove(i);
+            if self.follow == removed.id {
+                self.follow.clear();
+            }
+            for history in self.previous.values_mut() {
+                history.retain(|entry| entry.id != removed.id);
+            }
             self.proposal = Value::Null;
         }
         #[cfg(windows)]
         ui.horizontal_wrapped(|ui| {
+            if ui.button("IFC und Manifest wieder einlesen").clicked() {
+                if let Some(dir) = rfd::FileDialog::new().pick_folder() {
+                    report(self.check_pair(p, &dir));
+                }
+            }
             for (name, ifc) in [
                 ("IFC und Quellen speichern", true),
                 ("PLAN-Entwurf speichern", false),
@@ -1461,7 +1922,7 @@ mod tests {
         let original = s.fit.clone();
         s.apply();
         assert_eq!(s.counts().1, 18);
-        s.fit = original;
+        s.fit = original.clone();
         s.apply();
         assert_eq!(s.counts().1, 18);
         let p = Plan::beispiel();
@@ -1475,11 +1936,38 @@ mod tests {
         let restored: Survey = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
         let mut request = restored.package(&p, true).unwrap();
         request["action"] = json!("ifc");
-        assert!(worker(request).unwrap()["text"]
-            .as_str()
-            .unwrap()
-            .contains("IFCRELVOIDSELEMENT"));
+        let model = worker(request.clone()).unwrap();
+        request["text"] = model["text"].clone();
+        request["ifcIds"] = model["ids"].clone();
+        request["action"] = json!("check_model");
+        assert_eq!(worker(request).unwrap()["count"], 3);
         let key = s.items[0].run.clone();
+        let before = s.items[0].clone();
+        s.fit = original.clone();
+        s.witness = "zweite Aufnahme".into();
+        s.follow = before.id.clone();
+        s.apply();
+        let added = s.items[0].pending.keys().next().unwrap().clone();
+        let mut inside = s.items[0].pending[&added].clone();
+        inside.geom = s.items[0].geom;
+        let theta = inside.geom[3].to_radians();
+        inside.geom[0] -= 0.25 * theta.sin();
+        inside.geom[1] += 0.25 * theta.cos();
+        let (min, max) = review::depth(&s.items[0], &inside).unwrap();
+        assert!((max - 0.25).abs() < 1e-8);
+        let mut updated = s.items[0].clone();
+        updated.pending.remove(&added);
+        review::assign_depth(&mut updated, "Test", &added, min, max);
+        updated.supplements.insert(added.clone(), inside);
+        assert!(review::proof(&updated).is_err());
+        s.applied.insert(added.clone(), vec![updated.clone()]);
+        s.items[0] = updated;
+        assert!(s.items[1].pending.is_empty());
+        s.items[1].set(0, 7.).unwrap();
+        s.retract(&added);
+        assert_eq!(s.items[0], before);
+        assert_eq!(s.items[1].geom[0], 7.);
+        s.items[1].edited = false;
         s.retract(&key);
         assert_eq!(s.items.len(), 1);
         let mut photos = (0..9)
@@ -1502,6 +1990,12 @@ mod tests {
         assert!(fixtures.wait().unwrap().success());
     }
     fn i_confirm(i: &mut Item) {
+        i.proof.reference = "Kanten separat".into();
+        i.proof.depth_ref = "D".into();
+        i.proof.depth_control = "D2".into();
+        i.proof.measured = [5., 3., 0.2];
+        i.proof.tolerance = 0.012;
+        i.holes[0].evidence = "Testansicht".into();
         i.holes[0].confirmed = true;
         i.holes[0].kind = "Fenster".into();
     }

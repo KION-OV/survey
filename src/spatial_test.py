@@ -25,7 +25,7 @@ with tempfile.TemporaryDirectory() as work:
             file.write_scan_raw({"cartesian"+axis:local[:,k].copy() for k,axis in enumerate("XYZ")})
     for group in range(3):
         for j,index in enumerate([0,125,len(points)-1,len(points)//2]):
-            refs.append(dict(group=group,index=index,target=points[index].tolist(),check=j==3))
+            refs.append(dict(group=group,index=index,label=f"P{j}",target=points[index].tolist(),check=j==3))
     # A translated pinhole camera observes differently textured layers.
     layers=[rng.integers(0,256,(200,1600),dtype=np.uint8) for _ in range(4)]
     with av.open(str(folder/"tour.mp4"), mode="w") as video:

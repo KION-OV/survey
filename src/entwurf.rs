@@ -39,7 +39,7 @@ fn pruefen(p: &Plan, s: &Stand) -> Result<(), String> {
     }
     Ok(())
 }
-pub fn lesen(path: &Path, p: &Plan) -> Result<Stand, String> {
+fn datei(path: &Path) -> Result<Datei, String> {
     let f = fs::File::open(path).map_err(|e| e.to_string())?;
     if !f.metadata().map_err(|e| e.to_string())?.is_file() {
         return Err("Bitte eine reguläre Datei wählen.".into());
@@ -56,6 +56,24 @@ pub fn lesen(path: &Path, p: &Plan) -> Result<Stand, String> {
     if data.format != "kionov.fach/1" || data.modul != profil::ID {
         return Err("Der Entwurf gehört zu einer anderen Anwendung oder Formatversion.".into());
     }
+    Ok(data)
+}
+#[cfg(windows)]
+pub fn neu_zuordnen(path: &Path, p: &Plan) -> Result<(Bezug, Fach), String> {
+    let data = datei(path)?;
+    if p.bezug.beispiel
+        || data.quelle.beispiel
+        || p.bezug.projekt_id != data.quelle.projekt_id
+        || p.bezug == data.quelle
+    {
+        return Err(
+            "Für eine neue Zuordnung einen anderen Stand desselben realen Projekts wählen.".into(),
+        );
+    }
+    Ok((data.quelle, data.entwurf.fach))
+}
+pub fn lesen(path: &Path, p: &Plan) -> Result<Stand, String> {
+    let data = datei(path)?;
     if p.bezug != data.quelle {
         return Err(
             "Projekt oder Revision weichen ab. Öffne zuerst den zugehörigen PLAN-Stand.".into(),

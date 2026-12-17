@@ -33,7 +33,7 @@ Der Windows-Build findet diese Standardorte selbst. Bei abweichenden Orten die b
 
 Für bereits in ein lokales Ebenensystem projizierte Daten die XYZ-Dateien eines gemeinsamen Ordners einzeln wählen. „XYZ als lokale Ebenen mit zugehöriger _polygon_0.json einpassen“ aktivieren. Zu jeder Datei mit dem Stamm NAME muss NAME_polygon_0.json im selben Ordner stehen. Einträge u, v, normal, offset und first_point werden geprüft. Die Abbildung lautet x·u + y·v + (z + offset)·normal. Der erste Punkt liegt auf der Ebene und dient der Konsistenzprüfung. Die Bezugssysteme und ihre Prüfwerte werden im Messlauf gespeichert und beim Export erneut geprüft.
 
-Die Ebenen bilden eine gemeinsame Punktgruppe. Bei alleiniger Auswahl dieser Gruppe werden die vorsegmentierten Umrisse getrennt ausgewertet. Für die rechteckige Modellierung werden nur annähernd senkrechte oder horizontale Flächen bis drei Grad Abweichung vorgeschlagen. Neigung und Normalen bleiben unter den Quellbelegen sichtbar. Rechteckige Lücken können Abschattungen sein. Unabhängige Messkontrollen sind auch bei einem vorhandenen Vergleichsmodell erforderlich.
+Die Ebenen bilden eine gemeinsame Punktgruppe. Auch bei Kombination mit anderen Gruppen werden die vorsegmentierten Umrisse getrennt ausgewertet. Für die rechteckige Modellierung werden nur annähernd senkrechte oder horizontale Flächen bis drei Grad Abweichung vorgeschlagen. Neigung und Normalen bleiben unter den Quellbelegen sichtbar. Rechteckige Lücken können Abschattungen sein. Unabhängige Messkontrollen sind auch bei einem vorhandenen Vergleichsmodell erforderlich.
 
 ## Astra
 
@@ -46,3 +46,15 @@ Lokale Entwürfe bis 32 MiB enthalten Pfade, Geometrie, Prüfdaten und gegebenen
 COLMAP liefert eine dünne Punktwolke. Texturarme, spiegelnde oder verdeckte Bereiche erfordern Nachaufnahmen. Die Segmentierung sucht vertikale Wandebenen und horizontale Rechteckflächen. Kurven, geneigte Bauteile und unregelmäßige Begrenzungen erfordern gesonderte Bearbeitung. Eine horizontale Fläche ist zunächst eine Deckenhypothese. Fehlende Messpunkte allein belegen keine Tür. Dichte Oberflächenrekonstruktion, vollautomatische semantische Klassifikation und eine formale IFC-Konformitätsprüfung gehören nicht zum nachgewiesenen Stand.
 
 Der Test spatial_workflow verwendet temporäre Messungen. Der in SURVEY-05 erwähnte Originaldatensatz und eine reale Baustellenabnahme sind separat erforderlich.
+
+## Maßprüfung, Sichtlücken und Nachaufnahme
+
+Passpunkte und Kontrollpunkte eindeutig benennen. Eine Kennung darf über Stationen hinweg nur dieselbe Rolle haben. Ein Kontrollpunkt darf auch unter anderer Kennung kein Einpassziel wiederholen. Die Lagekontrolle allein belegt weder die Länge einer Wand noch ihre Dicke.
+
+Die Auswertung vergleicht die Umrisse in 24 Streifen mit den äußersten Messpunkten. In den Quellinformationen stehen die ursprünglichen Spannweiten und die Abweichungen. Bei dünner Punktabdeckung, konkurrierenden Kanten oder unsicheren Grenzen die Kantenprüfung begründen. Das 95. Perzentil der Ebenenabstände ist keine Genauigkeitsgarantie für den Umriss. An Lücken prüft SURVEY die vier Ränder, abweichende Tiefen und widersprechende Bildpunkte. Eine leere Fläche kann verdeckt sein. Unklare Befunde einzeln als Verdeckung kennzeichnen oder als Öffnung prüfen. Nur bei belegter Laibung Typ, Maße und Sichtbeleg bestätigen.
+
+Unter „Maßkontrolle und Unsicherheit“ Protokoll, unabhängig gemessene Spannweiten und Toleranz in Metern eingeben. Die Toleranz darf die Grenze des Messlaufs nicht überschreiten. Für eine Dicke sind ein Quellbeleg und ein getrennter Kontrollbeleg erforderlich. Bei einer Gegenfläche müssen beide Endabstände innerhalb der Toleranz liegen. Ohne Beleg die Dicke offen lassen.
+
+„Nächste Aufnahme diesem Bauteil zuordnen“ bereitet eine Kameraposition vor. Zugänglichkeit prüfen und Koordinaten korrigieren. Nach der Einpassung genau eine Messfläche auswählen. Eine passende parallele Nachaufnahme lässt sich direkt als Gegenfläche zuordnen. Eine Umrissänderung erfordert neue Kontrollen. Im Wandschnitt liegen ursprüngliche und neue Öffnungsränder über dem Entwurf. Die Ziehpunkte verändern einzelne Laibungen. Die Zahlenfelder erlauben dieselbe Korrektur per Tastatur. Frühere Entwürfe desselben Projekts lassen sich im leeren Arbeitsbereich neu zuordnen. Quellen erneut einpassen, jeden Bezug neu wählen und die Maße neu bestätigen. Der frühere Auftrag wird dabei verworfen.
+
+„IFC und Manifest wieder einlesen“ prüft den Ausgabeordner gegen die aktuelle Entwurfsauswahl mit ihren Originalquellen. Die Prüfung unterstützt das eigene IFC4-Ausgabeformat mit rechteckigen Extrusionen. Für Änderungen den Fachentwurf öffnen. Die lokale KI kann eine Achswendung vorschlagen. Maßkorrekturen müssen als Zahl in Metern oder Grad in der Frage vorkommen.
