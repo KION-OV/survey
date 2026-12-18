@@ -25,18 +25,18 @@ fn same(a: &str, b: &str) -> bool {
     a.trim().to_lowercase() == b.trim().to_lowercase()
 }
 
-fn axis_angle(i: &Item, wall: &Bauteil) -> f64 {
+pub(super) fn axis_angle(i: &Item, wall: &Bauteil) -> f64 {
     let angle = (wall.b.y - wall.a.y)
         .atan2(wall.b.x - wall.a.x)
         .to_degrees();
     (i.geom[3] - angle + 180.).rem_euclid(360.) - 180.
 }
-fn wall<'a>(i: &Item, p: &'a Plan) -> Option<&'a Bauteil> {
+pub(super) fn wall<'a>(i: &Item, p: &'a Plan) -> Option<&'a Bauteil> {
     p.teile.iter().find(|t| {
         t.art == "Wand" && t.token == i.target && p.ebenen.get(t.geschoss) == Some(&i.level)
     })
 }
-fn children<'a>(p: &'a Plan, parent: &'a str) -> impl Iterator<Item = &'a Bauteil> {
+pub(super) fn children<'a>(p: &'a Plan, parent: &'a str) -> impl Iterator<Item = &'a Bauteil> {
     p.teile.iter().filter(move |t| {
         !parent.is_empty()
             && t.bezug.as_deref() == Some(parent)
@@ -182,7 +182,7 @@ pub(super) fn target_ui(ui: &mut Ui, i: &mut Item, p: &Plan) {
     if let Some(profile) = p.formen.get(&i.target) {
         ui.colored_label(
             crate::design::WARNUNG,
-            "BIM-10 · Profilwand. Zielzuordnung korrigieren oder Form in PLAN bearbeiten.",
+            "BIM-10 · Profilwand nur vergleichen. Die vereinfachte Wand bleibt für die Übergabe gesperrt.",
         );
         ui.collapsing("Wandprofil und Laibungen", |ui| {
             ui.monospace(serde_json::to_string_pretty(profile).unwrap());

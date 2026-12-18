@@ -96,3 +96,14 @@ Mit „Feldaufmaß eingeben“ oder im räumlichen Arbeitsplatz starten. Herkunf
 Im Entwurf die Dicke belegen und jede Öffnung mit Typ, Lage, Maßen und Sichtbeleg erfassen. Unabhängige Maßkontrollen bleiben erforderlich. Über „Feldmessung korrigieren“ eine direkte Messung wieder aufrufen und nach dem Vergleich übernehmen oder verwerfen. Ein Entwurf bleibt an seinen PLAN-Stand gebunden.
 
 PLAN nimmt über den Scanimport Wände mit Dicke und typisierten Fenstern oder Türen an. Variable BIM-10-Wandprofile vor einer Korrektur in PLAN klären. BIM-12-Schichtdecken werden als eigene Bezüge mit Unterkante und Quelldaten angezeigt. Eine Rechteckfläche ersetzt keine Schichtdecke. Für separate, geprüfte Rechteckflächen steht der IFC-Export zur Verfügung.
+
+## Profilwand aus PLAN vergleichen
+
+Im räumlichen Aufmaß eine Wand wählen und unter „PLAN-Wand“ die bestehende BIM-10-Profilwand zuordnen. Die Profilwand bleibt für den Ersatz durch eine einfache Wand gesperrt. Der Vergleich hat eine eigene lokale Ausgabe.
+
+1. Anfang A, Ende B und Richtung mit der Messung abgleichen. Bei Gegenrichtung beginnt die Messung an B. Die Wand wird dadurch nicht gewendet.
+2. Vergleichsgrenze in Metern eintragen. Je Station eine eindeutige Belegkennung, Achsabstand und Messseite außen, mittig oder innen angeben. Bei Bögen gilt die Länge entlang der Achse. Fuß und Kopf sind absolute PLAN-Z-Werte. Die Dicke wird quer zur Achse gemessen.
+3. Alternativ einen eingepassten Kontrollpunkt als Fuß oder Kopf übernehmen. SURVEY prüft den seitlichen Abstand zur jeweiligen Wandseite gegen die Grenze des Messlaufs. Die übernommenen Werte sind bearbeitbare Kopien. Die vorhandene Dickenkontrolle kann genau einer Station zugeordnet werden.
+4. Eine PLAN-Öffnung wählen. Laibungsabstand und Breite sind Achsmaße, die Brüstung ist relativ zum örtlichen Fuß. Bei aufgeweiteten Laibungen bestimmt die Messseite die Sollbreite. Bereits kontrollierte und zugeordnete Öffnungen sind als Maßbeleg auswählbar. Gerade Strecken lassen sich bei einer Bogenwand nicht direkt als Bogenmaße verwenden.
+5. Der Bericht zeigt Ist minus Soll in Millimetern. Ohne Vergleichsgrenze gibt es keine Toleranzbewertung. Bei Dachbindung berücksichtigt SURVEY die Dachunterseite, den senkrechten Abstand, die Neigung der Wand und die lokale Dicke. Bei Firstwechsel, Aussparungen, fehlender Dachfläche oder unklarem Höhenbezug bleiben betroffene Werte offen.
+6. Mit Strg+S die Stationen im Fachentwurf sichern. Nach einer Änderung der Achse, des Messlaufs oder der PLAN-Revision den Bezug erneut prüfen. „Vergleich als Text speichern“ prüft den aktuellen PLAN-Stand und die beteiligten Messläufe und schreibt eine neue lokale Textdatei. Der Bericht enthält auch offene Punkte und ist keine Freigabe.

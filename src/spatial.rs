@@ -2,6 +2,7 @@
 pub(crate) mod dialog;
 mod messung;
 mod nachtrag;
+mod profilvergleich;
 mod review;
 use crate::{
     pilot::{worker, Pilot},
@@ -106,6 +107,8 @@ struct Hole {
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Default)]
 struct Item {
+    #[serde(default)]
+    vergleich: profilvergleich::Vergleich,
     #[serde(default)]
     correcting: bool,
     #[serde(default)]
@@ -858,6 +861,7 @@ impl Survey {
                 runs.insert(run_id.clone(), v);
             }
             let mut value = serde_json::to_value(i).unwrap();
+            value.as_object_mut().unwrap().remove("vergleich");
             messung::annotate(i, &mut value);
             if !ifc {
                 if let Some(e) = p.ebene(&i.level) {
@@ -2191,6 +2195,9 @@ impl Survey {
                 item_editor(ui, p, &mut self.items[i])
             })
             .inner;
+        if let Some(result) = profilvergleich::show(ui, p, &mut self.items[i], &self.runs) {
+            report(result);
+        }
         if let Some(key) = applied {
             self.applied
                 .entry(key)

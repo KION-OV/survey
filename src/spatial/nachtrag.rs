@@ -10,7 +10,7 @@ pub(super) struct Form {
 }
 
 impl Form {
-    fn detection(&self, s: &Survey) -> Resultat<Detection> {
+    pub(super) fn detection(&self, s: &Survey) -> Resultat<Detection> {
         let [Some(x), Some(y), Some(z), Some(u), Some(v), Some(h)] = self.values else {
             return Err("Alle Messwerte eintragen, auch Null.".into());
         };
