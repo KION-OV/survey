@@ -74,6 +74,9 @@ pub(super) fn turn(i: &mut Item) {
     i.changed();
 }
 pub(super) fn association(i: &Item, p: &Plan) -> Resultat<()> {
+    if !i.target.is_empty() && p.formen.contains_key(&i.target) {
+        return Err("BIM-10 · variable Wandform in PLAN prüfen. Ein gerader Umriss darf diese Wand nicht ersetzen.".into());
+    }
     let mut used = BTreeSet::new();
     if !i.target.is_empty() && i.kind == "Wand" {
         let w = wall(i, p).ok_or("Wandbezug prüfen.")?;
@@ -162,7 +165,11 @@ pub(super) fn target_ui(ui: &mut Ui, i: &mut Item, p: &Plan) {
                 ui.selectable_value(
                     &mut i.target,
                     w.token.clone(),
-                    format!("{} · {:.3} m", w.token, w.laenge()),
+                    if p.formen.contains_key(&w.token) {
+                        format!("{} · BIM-10 · Form prüfen", w.token)
+                    } else {
+                        format!("{} · {:.3} m", w.token, w.laenge())
+                    },
                 );
             }
         });
@@ -171,6 +178,16 @@ pub(super) fn target_ui(ui: &mut Ui, i: &mut Item, p: &Plan) {
             h.target.clear();
             h.confirmed = false;
         }
+    }
+    if let Some(profile) = p.formen.get(&i.target) {
+        ui.colored_label(
+            crate::design::WARNUNG,
+            "BIM-10 · Profilwand. Zielzuordnung korrigieren oder Form in PLAN bearbeiten.",
+        );
+        ui.collapsing("Wandprofil und Laibungen", |ui| {
+            ui.monospace(serde_json::to_string_pretty(profile).unwrap());
+        });
+        return;
     }
     if let Some(w) = wall(i, p) {
         let delta = axis_angle(i, w);
@@ -462,7 +479,7 @@ mod tests {
 }
 
 /// Project a measured rectangle into the station system of the edited wall.
-fn projected(geom: [f64; 7], d: &Detection, rect: [f64; 4]) -> Option<[f64; 4]> {
+pub(super) fn projected(geom: [f64; 7], d: &Detection, rect: [f64; 4]) -> Option<[f64; 4]> {
     let [x, y, z, theta, _, _, _] = geom;
     let [u, v, k, angle, _, _, _] = d.geom;
     let [left, sill, width, height] = rect;
@@ -737,6 +754,17 @@ pub(super) fn inspection(ui: &mut Ui, item: &mut Item) -> bool {
 pub(super) fn levels(ui: &mut Ui, p: &Plan, name: &str) {
     if p.bezug.beispiel {
         return;
+    }
+    for d in p
+        .decken
+        .iter()
+        .filter(|d| p.ebenen.get(d.ebene).is_some_and(|s| s == name))
+    {
+        let z = d.z.map_or_else(|| "offen".into(), |z| format!("{z:+.3} m"));
+        ui.collapsing(format!("BIM-12 · {} · Unterkante {z}",d.name),|ui|{
+            ui.label("Eigenständige Schichtdecke. Öffnungen, Gefälle und Randanschlüsse in PLAN prüfen. Kein Ersatz durch eine gemessene Rechteckfläche.");
+            ui.monospace(serde_json::to_string_pretty(&d.daten).unwrap());
+        });
     }
     if let Some(err) = &p.hoehen.zuordnung {
         ui.colored_label(crate::design::WARNUNG, err);

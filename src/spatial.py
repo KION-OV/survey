@@ -615,7 +615,7 @@ def check_model(job):
 
 
 def spatial(job):
-    return {"check_model":check_model,"capture":ingest,"fit":register,"observe":observe,"ifc":export_model}[job["action"]](job)
+    return {"joint":joint,"check_model":check_model,"capture":ingest,"fit":register,"observe":observe,"ifc":export_model}[job["action"]](job)
 
 def supported_interval(values, cross, tolerance):
     """Estimate the envelope from repeated edge samples, retaining the raw extremes."""
@@ -846,3 +846,99 @@ def annotate_visibility(items,groups,reports):
                 kept.append(edge)
         quality["edges"]=kept
         item["holes"]=[edge["rect"] for edge in kept]
+
+
+def joint(job):
+    """Re-observe an explicit wall in its own frame, without changing its perimeter."""
+    x,y,z,angle,w,h,_=job["geom"]
+    eps=job["resolution"]
+    require(.001<=eps<=.15 and min(w,h)>.35,"Wand und Ebenentoleranz prüfen")
+    axis=np.array([np.cos(np.radians(angle)),np.sin(np.radians(angle))])
+    normal=np.array([-axis[1],axis[0]])
+    groups=[]
+    reports=[]
+    samples=[]
+    refs=[]
+    evidence=[]
+    seen=set()
+    used_views=set()
+    used_planes=set()
+    for block in job["blocks"]:
+        # View names are local to each reconstruction. Re-identify observations
+        # by source content and presentation timestamp across repeated visits.
+        view_ids={o["view"]:(f["sha"],o.get("pts")) for f in block.get("files",[])
+                  for o in f.get("observations",[]) if o.get("view")}
+        count=0
+        for n,(g,r) in enumerate(zip(block["groups"],block["registration"])):
+            if g["key"] in seen:
+                continue
+            seen.add(g["key"])
+            points=transform(read_cloud(g["key"]),np.array(r["matrix"]))
+            rel=points[:,:2]-[x,y]
+            u,v,d=rel@axis,points[:,2]-z,rel@normal
+            keep=(u>=-eps)&(u<=w+eps)&(v>=-eps)&(v<=h+eps)&(abs(d)<=eps)
+            if block.get("bounds"):
+                low,high=block["bounds"]
+                keep &= np.all((points>=low)&(points<=high),axis=1)
+            if g.get("tracks"):
+                cameras={int(k):view_ids.get(c["view"],(c["sha"],None)) for k,c in g["cameras"].items()}
+                fresh=[k for k,identity in cameras.items() if identity not in used_views]
+                used_views.update(cameras.values())
+                tracks=read_cloud(g["tracks"]).ravel()
+                tracks=tracks[:len(tracks)//4*4].reshape(-1,4)
+                fresh_rows=tracks[np.isin(tracks[:,1],fresh),0].astype(int)
+                mask=np.zeros(len(points),dtype=bool)
+                mask[fresh_rows]=True
+                keep &= mask
+            for span in g.get("planes",[]):
+                if span["source"] in used_planes:
+                    keep[span["first"]:span["end"]]=False
+                used_planes.add(span["source"])
+            ids=np.flatnonzero(keep)
+            if len(ids)<3:
+                continue
+            k=len(groups)
+            groups.append(g)
+            reports.append(r)
+            samples.append(np.column_stack([u[ids],v[ids],d[ids]]))
+            refs.append(np.column_stack([np.full(len(ids),k),ids]))
+            count+=len(ids)
+            evidence.append(dict(run=block["run"],group=n,jointGroup=k,key=g["key"],
+                                 count=len(ids),indices=ids[:32].tolist(),
+                                 offsetM=float(np.median(d[ids]))))
+        if block["run"] in ("new",job["base"]):
+            require(count>=3,"Zu wenige neue oder bisherige Punkte an der Wand. Zuordnung, Seite und Einpassung prüfen.")
+    q=np.concatenate(samples)
+    rows=np.concatenate(refs)
+    require(len(q)>=30,"Zu wenig gemeinsame Flächenbelege")
+    # Keep one representative per station and surface cell. Repeated dense
+    # returns should not outweigh several distinct stations along a rim.
+    grid=np.column_stack([rows[:,0],np.floor(q[:,:2]/max(.001,eps/2))])
+    ix=np.unique(grid,axis=0,return_index=True)[1]
+    q,rows=q[ix],rows[ix]
+    require(len(q)>=30,"Zu wenig verteilte Messpunkte")
+    analysis=inspect_face(*q.T,rows,eps)
+    require(analysis,"Keine zusammenhängende Wandfläche im Messbereich")
+    (l,b,width,height),_,quality=analysis
+    base=np.array([x,y])+axis*l
+    quality["joint"]=True
+    quality["frame"]=job["geom"]
+    quality["controlMaxM"]=max(r["maximum"] for r in reports)
+    result=dict(kind="Wand",geom=[*base,z+b,angle,width,height,0.],quality=quality,
+                error=float(np.percentile(abs(q[:,2]),95)),evidence=evidence)
+    annotate_visibility([result],groups,reports)
+    for edge in quality["edges"][:]:
+        a,c,s,t=edge["rect"]
+        u,v=q[:,0]-l,q[:,1]-b
+        band=max(2*eps,.04)
+        masks=[(abs(u-p)<=band)&(v>c)&(v<c+t) for p in (a,a+s)]
+        masks.extend((abs(v-p)<=band)&(u>a)&(u<a+s) for p in (c,c+t))
+        support=[np.unique(rows[m,0]).tolist() for m in masks]
+        edge["rimGroups"]=support
+        # A second station must actually see a rim. A missing sill stays open.
+        roles={evidence[k]["run"]=="new" for k in sum(support,[])}
+        if not all(support) or len(roles)<2:
+            quality["edges"].remove(edge)
+            quality["unresolved"].append(edge)
+    result["holes"]=[e["rect"] for e in quality["edges"]]
+    return result

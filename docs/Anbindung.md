@@ -51,7 +51,7 @@ Die KI-Anbindung verwendet ausschließlich einen explizit konfigurierten lokalen
 
 ## Aufnahme in die Zeichnung
 
-Der PLAN-Empfänger mit Unterstützung für Objektbezüge unterscheidet Journal und CAD-Übernahme. Für neue Wände den Auftrag ohne Objektfokus anlegen, „Neu anlegen“ wählen und nur geprüfte Wände mit positiver Dicke und belegten Fenstern oder bodenbündigen Türen gemeinsam ausgeben. Die gemessene Vorderkante beginnt auf Geschosshöhe mit höchstens 1 mm Differenz. Die Wandachse liegt um die halbe Dicke in positiver lokaler Y-Richtung versetzt. Der Geschossname muss eindeutig sein. Decken, unspezifische Öffnungen, unbekannte Dicken getrennt zur Prüfung im Journal ablegen.
+Der PLAN-Empfänger mit Unterstützung für Objektbezüge unterscheidet Journal und CAD-Übernahme. Für neue Wände den Auftrag ohne Objektfokus anlegen, „Neu anlegen“ wählen und nur geprüfte Wände mit positiver Dicke und belegten Fenstern oder bodenbündigen Türen gemeinsam ausgeben. Die gemessene Vorderkante beginnt auf Geschosshöhe mit höchstens 1 mm Differenz. Die Wandachse liegt um die halbe Dicke in positiver lokaler Y-Richtung versetzt. Der Geschossname muss eindeutig sein. Decken, unspezifische Öffnungen und unbekannte Dicken bleiben in SURVEY zur Prüfung. Eine veränderliche BIM-10-Profilwand lässt sich über diesen Weg nicht durch eine gerade Wand ersetzen.
 
 Die lokale Rücknahme in SURVEY betrifft den Arbeitsentwurf. Für bereits übernommene CAD-Elemente den zugehörigen Journalvorgang in PLAN verwenden. Das Exportieren einer Datei löst keine Änderung der Zeichnung aus.
 

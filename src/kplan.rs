@@ -258,7 +258,7 @@ mod tests {
         ));
         fs::create_dir(&root).unwrap();
         let file = root.join("Test.kplan");
-        let project=br#"{"book":{"meta":{"project":"Leseprobe","uid":"LOCAL-1","revision":"D"}},"levels":[[1]],"other":[]}"#.to_vec();
+        let project=br#"{"book":{"meta":{"project":"Leseprobe","uid":"LOCAL-1","revision":"D"},"volumes":{"forms":{"1":{"key":"1","bow":0.1}}},"decken":{"liste":{"3":{"id":3,"ebene":0,"unterkante":2.4,"typ":{"schichten":[{"dicke":0.2}]},"kontur":[{"x":0,"y":0},{"x":4,"y":0},{"x":4,"y":4}],"oeffnungen":[{"schichten":[0]}]}}}},"levels":[[1]],"other":[]}"#.to_vec();
         let obj=br#"{"item":{"id":1,"kind":"wall","a":{"x":1.0,"y":0.0},"b":{"x":5.5,"y":0.0},"thick":0.24,"height":3.0,"sill":0.0,"host":0},"parameters":{"wall":{"origin":{"x":1.0,"y":0.0},"tangent":{"x":1.0,"y":0.0},"normal":{"x":0.0,"y":1.0},"length":4.5}}}"#.to_vec();
         let mut img = Image {
             project,
@@ -297,6 +297,10 @@ mod tests {
         let stop = AtomicBool::new(false);
         let doc = Plan::oeffnen(&file, &stop).unwrap();
         assert_eq!(doc.name, "Leseprobe");
+        assert_eq!(doc.formen["item/1"]["bow"], 0.1);
+        assert!(doc.decken[0].name.ends_with("LOCAL-1/decke/3"));
+        assert_eq!(doc.decken[0].daten["oeffnungen"][0]["schichten"][0], 0);
+        assert_eq!(doc.teile.len(), 1);
         // Exercise the real read-only adapter in an isolated child account directory.
         if std::env::var_os("SURVEY_REGISTER_TEST_CHILD").is_some() {
             crate::spatial::verify_binding(&doc);

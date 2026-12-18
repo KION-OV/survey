@@ -4,9 +4,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Deserialize)]
 pub(super) struct Eintrag {
-    slot: String,
-    kind: String,
-    token: String,
+    pub(super) slot: String,
+    pub(super) kind: String,
+    pub(super) token: String,
 }
 #[derive(Deserialize)]
 pub(super) struct Arbeitsebene {

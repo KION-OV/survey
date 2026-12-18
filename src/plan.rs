@@ -46,6 +46,8 @@ pub struct Plan {
     pub teile: Vec<Bauteil>,
     pub ebenen: Vec<String>,
     pub hoehen: Hoehen,
+    pub formen: std::collections::BTreeMap<String, serde_json::Value>,
+    pub decken: Vec<Deckenbezug>,
     pub aktiv: usize,
 }
 #[derive(Deserialize)]
@@ -57,9 +59,66 @@ struct Header {
 }
 #[derive(Deserialize)]
 struct Book {
+    #[serde(default)]
+    volumes: Volumen,
+    #[serde(default)]
+    decken: Decken,
     meta: Meta,
     #[serde(default)]
     house: Option<Haus>,
+}
+#[derive(Default, Deserialize)]
+struct Volumen {
+    #[serde(default)]
+    forms: std::collections::BTreeMap<u32, serde_json::Value>,
+}
+
+#[derive(Default, Deserialize)]
+struct Decken {
+    #[serde(default)]
+    liste: std::collections::BTreeMap<u32, serde_json::Value>,
+}
+pub struct Deckenbezug {
+    pub name: String,
+    pub ebene: usize,
+    pub z: Option<f64>,
+    pub daten: serde_json::Value,
+}
+impl Header {
+    fn deckenbezug(&self, h: &Hoehen) -> Result<Vec<Deckenbezug>, String> {
+        self.book
+            .decken
+            .liste
+            .iter()
+            .map(|(id, d)| {
+                let ebene = d["ebene"]
+                    .as_u64()
+                    .filter(|n| *n < self.levels.len() as u64)
+                    .ok_or("BIM-12 · Ebene fehlt")? as usize;
+                if d["id"] != *id {
+                    return Err("BIM-12 · widersprüchliche Deckenkennung".into());
+                }
+                let slot = format!("decke/{id}");
+                let name = match self.other.iter().find(|e| e.slot == slot) {
+                    Some(e) if e.kind == "SLAB" => format!("PLAN · {}", e.token),
+                    Some(_) => return Err(format!("BIM-12 · Typkonflikt für {slot}")),
+                    None => format!("Lokaler Fachbezug · {}/{}", self.book.meta.uid, slot),
+                };
+                let z = h
+                    .geschosse
+                    .get(ebene)
+                    .and_then(|e| e.z)
+                    .zip(d["unterkante"].as_f64())
+                    .map(|(a, b)| a + b);
+                Ok(Deckenbezug {
+                    name,
+                    ebene,
+                    z,
+                    daten: d.clone(),
+                })
+            })
+            .collect()
+    }
 }
 #[derive(Deserialize)]
 struct Meta {
@@ -174,6 +233,8 @@ impl Plan {
             teile,
             ebenen: vec!["EG".into(), "1. OG".into()],
             aktiv: 0,
+            formen: Default::default(),
+            decken: vec![],
             hoehen: Default::default(),
         }
     }
@@ -213,6 +274,28 @@ impl Plan {
                     return Err("Doppelte Objektkennung im Geschoss.".into());
                 }
             }
+        }
+        let decken = h.deckenbezug(&hoehen)?;
+        let mut formen = std::collections::BTreeMap::new();
+        for (id, profil) in &h.book.volumes.forms {
+            let mut rows = bild
+                .rows
+                .iter()
+                .filter(|(_, r)| r.class == "WALL" && r.local == *id);
+            let (token, _) = rows
+                .next()
+                .ok_or_else(|| format!("BIM-10 · Wand {id} fehlt"))?;
+            if rows.next().is_some() {
+                return Err(format!("BIM-10 · Wand {id} nicht eindeutig"));
+            }
+            if profil["key"].as_str() != Some(token.as_str())
+                && !(token == &format!("item/{id}") && profil["key"] == id.to_string())
+            {
+                return Err(format!(
+                    "BIM-10 · Profilkennung passt nicht zur Wand {token}"
+                ));
+            }
+            formen.insert(token.clone(), profil.clone());
         }
         let mut teile = Vec::with_capacity(bild.rows.len());
         for (token, row) in &bild.rows {
@@ -271,6 +354,8 @@ impl Plan {
             },
             ebenen,
             hoehen,
+            formen,
+            decken,
             aktiv,
             teile,
         })

@@ -288,6 +288,9 @@ impl Fach {
                     self.sichten(paths.iter().map(|p| p.as_path()));
                 }
             }
+            if !self.lokal && ui.button("Feldaufmaß eingeben").clicked() {
+                self.sichten(std::iter::empty());
+            }
             if self.lokal && plan.bezug.beispiel && ui.button("Beispieldaten verwenden").clicked() {
                 *self = Self::default();
             }

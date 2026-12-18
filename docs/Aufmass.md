@@ -82,3 +82,17 @@ Unter „Einpassung für dieses Bauteil korrigieren“ die gespeicherten Werte z
 Für jede Öffnung eine eigene Kontrollkennung, Abstand zur nächstgelegenen Laibung vom gewählten Wandende aus, Brüstung, Breite und Höhe erfassen. Bei bodengleichen Türen die Null ausdrücklich eintragen. Der Wechsel des Messendes leert das Abstandsmaß. Beim Wenden der ganzen Wand bleibt das physische Bezugsende erhalten. Fehlende Kontrollen in älteren Entwürfen vor der Ausgabe ergänzen.
 
 Der Messbericht zeigt Abweichungen in Millimetern, jeweils Entwurf minus Feldmaß. Beim Speichern der PLAN-Rückgabe oder des IFC-Pakets entsteht im gewählten Ordner auch Messbericht.txt. Die Kennungen machen Bezüge prüfbar. Die tatsächliche Unabhängigkeit der Messungen muss die Prüfperson vor Ort sicherstellen.
+
+## Nachaufnahme am vorhandenen Entwurf
+
+Als Aufnahmeziel die Wand wählen. Die ergänzenden Dateien räumlich rekonstruieren, mit eigenen Passpunkten einpassen und unabhängig kontrollieren. „Nachaufnahme mit bisherigen Wandpunkten auswerten“ lädt die eingepassten Originalpunkte aus den lokalen Messläufen. Der Vergleich benutzt den aktuellen Wandumriss. Er funktioniert auch dann, wenn die neue Station allein keine vollständige Fläche ergeben hat. Identische Punktbestände zählen einmal. Die beteiligten Stationen, Punktnummern und Abstände zur Fläche sind am Vergleich einsehbar. Bei fehlendem lokalem Punktbestand die Quellen erneut rekonstruieren.
+
+Nur Öffnungen mit Unterstützung aus bisherigem Lauf und Nachaufnahme an den Rändern zur Übernahme auswählen. Eine eindeutige Überlagerung aktualisiert die Öffnung mit ihrem bisherigen PLAN-Bezug. Fixierte oder mehrdeutige Zuordnungen bleiben unangetastet. Unklare Stellen am Original prüfen. Eine nicht sichtbare Brüstung oder ein fehlender Wandabschluss braucht weiterhin eine Messung. Eine Gegenfläche für die Dickenprüfung separat zuordnen.
+
+## Feldaufmaß ohne automatische Fläche
+
+Mit „Feldaufmaß eingeben“ oder im räumlichen Arbeitsplatz starten. Herkunft, Einwilligung, Bereich und Geschoss angeben. Ohne erfolgreiche Registrierung „Direktes Feldaufmaß im PLAN-System“ öffnen. Bei eingepassten Aufnahmen „Fläche aus Feldmaßen ergänzen“ verwenden. Zwei Endpunkte A und B auf gleicher Höhe, Höhe der Wand oder Tiefe der Decke und eine eigene Messkennung eingeben. Die Materialseite verläuft links von A nach B. Beide Endpunkte durch eine zweite Messung mit eigener Kennung in XYZ kontrollieren. Die App prüft die räumlichen Abstände in Metern. Direkte Messungen stehen separat im Bericht. Sie enthalten keine berechnete Kamerapose.
+
+Im Entwurf die Dicke belegen und jede Öffnung mit Typ, Lage, Maßen und Sichtbeleg erfassen. Unabhängige Maßkontrollen bleiben erforderlich. Über „Feldmessung korrigieren“ eine direkte Messung wieder aufrufen und nach dem Vergleich übernehmen oder verwerfen. Ein Entwurf bleibt an seinen PLAN-Stand gebunden.
+
+PLAN nimmt über den Scanimport Wände mit Dicke und typisierten Fenstern oder Türen an. Variable BIM-10-Wandprofile vor einer Korrektur in PLAN klären. BIM-12-Schichtdecken werden als eigene Bezüge mit Unterkante und Quelldaten angezeigt. Eine Rechteckfläche ersetzt keine Schichtdecke. Für separate, geprüfte Rechteckflächen steht der IFC-Export zur Verfügung.

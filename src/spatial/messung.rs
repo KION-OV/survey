@@ -386,6 +386,17 @@ pub(super) fn text(s: &Survey, p: &Plan) -> String {
                     "\nMesslauf {key} · {} · {} · {}",
                     run.area, run.level, run.witness
                 );
+                if let Some(f) = &run.field {
+                    let _ = writeln!(out, "{}", f.report());
+                } else if let Some(raw) = run
+                    .registration
+                    .first()
+                    .and_then(|r| r["selectedSurface"].get("manual"))
+                {
+                    if let Ok(f) = serde_json::from_value::<nachtrag::Form>(raw.clone()) {
+                        let _ = writeln!(out, "{}", f.report());
+                    }
+                }
                 for (g, r) in run.registration.iter().enumerate() {
                     let _ = writeln!(out, "Gruppe {}\n{}", g + 1, report(r, run.limit));
                 }
