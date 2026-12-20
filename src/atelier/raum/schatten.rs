@@ -33,6 +33,7 @@ pub(crate) struct Fenster {
     pub selbst: usize,
     pub weitere: BTreeMap<String, usize>,
     pub schattenbild: Vec<String>,
+    pub ursachen: Vec<Ursache>,
 }
 impl Fenster {
     pub fn text(&self) -> String {
@@ -51,6 +52,64 @@ pub(crate) struct Auswertung {
     pub punkte_pro_oeffnung: usize,
     pub fenster: Vec<Fenster>,
 }
+/// Ein repräsentativer Prüfstrahl je Ursache. Pixel beziehen sich auf die
+/// ausgegebene Maske mit dem Wandanfang links. Die Punkte liegen in lokalen
+/// Modellkoordinaten, noch vor Blickdrehung und Projektion.
+#[derive(Clone, Debug, Serialize)]
+pub(crate) struct Ursache {
+    pub name: String,
+    pub umgebung: bool,
+    pub anzahl: usize,
+    pub spalte: usize,
+    pub zeile: usize,
+    pub von: [f64; 3],
+    pub bis: [f64; 3],
+    pub laenge_m: f64,
+}
+impl Ursache {
+    fn wertung(spalte: usize, zeile: usize) -> usize {
+        (2 * spalte).abs_diff(N + 1).pow(2) + (2 * zeile).abs_diff(N + 1).pow(2)
+    }
+    fn add(&mut self, spalte: usize, zeile: usize, p: V, sonne: [f64; 3], d: f32) {
+        self.anzahl += 1;
+        if self.anzahl > 1 && Self::wertung(self.spalte, self.zeile) <= Self::wertung(spalte, zeile)
+        {
+            return;
+        }
+        self.spalte = spalte;
+        self.zeile = zeile;
+        self.laenge_m = f64::from(d);
+        self.von = p.map(f64::from);
+        self.bis = std::array::from_fn(|i| self.von[i] + self.laenge_m * sonne[i]);
+    }
+    fn neu(m: &Modell, s: &Szene, id: usize, gruppe: u32) -> Self {
+        let umgebung = s.umfeld.bezeichnung(id);
+        let name = if let Some(n) = umgebung {
+            n.into()
+        } else if id == DECKE {
+            gruppe
+                .checked_sub(1)
+                .and_then(|i| s.bauteilnamen.get(i as usize))
+                .cloned()
+                .unwrap_or_else(|| "Platten, Treppen und Dach".into())
+        } else if id >= DETAIL {
+            format!("Detail {} · {}", id - DETAIL, ausgabe::name(m, id))
+        } else {
+            ausgabe::name(m, id)
+        };
+        Self {
+            name,
+            umgebung: umgebung.is_some(),
+            anzahl: 0,
+            spalte: 0,
+            zeile: 0,
+            von: [0.; 3],
+            bis: [0.; 3],
+            laenge_m: 0.,
+        }
+    }
+}
+
 struct Projektion {
     x: V,
     y: V,
@@ -82,6 +141,7 @@ struct Flaeche {
     c: V,
     inv: f32,
     id: usize,
+    gruppe: u32,
 }
 impl Flaeche {
     fn schnitt(&self, p: V) -> Option<f32> {
@@ -134,6 +194,7 @@ impl Raster {
                 c: ac,
                 inv: 1. / det,
                 id: d.id,
+                gruppe: d.gruppe,
             });
             let x0 = zelle(a[0].min(b[0]).min(c[0]));
             let x1 = zelle(a[0].max(b[0]).max(c[0]));
@@ -151,10 +212,11 @@ impl Raster {
         }
         r
     }
-    fn treffen(&self, p: V, id: usize) -> Option<usize> {
+    fn treffen(&self, p: V, id: usize) -> Option<(f32, usize, u32)> {
         let p = self.projektion.proj(p);
         let gruppe = self.felder.get(&(zelle(p[0]), zelle(p[1])));
-        let mut nah = None;
+        let mut eigen = None;
+        let mut umfeld = None;
         for i in gruppe.into_iter().flatten().chain(&self.gross) {
             let t = &self.teile[*i];
             // Eigenen Rahmen und Pfosten aus der Bruttoöffnung ausklammern.
@@ -162,17 +224,19 @@ impl Raster {
                 continue;
             }
             if let Some(d) = t.schnitt(p) {
-                // Vorrang der Eigenverschattung. Ein Nachbar zählt nur den
-                // zusätzlichen Verlust gegenüber dem frei stehenden Haus.
-                if !(BODEN..BODEN + 1024).contains(&t.id) {
-                    return Some(t.id);
-                }
-                if nah.is_none_or(|(g, _)| d < g) {
-                    nah = Some((d, t.id))
+                // In jeder Gruppe die erste getroffene Fläche zum Fenster
+                // verwenden. Die Dreiecksreihenfolge ist keine Entfernungsangabe.
+                let nah = if (BODEN..BODEN + 1024).contains(&t.id) {
+                    &mut umfeld
+                } else {
+                    &mut eigen
+                };
+                if nah.is_none_or(|(g, _, _)| d < g) {
+                    *nah = Some((d, t.id, t.gruppe));
                 }
             }
         }
-        nah.map(|(_, id)| id)
+        eigen.or(umfeld)
     }
 }
 /// An drei Stationen die Seite mit Geschossplatte bestimmen. Keine
@@ -220,7 +284,13 @@ pub(crate) fn aussenseite(
     }
     Some(n.map(|x| x * seiten[0]))
 }
-fn berechnen(m: &Modell, s: &Szene, umfeld: &Umfeld, sonne: Sonnenstand) -> Auswertung {
+fn berechnen(
+    m: &Modell,
+    s: &Szene,
+    umfeld: &Umfeld,
+    sonne: Sonnenstand,
+    nachverfolgen: bool,
+) -> Auswertung {
     let raster = Raster::neu(s, &sonne);
     let platten = (0..m.ebenen.len())
         .map(|k| m.platten(k).unwrap_or_default())
@@ -288,12 +358,22 @@ fn berechnen(m: &Modell, s: &Szene, umfeld: &Umfeld, sonne: Sonnenstand) -> Ausw
                     .into();
                 } else {
                     let mut frei = 0;
+                    let mut ursachen = BTreeMap::new();
                     for v in (0..N).rev() {
                         let mut zeile = String::new();
                         for u in 0..N {
                             let x = w.punkt(o.ab + (u as f64 + 0.5) * o.breite / N as f64);
                             let p = punkt(x, b + (v as f64 + 0.5) * h / N as f64);
-                            match raster.treffen(p, id) {
+                            let getroffen = raster.treffen(p, id);
+                            if let Some((distanz, t, g)) = getroffen {
+                                if nachverfolgen {
+                                    let grund = ursachen
+                                        .entry((t, g))
+                                        .or_insert_with(|| Ursache::neu(m, s, t, g));
+                                    grund.add(u + 1, N - v, p, sonne.strahl, distanz);
+                                }
+                            }
+                            match getroffen.map(|(_, t, _)| t) {
                                 None => {
                                     frei += 1;
                                     zeile.push('.')
@@ -315,6 +395,8 @@ fn berechnen(m: &Modell, s: &Szene, umfeld: &Umfeld, sonne: Sonnenstand) -> Ausw
                         }
                         f.schattenbild.push(zeile);
                     }
+                    f.ursachen = ursachen.into_values().collect();
+                    f.ursachen.sort_by_key(|u| std::cmp::Reverse(u.anzahl));
                     f.direkt = Some(frei);
                     f.status = if frei == N * N {
                         "Sonnenseite"
@@ -364,6 +446,12 @@ pub(super) fn vorbereiten(
     if m.ebenen.iter().any(|e| e.z.is_none()) || m.einheit != "m" {
         return Err("Für den Schattenwurf den Maßstab und die Geschosshöhen prüfen.".into());
     }
+    // Die Erzeugung sehr großer Ausbaudetails kann an der
+    // Darstellungsgrenze abbrechen. Auch bei entferntem Sonnenschutz
+    // darf eine abgeschnittene Kulisse keinen Prüfbericht erhalten.
+    if s.dreiecke.len() > 350000 {
+        return Err("Zu viele Dreiecke für eine vollständige Schattenprüfung. Die Wiederholungen im Ausbau prüfen.".into());
+    }
     if !st.aufnahmezustand {
         if let Some(a) = &m.ausbau {
             s.dreiecke.retain(|d| {
@@ -373,9 +461,6 @@ pub(super) fn vorbereiten(
                         .is_none_or(|d| d.sonnenschutz.is_none())
             });
         }
-    }
-    if s.dreiecke.len() >= 360000 {
-        return Err("Das Modell überschreitet den Umfang der Schattenprüfung.".into());
     }
     let umfeld = relief::umgebung::bauen(m, st, s)?;
     s.umfeld = umfeld;
@@ -423,7 +508,7 @@ pub(super) fn ansicht(
         format!("{status}{fern} · Nur Eigenverschattung · keine Nachbargebäude")
     };
     if !bewegt {
-        let v = berechnen(m, s, u, stand.clone());
+        let v = berechnen(m, s, u, stand.clone(), true);
         for f in &v.fenster {
             info.fenster.insert(f.id, f.text());
         }
@@ -444,7 +529,7 @@ pub(crate) fn bericht(
     szene.geometrie(m, &Blatt::default(), false, false, false);
     vorbereiten(m, &mut szene, st, false)?;
     let ort = szene.sonne.as_ref().unwrap();
-    let moment = berechnen(m, &szene, &szene.umfeld, ort.clone());
+    let moment = berechnen(m, &szene, &szene.umfeld, ort.clone(), true);
     let mut stunden = Vec::new();
     if tagesgang {
         for stunde in 0..24 {
@@ -459,7 +544,7 @@ pub(crate) fn bericht(
                         continue;
                     }
                 }
-                let v = berechnen(m, &szene, &szene.umfeld, zeit.clone());
+                let v = berechnen(m, &szene, &szene.umfeld, zeit.clone(), false);
                 let proben = v
                     .fenster
                     .iter()
@@ -485,6 +570,7 @@ pub(crate) fn bericht(
         "ausladungen":m.ausladungen.iter().map(|x|json!({"auftrag":x.auftrag,"waende":x.waende,"manuell":x.manuell})).collect::<Vec<_>>(),
         "waendeZurNachaufnahme":m.sichtauftraege(),
         "zustand":if st.aufnahmezustand {"Mit den gekennzeichneten beweglichen Teilen in Modellstellung."}else{"Gekennzeichnete bewegliche Teile ausgeblendet. Feste Teile und unklare Zuordnungen bleiben."},
+        "pruefstrahlen":"Je Schattenursache Zahl der getroffenen Punkte und ein möglichst mittiger ihrer Prüfstrahlen. Zeile und Spalte ab 1, Spalte 1 an A, Zeile 1 am Sturz. Von und bis in lokalen Modellmetern. Nächste Fläche am eigenen Gebäude, sonst nächstes Umfeld. Gruppen umfassen auch wiederholte Details.",
         "verfahren":"Sonnenmitte nach NOAA, geometrischer Sonnenstand ohne Refraktion. Klarer Himmel. 12 × 12 Strahlen je Bruttoöffnung ab Wandachse, ohne eigenen Rahmen und Pfosten. . = direkt, E = eigene Geometrie, N = Nachbar, G = Gelände, R = weitere Oberfläche. Oben nach unten, Wandanfang links. Eigenverschattung hat Vorrang. Nachbarbeitrag zusätzlich gegenüber demselben Haus ohne Umgebung.",
         "einschraenkungen":"Geometrische Studie im Modellstand. Kein Energienachweis, keine Messung. Öffnungsmaße, Tiefe der Laibungen, Detailgeometrie und Schließzustände prüfen. Fehlende Dicken werden nicht ergänzt. Begrenztes Gelände- und Gebäudeumfeld. Fernprofil gegebenenfalls für alle Felder identisch. Keine diffuse Strahlung, Reflexion oder jahreszeitliche Vegetation.",
         "grundlage":"https://www.gml.noaa.gov/grad/solcalc/solareqns.PDF"

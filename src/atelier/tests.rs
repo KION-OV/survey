@@ -785,6 +785,21 @@ fn sonnenschein_ausrichtung_lokale_zeit_und_schattenkoerper() {
     assert_eq!(r["zeitpunkt"]["fenster"].as_array().unwrap().len(), 1);
     assert_eq!(r["umfeld"]["selbst"], json!(["eigen"]));
     assert_eq!(r["zeitpunkt"]["fenster"][0]["weitere"]["nachbar"], 144);
+    let quelle = &r["zeitpunkt"]["fenster"][0]["ursachen"][0];
+    assert_eq!(quelle["anzahl"], 144);
+    assert_eq!(quelle["name"], "nachbar");
+    assert_eq!(quelle["umgebung"], true);
+    assert!((quelle["von"][1].as_f64().unwrap() - 5.).abs() < 1e-5);
+    assert!((quelle["bis"][1].as_f64().unwrap() - 9.).abs() < 1e-5);
+    assert!((quelle["laenge_m"].as_f64().unwrap() * winter.strahl[1] - 4.).abs() < 1e-5);
+    let mut blatt = zeichnung::Blatt::default();
+    blatt.schatten(false);
+    blatt.wahl(Some(2), Some(0));
+    blatt.ausschnitt_setzen(&m, raum::Blick::Strahl(None));
+    assert_eq!(blatt.pruefblick, raum::Blick::Strahl(None));
+    blatt.fit();
+    assert_eq!(blatt.pruefblick, raum::Blick::Modell);
+    assert_eq!(blatt.loch, Some(0));
     s.umgebung = false;
     let r = schatten::bericht(&m, &s, false).unwrap();
     assert_eq!(r["zeitpunkt"]["fenster"][0]["direkt"], 144);
@@ -821,6 +836,25 @@ fn sonnenschein_ausrichtung_lokale_zeit_und_schattenkoerper() {
     let mit = schatten::bericht(&m, &s, false).unwrap();
     assert_eq!(mit["zeitpunkt"]["fenster"][0]["selbst"], 144);
     assert_eq!(mit["beweglicherSonnenschutz"][0]["bilder"], json!([1]));
+    let q = &mit["zeitpunkt"]["fenster"][0]["ursachen"][0];
+    assert_eq!(q["name"], "Detail 0 · Vergleichsfläche");
+    assert_eq!(q["umgebung"], false);
+    assert!((q["bis"][1].as_f64().unwrap() - 5.08).abs() < 1e-5);
+    let mut mit_zwei = m.clone();
+    let mut vorn = mit_zwei.ausbau.as_ref().unwrap().details[0].clone();
+    vorn.name = "Näher am Fenster".into();
+    vorn.punkte[0][1] = 5.03;
+    vorn.punkte[1][1] = 5.06;
+    mit_zwei.ausbau.as_mut().unwrap().details.push(vorn);
+    let probe = schatten::bericht(&mit_zwei, &s, false).unwrap();
+    assert_eq!(
+        probe["zeitpunkt"]["fenster"][0]["ursachen"][0]["name"],
+        "Detail 1 · Näher am Fenster"
+    );
+    assert_eq!(
+        probe["zeitpunkt"]["fenster"][0]["ursachen"][0]["anzahl"],
+        144
+    );
     assert_eq!(
         frei["beweglicherSonnenschutz"],
         mit["beweglicherSonnenschutz"]

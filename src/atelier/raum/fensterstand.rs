@@ -128,10 +128,17 @@ pub(super) fn sichtbar(m: &Modell, s: &mut Szene, info: &mut relief::Hinweis, b:
         info.zusatz = "Farbige Wände anklicken · Hier könnten noch Öffnungen fehlen".into();
     } else {
         info.zusatz =
-            "Darstellungsdetails ausgeblendet · Fenster anklicken für Belege und Korrektur".into();
+            "Vorgesetzte Details ausgeblendet · Fenster für Belege und Korrektur anklicken".into();
     }
     // Die Markierung bleibt auch hinter einer geschlossenen Markise lesbar.
-    s.dreiecke.retain(|d| d.id < DETAIL || d.id == DECKE);
+    s.dreiecke.retain(|d| {
+        d.id < DETAIL
+            || d.id == DECKE
+            || m.ausbau
+                .as_ref()
+                .and_then(|a| a.details.get(d.id - DETAIL))
+                .is_some_and(|obj| obj.art == "Platte" || obj.dach && obj.sonnenschutz.is_none())
+    });
     for d in &mut s.dreiecke {
         let c = if let Some((farbe, gewaehlt)) = farben.get(&d.id) {
             if d.material == Material::Glas {

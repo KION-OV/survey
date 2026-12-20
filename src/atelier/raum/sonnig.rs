@@ -247,13 +247,9 @@ pub(super) fn zeichnen(
     px: f32,
 ) -> (ColorImage, Vec<usize>) {
     let mut cam = Kamera::neu(s.sin, s.cos, s.e, s.b);
-    let full = vec2(w as f32, h as f32);
-    let span = s.bounds.size().max(vec2(0.001, 0.001));
-    let sc =
-        ((full.x - 76. * px).max(10.) / span.x).min((full.y - 108. * px).max(10.) / span.y) * zoom;
-    let offset = full * 0.5 + pan * px - s.bounds.center().to_vec2() * sc;
+    let (sc, offset) = bildlage([w, h], s.bounds, zoom, pan, px);
     cam.skala = sc;
-    cam.mitte = [offset.x, offset.y - 6. * px, 0.];
+    cam.mitte = [offset.x, offset.y, 0.];
     let sonne = Sonnenkarte::neu(s, (w.max(h) * 3 / 2).clamp(900, 2800));
     let mut licht = Vec::with_capacity(s.dreiecke.len());
     let mut tiefe = vec![f32::NEG_INFINITY; w * h];
@@ -320,7 +316,7 @@ pub(super) fn zeichnen(
     }
     let richtung = [0., -s.b, s.e];
     let bodenlicht = [sonne.kamera.x[2], sonne.kamera.y[2], sonne.kamera.z[2]];
-    let einheit = span.x.max(span.y).max(0.1);
+    let einheit = s.bounds.width().max(s.bounds.height()).max(0.1);
     let mut seed = 0x1432dde1_u32;
     for (i, c) in bild.pixels.iter_mut().enumerate() {
         let x = (i % w) as f32;

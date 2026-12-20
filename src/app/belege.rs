@@ -2,6 +2,7 @@
 //! Pfade stammen ausschließlich aus der aktuellen Dateiauswahl oder aus dem
 //! lokalen Begleitordner. Die Projektdatei enthält keine absoluten Pfade.
 use super::*;
+mod lupe;
 use crate::atelier::{
     astra,
     bildbezug::{bildfolge, Aufnahme, Bildbezug, Entzerrung, Fassade, Passpunkt},
@@ -20,6 +21,7 @@ impl Drop for Laden {
 #[derive(Default)]
 pub(super) struct Vergleich {
     pub aktiv: bool,
+    lupe: Option<lupe::Ausschnitt>,
     nummer: usize,
     quelle: Option<Aufnahme>,
     ordner: Option<PathBuf>,
@@ -138,6 +140,7 @@ impl Vergleich {
     }
     fn wechsel(&mut self, n: usize) {
         self.nummer = n;
+        self.lupe = None;
         self.quelle = None;
         self.bild = None;
         self.laden = None;
@@ -152,6 +155,9 @@ impl Vergleich {
         self.kontrolle = false;
     }
     fn nummer(b: &Blatt, m: &Modell) -> usize {
+        if let Some(n) = lupe::erste(b, m) {
+            return n;
+        }
         let w = b.objekt(m);
         if let Some(b) = w.and_then(|w| {
             m.bildbezuege.iter().find(|q| {
@@ -519,6 +525,17 @@ impl Vergleich {
         p.rect_filled(r, 0, PAPER);
         let size = tex.size_vec2();
         let fit = (r.width() / size.x).min(r.height() / size.y);
+        if let Some(a) = self.lupe.take() {
+            if let Some((zoom, pan)) = a.ansicht(size, r.size()) {
+                self.zoom = zoom;
+                self.pan = pan;
+                self.fehler.clear();
+            } else {
+                self.fehler =
+                    "Die Pixelmaße der Lupe stimmen nicht mit dem geladenen Original überein."
+                        .into();
+            }
+        }
         if res.dragged() {
             self.pan += res.drag_delta();
         }
@@ -671,6 +688,9 @@ impl Vergleich {
             self.zu(b);
             b.show(ui, m, edit);
             return;
+        }
+        if !self.messen && !self.durchlicht && self.bild.is_some() && self.nummer == idx {
+            lupe::zeile(ui, m, b, &mut idx, &folge, &mut self.lupe);
         }
         if self.nummer != idx {
             self.wechsel(idx);

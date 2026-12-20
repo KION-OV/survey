@@ -94,6 +94,7 @@ pub(super) fn uebersicht(ui: &mut Ui, m: &Modell, b: &mut Blatt, filter: &mut St
             });
     }
     ui.horizontal_wrapped(|ui| {
+        b.ausschnitt_taste(ui, m);
         if b.wand.is_some() && ui.button("Wandschnitt").clicked() {
             b.ansicht(Sicht::Schnitt);
         }

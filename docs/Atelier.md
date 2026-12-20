@@ -130,6 +130,8 @@ Astra kann die Öffnung mit `umbau.fenster` prüfen oder aufteilen. Bei zugeordn
 
 Mit **Bildlupe** wählt Astra in einem zusätzlichen Durchgang bis zu 16 Bildausschnitte. SURVEY prüft die Belegnummern und Grenzen, vergrößert die Bereiche und stellt daneben den Helligkeitskontrast von der ersten bis zur 99. Perzentile dar. Die Ausschnitte stammen ausschließlich aus den für diese Anfrage ausgewählten Originalen. Die zugehörigen Bildnummern, Pixelbereiche, Zielfragen und der Auswahlvorgang stehen bei den Überlagerungen im Prüfbericht. Bei langen Bearbeitungen begrenzt SURVEY ältere allgemeine Notizen im Modellkontext. Die Projektdatei behält alle Einträge.
 
+**Original zur Auswahl ansehen** führt bevorzugt zu den Bildnummern des letzten Einzelbefunds oder einer angeforderten Nachaufnahme. Die Leiste am Original listet die Belege des gewählten Objekts auf. Für ein Bild mit hinterlegten Ausschnitten öffnet **Bildlupe** die Zielfragen nach Lauf und Ausschnitt. Wähle eine Zeile, um den damaligen Bereich im Original zu vergrößern. **Einpassen** zeigt wieder das vollständige Bild. Die Ansicht ändert weder Messpunkte noch Geometrie.
+
 **Sichtbar** bezieht sich auf die erkannte Form. Aus Bildern abgeleitete Maßwerte sind Schätzungen. Bei **Annahme** gehört die Herleitung zum Vorschlag. Bei **offen** bleiben die bisherigen Modellmaße unverändert. **Aufmaß** erfordert einen manuellen Eintrag. Der Prüfbericht enthält für jeden Schritt den Ausgangsstand, die neuen Felder und die Belege. Ein später bearbeitetes Feld bleibt von seinem früheren Befund unterscheidbar. PLAN erhält im Zeichnungsentwurf je Feld eine getrennte Öffnung, wenn die übrigen Bedingungen für die Zeichnung erfüllt sind.
 
 ### Verdeckte Wandabschnitte
@@ -165,7 +167,13 @@ Die Ansicht verwendet die geometrische Sonnenmitte nach der [Näherung der NOAA]
 
 Im Eigenschaftenfeld findest du die Ergebnisse für die einzelnen Öffnungen. Die Prozentangabe beschreibt den direkt besonnten Anteil der Bruttoöffnung im Modell bei klarem Himmel. SURVEY prüft 12 × 12 Strahlen ab Wandachse unabhängig von der Bildauflösung. Rahmen und Pfosten der untersuchten Öffnung sind dabei ausgenommen. Bei uneindeutiger Außenseite oder fehlenden Höhen bleibt die Auswertung offen. Eine Abdeckung durch eigene Geometrie zählt zuerst. Benachbarte Gebäude, Gelände und weitere Oberflächen zählen mit ihrem zusätzlichen Beitrag. Der Bericht nennt die berücksichtigte Stellung und die beweglichen Teile mit Beleg.
 
-Der **Tagesbericht** enthält die Maske für den gewählten Zeitpunkt sowie Stichproben zu jeder vollen Stunde. Nacht, Rückseite und Horizont bleiben getrennt von den Objektverschattungen. Die Werte sind keine aufsummierten Sonnenstunden. Prüfe vor einer energetischen Verwendung unter anderem Wanddicken, Laibungstiefen, Höhen, Datenalter und bewegliche Verschattungen. Die Studie liefert keinen Strahlungs- oder Energienachweis. Die Umgebung bleibt im GLB separat benannt und gelangt nicht in den PLAN-Entwurf.
+### Vom Fenster zum Hindernis
+
+1. Wähle eine Öffnung direkt im Modell oder in der Liste **Öffnungen**. Das Etikett markiert die Auswahl. **Verdeckt** bedeutet, dass die Öffnung aus dem aktuellen Blickwinkel nicht zu sehen ist. Mit **Fenster im Detail** vergrößerst du den Bereich. Bei eindeutiger Außenseite richtet sich der Blick zur Fassade.
+2. Unter **Was wirft den Schatten?** siehst du die Zahl der betroffenen Prüfpunkte pro Hindernis. Klicke einen Eintrag an, um den Weg eines zugehörigen Prüfstrahls im Modell zu sehen. **Prüfstrahl** zeigt bevorzugt den größten zusätzlichen Beitrag aus dem Umfeld, sonst die stärkste Eigenverschattung. **Strahl aus** führt ins Gesamtmodell zurück.
+3. Der Strahl beginnt an einem verschatteten Prüfpunkt möglichst nahe der Öffnungsmitte. Der Endpunkt entspricht dem ersten Treffer der gewerteten Gruppe in Sonnenrichtung. Abstände und Punkte sind Modellwerte. Eigenverschattung hat Vorrang, auch wenn am selben Strahl ein Nachbar liegen würde. Zur Kontrolle sind Öffnung und Endpunkt über dem 3D-Bild markiert. Verdeckungen im Blickfeld lassen sich durch Drehen prüfen. Die Markierungen sind Ansichtshilfen und ändern das exportierte Modell nicht.
+
+Der **Tagesbericht** enthält die Maske für den gewählten Zeitpunkt sowie Stichproben zu jeder vollen Stunde. Für jede Ursache zum gewählten Zeitpunkt dokumentiert er auch Anzahl, Zeile und Spalte des Prüfstrahls ab 1, Anfang, Ende und Länge im lokalen Modell. Nacht, Rückseite und Horizont bleiben getrennt von den Objektverschattungen. Die Werte sind keine aufsummierten Sonnenstunden. Prüfe vor einer energetischen Verwendung unter anderem Wanddicken, Laibungstiefen, Höhen, Datenalter und bewegliche Verschattungen. Die Studie liefert keinen Strahlungs- oder Energienachweis. Die Umgebung bleibt im GLB separat benannt und gelangt nicht in den PLAN-Entwurf.
 
 ## Prüfung und Ausgabe
 
@@ -208,6 +216,8 @@ kionov-survey --bericht Haus.survey.json Nachweise.json
 kionov-survey --bild Haus.survey.json Bild.png
 kionov-survey --glb Haus.survey.json Modell.glb
 kionov-survey Haus.survey.json --fensterbefunde
+kionov-survey Haus.survey.json --fensterbefunde --objekt Fensterkennung --auswahl-detail
+kionov-survey Haus.survey.json --schatten --objekt Fensterkennung --pruefstrahl
 kionov-survey Haus.survey.json --schatten --zeit 2026-03-21T11:00 --umfeld-einpassen
 kionov-survey Haus.survey.json --zeit 2026-06-21T15:00 --aufnahmezustand --schattenbericht JuniDetail.json
 kionov-survey Haus.survey.json --zeit 2026-06-21T15:00 --sonnenschutz-offen --schattenbericht JuniOffen.json

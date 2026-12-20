@@ -34,6 +34,8 @@ fn main() -> Result<(), String> {
     let mut schutz = None;
     let mut gesamt = false;
     let mut fensterbefunde = false;
+    let mut strahl = false;
+    let mut nah = false;
     let mut nur_haus = false;
     let mut ohne_fern = false;
     let mut alle_objekte = false;
@@ -72,6 +74,8 @@ fn main() -> Result<(), String> {
                 return atelier::astra::dateilauf(op, &src, &out, basis.as_deref());
             }
             Some("--3d") => sicht = atelier::zeichnung::Sicht::Raum,
+            Some("--pruefstrahl") => strahl = true,
+            Some("--auswahl-detail") => nah = true,
             Some("--fensterbefunde") => {
                 sicht = atelier::zeichnung::Sicht::Raum;
                 fensterbefunde = true;
@@ -212,7 +216,7 @@ fn main() -> Result<(), String> {
                 size = [w as f32, h as f32]
             }
             Some("--help" | "-h") => {
-                println!("{} [Projekt.kplan | Aufmaß.survey.json] [--objekt Kennung] [--3d | --fensterbefunde | --perspektive | --schnitt | --hoehen [--teil Name] [--azimut Grad]] [--ebene 0] [--blatt] [--check] [--grat] [--size 1440x900] [--capture Ausgabe.png]\n[--lage] [--dachvergleich] [--osm] [--gelaende | --oberflaeche] [--original N] [--unterlage] [--gegen Zweites.survey.json] [--oeffnungsbericht Vergleich.json --paare 0/0,1/1 --radius 1.0]\n[--schatten --zeit JJJJ-MM-TTTHH:MM] [--freistellen | --eigenverschattung | --umfeld-einpassen] [--aufnahmezustand | --sonnenschutz-offen] [--ohne-fernhorizont] [--weitere-oberflaechen] [--schattenbericht Datei.json [--tagesgang]] [--schattenmodell Umfeld.glb|Sonne.png]\n--astra Auftrag.json Vorschlag.json [Aufmaß.survey.json]\n--ort Auftrag.json Kartendaten.json\n--aufnahme Auftrag.json Registrierung.json\n--entwurf Vorschlag.json Aufmaß.survey.json\n--plan-entwurf Aufmaß.survey.json Zeichnung.json\n--bild Aufmaß.survey.json Bild.png\n--perspektivbild Aufmaß.survey.json Perspektive.png\n--glb Aufmaß.survey.json Modell.glb\n--bericht Aufmaß.survey.json Prüfung.json",profil::NAME);
+                println!("{} [Projekt.kplan | Aufmaß.survey.json] [--objekt Kennung [--auswahl-detail | --pruefstrahl]] [--3d | --fensterbefunde | --perspektive | --schnitt | --hoehen [--teil Name] [--azimut Grad]] [--ebene 0] [--blatt] [--check] [--grat] [--size 1440x900] [--capture Ausgabe.png]\n[--lage] [--dachvergleich] [--osm] [--gelaende | --oberflaeche] [--original N] [--unterlage] [--gegen Zweites.survey.json] [--oeffnungsbericht Vergleich.json --paare 0/0,1/1 --radius 1.0]\n[--schatten --zeit JJJJ-MM-TTTHH:MM] [--freistellen | --eigenverschattung | --umfeld-einpassen] [--aufnahmezustand | --sonnenschutz-offen] [--ohne-fernhorizont] [--weitere-oberflaechen] [--schattenbericht Datei.json [--tagesgang]] [--schattenmodell Umfeld.glb|Sonne.png]\n--astra Auftrag.json Vorschlag.json [Aufmaß.survey.json]\n--ort Auftrag.json Kartendaten.json\n--aufnahme Auftrag.json Registrierung.json\n--entwurf Vorschlag.json Aufmaß.survey.json\n--plan-entwurf Aufmaß.survey.json Zeichnung.json\n--bild Aufmaß.survey.json Bild.png\n--perspektivbild Aufmaß.survey.json Perspektive.png\n--glb Aufmaß.survey.json Modell.glb\n--bericht Aufmaß.survey.json Prüfung.json",profil::NAME);
                 return Ok(());
             }
             _ if pfad.is_none()
@@ -252,6 +256,17 @@ fn main() -> Result<(), String> {
         p
     };
     let mut studie = None;
+    if (strahl || nah)
+        && (bauteil.is_none()
+            || (!schatten && !fensterbefunde)
+            || strahl && (!schatten || nah || freistellen)
+            || gesamt
+            || schattenbericht.is_some()
+            || schattenmodell.is_some()
+            || pruefen)
+    {
+        return Err("Für den Detailblick eine Wand oder Öffnung mit --objekt wählen. Prüfstrahlen sind nur in der Sonnenansicht mit eingeblendeten Hindernissen möglich.".into());
+    }
     if fensterbefunde
         && (sicht != atelier::zeichnung::Sicht::Raum
             || schatten
@@ -430,6 +445,9 @@ fn main() -> Result<(), String> {
             })
             .ok_or_else(|| format!("{token} · Keine passende Wand oder Öffnung."))?;
         let w = &m.waende[k];
+        if strahl && o.is_none() {
+            return Err("Für den Prüfstrahl eine Öffnung wählen.".into());
+        }
         if teil.as_ref().is_some_and(|s| s != &w.staffel) || ebene.is_some_and(|i| i != w.ebene) {
             return Err("Das Bauteil liegt außerhalb der gewählten Ansicht.".into());
         }
@@ -497,6 +515,9 @@ fn main() -> Result<(), String> {
             }
             if let Some((i, j)) = auswahl {
                 app.bauteil_zeigen(i, j, panel);
+                if strahl || nah {
+                    app.pruefblick_zeigen(strahl)
+                }
             }
             Ok(Box::new(app))
         }),

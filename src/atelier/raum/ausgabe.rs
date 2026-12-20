@@ -99,7 +99,7 @@ pub(crate) fn speichern(
     ))
 }
 
-fn name(m: &Modell, id: usize) -> String {
+pub(super) fn name(m: &Modell, id: usize) -> String {
     if id == DECKE {
         return "Platten, Treppen und Dach".into();
     }

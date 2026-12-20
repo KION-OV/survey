@@ -30,13 +30,19 @@ fn feldlicht(ui: &mut Ui, f: &Fenster, n: usize) {
             .color(TEAL),
     );
     ui.label(txt(format!("{} · {}", f.status, f.beleg)));
+    if let (Some(h), Some(z)) = (f.bruestung, f.hoehe) {
+        ui.label(txt(format!(
+            "Unterkante {h:.2} m · Sturz {:.2} m ab Wandfuß",
+            h + z
+        )));
+    }
     if let Some(az) = f.nordazimut {
         ui.label(txt(format!("Außenrichtung {az:.1}° ab Nord")));
     }
     if !f.schattenbild.is_empty() {
-        let breite = ui.available_width().min(250.);
+        let breite = ui.available_width().min(190.);
         let hx = (f.hoehe.unwrap_or(1.) / f.breite) as f32;
-        let dx = breite.min(147. / hx);
+        let dx = breite.min(116. / hx);
         let (r, _) = ui.allocate_exact_size(vec2(dx, dx * hx), Sense::hover());
         let p = ui.painter();
         let k = f.schattenbild.len() as f32;
@@ -63,12 +69,80 @@ fn feldlicht(ui: &mut Ui, f: &Fenster, n: usize) {
             pct(f.selbst)
         )));
         for (wer, anzahl) in &f.weitere {
-            ui.label(txt(format!("{wer} · zusätzlich {:.0} %", pct(*anzahl))));
+            let art = match wer.as_str() {
+                "Gelände" => "Braun",
+                "Weitere Oberflächen" => "Grün",
+                _ => "Türkis",
+            };
+            ui.label(txt(format!(
+                "{art} · {wer} · zusätzlich {:.0} %",
+                pct(*anzahl)
+            )));
         }
     }
     if f.dicke_offen {
         ui.label(txt("Wanddicke offen. Laibung am Bau prüfen.").color(WARNUNG));
     }
+}
+fn auswahl(ui: &mut Ui, m: &Modell, b: &mut Blatt) {
+    use crate::atelier::raum::Blick;
+    let Some(o) = b
+        .objekt(m)
+        .and_then(|w| b.loch.and_then(|j| w.oeffnungen.get(j)))
+    else {
+        return;
+    };
+    let Some((f, n)) = b.befund().ergebnis.as_ref().and_then(|v| {
+        v.fenster
+            .iter()
+            .find(|f| f.kennung == o.id)
+            .map(|f| (f.clone(), v.punkte_pro_oeffnung))
+    }) else {
+        return;
+    };
+    ui.separator();
+    feldlicht(ui, &f, n);
+    ui.horizontal_wrapped(|ui|{
+        b.ausschnitt_taste(ui,m);
+        if matches!(b.pruefblick,Blick::Strahl(_)){
+            if ui.button("Strahl aus").clicked(){b.ausschnitt_setzen(m,Blick::Modell);}
+        }else if !f.ursachen.is_empty() && ui.button("Prüfstrahl").on_hover_text("Zeigt den größten zusätzlichen Schatten aus dem Umfeld oder die stärkste Eigenverschattung.").clicked(){
+            b.ausschnitt_setzen(m,Blick::Strahl(None));
+        }
+    });
+    let haupt = f
+        .ursachen
+        .iter()
+        .find(|a| a.umgebung)
+        .or_else(|| f.ursachen.first());
+    let aktiv = match &b.pruefblick {
+        Blick::Strahl(Some(x)) => f.ursachen.iter().find(|u| &u.name == x),
+        Blick::Strahl(None) => haupt,
+        _ => None,
+    };
+    if let Some(u) = aktiv {
+        ui.label(bold(format!("{} · {} von {n} Punkten", u.name, u.anzahl), 12.5).color(TEAL));
+        ui.label(txt(format!(
+            "Prüfstrahl · Zeile {} · Spalte {} · {:.2} m bis zum Treffer im Modell",
+            u.zeile, u.spalte, u.laenge_m
+        )));
+    } else if matches!(b.pruefblick, Blick::Strahl(_)) {
+        ui.label(txt("Zu diesem Zeitpunkt kein entsprechender Treffer.").color(WARNUNG));
+    }
+    if !f.ursachen.is_empty() {
+        ui.collapsing("Was wirft den Schatten?",|ui|{
+            ui.label(txt("Wähle die Ursache für einen Prüfstrahl. Die Strecke verläuft von einem Punkt auf der Wandachse in Richtung Sonne. Ein Hindernis am eigenen Haus zählt zuerst."));
+            for u in &f.ursachen{
+                let an=aktiv.is_some_and(|v|v.name==u.name);
+                let art=if u.umgebung{"Umfeld"}else{"Haus"};
+                let s=format!("{} · {} von {n} · {}",art,u.anzahl,u.name);
+                if ui.add(Button::new(s).selected(an).wrap()).on_hover_text("Im Modell nachverfolgen").clicked(){
+                    b.ausschnitt_setzen(m,if an{Blick::Modell}else{Blick::Strahl(Some(u.name.clone()))});
+                }
+            }
+        });
+    }
+    ui.separator();
 }
 fn datum(ui: &mut Ui, s: &mut Studie) {
     let (d, t) = s.zeit.split_once('T').unwrap_or((&s.zeit, ""));
@@ -300,6 +374,9 @@ impl Bedienung {
                 }
             });
         }
+        if vorher == st && stand.is_ok() {
+            auswahl(ui, m, b);
+        }
         if st.umgebung {
             let mut frei = b.freistellen();
             if ui
@@ -397,9 +474,6 @@ impl Bedienung {
                 .objekt(m)
                 .and_then(|w| b.loch.and_then(|j| w.oeffnungen.get(j)))
                 .map(|o| o.id.as_str());
-            if let Some(f) = v.fenster.iter().find(|f| Some(f.kennung.as_str()) == name) {
-                feldlicht(ui, f, v.punkte_pro_oeffnung);
-            }
             let geprueft = v.fenster.iter().filter(|x| x.direkt.is_some()).count();
             let hell = v
                 .fenster

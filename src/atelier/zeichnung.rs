@@ -97,6 +97,7 @@ pub struct Blatt {
     pub ortho: bool,
     pub raster: f64,
     pub zoom: f32,
+    pub(crate) pruefblick: super::raum::Blick,
     pub pan: Vec2,
     pub drehung: f32,
     pub blick: f32,
@@ -130,6 +131,7 @@ impl Default for Blatt {
             ortho: false,
             raster: 0.1,
             zoom: 1.,
+            pruefblick: Default::default(),
             pan: Vec2::ZERO,
             drehung: 0.62,
             blick: 0.5,
@@ -211,6 +213,7 @@ impl Blatt {
         (b.einzeln, b.dach_aus, b.schnitt, b.roh, b.keller)
     }
     pub fn fit(&mut self) {
+        self.pruefblick = Default::default();
         self.zoom = 1.;
         self.pan = Vec2::ZERO;
         self.fest = None;
@@ -252,6 +255,9 @@ impl Blatt {
         }
     }
     pub fn wahl(&mut self, w: Option<usize>, o: Option<usize>) {
+        if (w, o) != (self.wand, self.loch) && self.pruefblick != super::raum::Blick::Modell {
+            self.fit();
+        }
         self.detail = None;
         self.wand = w;
         self.loch = o;
@@ -1119,6 +1125,56 @@ impl Blatt {
 // Studium des Sonnenstands ist eine Ansicht. Erst "Im Projekt merken"
 // übernimmt Zeit, Standort und Ausnahmen explizit in die Projektdaten.
 impl Blatt {
+    pub(crate) fn ausschnitt_setzen(&mut self, m: &Modell, ziel: super::raum::Blick) {
+        use super::raum::{
+            schatten::{aussen, aussenseite},
+            Blick,
+        };
+        self.fit();
+        self.bild.ganzes_umfeld = false;
+        if ziel == Blick::Bauteil {
+            if let Some(w) = self.objekt(m) {
+                let n = m.platten(w.ebene).ok().and_then(|p| {
+                    match self.loch.and_then(|i| w.oeffnungen.get(i)) {
+                        Some(o) => aussen(w, o, &p),
+                        None => aussenseite(w, 0., w.laenge(), &p),
+                    }
+                });
+                if let Some(n) = n {
+                    self.drehung = n[0].atan2(n[1]) as f32;
+                    self.blick = 0.07;
+                }
+            }
+            if self.sonne() {
+                self.bild.freistellen = true;
+            }
+        } else if matches!(ziel, Blick::Strahl(_)) {
+            self.bild.freistellen = false;
+            self.blick = self.blick.max(0.65);
+        }
+        self.pruefblick = ziel;
+    }
+    pub(crate) fn ausschnitt_taste(&mut self, ui: &mut Ui, m: &Modell) {
+        use super::raum::Blick;
+        if self.wand.is_none() {
+            return;
+        }
+        let nah = self.pruefblick == Blick::Bauteil;
+        if ui
+            .button(if nah {
+                "Einpassen"
+            } else if self.loch.is_some() {
+                "Fenster im Detail"
+            } else {
+                "Wand im Detail"
+            })
+            .on_hover_text("Mit Umgebung der Auswahl vergrößern. Nur die Ansicht ändert sich.")
+            .clicked()
+        {
+            self.ausschnitt_setzen(m, if nah { Blick::Modell } else { Blick::Bauteil })
+        }
+    }
+
     pub(crate) fn sonne(&self) -> bool {
         self.bild.umgebung == Umgebung::Sonne && self.sicht == Sicht::Raum
     }

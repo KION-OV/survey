@@ -1786,6 +1786,19 @@ impl App {
         b.drehung = winkel.unwrap_or(0.).to_radians();
         b.fit();
     }
+    pub fn pruefblick_zeigen(&mut self, strahl: bool) {
+        use crate::atelier::raum::Blick;
+        if let Some(m) = &self.stand.modell {
+            self.platz.blatt.ausschnitt_setzen(
+                m,
+                if strahl {
+                    Blick::Strahl(None)
+                } else {
+                    Blick::Bauteil
+                },
+            );
+        }
+    }
     pub fn bauteil_zeigen(&mut self, index: usize, loch: Option<usize>, panel: bool) {
         let Some(w) = self.stand.modell.as_ref().and_then(|m| m.waende.get(index)) else {
             return;

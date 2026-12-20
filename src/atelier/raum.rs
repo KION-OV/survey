@@ -14,7 +14,9 @@ mod perspektive;
 pub(crate) mod relief;
 pub(crate) mod schatten;
 mod sonnig;
+mod spur;
 use fassade::*;
+pub(crate) use spur::Blick;
 
 #[derive(Default)]
 pub(super) struct RaumBild {
@@ -36,6 +38,7 @@ pub(super) struct RaumBild {
     offen: usize,
     leer: bool,
     hoehenrahmen: Option<Rect>,
+    auswahl: Option<spur::Marke>,
 }
 type V = [f32; 3];
 /// Vermindert den Darstellungsunterschied zwischen zwei Aufnahmen. Beide Bilder
@@ -110,6 +113,7 @@ struct Dreieck {
     roh: Color32,
     material: Material,
     id: usize,
+    gruppe: u32,
 }
 struct Szene {
     linse: Option<perspektive::Perspektive>,
@@ -122,6 +126,7 @@ struct Szene {
     b: f32,
     licht: [f32; 3],
     dreiecke: Vec<Dreieck>,
+    bauteilnamen: Vec<String>,
     bounds: Rect,
     offen: usize,
     material: Material,
@@ -274,6 +279,11 @@ impl Szene {
             roh: c,
             welt: pts,
             material: self.material,
+            gruppe: if id == DECKE {
+                self.bauteilnamen.len() as u32
+            } else {
+                0
+            },
             id,
         });
     }
@@ -382,6 +392,20 @@ impl Szene {
                     .map(|t| t.loch())
                     .collect::<Vec<_>>();
                 let beginn = self.dreiecke.len();
+                let teil = if platte.staffel.is_empty() {
+                    &m.hauptteil
+                } else {
+                    &platte.staffel
+                };
+                self.bauteilnamen.push(format!(
+                    "Geschossplatte · {}{}",
+                    e.name,
+                    if teil.is_empty() {
+                        String::new()
+                    } else {
+                        format!(" · {teil}")
+                    }
+                ));
                 self.platte(
                     &platte.ring,
                     |_| z,
@@ -435,6 +459,7 @@ impl Szene {
             .iter()
             .filter(|t| sichtbar(t.ebene) && passt(""))
         {
+            self.bauteilnamen.push(format!("Teilgeschoss · {}", t.name));
             self.koerper(
                 t.kontur.iter().map(|p| punkt(*p, t.z)).collect(),
                 0.,
@@ -442,7 +467,7 @@ impl Szene {
                 unter,
             );
         }
-        for t in &m.treppen {
+        for (i, t) in m.treppen.iter().enumerate() {
             if !sichtbar(t.ebene) || !passt(&t.staffel) {
                 continue;
             }
@@ -450,6 +475,8 @@ impl Szene {
                 self.offen += 1;
                 continue;
             };
+            self.bauteilnamen
+                .push(format!("Treppe {} · {}", i + 1, m.ebenen[t.ebene].name));
             let st = (z - a) / t.steigungen as f64;
             let a = a + m.dz(&t.staffel);
             for (j, p) in t.stufen().into_iter().enumerate() {
@@ -463,10 +490,11 @@ impl Szene {
                 );
             }
         }
-        for f in &m.flaechen {
+        for (i, f) in m.flaechen.iter().enumerate() {
             if !sichtbar(f.ebene) || !passt(&f.staffel) {
                 continue;
             }
+            self.bauteilnamen.push(format!("Platte {i} · {}", f.name));
             self.koerper(
                 f.kontur
                     .iter()
@@ -688,10 +716,12 @@ impl Szene {
         }
         if !einzeln && !dach_aus && !schnitt {
             self.material = Material::Dach;
-            for d in &daecher {
+            for (i, d) in daecher.iter().enumerate() {
                 if !passt(&d.staffel) {
                     continue;
                 }
+                self.bauteilnamen
+                    .push(format!("Dach {} · {}", i + 1, d.art));
                 for (j, s) in d.seiten().into_iter().enumerate() {
                     let z = |p: Punkt| s.hoehe(d, p);
                     let holes = d
@@ -764,6 +794,14 @@ impl Szene {
         }
     }
 }
+fn bildlage([w, h]: [usize; 2], bounds: Rect, zoom: f32, pan: Vec2, px: f32) -> (f32, Vec2) {
+    let full = vec2(w as f32, h as f32);
+    let span = bounds.size().max(vec2(0.001, 0.001));
+    let sc =
+        ((full.x - 76. * px).max(10.) / span.x).min((full.y - 108. * px).max(10.) / span.y) * zoom;
+    let offset = full * 0.5 + pan * px - bounds.center().to_vec2() * sc - vec2(0., 6. * px);
+    (sc, offset)
+}
 fn raster(
     sz: [usize; 2],
     szene: &Szene,
@@ -776,15 +814,10 @@ fn raster(
     if !schnell && !szene.roh && w.max(h) >= 250 && !szene.dreiecke.is_empty() {
         return sonnig::zeichnen(sz, szene, zoom, pan, px);
     }
-    let full = vec2(w as f32, h as f32);
     let mut bild = ColorImage::new(sz, PAPER);
     let mut ids = vec![NICHTS; w * h];
     let mut tiefe = vec![f32::NEG_INFINITY; w * h];
-    let span = szene.bounds.size().max(vec2(0.001, 0.001));
-    let scale =
-        ((full.x - 76. * px).max(10.) / span.x).min((full.y - 108. * px).max(10.) / span.y) * zoom;
-    let offset =
-        full * 0.5 + pan * px - szene.bounds.center().to_vec2() * scale - vec2(0., 6. * px);
+    let (scale, offset) = bildlage(sz, szene.bounds, zoom, pan, px);
     let proj = |p: V| {
         [
             offset.x + p[0] * scale,
@@ -936,7 +969,8 @@ impl RaumBild {
                     &self.studie,
                     self.freistellen,
                     self.ganzes_umfeld,
-                    pruefen
+                    pruefen,
+                    &b.pruefblick
                 ),
                 self.bildwinkel,
                 b.rahmen.map(|r| [r.left(), r.top(), r.right(), r.bottom()])
@@ -966,6 +1000,9 @@ impl RaumBild {
                     .unwrap_or_default();
                 match schatten::ansicht(m, &mut s, &st, self.freistellen, moving) {
                     Ok(anzeige) => {
+                        if !moving {
+                            res.ctx.request_repaint();
+                        }
                         self.geodaten = anzeige;
                         if self.ganzes_umfeld {
                             s.umfeld_einpassen()
@@ -993,6 +1030,14 @@ impl RaumBild {
                     s.perspektive(self.bildwinkel);
                 }
             }
+            self.auswahl = if !hoehen
+                && (pruefen || self.umgebung == relief::Umgebung::Sonne)
+                && !self.geodaten.fehler
+            {
+                spur::Marke::neu(m, b, &mut s, &self.geodaten)
+            } else {
+                None
+            };
             self.leer = s.dreiecke.is_empty();
             self.offen = s.offen;
             if !self.leer {
@@ -1012,6 +1057,9 @@ impl RaumBild {
                     px,
                     moving,
                 );
+                if let Some(h) = &mut self.auswahl {
+                    h.projiziere(&s, sz, b, px, &ids);
+                }
                 self.ids = ids;
                 self.tex = Some(
                     res.ctx
@@ -1105,6 +1153,9 @@ impl RaumBild {
             );
             if let Some(t) = zur_maus {
                 y += label(at + vec2(0., y + 13.), &t, SUB) + 13.;
+            }
+            if let Some(zeichen) = self.auswahl.as_ref().filter(|_| !moving) {
+                zeichen.zeichne(&clip, r, y)
             }
             if !meldung.zusatz.is_empty() && y < r.height() - 94. {
                 let h = clip
