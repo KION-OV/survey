@@ -47,7 +47,7 @@ Bearbeitbare Bauteile und Beziehungen mit Messherkunft, offenen Maßen, Korrektu
 
 Der Fachinhalt enthält items mit stabiler id, level, target, kind und geom in der angegebenen Reihenfolge, verschachtelte holes mit host, Messbelege und runs mit der jeweiligen 4×4-Transformation nach PLAN, Maßstab, Restfehlern und Aufnahmeprüfwerten. thicknessM ist ohne Nachweis null. Dateipfade werden aus dem Manifest entfernt. Der separate W-07-Test in der Einzelansicht hat keinen räumlichen PLAN-Bezug.
 
-Die KI-Anbindung verwendet ausschließlich einen explizit konfigurierten lokalen Server. Das Werkzeug darf Vorschläge zu Korrekturen, Auswahl, Nachaufnahme, Rekonstruktion und Einpassung machen. Jede Anwendung erfordert einen eigenen Klick.
+Das räumliche Aufmaß verwendet für die optionale KI einen explizit konfigurierten lokalen Server. Das Werkzeug darf Vorschläge zu Korrekturen, Auswahl, Nachaufnahme, Rekonstruktion und Einpassung machen. Jede Anwendung erfordert einen eigenen Klick. Der [Zeichenarbeitsplatz](Atelier.md) bietet daneben GPT-6.3 Astra über den ChatGPT-Login an. Dessen Ergebnis ist ein eigener, ungeprüfter Modellvorschlag. Die Ausgabe für ein neues Projekt nutzt eine PLAN-Zeichnung in JSON. Sie umgeht weder die Messprüfung noch den Auftrag für Änderungen an einem bestehenden PLAN-Projekt.
 
 ## Aufnahme in die Zeichnung
 

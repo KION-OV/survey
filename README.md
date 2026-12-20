@@ -2,11 +2,9 @@
 
 **Agentengesteuertes Scan-to-BIM** · Entwicklungsstand 0.1.0
 
-Fotos, Videos und Laserscans in einem Aufmaß zusammenführen. Kameraposen rekonstruieren, Stationen einpassen und geprüfte Bauteile als IFC4 oder PLAN-Entwurf ausgeben. [Einrichtung und Arbeitsablauf](docs/Aufmass.md).
+Öffne eine leere Zeichnung oder einen schreibgeschützten PLAN-Stand. Mit [Astra und dem Modellfenster](docs/Atelier.md) lassen sich fotografierte Grundrisse, Fotos und Videos zu bearbeitbaren Modellvorschlägen ausarbeiten. Das [räumliche Aufmaß](docs/Aufmass.md) registriert Kameras und Laserscans, prüft Kontrollmaße und bereitet eine objektbezogene PLAN-Rückgabe vor.
 
 [Arbeitsablauf](#ausprobieren) · [Produktziel](docs/Produkt.md) · [Websitetext](docs/Website.md) · [Arbeitspakete](docs/Arbeitspakete.md) · [Design](docs/Design.md) · [PLAN und Astra](docs/Anbindung.md)
-
-![Laufende Windows-Anwendung KIONOV.survey mit dem synthetischen Teststand](docs/Arbeitsplatz.png)
 
 ## Starten
 
@@ -18,26 +16,29 @@ cd survey
 cargo run --locked
 ```
 
-Der erste Build kann Pakete von crates.io laden. Mit vorhandenem Cargo-Cache lässt sich `--offline` ergänzen. Das Programm startet direkt mit Beispieldaten. Ein weiterer Checkout, ein Server und ein API-Schlüssel sind für diesen Stand entbehrlich.
+Der erste Build kann Pakete von crates.io laden. Mit vorhandenem Cargo-Cache lässt sich `--offline` ergänzen. SURVEY startet mit einem neuen, leeren Aufmaß. Zum Zeichnen und Prüfen gespeicherter Modelle genügen die Anwendung und die Projektdatei. Das synthetische Beispiel ist über **Datei** oder `--beispiel` erreichbar.
 
 ## Ausprobieren
 
-Ziehe zum Beispiel eine JPEG-, eine MP4- und eine E57-Datei gemeinsam ins Fenster. Die Zähler zeigen je eine Quelle. Deaktiviere die Videos und erstelle einen Prüfplan. Er enthält dann keinen Schritt zur Einzelbildauswahl. Im Beispiel liegt das Kontrollmaß 18 mm neben dem Kandidaten, die Vorgabe beträgt 10 mm.
+1. Ziehe Pläne, Fotos oder ein Video auf die Zeichenfläche oder wähle sie unter **Agent** aus. Unter **Lage** kannst du eine Adresse eingeben und öffentliche Karten und Höhen für Südtirol abrufen.
+2. Beschreibe im Agentenfeld dein Ziel. Vor dem Senden siehst du die Anhänge. GPT-6.3 Astra arbeitet über deinen ChatGPT-Login mit hohem Reasoning. Senden übermittelt Modell, Gespräch und ausgewählte Bilder an OpenAI. Die Option **Internet** steuert die zusätzliche Websuche und den Abruf von Karten.
+3. Vergleiche den Vorschlag in Grundriss, Schnitt und 3D mit den Belegen. Korrigiere einzelne Bauteile oder gib Astra einen Folgeauftrag. Übernimm den Vorschlag erst nach der Prüfung.
+4. Speichere das eigene Aufmaß als `.survey.json`. Unter **Datei** kannst du zwei getrennte Projekte vergleichen oder einen Prüfbericht schreiben. Unter **3D → Darstellung** stehen Parallelprojektion, Perspektive, PNG und GLB zur Verfügung. Mit öffentlichem Höhenraster kannst du Modell, Gelände und Oberfläche getrennt ansehen.
 
 **Eigene Aufnahmen**
 
-Nach dem Öffnen des PLAN-Stands unter Aufnahmen das räumliche Aufmaß wählen. Die [lokalen Werkzeuge](docs/Aufmass.md) verarbeiten JPEG, MP4, E57, PCD, LAS und XYZ. Für eine frontal zugeschnittene Wand gibt es zusätzlich die [Einzelansicht](docs/Wandpilot.md). Startbild und Beispielmaße sind synthetisch.
+Für die Registrierung und das Aufmaß unter **Aufnahmen** das räumliche Aufmaß wählen. Die [lokalen Werkzeuge](docs/Aufmass.md) verarbeiten JPEG, MP4, E57, PCD, LAS und XYZ. Für eine frontal zugeschnittene Wand gibt es zusätzlich die [Einzelansicht](docs/Wandpilot.md). Beispielmaße sind synthetisch.
 
-Astra trennt die lokale regelbasierte Schnellprüfung von der optionalen KI-Anbindung an einen lokalen Inferenzserver. Werkzeugvorschläge prüfen und vor dem Anwenden korrigieren. Die App verschickt keine Nachrichten.
+Die lokalen Messwerkzeuge behalten ihre regelbasierte Prüfung und die optionale Anbindung an einen lokalen Inferenzserver. Der ChatGPT-Agent in der Zeichnung ist davon getrennt. Es gibt keine automatische PLAN-Freigabe oder Veröffentlichung.
 
 ## Mit einem PLAN-Projekt arbeiten
 
 Ziehe eine .kplan-Datei im Format 2 ins Fenster oder öffne sie über **Strg+O**. Beim Projektwechsel wird der gespeicherte Modellstand geprüft. In der Objektliste kannst du nach Art oder Kennung filtern, im Grundriss das Geschoss wechseln, zoomen und Bauteile auswählen. Unter **Projektstand** findest du „Bezugspunkte für die Aufnahme“. Ein Klick auf den Geschossnamen öffnet die entsprechende Ebene.
 
 - **Strg+K** sucht Bereiche und Bauteile. Pfeiltasten wechseln den Treffer. Eingabe öffnet ihn, Esc führt zurück.
-- **Strg+S** schreibt den Entwurf in eine neue JSON-Datei. Ein bestehender Dateiname wird abgewiesen. Zum Wiederöffnen zuerst denselben PLAN-Stand laden. Für eine andere Revision desselben Projekts im leeren räumlichen Aufmaß „Frühere PLAN-Revision neu zuordnen“ wählen. Vor der Rückgabe die Quellen neu einpassen und die Objektbezüge prüfen.
+- **Strg+S** sichert den Entwurf. Beim Fortschreiben überprüft SURVEY die bisherige Datei und legt den vorigen Stand unter `SURVEY-Verlauf` ab. „Kopie speichern unter“ verlangt einen neuen Dateinamen. Eigene Zeichnungen öffnen direkt. Für einen gebundenen Fachentwurf zuerst denselben PLAN-Stand laden. Für eine andere Revision desselben Projekts im leeren räumlichen Aufmaß „Frühere PLAN-Revision neu zuordnen“ wählen. Vor der Rückgabe die Quellen neu einpassen und die Objektbezüge prüfen.
 - **Strg+Z** und **Strg+Y** nehmen Änderungen zurück oder wiederholen sie. Im Textfeld gilt die lokale Textbearbeitung.
-- **F1** öffnet die Hilfe. Bei schmalem Fenster liegen Auswahl und Astra unter **Details**.
+- **F1** öffnet die Hilfe. **Strg+J** öffnet oder schließt den Agenten.
 
 Beispieldaten und reale Projekte bleiben getrennt. Der Import erschließt die gespeicherten Zeichenobjekte. Er liefert noch keine vollständige semantische Übergabe zwischen den Programmen.
 
@@ -59,4 +60,4 @@ Für die integrierten Python-Tests SURVEY_PYTHON wie in der [Einrichtung](docs/A
 
 Die [Entwicklungsanleitung](docs/Entwicklung.md) beschreibt die Codebereiche, den optionalen Windows-Build und die Testdaten. [Design.html](docs/Design.html) nach dem Klonen direkt im Browser öffnen. Die Galerie enthält den laufenden Arbeitsplatz und 3 Entwurfsansichten. Die Anzeige auf GitHub funktioniert über [Design.md](docs/Design.md).
 
-Internes KIONOV-Projekt. Die mitgelieferten Schriften und Symbole behalten ihre jeweiligen [Lizenzhinweise](assets/).
+Internes KIONOV-Projekt. [Hinweise zum übernommenen PLAN-Code](docs/Entwicklung.md#herkunft). Die mitgelieferten Schriften und Symbole behalten ihre jeweiligen [Lizenzhinweise](assets/).

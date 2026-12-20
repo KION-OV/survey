@@ -244,7 +244,7 @@ impl Workspace {
             r.left_center() + vec2(34., 0.),
             Align2::LEFT_CENTER,
             if width >= 242. {
-                "Ansicht oder Bauteil"
+                "Befehl oder Bauteil"
             } else {
                 "Suchen"
             },
@@ -258,7 +258,7 @@ impl Workspace {
             sem(11.5),
             SUB,
         );
-        access(a, "Ansicht oder Bauteil suchen", None)
+        access(a, "Befehl oder Bauteil suchen", None)
     }
     pub fn destination(&self, ui: &mut Ui, link: Link, active: bool, text: bool) -> Response {
         let row = 44.;

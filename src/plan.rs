@@ -48,6 +48,7 @@ pub struct Plan {
     pub hoehen: Hoehen,
     pub dachkoerper: Vec<serde_json::Value>,
     pub laibungen: std::collections::BTreeMap<String, (u32, Option<f64>)>,
+    pub rueckanschlag: std::collections::BTreeSet<String>,
     pub formen: std::collections::BTreeMap<String, serde_json::Value>,
     pub decken: Vec<Deckenbezug>,
     pub aktiv: usize,
@@ -166,6 +167,8 @@ struct Element {
     height: f64,
     host: u32,
     sill: Option<f64>,
+    #[serde(default)]
+    back_swing: bool,
 }
 fn art(klasse: &str) -> (&str, &str) {
     match klasse {
@@ -240,6 +243,7 @@ impl Plan {
             aktiv: 0,
             dachkoerper: vec![],
             laibungen: Default::default(),
+            rueckanschlag: Default::default(),
             formen: Default::default(),
             decken: vec![],
             hoehen: Default::default(),
@@ -284,6 +288,7 @@ impl Plan {
         }
         let decken = h.deckenbezug(&hoehen)?;
         let mut laibungen = std::collections::BTreeMap::new();
+        let mut rueckanschlag = std::collections::BTreeSet::new();
         let mut formen = std::collections::BTreeMap::new();
         for (id, profil) in &h.book.volumes.forms {
             let mut rows = bild
@@ -327,6 +332,9 @@ impl Plan {
                 ));
             }
             if matches!(kind, "door" | "window") {
+                if kind == "door" && e.back_swing {
+                    rueckanschlag.insert(token.clone());
+                }
                 laibungen.insert(token.clone(), (row.local, e.sill));
                 let wall = row
                     .host
@@ -365,6 +373,7 @@ impl Plan {
             hoehen,
             dachkoerper: h.book.volumes.bodies,
             laibungen,
+            rueckanschlag,
             formen,
             decken,
             aktiv,

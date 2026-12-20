@@ -1,0 +1,1516 @@
+//! Gemeinsame Bedienlogik von Zeichenfläche, Projektbrowser und Agent.
+mod ausbau;
+mod formen;
+mod gegenueber;
+mod karte;
+mod uebergabe;
+use super::*;
+use crate::atelier::{
+    zeichnung::{Blatt, Sicht, Werkzeug},
+    Ebene, Modell,
+};
+
+#[derive(Clone, Copy, PartialEq, Default)]
+pub(super) enum Panel {
+    Zu,
+    Eigenschaften,
+    #[default]
+    Agent,
+}
+pub(super) struct Platz {
+    pub(super) blatt: Blatt,
+    pub(super) basis: Modell,
+    pub(super) panel: Panel,
+    pub(super) lokal: bool,
+    pub(super) agent: super::agent::Agent,
+    pub(super) belege: super::belege::Vergleich,
+    karte: karte::Karte,
+    #[cfg(windows)]
+    plan_programm: Option<std::path::PathBuf>,
+    neben: Option<gegenueber::Vergleich>,
+    messwert: Option<f64>,
+    beleg: String,
+}
+impl Platz {
+    pub(super) fn im_vergleich(&self) -> bool {
+        self.neben.is_some()
+    }
+    pub(super) fn karte_schliessen(&mut self) {
+        self.karte.offen = false;
+    }
+    pub(super) fn new(p: &Plan) -> Self {
+        let mut blatt = Blatt::default();
+        blatt.ebene(p.aktiv);
+        blatt.wand = None;
+        Self {
+            blatt,
+            basis: Modell::referenz(p),
+            panel: Panel::Agent,
+            lokal: false,
+            agent: Default::default(),
+            belege: Default::default(),
+            karte: Default::default(),
+            #[cfg(windows)]
+            plan_programm: std::env::var_os("SURVEY_PLAN_EXE")
+                .and_then(|v| uebergabe::programm(std::path::Path::new(&v)).ok()),
+            neben: None,
+            messwert: None,
+            beleg: String::new(),
+        }
+    }
+}
+fn weiss(pad: i8) -> Frame {
+    Frame::new()
+        .fill(WHITE)
+        .stroke(Stroke::new(1_f32, EDGE))
+        .inner_margin(Margin::symmetric(pad, 0))
+}
+fn kompakt(ui: &mut Ui) {
+    ui.spacing_mut().interact_size.y = 26.;
+    ui.spacing_mut().item_spacing = vec2(4., 4.);
+    ui.spacing_mut().button_padding = vec2(7., 4.);
+}
+fn feld(ui: &mut Ui, label: &str, v: &mut Option<f64>) {
+    let id = ui.id().with(label);
+    ui.label(txt(label));
+    let orig = v
+        .map(|v| {
+            format!("{v:.5}")
+                .trim_end_matches('0')
+                .trim_end_matches('.')
+                .replace('.', ",")
+        })
+        .unwrap_or_default();
+    let mut text = ui
+        .data_mut(|d| d.get_temp::<String>(id))
+        .unwrap_or(orig.clone());
+    let r = ui.add(
+        TextEdit::singleline(&mut text)
+            .id(id)
+            .hint_text("offen")
+            .desired_width(112.)
+            .char_limit(16),
+    );
+    if r.has_focus() {
+        ui.data_mut(|d| d.insert_temp(id, text.clone()));
+    }
+    if r.lost_focus() {
+        if text.trim().is_empty() {
+            *v = None;
+        } else if let Ok(n) = text.trim().replace(',', ".").parse::<f64>() {
+            if n.is_finite() && n.abs() < 100000. {
+                *v = Some(n);
+            }
+        }
+        ui.data_mut(|d| d.remove::<String>(id));
+    }
+    ui.end_row();
+}
+fn zahlfeld(ui: &mut Ui, name: &str, v: &mut f64) {
+    let mut opt = Some(*v);
+    feld(ui, name, &mut opt);
+    if let Some(x) = opt {
+        *v = x
+    }
+}
+fn gruppe(ui: &mut Ui, t: &str) {
+    ui.add_space(6.);
+    ui.label(RichText::new(t).font(sem(11.5)).color(SUB));
+}
+fn funke(p: &Painter, mitte: Pos2, radius: f32, farbe: Color32) {
+    let punkte = [
+        (0., -1.),
+        (0.13, -0.46),
+        (0.27, -0.27),
+        (0.46, -0.13),
+        (1., 0.),
+        (0.46, 0.13),
+        (0.27, 0.27),
+        (0.13, 0.46),
+        (0., 1.),
+        (-0.13, 0.46),
+        (-0.27, 0.27),
+        (-0.46, 0.13),
+        (-1., 0.),
+        (-0.46, -0.13),
+        (-0.27, -0.27),
+        (-0.13, -0.46),
+    ];
+    p.add(Shape::closed_line(
+        punkte
+            .iter()
+            .map(|(x, y)| mitte + vec2(*x, *y) * radius)
+            .collect(),
+        Stroke::new(1.45_f32, farbe),
+    ));
+    let a = mitte + vec2(0.77, -0.77) * radius;
+    for d in [Vec2::X, Vec2::Y] {
+        p.line_segment(
+            [a - d * radius * 0.25, a + d * radius * 0.25],
+            Stroke::new(1.25_f32, farbe),
+        );
+    }
+}
+fn verlaufstaste(ui: &mut Ui, redo: bool, aktiv: bool) -> bool {
+    let hilfe = if redo {
+        "Wiederherstellen · Strg+Y"
+    } else {
+        "Rückgängig · Strg+Z"
+    };
+    let r = access(
+        ui.add_enabled(aktiv, Button::new("").min_size(vec2(29., 26.))),
+        hilfe,
+        None,
+    )
+    .on_hover_text(hilfe);
+    let farbe = if aktiv { INK } else { SUB.gamma_multiply(0.45) };
+    let at = |x: f32, y: f32| r.rect.center() + vec2(if redo { -x } else { x }, y);
+    let st = Stroke::new(1.6_f32, farbe);
+    ui.painter().add(Shape::line(
+        vec![at(-3., -7.), at(-7., -3.), at(-3., 1.)],
+        st,
+    ));
+    ui.painter().add(Shape::line(
+        vec![
+            at(-7., -3.),
+            at(2., -3.),
+            at(4.5, -2.4),
+            at(6., -1.),
+            at(6.7, 1.),
+            at(6., 3.4),
+            at(4., 5.),
+            at(2., 5.4),
+            at(-2., 5.4),
+        ],
+        st,
+    ));
+    r.clicked()
+}
+fn taste(ui: &mut Ui, t: &str, an: bool) -> bool {
+    let ink = if an { TEAL } else { INK };
+    let text = ui.painter().layout_no_wrap(t.to_owned(), sem(13.), ink);
+    let icon = if t == "Agent" { 21. } else { 0. };
+    let (a, r) = ui.allocate_exact_size(vec2(text.size().x + 18. + icon, 30.), Sense::click());
+    let r = access(r, t, Some(an));
+    if r.hovered() || an {
+        ui.painter()
+            .rect_filled(a, 6, if an { SOFT } else { PAPER });
+    }
+    if icon > 0. {
+        funke(ui.painter(), a.left_center() + vec2(16., 0.), 7., ink);
+    }
+    ui.painter().galley(
+        a.left_center() + vec2(9. + icon, -text.size().y * 0.5),
+        text,
+        ink,
+    );
+    if an {
+        let a = r.rect;
+        ui.painter()
+            .hline(a.x_range(), a.bottom() + 4., Stroke::new(2_f32, TEAL));
+    }
+    r.clicked()
+}
+
+#[derive(Clone)]
+enum Befehl {
+    Werkzeug(Werkzeug),
+    Agent(String),
+    Neu,
+    Bild(Sicht),
+    Element(usize, Option<usize>),
+    Ebene(usize),
+    Lage,
+    Eigenschaften,
+}
+impl App {
+    pub(crate) fn lade_modell(&mut self, m: Modell) {
+        self.neuer_stand(m.plan());
+        self.stand.modell = Some(m);
+        self.gesichert = self.stand.clone();
+        self.weg(Seite::Modell);
+    }
+    pub(super) fn menumodus(&self, c: &Context) -> Menu {
+        let b = c.screen_rect().width();
+        if self.seite == Seite::Modell && self.menu == Menu::Auto && b >= 960. {
+            Menu::Symbole
+        } else {
+            self.menu.actual(b, false)
+        }
+    }
+    fn umschalten(&mut self, p: Panel) {
+        self.platz.panel = if p == self.platz.panel { Panel::Zu } else { p };
+    }
+    pub(super) fn agent_oeffnen(&mut self) {
+        self.platz.neben = None;
+        if self.seite == Seite::Modell {
+            self.ansicht.liste = false;
+            self.umschalten(Panel::Agent);
+            self.platz.agent.fokus = true;
+        } else {
+            self.details = self.schmal;
+            self.platz.panel = Panel::Agent;
+        }
+    }
+    pub(super) fn bildablage(&mut self, dateien: &[PathBuf]) -> bool {
+        if self.seite != Seite::Modell
+            || self.stand.modell.is_none()
+            || dateien.iter().any(|p| {
+                !crate::atelier::astra::video(p)
+                    && !p.extension().and_then(|v| v.to_str()).is_some_and(|s| {
+                        matches!(s.to_ascii_lowercase().as_str(), "jpg" | "jpeg" | "png")
+                    })
+            })
+        {
+            return false;
+        }
+        self.platz.neben = None;
+        self.platz.panel = Panel::Agent;
+        self.platz.lokal = false;
+        self.ansicht.liste = false;
+        match self.platz.agent.anhaengen(dateien) {
+            Ok(n) => self.melden(
+                format!(
+                    "{n} Anhänge für Astra ausgewählt. Erst „Senden“ übermittelt sie an ChatGPT."
+                ),
+                false,
+            ),
+            Err(e) => self.melden(e, true),
+        }
+        true
+    }
+    pub(super) fn abbruch(&mut self, c: &Context) -> bool {
+        if let Some(id) = c.memory(|m| m.focused()) {
+            c.memory_mut(|m| m.surrender_focus(id));
+            return true;
+        }
+        if self.platz.neben.take().is_some() {
+            return true;
+        }
+        let b = &mut self.platz.blatt;
+        if b.werkzeug != Werkzeug::Auswahl || b.mass.is_some() {
+            b.werkzeug(Werkzeug::Auswahl);
+            b.mass = None;
+            return true;
+        }
+        if self.platz.karte.offen {
+            self.platz.karte.offen = false;
+            return true;
+        }
+        if self.platz.belege.aktiv {
+            self.platz.belege.zu(b);
+            return true;
+        }
+        if self.platz.panel != Panel::Zu {
+            self.platz.panel = Panel::Zu;
+            return true;
+        }
+        if b.wand.is_some() {
+            b.wahl(None, None);
+            return true;
+        }
+        false
+    }
+    fn modell(&self) -> &Modell {
+        self.stand.modell.as_ref().unwrap_or(&self.platz.basis)
+    }
+    fn sichtbar(&self) -> &Modell {
+        self.platz
+            .agent
+            .vorschau(self.modell())
+            .unwrap_or(self.modell())
+    }
+    fn werkzeug(&mut self, w: Werkzeug) {
+        self.platz.neben = None;
+        self.platz.karte.offen = false;
+        self.weg(Seite::Modell);
+        self.ansicht.liste = false;
+        if self.stand.modell.is_none() && !matches!(w, Werkzeug::Auswahl | Werkzeug::Mass) {
+            self.melden("PLAN bleibt schreibgeschützt. Für eine eigene Zeichnung unter Datei ein neues Aufmaß anlegen.",true);
+            return;
+        }
+        self.platz.blatt.werkzeug(w);
+    }
+    fn befehlliste(&self) -> Vec<(String, Befehl)> {
+        let q = self.suche.wort.trim().to_lowercase();
+        let mut list = vec![
+            ("Neues Aufmaß".into(), Befehl::Neu),
+            ("Agent fragen · Strg+J".into(), Befehl::Agent(String::new())),
+            ("Eigenschaften".into(), Befehl::Eigenschaften),
+        ];
+        for w in Werkzeug::ALLE {
+            list.push((format!("{} · {:?}", w.name(), w.key()), Befehl::Werkzeug(w)));
+        }
+        for (name, b) in [
+            ("Grundriss", Sicht::Grundriss),
+            ("3D", Sicht::Raum),
+            ("Schnitt", Sicht::Schnitt),
+        ] {
+            list.push((name.into(), Befehl::Bild(b)));
+        }
+        list.retain(|(label, _)| label.to_lowercase().contains(&q));
+        if self.stand.modell.is_some() {
+            let m = self.sichtbar();
+            if m.ort.is_some()
+                && format!("Lage Karte Höhen {}", m.adresse)
+                    .to_lowercase()
+                    .contains(&q)
+            {
+                list.push((format!("Lage · {}", m.adresse), Befehl::Lage));
+            }
+            let mut elemente = Vec::new();
+            let mut direkt = None;
+            let mut test = |id: &str, s: String, op: Befehl| {
+                if !q.is_empty() && id.eq_ignore_ascii_case(&q) {
+                    direkt = Some((s, op));
+                } else if elemente.len() < 10 && s.to_lowercase().contains(&q) {
+                    elemente.push((s, op));
+                }
+            };
+            for (k, e) in m.ebenen.iter().enumerate() {
+                test(&e.name, format!("Geschoss · {}", e.name), Befehl::Ebene(k))
+            }
+            for (k, w) in m.waende.iter().enumerate() {
+                let e = &m.ebenen[w.ebene].name;
+                test(
+                    &w.id,
+                    format!("Wand {} · {e}", w.id),
+                    Befehl::Element(k, None),
+                );
+                for (j, o) in w.oeffnungen.iter().enumerate() {
+                    test(
+                        &o.id,
+                        format!("{} {} · {e} · Wand {}", o.art, o.id, w.id),
+                        Befehl::Element(k, Some(j)),
+                    );
+                }
+            }
+            if let Some(t) = direkt {
+                list.insert(0, t);
+            }
+            list.extend(elemente);
+        }
+        if !q.is_empty() {
+            list.push((
+                format!("Astra fragen · {}", self.suche.wort),
+                Befehl::Agent(self.suche.wort.clone()),
+            ));
+        }
+        list
+    }
+    pub(super) fn befehle(&self) -> Vec<String> {
+        self.befehlliste().into_iter().map(|v| v.0).collect()
+    }
+    pub(super) fn suchbefehl(&mut self, ui: &mut Ui, c: &Context, offset: usize) -> bool {
+        let mut action = None;
+        ScrollArea::vertical()
+            .id_salt("befehle")
+            .max_height(154.)
+            .show(ui, |ui| {
+                for (ix, (name, op)) in self.befehlliste().into_iter().enumerate() {
+                    let sel = offset + ix == self.suche.treffer;
+                    let response =
+                        ui.add_sized([ui.available_width(), 30.], SelectableLabel::new(sel, name));
+                    if sel {
+                        response.scroll_to_me(None);
+                    }
+                    if response.clicked() || sel && ui.input(|i| i.key_pressed(Key::Enter)) {
+                        action = Some(op)
+                    }
+                }
+            });
+        let Some(op) = action else { return false };
+        self.weg(Seite::Modell);
+        self.ansicht.liste = false;
+        self.platz.neben = None;
+        self.platz.karte_schliessen();
+        match op {
+            Befehl::Werkzeug(w) => self.werkzeug(w),
+            Befehl::Neu => self.anfordern(Aktion::Neu, c),
+            Befehl::Agent(t) => {
+                self.platz.panel = Panel::Agent;
+                self.platz.agent.text = t;
+                self.platz.agent.fokus = true;
+                self.platz.lokal = false;
+            }
+            Befehl::Eigenschaften => self.platz.panel = Panel::Eigenschaften,
+            Befehl::Bild(s) => {
+                self.platz.blatt.sicht = s;
+                self.platz.blatt.fit();
+            }
+            Befehl::Lage => self.lage_zeigen(false, false),
+            Befehl::Ebene(ix) => self.platz.blatt.ebene(ix),
+            Befehl::Element(ix, loch) => {
+                let eb = self.sichtbar().waende[ix].ebene;
+                self.platz.blatt.ebene(eb);
+                self.platz.blatt.wahl(Some(ix), loch);
+                self.platz.panel = Panel::Eigenschaften;
+            }
+        }
+        true
+    }
+    pub(super) fn blatt_status(&mut self, ui: &mut Ui) {
+        kompakt(ui);
+        if self.platz.neben.is_some() {
+            ui.label(txt("Esc beendet den Vergleich"));
+            return;
+        }
+        if self.platz.karte.offen {
+            ui.label(txt("Lage · Mausrad zoomt · Esc schließt die Karte"));
+            return;
+        }
+        let b = &mut self.platz.blatt;
+        if ui.button("Einpassen").clicked() {
+            b.fit();
+        }
+        if ui.button("+").clicked() {
+            b.zoom = (b.zoom * 1.25).min(120.)
+        }
+        if ui.button("−").clicked() {
+            b.zoom = (b.zoom / 1.25).max(0.1)
+        }
+        if b.sicht == Sicht::Grundriss && ui.available_width() > 195. {
+            if self.stand.modell.as_ref().is_none_or(|m| m.einheit == "m") {
+                ui.menu_button(format!("Raster {} cm", (b.raster * 100.).round()), |ui| {
+                    for x in [0., 0.01, 0.05, 0.1, 0.5, 1.] {
+                        if ui
+                            .selectable_value(&mut b.raster, x, format!("{} cm", x * 100.))
+                            .clicked()
+                        {
+                            ui.close_menu()
+                        }
+                    }
+                });
+            }
+            ui.toggle_value(&mut b.ortho, "Orthogonal");
+            ui.toggle_value(&mut b.fang, "Fang");
+            if let Some(xy) = b.maus {
+                if ui.available_width() > 150. {
+                    ui.label(txt(format!("X {:.3}   Y {:.3}", xy[0], xy[1])));
+                }
+            }
+        }
+    }
+    fn palette(&mut self, ui: &mut Ui, wide: bool) {
+        kompakt(ui);
+        for w in Werkzeug::ALLE {
+            let selected = self.platz.blatt.werkzeug == w;
+            let size = vec2(if wide { ui.available_width() } else { 43. }, 39.);
+            let (r, a) = ui.allocate_exact_size(size, Sense::click());
+            let col = if selected { TEAL } else { INK };
+            if selected || a.hovered() {
+                ui.painter()
+                    .rect_filled(r, 6, if selected { SOFT } else { PAPER });
+            }
+            let icon = if wide {
+                r.left_center() + vec2(18., 0.)
+            } else {
+                r.center() - vec2(0., 5.)
+            };
+            let lines: &[(i8, i8, i8, i8)] = match w {
+                Werkzeug::Auswahl => &[
+                    (-7, -8, -4, 7),
+                    (-7, -8, 8, 0),
+                    (8, 0, 1, 1),
+                    (1, 1, 5, 7),
+                    (5, 7, 3, 8),
+                    (3, 8, -1, 2),
+                    (-1, 2, -4, 7),
+                ],
+                Werkzeug::Wand => &[
+                    (-8, 8, -8, -7),
+                    (-8, -7, 8, -7),
+                    (8, -7, 8, -2),
+                    (8, -2, -3, -2),
+                    (-3, -2, -3, 8),
+                    (-3, 8, -8, 8),
+                    (-8, 0, -1, -7),
+                    (-8, 6, -3, 1),
+                    (0, -2, 5, -7),
+                ],
+                Werkzeug::Tuer => &[
+                    (-9, 6, -9, -8),
+                    (-9, -8, -5, -7),
+                    (-5, -7, 0, -4),
+                    (0, -4, 3, 0),
+                    (3, 0, 4, 6),
+                    (-10, 6, -6, 6),
+                    (2, 6, 9, 6),
+                ],
+                Werkzeug::Fenster => &[
+                    (-9, -5, -9, 5),
+                    (9, -5, 9, 5),
+                    (-9, -3, 9, -3),
+                    (-9, 3, 9, 3),
+                    (0, -3, 0, 3),
+                ],
+                Werkzeug::Mass => &[
+                    (-10, 0, 10, 0),
+                    (-7, -5, -7, 6),
+                    (7, -5, 7, 6),
+                    (-10, 3, -4, -3),
+                    (4, 3, 10, -3),
+                ],
+            };
+            for &(x, y, u, v) in lines {
+                ui.painter().line_segment(
+                    [
+                        icon + vec2(x as f32, y as f32),
+                        icon + vec2(u as f32, v as f32),
+                    ],
+                    Stroke::new(1.5_f32, col),
+                );
+            }
+            if wide {
+                ui.painter().text(
+                    icon + vec2(18., 0.),
+                    Align2::LEFT_CENTER,
+                    w.name(),
+                    sem(13.),
+                    col,
+                );
+            }
+            ui.painter().text(
+                if wide {
+                    r.right_center() - vec2(14., 0.)
+                } else {
+                    r.center_bottom() - vec2(0., 6.)
+                },
+                Align2::CENTER_CENTER,
+                format!("{:?}", w.key()),
+                sem(10.),
+                SUB,
+            );
+            if a.on_hover_text(format!("{} · {:?}", w.name(), w.key()))
+                .clicked()
+            {
+                self.werkzeug(w);
+            }
+        }
+        ui.separator();
+        if ui
+            .button(if wide { "Aufnahmen" } else { "Bild" })
+            .on_hover_text("Aufnahmen und Messläufe")
+            .clicked()
+        {
+            self.weg(Seite::Arbeit);
+        }
+        if !wide {
+            return;
+        }
+        gruppe(ui, "GESCHOSSE");
+        let names: Vec<_> = self
+            .sichtbar()
+            .ebenen
+            .iter()
+            .map(|e| e.name.clone())
+            .collect();
+        for (n, title) in names.into_iter().enumerate() {
+            if ui
+                .selectable_label(n == self.platz.blatt.ebene, title)
+                .clicked()
+            {
+                self.platz.blatt.ebene(n);
+            }
+        }
+        if self.stand.modell.is_some() && ui.button("+ Geschoss").clicked() {
+            self.neue_ebene();
+        }
+        gruppe(ui, "ANSICHTEN");
+        if ui.button("Gesamtmodell in 3D").clicked() {
+            self.platz.blatt.sicht = Sicht::Raum;
+            self.platz.blatt.teilen = false;
+            self.platz.blatt.fit();
+        }
+        if ui.button("Wandansicht teilen").clicked() {
+            self.platz.blatt.teilen = !self.platz.blatt.teilen;
+            self.platz.blatt.fit();
+        }
+        gruppe(ui, "PROJEKT");
+        if ui.button("Projektstand").clicked() {
+            self.weg(Seite::Projekt);
+        }
+        if ui.button("Verlauf").clicked() {
+            self.weg(Seite::Verlauf);
+        }
+    }
+    fn neue_ebene(&mut self) {
+        if self.platz.agent.vorschau(self.modell()).is_some() {
+            self.melden("Zuerst den Vorschlag übernehmen oder verwerfen.", true);
+            return;
+        }
+        let before = self.stand.clone();
+        if let Some(m) = &mut self.stand.modell {
+            let mut n = m.ebenen.len() + 1;
+            while m.ebenen.iter().any(|e| e.name == format!("Ebene {n}")) {
+                n += 1;
+            }
+            self.platz.blatt.ebene(m.ebenen.len());
+            m.ebenen.push(Ebene {
+                name: format!("Ebene {n}"),
+                ..Default::default()
+            });
+            self.platz.panel = Panel::Eigenschaften;
+            self.merke(before, "Geschoss anlegen");
+        }
+    }
+    pub(super) fn synchronisieren(&mut self) {
+        if let Some(m) = &self.stand.modell {
+            self.plan.name = m.name.clone();
+            self.plan.ebenen = m.ebenen.iter().map(|e| e.name.clone()).collect();
+        }
+        let basis = self.stand.modell.as_ref().unwrap_or(&self.platz.basis);
+        let angezeigt = self.platz.agent.vorschau(basis).unwrap_or(basis);
+        let b = &mut self.platz.blatt;
+        if b.ebene >= angezeigt.ebenen.len() {
+            b.ebene(0);
+        }
+        self.plan.aktiv = b.ebene.min(self.plan.ebenen.len().saturating_sub(1));
+        {
+            let m = angezeigt;
+            if b.wand.is_some_and(|k| k >= m.waende.len()) {
+                b.wahl(None, None);
+            }
+            if let Some(w) = b.objekt(m) {
+                if b.loch.is_some_and(|k| k >= w.oeffnungen.len()) {
+                    b.loch = None;
+                }
+            }
+        }
+    }
+    fn werkleiste(&mut self, c: &Context, palette: bool) {
+        let mini = c.available_rect().width() < 810.;
+        let hat_bilder = !self.sichtbar().quellen.is_empty();
+        TopBottomPanel::top("ansichten")
+            .exact_height(46.)
+            .frame(weiss(10))
+            .show(c, |ui| {
+                kompakt(ui);
+                ui.horizontal_centered(|ui| {
+                    for (s, name) in [
+                        (Sicht::Grundriss, if mini { "Plan" } else { "Grundriss" }),
+                        (Sicht::Raum, "3D"),
+                        (Sicht::Schnitt, "Schnitt"),
+                    ] {
+                        if taste(
+                            ui,
+                            name,
+                            self.platz.blatt.sicht == s && !self.platz.karte.offen,
+                        ) {
+                            self.platz.karte.offen = false;
+                            let b = &mut self.platz.blatt;
+                            b.sicht = s;
+                            b.fit();
+                            b.anker = None;
+                            b.fenster = None;
+                            b.werkzeug = Werkzeug::Auswahl;
+                        }
+                    }
+                    if (self.sichtbar().ort.is_some() || self.stand.modell.is_some())
+                        && ui
+                            .selectable_label(self.platz.karte.offen, "Lage")
+                            .on_hover_text("Hausnummer, Gebäudeumrisse und Höhenraster")
+                            .clicked()
+                    {
+                        if self.sichtbar().ort.is_some(){
+                            let m = self.sichtbar().clone();
+                            self.platz.karte.wechseln(&m);
+                            self.platz.belege.zu(&mut self.platz.blatt);
+                        }else{
+                            self.platz.lokal=false;
+                            self.platz.panel=Panel::Agent;
+                            self.platz.agent.ort_fokus=true;
+                            self.melden("Adresse eingeben und unter „Karten und Höhen“ die öffentlichen Daten abrufen.",false);
+                        }
+                    }
+                    if self.platz.blatt.sicht == Sicht::Raum && !self.platz.karte.offen {
+                        ui.menu_button(if mini { "Ansicht" } else { "Darstellung" }, |ui| {
+                            if let Some([a, e]) =
+                                self.sichtbar().ausbau.as_ref().and_then(|a| a.blick)
+                            {
+                                if ui.button("Blick von Astra").clicked() {
+                                    let b = &mut self.platz.blatt;
+                                    b.drehung = (a as f32).to_radians();
+                                    b.blick = (e as f32).to_radians().clamp(0.03, 1.55);
+                                    b.fit();
+                                    ui.close_menu();
+                                }
+                            }
+                            let da=crate::atelier::raum::relief::Umgebung::vorhanden(self.sichtbar());
+                            if da || self.platz.blatt.mit_relief(){
+                                self.platz.blatt.reliefoptionen(ui,da);
+                            }
+                            self.platz.blatt.kameraoptionen(ui);
+                            self.platz.blatt.raumoptionen(ui);
+                            ui.separator();
+                            #[cfg(windows)]
+                            {
+                                if ui.add_enabled(!self.platz.blatt.mit_relief(),Button::new("Ansicht als PNG speichern …")).on_disabled_hover_text("Geodaten dienen nur der Kontrolle. Zuerst Modell ohne Umgebung auswählen.").clicked() {
+                                    self.raumausgabe(false);
+                                    ui.close_menu();
+                                }
+                                if ui
+                                    .add_enabled(
+                                        self.sichtbar().einheit == "m" && !self.platz.blatt.mit_relief(),
+                                        Button::new("3D-Modell als GLB speichern …"),
+                                    )
+                                    .on_disabled_hover_text("Metrisches Modell ohne Umgebung auswählen")
+                                    .clicked()
+                                {
+                                    self.raumausgabe(true);
+                                    ui.close_menu();
+                                }
+                            }
+                        });
+                    }
+                    if hat_bilder
+                        && ui
+                            .selectable_label(self.platz.belege.aktiv, "Original")
+                            .on_hover_text("Bildbeleg zur Auswahl ansehen")
+                            .clicked()
+                    {
+                        self.bildvergleich();
+                    }
+                    if !mini
+                        && !self.platz.karte.offen
+                        && ui.available_width() > 331.
+                        && ui
+                            .selectable_label(self.platz.blatt.teilen, "Teilen")
+                            .on_hover_text("Wandansicht neben dem Modell anzeigen")
+                            .clicked()
+                    {
+                        self.platz.blatt.teilen = !self.platz.blatt.teilen;
+                        self.platz.blatt.fit();
+                    }
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if taste(ui, "Agent", self.platz.panel == Panel::Agent) {
+                            self.agent_oeffnen();
+                        }
+                        if taste(
+                            ui,
+                            if mini { "Daten" } else { "Eigenschaften" },
+                            self.platz.panel == Panel::Eigenschaften,
+                        ) {
+                            self.umschalten(Panel::Eigenschaften);
+                        }
+                    });
+                });
+            });
+        let ebene = self.platz.blatt.ebene;
+        let names: Vec<_> = self
+            .sichtbar()
+            .ebenen
+            .iter()
+            .map(|e| e.name.clone())
+            .collect();
+        let w = self.platz.blatt.objekt(self.sichtbar());
+        let label = w.map(|w| {
+            self.platz
+                .blatt
+                .loch
+                .and_then(|k| w.oeffnungen.get(k))
+                .map(|o| format!("{} {}", o.art, o.id))
+                .unwrap_or_else(|| format!("Wand {}", w.id))
+        });
+        TopBottomPanel::top("infoleiste")
+            .exact_height(42.)
+            .frame(weiss(10))
+            .show(c, |ui| {
+                kompakt(ui);
+                ui.horizontal_centered(|ui| {
+                    ui.menu_button(self.platz.blatt.werkzeug.name(), |ui| {
+                        for w in Werkzeug::ALLE {
+                            if ui
+                                .selectable_label(
+                                    w == self.platz.blatt.werkzeug,
+                                    format!("{}   {:?}", w.name(), w.key()),
+                                )
+                                .clicked()
+                            {
+                                self.werkzeug(w);
+                                ui.close_menu();
+                            }
+                        }
+                        ui.separator();
+                        #[cfg(windows)]
+                        if self.stand.modell.is_some()
+                            && self.platz.agent.vorschau(self.modell()).is_none()
+                            && ui.button("Planfoto hinzufügen …").clicked()
+                        {
+                            let before = self.stand.clone();
+                            if let Some(m) = &mut self.stand.modell {
+                                match self.platz.belege.blatt(&mut self.platz.blatt, m) {
+                                    Ok(()) => self.merke(before, "Planfoto hinzufügen"),
+                                    Err(e) => self.melden(e, true),
+                                }
+                            }
+                            ui.close_menu();
+                        }
+                        if ui.button("Einpassen").clicked() {
+                            self.platz.blatt.fit();
+                            ui.close_menu();
+                        }
+                        ui.toggle_value(&mut self.platz.blatt.ortho, "Orthogonal");
+                        ui.toggle_value(&mut self.platz.blatt.fang, "Fang");
+                        if !palette {
+                            ui.toggle_value(&mut self.platz.blatt.teilen, "Teilen");
+                        }
+                        if ui.button("Aufnahmen und Messläufe").clicked() {
+                            self.weg(Seite::Arbeit);
+                            ui.close_menu();
+                        }
+                        if self.stand.modell.is_none() && ui.button("PLAN-Bauteilliste").clicked() {
+                            self.ansicht.liste = true;
+                            ui.close_menu();
+                        }
+                    });
+                    ui.separator();
+                    ui.menu_button(names.get(ebene).map_or("Geschoss", |s| s.as_str()), |ui| {
+                        for (i, e) in names.iter().enumerate() {
+                            if ui.selectable_label(i == ebene, e).clicked() {
+                                self.platz.blatt.ebene(i);
+                                ui.close_menu();
+                            }
+                        }
+                        if self.stand.modell.is_some() && ui.button("+ Geschoss").clicked() {
+                            self.neue_ebene();
+                            ui.close_menu();
+                        }
+                    });
+                    if let Some(label) = label {
+                        let b = ui.add_sized(
+                            [
+                                ui.available_width()
+                                    .min(160.)
+                                    .min((ui.available_width() - 100.).max(60.)),
+                                26.,
+                            ],
+                            Button::new(RichText::new(label).color(TEAL))
+                                .truncate()
+                                .frame(false),
+                        );
+                        if b.clicked() {
+                            self.platz.panel = Panel::Eigenschaften;
+                        }
+                    }
+                    if self.stand.modell.is_none() {
+                        if ui.button("Neues Aufmaß").clicked() {
+                            self.anfordern(Aktion::Neu, c);
+                        }
+                        if !mini && ui.button("Bauteilliste").clicked() {
+                            self.ansicht.liste = true;
+                        }
+                    } else if !mini && ui.available_width() > 254. {
+                        self.plan_menue(ui);
+                    }
+                    if self.platz.blatt.sicht == Sicht::Raum
+                        && !self.platz.karte.offen
+                        && crate::atelier::raum::relief::Umgebung::vorhanden(self.sichtbar())
+                        && ui.available_width() > 383.
+                    {
+                        ui.separator();
+                        self.platz.blatt.relieftasten(ui);
+                    }
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if verlaufstaste(ui, true, !self.wieder.is_empty()) {
+                            self.rueck(true);
+                        }
+                        if verlaufstaste(ui, false, !self.historie.is_empty()) {
+                            self.rueck(false);
+                        }
+                        if ui.available_width() > 225. {
+                            let text = if self.sichtbar().einheit == "relativ" {
+                                "Relativ · Maßstab offen"
+                            } else if self.stand.modell.is_some() {
+                                "Entwurf · Maße prüfen"
+                            } else if self.plan.bezug.beispiel {
+                                "Beispieldaten"
+                            } else {
+                                "PLAN · nur lesen"
+                            };
+                            ui.label(txt(text).color(WARNUNG));
+                        }
+                    });
+                });
+            });
+    }
+    fn bildvergleich(&mut self) {
+        self.platz.karte.offen = false;
+        if self.platz.belege.aktiv {
+            self.platz.belege.zu(&mut self.platz.blatt);
+        } else {
+            let modell = self.sichtbar().clone();
+            self.platz.belege.anzeigen(&mut self.platz.blatt, &modell);
+            if self.platz.panel != Panel::Zu {
+                self.platz.panel = Panel::Zu;
+            }
+        }
+    }
+    fn eigenschaften(&mut self, ui: &mut Ui, m: &mut Modell, edit: bool, c: &Context) {
+        if !m.quellen.is_empty() && ui.button("Original zur Auswahl ansehen").clicked() {
+            self.platz.belege.anzeigen(&mut self.platz.blatt, m);
+            self.platz.panel = Panel::Zu;
+        }
+        let b = &mut self.platz.blatt;
+        let einheit = if m.einheit == "m" { "m" } else { "rel." };
+        let level = b.ebene.min(m.ebenen.len() - 1);
+        if b.wand.is_none() {
+            gruppe(ui, "PROJEKT");
+            ui.add_enabled_ui(edit, |ui| {
+                namefeld(ui, "Projekt", &mut m.name);
+                let alt = m.adresse.clone();
+                namefeld(ui, "Straße Hausnummer, Ort", &mut m.adresse);
+                if !m.adresse.is_empty()
+                    && ui.small_button("Adresse und Kartenbezug lösen").clicked()
+                {
+                    m.adresse.clear();
+                }
+                if m.adresse != alt {
+                    m.ort = None;
+                    m.lage = None;
+                    self.platz.agent.adresse_zuruecksetzen();
+                }
+                ui.label(txt(&m.herkunft));
+                ui.label(txt(format!(
+                    "{} Ebenen · {} Wände · {} Öffnungen",
+                    m.ebenen.len(),
+                    m.waende.len(),
+                    m.waende.iter().map(|w| w.oeffnungen.len()).sum::<usize>()
+                )));
+                gruppe(ui, &format!("GESCHOSS · {einheit}"));
+                let e = &mut m.ebenen[level];
+                ui.push_id(level, |ui| {
+                    namefeld(ui, "Ebene", &mut e.name);
+                    Grid::new("ebene")
+                        .num_columns(2)
+                        .spacing(vec2(12., 6.))
+                        .show(ui, |ui| {
+                            feld(ui, "OK Fußboden", &mut e.z);
+                            feld(ui, "Lichte Höhe", &mut e.hoehe);
+                        });
+                    if !e.quelle.is_empty() {
+                        ui.label(txt(&e.quelle));
+                    }
+                });
+                formen::eingabe(ui, m, level);
+                ausbau::inhalt(ui, m, b);
+                if m.ebenen.len() > 1
+                    && !m.waende.iter().any(|w| w.ebene == level)
+                    && !m.bildbezuege.iter().any(|t| t.ebene == level)
+                    && !m
+                        .treppen
+                        .iter()
+                        .any(|t| t.ebene == level || t.ebene + 1 == level)
+                    && !m.teilgeschosse.iter().any(|t| t.ebene == level)
+                    && !m
+                        .ausbau
+                        .as_ref()
+                        .is_some_and(|a| a.details.iter().any(|d| d.ebene == Some(level)))
+                    && !m.raeume.iter().any(|w| w.ebene == level)
+                    && !m.flaechen.iter().any(|w| w.ebene == level)
+                    && ui.button("Leeres Geschoss entfernen").clicked()
+                {
+                    m.ebenen.remove(level);
+                    if let Some(a) = &mut m.ausbau {
+                        for k in a.details.iter_mut().filter_map(|d| d.ebene.as_mut()) {
+                            if *k > level {
+                                *k -= 1;
+                            }
+                        }
+                    }
+                    for t in &mut m.bildbezuege {
+                        if t.ebene > level {
+                            t.ebene -= 1;
+                        }
+                    }
+                    for t in &mut m.treppen {
+                        if t.ebene > level {
+                            t.ebene -= 1;
+                        }
+                    }
+                    for t in &mut m.teilgeschosse {
+                        if t.ebene > level {
+                            t.ebene -= 1;
+                        }
+                    }
+                    for w in &mut m.raeume {
+                        if w.ebene > level {
+                            w.ebene -= 1;
+                        }
+                    }
+                    for w in &mut m.flaechen {
+                        if w.ebene > level {
+                            w.ebene -= 1;
+                        }
+                    }
+                    for w in &mut m.waende {
+                        if w.ebene > level {
+                            w.ebene -= 1;
+                        }
+                    }
+                    b.ebene(level.saturating_sub(1));
+                }
+                if b.werkzeug == Werkzeug::Wand {
+                    gruppe(ui, "NEUE WÄNDE");
+                    Grid::new("folge").show(ui, |ui| {
+                        feld(ui, "Dicke", &mut b.dicke);
+                        feld(ui, "Höhe", &mut b.hoehe);
+                    });
+                }
+            });
+            if edit {
+                self.plan_menue(ui);
+                self.kalibrieren(ui, m);
+            } else if primary(ui, "Neues Aufmaß").clicked() {
+                self.anfordern(Aktion::Neu, c);
+            }
+            if !m.hinweise.is_empty() {
+                gruppe(ui, "HERKUNFT UND PRÜFBEDARF");
+                for s in &m.hinweise {
+                    ui.label(txt(s));
+                }
+            }
+            if !m.quellen.is_empty() {
+                ui.collapsing("Quellen", |ui| {
+                    for q in &m.quellen {
+                        ui.label(txt(q));
+                    }
+                });
+            }
+            return;
+        }
+        let k = b.wand.unwrap();
+        let Some(w) = m.waende.get_mut(k) else { return };
+        ui.horizontal_wrapped(|ui| {
+            if ui.button("Projekt").clicked() {
+                b.wahl(None, None);
+            }
+            ui.label(txt("/"));
+            if ui
+                .selectable_label(b.loch.is_none(), RichText::new(&w.id).color(TEAL))
+                .clicked()
+            {
+                b.wahl(Some(k), None);
+            }
+            ui.label(txt(&m.ebenen[w.ebene].name));
+        });
+        if edit {
+            ui.checkbox(&mut w.fixiert, "Wand und Öffnungen fixieren");
+        } else {
+            ui.label(txt("Schreibgeschützte Quelle"));
+        }
+        let mut loeschen = false;
+        ui.add_enabled_ui(edit && !w.fixiert, |ui| {
+            if let Some(j) = b.loch.filter(|j| *j < w.oeffnungen.len()) {
+                let o = &mut w.oeffnungen[j];
+                gruppe(ui, &format!("{} · {einheit}", o.id));
+                ui.horizontal_wrapped(|ui| {
+                    for n in ["Fenster", "Tür", "Öffnung"] {
+                        ui.selectable_value(&mut o.art, n.to_string(), n);
+                    }
+                });
+                if o.art=="Tür" {
+                    if let Some(a)=&mut o.anschlag {
+                        ui.horizontal_wrapped(|ui|{
+                            if ui.button("Band wechseln").clicked(){
+                                a.band_b=!a.band_b;
+                                a.umgekehrt=!a.umgekehrt;
+                            }
+                            if ui.button("Seite wechseln").clicked(){a.umgekehrt=!a.umgekehrt;}
+                        });
+                        if ui.button("Anschlag offenlassen").clicked(){o.anschlag=None;}
+                    }else{
+                        ui.label(txt("Anschlag offen. PLAN stellt eine Tür immer mit einem Anschlag dar.").color(WARNUNG));
+                        if ui.button("Anschlag festlegen").clicked(){o.anschlag=Some(Default::default());}
+                    }
+                }else{o.anschlag=None;}
+                Grid::new(("öffnung", &o.id))
+                    .spacing(vec2(12., 6.))
+                    .show(ui, |ui| {
+                        zahlfeld(ui, "Abstand ab A", &mut o.ab);
+                        zahlfeld(ui, "Breite", &mut o.breite);
+                        feld(ui, "Brüstung", &mut o.bruestung);
+                        feld(ui, "Höhe", &mut o.hoehe);
+                    });
+                beleg(ui, &mut o.quelle, &mut o.offen);
+                if ui.button("Öffnung entfernen").clicked() {
+                    w.oeffnungen.remove(j);
+                    b.loch = None;
+                }
+            } else {
+                gruppe(ui, &format!("WAND · {einheit}"));
+                Grid::new(("wand", &w.id))
+                    .spacing(vec2(12., 6.))
+                    .show(ui, |ui| {
+                        zahlfeld(ui, "A · X", &mut w.a[0]);
+                        zahlfeld(ui, "A · Y", &mut w.a[1]);
+                        zahlfeld(ui, "B · X", &mut w.b[0]);
+                        zahlfeld(ui, "B · Y", &mut w.b[1]);
+                        let l = w.laenge();
+                        let mut ziel = l;
+                        zahlfeld(ui, "Länge", &mut ziel);
+                        if ziel != l && l > 1e-6 && ziel > 0. {
+                            w.b = w.punkt(ziel);
+                        }
+                        feld(ui, "Dicke", &mut w.dicke);
+                        feld(ui, "Höhe", &mut w.hoehe);
+                    });
+                if w.hoehe.is_none() {
+                    if let Some(h) = m.ebenen[w.ebene].hoehe {
+                        ui.label(txt(format!("Aus Geschoss übernommen · {h} {einheit}")));
+                    }
+                }
+                if ui
+                    .button("A und B tauschen")
+                    .on_hover_text("Öffnungen bleiben am selben Ort.")
+                    .clicked()
+                {
+                    w.drehen();
+                }
+                beleg(ui, &mut w.quelle, &mut w.offen);
+                loeschen = ui
+                    .button(format!(
+                        "Wand und {} Öffnungen entfernen",
+                        w.oeffnungen.len()
+                    ))
+                    .clicked();
+            }
+        });
+        if loeschen {
+            m.waende.remove(k);
+            b.wahl(None, None);
+            return;
+        }
+        gruppe(ui, "ÖFFNUNGEN");
+        for (j, o) in w.oeffnungen.iter().enumerate() {
+            if ui
+                .selectable_label(
+                    b.loch == Some(j),
+                    format!("{} · {} · {:.2} {}", o.id, o.art, o.breite, einheit),
+                )
+                .clicked()
+            {
+                b.loch = Some(j);
+            }
+        }
+        if edit && !w.fixiert {
+            ui.horizontal(|ui| {
+                for w in [Werkzeug::Fenster, Werkzeug::Tuer] {
+                    if ui
+                        .button(format!("+ {}", w.name()))
+                        .on_hover_text("Zwei Laibungspunkte auf der Wand anklicken")
+                        .clicked()
+                    {
+                        b.werkzeug(w);
+                    }
+                }
+            });
+        }
+    }
+    fn kalibrieren(&mut self, ui: &mut Ui, m: &mut Modell) {
+        let b = &mut self.platz.blatt;
+        ui.collapsing("Maßstab aus Strecke",|ui|{
+        if let Some((a,z))=b.mass{
+            let d=crate::atelier::dist(a,z);
+            ui.label(txt(format!("Zeichnung · {:.4} {}",d,m.einheit)));
+            Grid::new("mass").show(ui,|ui|feld(ui,"Gemessen · m",&mut self.platz.messwert));
+            ui.label(txt("Beleg der Messung"));
+            ui.text_edit_singleline(&mut self.platz.beleg);
+            if let Some(x)=self.platz.messwert.filter(|x|*x>0.){
+                ui.label(txt(format!("Alle Achsen, Dicken und Höhen mit {:.5} multiplizieren.",x/d)));
+                if ui.add_enabled(!self.platz.beleg.trim().is_empty()&&!m.waende.iter().any(|w|w.fixiert),Button::new("Gesamtmodell skalieren")).clicked(){
+                    m.skalieren(x/d,&format!("{} · {:?} bis {:?} auf {:.5} m",self.platz.beleg,a,z,x));
+                    b.ebene(b.ebene);self.platz.messwert=None;self.platz.beleg.clear();
+                }
+            }
+        }else{ui.label(txt("Mit M zwei nachweisbare Punkte messen. Fixierte Wände vor einer Skalierung lösen."));}
+    });
+    }
+    #[cfg(windows)]
+    fn raumausgabe(&mut self, glb: bool) {
+        let ext = if glb { "glb" } else { "png" };
+        if let Some(p) = rfd::FileDialog::new()
+            .set_title("Darstellung · neue Datei anlegen")
+            .add_filter("Modellansicht", &[ext])
+            .set_file_name(format!("Studie.{ext}"))
+            .save_file()
+        {
+            match crate::atelier::raum::ausgabe::speichern(
+                self.sichtbar(),
+                &p,
+                &self.platz.blatt,
+                glb,
+            ) {
+                Ok(s) => self.melden(s, false),
+                Err(e) => self.melden(e, true),
+            }
+        }
+    }
+    pub(crate) fn vergleichen(&mut self, rechts: Modell) {
+        if let Some(m) = &self.stand.modell {
+            self.platz.neben = Some(gegenueber::Vergleich::new(m, rechts));
+            self.ansicht.liste = false;
+            self.weg(Seite::Modell);
+        }
+    }
+    pub(super) fn cad(&mut self, c: &Context) {
+        self.synchronisieren();
+        if let (Some(v), Some(m)) = (&mut self.platz.neben, &self.stand.modell) {
+            let zu = CentralPanel::default()
+                .frame(Frame::new().fill(WHITE).inner_margin(10))
+                .show(c, |ui| v.zeigen(ui, &mut m.clone()))
+                .inner;
+            if zu {
+                self.platz.neben = None;
+            }
+            return;
+        }
+        if !c.wants_keyboard_input()
+            && !self.suche.offen
+            && self.bestaetigung.is_none()
+            && self.auftrag.is_none()
+            && self.pfad.is_none()
+        {
+            for w in Werkzeug::ALLE {
+                if c.input_mut(|i| i.consume_key(Modifiers::NONE, w.key())) {
+                    self.werkzeug(w);
+                }
+            }
+            if c.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Home)) {
+                self.platz.blatt.fit();
+            }
+        }
+        let breit = c.available_rect().width();
+        let palette = breit >= 820.;
+        if palette {
+            let wide = breit >= 1130.;
+            SidePanel::left("palette")
+                .resizable(false)
+                .exact_width(if wide { 184. } else { 57. })
+                .frame(weiss(6))
+                .show(c, |ui| {
+                    ui.add_space(10.);
+                    ScrollArea::vertical()
+                        .id_salt("werkzeuge")
+                        .show(ui, |ui| self.palette(ui, wide));
+                });
+        }
+        self.werkleiste(c, palette);
+        self.synchronisieren();
+        let edit =
+            self.stand.modell.is_some() && self.platz.agent.vorschau(self.modell()).is_none();
+        let mut m = self.modell().clone();
+        let before = self.stand.clone();
+        if self.platz.panel != Panel::Zu {
+            let width = (c.screen_rect().width() * 0.32).clamp(298., 340.);
+            SidePanel::right("kontext")
+                .exact_width(width)
+                .resizable(false)
+                .frame(weiss(15))
+                .show(c, |ui| {
+                    kompakt(ui);
+                    let agent = self.platz.panel == Panel::Agent;
+                    ui.add_space(12.);
+                    ui.horizontal(|ui| {
+                        if agent {
+                            let (a, _) = ui.allocate_exact_size(vec2(22., 24.), Sense::hover());
+                            funke(ui.painter(), a.center(), 9., TEAL);
+                        }
+                        ui.label(title(if agent { "Agent" } else { "Eigenschaften" }, 18.));
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            if ui.button("×").on_hover_text("Schließen · Esc").clicked() {
+                                self.platz.panel = Panel::Zu;
+                            }
+                            if agent {
+                                ui.menu_button("…", |ui| {
+                                    ui.selectable_value(
+                                        &mut self.platz.lokal,
+                                        false,
+                                        "ChatGPT · GPT-6.3 Astra",
+                                    );
+                                    ui.selectable_value(
+                                        &mut self.platz.lokal,
+                                        true,
+                                        "Lokaler Messassistent",
+                                    );
+                                });
+                            }
+                        });
+                    });
+                    if agent && !self.platz.lokal {
+                        self.agent_panel(ui, &m, c);
+                    } else {
+                        ScrollArea::vertical()
+                            .id_salt((
+                                "fachkontext",
+                                agent,
+                                self.platz.blatt.wand,
+                                self.platz.blatt.loch,
+                            ))
+                            .show(ui, |ui| {
+                                ui.set_width(ui.available_width());
+                                if agent {
+                                    self.seitenleiste(ui);
+                                } else {
+                                    if let Some(mut v) = self.platz.agent.vorschau(&m).cloned() {
+                                        ui.label(
+                                            txt("Vorschau · Änderungen im Agenten bestätigen.")
+                                                .color(TEAL),
+                                        );
+                                        self.eigenschaften(ui, &mut v, false, c);
+                                    } else {
+                                        self.eigenschaften(ui, &mut m, edit, c);
+                                    }
+                                }
+                            });
+                    }
+                });
+        }
+        let mut ansicht = self.platz.agent.vorschau(self.modell()).cloned();
+        let preview = ansicht.is_some();
+        CentralPanel::default()
+            .frame(Frame::new().fill(PAPER))
+            .show(c, |ui| {
+                if let Some((text, err)) = self.hinweis.clone() {
+                    ui.horizontal(|ui| {
+                        if ui.button("×").clicked() {
+                            self.hinweis = None;
+                        }
+                        ui.add(
+                            Label::new(txt(&text).color(if err { RED } else { GUT })).truncate(),
+                        )
+                        .on_hover_text(text);
+                    });
+                }
+                if preview {
+                    ui.label(
+                        txt("Astra · Vorschau · Änderungen noch nicht übernommen").color(TEAL),
+                    );
+                }
+                let b = &mut self.platz.blatt;
+                if self.platz.karte.offen {
+                    ScrollArea::vertical()
+                        .id_salt("kartendienst")
+                        .show(ui, |ui| {
+                            self.platz.karte.zeigen(
+                                ui,
+                                ansicht.as_mut().unwrap_or(&mut m),
+                                b,
+                                edit && !preview,
+                            );
+                        });
+                } else {
+                    self.platz.belege.flaeche(
+                        ui,
+                        b,
+                        ansicht.as_mut().unwrap_or(&mut m),
+                        edit && !preview,
+                        self.dateiname.as_deref(),
+                    );
+                }
+                if std::mem::take(&mut b.agent) {
+                    self.platz.panel = Panel::Agent;
+                    self.platz.lokal = false;
+                    self.platz.agent.fokus = true;
+                }
+                if std::mem::take(&mut b.eigenschaften) {
+                    self.platz.panel = Panel::Eigenschaften;
+                }
+            });
+        if edit && self.stand == before && Some(&m) != before.modell.as_ref() {
+            if let Err(e) = m.pruefen() {
+                self.melden(e, true);
+            } else {
+                self.stand.modell = Some(m);
+                self.merke(before, "Zeichnung bearbeiten");
+                self.hinweis = None;
+            }
+        }
+    }
+    pub fn original(&mut self, n: usize, transparent: bool) {
+        let m = self.sichtbar().clone();
+        self.platz
+            .belege
+            .start(&mut self.platz.blatt, &m, n, transparent);
+    }
+    pub fn lage_zeigen(&mut self, dach: bool, osm: bool) {
+        let m = self.sichtbar().clone();
+        if m.ort.is_some() {
+            self.platz.karte.wechseln(&m);
+            self.platz.karte.raster = !dach;
+            self.platz.karte.dach = dach;
+            self.platz.karte.osm = osm;
+        }
+    }
+    pub fn relief_zeigen(&mut self, oberflaeche: bool) {
+        self.platz.karte.offen = false;
+        self.platz.blatt.relief(oberflaeche);
+    }
+    pub fn perspektive_zeigen(&mut self) {
+        self.platz.blatt.perspektive();
+    }
+    pub fn startansicht(
+        &mut self,
+        stand: Option<Stand>,
+        sicht: Sicht,
+        ebene: Option<usize>,
+        panel: bool,
+    ) {
+        if let Some(s) = stand {
+            self.gesichert = s.clone();
+            self.stand = s;
+        }
+        self.platz.blatt.sicht = sicht;
+        if let Some(m) = &self.stand.modell {
+            if let Some([a, e]) = m.ausbau.as_ref().and_then(|a| a.blick) {
+                self.platz.blatt.drehung = (a as f32).to_radians();
+                self.platz.blatt.blick = (e as f32).to_radians().clamp(0.03, 1.55);
+            }
+        }
+        if let Some(k) = ebene.or_else(|| {
+            self.stand
+                .modell
+                .as_ref()?
+                .ebenen
+                .iter()
+                .position(|e| e.z == Some(0.))
+        }) {
+            self.platz.blatt.ebene(k);
+        }
+        if !panel {
+            self.platz.panel = Panel::Zu;
+        }
+        self.synchronisieren();
+    }
+}
+fn namefeld(ui: &mut Ui, t: &str, s: &mut String) {
+    ui.label(txt(t));
+    let id = ui.id().with(t);
+    let mut val = ui
+        .data_mut(|d| d.get_temp::<String>(id))
+        .unwrap_or_else(|| s.clone());
+    let r = ui.add(
+        TextEdit::singleline(&mut val)
+            .char_limit(180)
+            .desired_width(ui.available_width())
+            .id(id),
+    );
+    if r.has_focus() {
+        ui.data_mut(|d| d.insert_temp(id, val.clone()));
+    }
+    if r.lost_focus() {
+        if !val.trim().is_empty() {
+            *s = val.trim().into();
+        }
+        ui.data_mut(|d| d.remove::<String>(id));
+    }
+}
+fn beleg(ui: &mut Ui, s: &mut String, offen: &mut Vec<String>) {
+    namefeld(ui, "Quelle oder Messbeleg", s);
+    if !offen.is_empty() {
+        gruppe(ui, "ZU PRÜFEN");
+        for a in offen.iter() {
+            ui.label(txt(a).color(WARNUNG));
+        }
+    }
+}

@@ -1,0 +1,479 @@
+//! Eigenständiger, ungeprüfter Rekonstruktionsentwurf. Keine Freigabe und kein Schreibzugriff auf PLAN.
+use crate::plan::{Bezug, Plan};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
+
+pub(crate) mod abgleich;
+pub mod astra;
+pub mod ausbau;
+pub mod bericht;
+pub mod bildbezug;
+pub mod einpassung;
+pub mod koerper;
+pub mod konturen;
+pub mod lage;
+pub mod planexport;
+pub(crate) mod raum;
+#[cfg(test)]
+mod tests;
+mod werkzeuge;
+pub mod zeichnung;
+pub use koerper::*;
+
+pub type Punkt = [f64; 2];
+pub fn dist(a: Punkt, b: Punkt) -> f64 {
+    (a[0] - b[0]).hypot(a[1] - b[1])
+}
+pub fn mix(a: Punkt, b: Punkt, t: f64) -> Punkt {
+    [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])]
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Default)]
+#[serde(default, deny_unknown_fields)]
+pub struct Ebene {
+    pub name: String,
+    pub z: Option<f64>,
+    pub hoehe: Option<f64>,
+    pub kontur: Vec<Punkt>,
+    pub aufbau: Option<Aufbau>,
+    pub quelle: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Default)]
+#[serde(default, deny_unknown_fields)]
+pub struct Oeffnung {
+    pub id: String,
+    pub art: String,
+    /// Abstand zum ersten Rand entlang der Achse, ab A.
+    pub ab: f64,
+    pub breite: f64,
+    pub bruestung: Option<f64>,
+    pub hoehe: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub anschlag: Option<Anschlag>,
+    pub quelle: String,
+    pub offen: Vec<String>,
+}
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Default)]
+#[serde(deny_unknown_fields)]
+pub struct Anschlag {
+    /// Band an der zweiten Laibung in Richtung der Wandachse.
+    pub band_b: bool,
+    /// Entspricht back_swing in PLAN, bezogen auf Band -> Gegenseite.
+    pub umgekehrt: bool,
+}
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Default)]
+#[serde(default, deny_unknown_fields)]
+pub struct Wand {
+    pub id: String,
+    pub ebene: usize,
+    pub a: Punkt,
+    pub b: Punkt,
+    pub dicke: Option<f64>,
+    pub hoehe: Option<f64>,
+    pub quelle: String,
+    pub oeffnungen: Vec<Oeffnung>,
+    pub offen: Vec<String>,
+    pub fixiert: bool,
+}
+impl Wand {
+    pub fn laenge(&self) -> f64 {
+        dist(self.a, self.b)
+    }
+    pub fn punkt(&self, ab: f64) -> Punkt {
+        mix(self.a, self.b, ab / self.laenge().max(1e-10))
+    }
+    pub fn station(&self, p: Punkt) -> f64 {
+        ((p[0] - self.a[0]) * (self.b[0] - self.a[0])
+            + (p[1] - self.a[1]) * (self.b[1] - self.a[1]))
+            / self.laenge().max(1e-10)
+    }
+    pub fn drehen(&mut self) {
+        let l = self.laenge();
+        std::mem::swap(&mut self.a, &mut self.b);
+        for o in &mut self.oeffnungen {
+            o.ab = (l - o.ab - o.breite).max(0.);
+            if let Some(a) = &mut o.anschlag {
+                a.band_b = !a.band_b;
+            }
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Default)]
+#[serde(default, deny_unknown_fields)]
+pub struct Modell {
+    pub name: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub adresse: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ort: Option<serde_json::Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lage: Option<lage::Lage>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub einpassungen: Vec<einpassung::Nachweis>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub protokoll: Vec<werkzeuge::Lauf>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ausbau: Option<ausbau::Ausbau>,
+    pub id: String,
+    pub einheit: String,
+    pub herkunft: String,
+    pub ebenen: Vec<Ebene>,
+    pub waende: Vec<Wand>,
+    pub hinweise: Vec<String>,
+    pub quellen: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub bildbezuege: Vec<bildbezug::Bildbezug>,
+    pub lauf: String,
+    pub decke: Option<f64>,
+    pub daecher: Vec<Dach>,
+    pub raeume: Vec<Raum>,
+    pub flaechen: Vec<Flaeche>,
+    pub treppen: Vec<Treppe>,
+    pub teilgeschosse: Vec<Teilgeschoss>,
+}
+impl Modell {
+    pub fn neu() -> Self {
+        let key = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
+        Self {
+            name: "Neues Aufmaß".into(),
+            id: format!("survey-{key:x}"),
+            einheit: "m".into(),
+            herkunft: "Feldaufmaß".into(),
+            ebenen: vec![Ebene {
+                name: "EG".into(),
+                z: Some(0.),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }
+    }
+    pub fn referenz(p: &Plan) -> Self {
+        let mut m = Self {
+            name: p.name.clone(),
+            id: p.bezug.projekt_id.clone(),
+            einheit: "m".into(),
+            herkunft: if p.bezug.beispiel {
+                "Beispieldaten"
+            } else {
+                "PLAN · nur lesen"
+            }
+            .into(),
+            ..Default::default()
+        };
+        for (ix, name) in p.ebenen.iter().enumerate() {
+            let e = p.hoehen.geschosse.get(ix);
+            m.ebenen.push(Ebene {
+                name: name.clone(),
+                z: e.and_then(|e| e.z),
+                hoehe: e.and_then(|e| e.clear),
+                kontur: e
+                    .and_then(|e| e.plate.as_ref())
+                    .map(|e| e.outline.iter().map(|p| [p.x, p.y]).collect())
+                    .unwrap_or_default(),
+                ..Default::default()
+            });
+        }
+        for t in p
+            .teile
+            .iter()
+            .filter(|o| o.art == "Wand" && o.laenge() > 1e-7)
+        {
+            let mut w = Wand {
+                id: t.token.clone(),
+                a: [t.a.x, t.a.y],
+                b: [t.b.x, t.b.y],
+                dicke: (t.dicke > 0.).then_some(t.dicke),
+                hoehe: (t.hoehe > 0.).then_some(t.hoehe),
+                ebene: t.geschoss,
+                quelle: m.herkunft.clone(),
+                fixiert: true,
+                ..Default::default()
+            };
+            for o in p
+                .teile
+                .iter()
+                .filter(|o| o.bezug.as_ref() == Some(&t.token))
+            {
+                w.oeffnungen.push(Oeffnung {
+                    id: o.token.clone(),
+                    art: o.art.clone(),
+                    ab: w.station([o.a.x, o.a.y]).min(w.station([o.b.x, o.b.y])),
+                    breite: o.laenge(),
+                    anschlag: (o.art == "Tür").then(|| Anschlag {
+                        band_b: w.station([o.a.x, o.a.y]) > w.station([o.b.x, o.b.y]),
+                        umgekehrt: p.rueckanschlag.contains(&o.token),
+                    }),
+                    bruestung: p.laibungen.get(&o.token).and_then(|(_, s)| *s),
+                    hoehe: (o.hoehe > 0.).then_some(o.hoehe),
+                    quelle: m.herkunft.clone(),
+                    ..Default::default()
+                });
+            }
+            if p.formen.contains_key(&t.token) {
+                w.offen
+                    .push("Profilwand · nur Bezugssehne, Details im Profilvergleich".into());
+            }
+            m.waende.push(w);
+        }
+        m
+    }
+    pub fn quelle(&self) -> Bezug {
+        Bezug {
+            projekt_id: self.id.clone(),
+            revision: "SURVEY · eigener Entwurf".into(),
+            digest: format!("survey/1/{}", self.id),
+            beispiel: false,
+        }
+    }
+    pub fn plan(&self) -> Plan {
+        Plan {
+            path: None,
+            name: self.name.clone(),
+            bezug: self.quelle(),
+            teile: vec![],
+            ebenen: self.ebenen.iter().map(|e| e.name.clone()).collect(),
+            hoehen: Default::default(),
+            dachkoerper: vec![],
+            formen: Default::default(),
+            laibungen: Default::default(),
+            rueckanschlag: Default::default(),
+            decken: vec![],
+            aktiv: 0,
+        }
+    }
+    pub fn id_frei(&self, prefix: &str) -> String {
+        let mut n = self
+            .waende
+            .iter()
+            .map(|w| 1 + w.oeffnungen.len())
+            .sum::<usize>()
+            + 1;
+        loop {
+            let id = format!("{prefix}-{n:03}");
+            if !self
+                .waende
+                .iter()
+                .any(|w| w.id == id || w.oeffnungen.iter().any(|o| o.id == id))
+            {
+                return id;
+            }
+            n += 1;
+        }
+    }
+    pub fn pruefen(&self) -> Result<(), String> {
+        let pos = |n: f64| n.is_finite() && n.abs() <= 100000.;
+        let dim = |n: f64| pos(n) && n > 0.;
+        let mut ids = BTreeSet::new();
+        if self.id.trim().is_empty()
+            || self.name.trim().is_empty()
+            || !matches!(self.einheit.as_str(), "m" | "relativ")
+            || self.ebenen.is_empty()
+            || self.ebenen.len() > 512
+            || self.waende.len() > 10000
+        {
+            return Err("Projektkennung, Name, Einheit und Geschosse prüfen.".into());
+        }
+        let mut levels = BTreeSet::new();
+        for e in &self.ebenen {
+            if e.name.trim().is_empty()
+                || !levels.insert(e.name.trim().to_lowercase())
+                || !e.z.is_none_or(pos)
+                || !e.hoehe.is_none_or(dim)
+                || e.kontur.iter().flatten().any(|v| !pos(*v))
+            {
+                return Err("Eindeutigen Geschossnamen und gültige Maße eingeben.".into());
+            }
+        }
+        for w in &self.waende {
+            if !ids.insert(&w.id)
+                || w.id.trim().is_empty()
+                || w.ebene >= self.ebenen.len()
+                || w.a.iter().chain(&w.b).any(|x| !pos(*x))
+                || w.laenge() < 1e-5
+                || !w.hoehe.is_none_or(dim)
+                || !w.dicke.is_none_or(dim)
+            {
+                return Err(format!("{} · Wandbezug, Grundkante und Maße prüfen.", w.id));
+            }
+            if w.oeffnungen.len() > 1024 {
+                return Err("Zu viele Öffnungen an einer Wand.".into());
+            }
+            for (j, o) in w.oeffnungen.iter().enumerate() {
+                if o.id.trim().is_empty()
+                    || !ids.insert(&o.id)
+                    || !matches!(o.art.as_str(), "Tür" | "Fenster" | "Öffnung")
+                    || o.art != "Tür" && o.anschlag.is_some()
+                    || !dim(o.breite)
+                    || !pos(o.ab)
+                    || o.ab < 0.
+                    || o.ab + o.breite > w.laenge() + 1e-6
+                    || !o.hoehe.is_none_or(dim)
+                    || !o.bruestung.is_none_or(|v| pos(v) && v >= 0.)
+                    || o.bruestung
+                        .zip(o.hoehe)
+                        .zip(w.hoehe.or(self.ebenen[w.ebene].hoehe))
+                        .is_some_and(|((z, h), max)| z + h > max + 1e-6)
+                {
+                    return Err(format!("{} · Öffnungsmaße und Wandgrenzen prüfen.", o.id));
+                }
+                for b in &w.oeffnungen[..j] {
+                    let getrennt = |a: &Oeffnung, b: &Oeffnung| {
+                        a.bruestung
+                            .zip(a.hoehe)
+                            .zip(b.bruestung)
+                            .is_some_and(|((z, h), k)| z + h <= k + 1e-6)
+                    };
+                    if o.ab < b.ab + b.breite - 1e-6
+                        && b.ab < o.ab + o.breite - 1e-6
+                        && !getrennt(o, b)
+                        && !getrennt(b, o)
+                    {
+                        return Err(format!("{} und {} überlagern sich.", o.id, b.id));
+                    }
+                }
+            }
+        }
+        if self.quellen.len() > 2048 || self.quellen.iter().any(|q| q.len() > 8192) {
+            return Err("Zu viele Quellen oder zu langer Herkunftstext.".into());
+        }
+        bildbezug::pruefe_bezuege(&self.bildbezuege, &self.quellen, self.ebenen.len())?;
+        if self.adresse.chars().count() > 240 || self.adresse.chars().any(|c| c.is_control()) {
+            return Err("Bitte die Adresse auf einer Zeile angeben.".into());
+        }
+        if let Some(ort) = &self.ort {
+            if self.adresse.is_empty()
+                || ort["adresse"].as_str() != Some(self.adresse.as_str())
+                || ort.to_string().len() > 600_000
+            {
+                return Err("Ortsbezug gehört zu einer anderen Adresse oder ist zu groß.".into());
+            }
+        }
+        if let Some(a) = &self.ausbau {
+            a.pruefen(self)?;
+        }
+        if let Some(l) = &self.lage {
+            l.pruefen(self)?;
+        }
+        self.koerper_pruefen()
+    }
+}
+impl Modell {
+    pub fn skalieren(&mut self, f: f64, beleg: &str) {
+        if self.lage.take().is_some() {
+            self.hinweise.push("Neue Messreferenz · Visuelle Kartenzuordnung vor dem nächsten Vergleich neu einpassen.".into());
+        }
+        if let Some(a) = &mut self.ausbau {
+            a.skalieren(f);
+        }
+        let xy = |p: &mut Punkt| {
+            p[0] *= f;
+            p[1] *= f;
+        };
+        let z = |v: &mut Option<f64>| {
+            if let Some(k) = v {
+                *k *= f;
+            }
+        };
+        for e in &mut self.ebenen {
+            z(&mut e.z);
+            z(&mut e.hoehe);
+            for p in &mut e.kontur {
+                xy(p);
+            }
+        }
+        for w in &mut self.waende {
+            xy(&mut w.a);
+            xy(&mut w.b);
+            z(&mut w.dicke);
+            z(&mut w.hoehe);
+            for o in &mut w.oeffnungen {
+                o.ab *= f;
+                o.breite *= f;
+                z(&mut o.bruestung);
+                z(&mut o.hoehe);
+            }
+        }
+        for e in &mut self.ebenen {
+            if let Some(a) = &mut e.aufbau {
+                a.roh *= f;
+                a.belag *= f;
+                a.estrich *= f;
+                a.aufbau *= f;
+            }
+        }
+        for d in &mut self.daecher {
+            xy(&mut d.a);
+            xy(&mut d.b);
+            d.traufe *= f;
+            z(&mut d.dicke);
+        }
+        for r in &mut self.raeume {
+            xy(&mut r.mitte);
+            // Der Aufdruck in m² ist ein eigener Beleg und bleibt beim
+            // Kalibrieren der Zeichnung für den Soll-Ist-Vergleich erhalten.
+        }
+        for a in &mut self.flaechen {
+            for p in &mut a.kontur {
+                xy(p);
+            }
+            a.z *= f;
+            z(&mut a.dicke);
+        }
+        for t in &mut self.treppen {
+            for p in &mut t.linie {
+                xy(p);
+            }
+            t.breite *= f;
+            t.rand *= f;
+        }
+        for t in &mut self.teilgeschosse {
+            for p in &mut t.kontur {
+                xy(p);
+            }
+            t.z *= f;
+        }
+        for d in &mut self.daecher {
+            for o in &mut d.oeffnungen {
+                xy(&mut o.a);
+                xy(&mut o.b);
+            }
+        }
+        for b in &mut self.bildbezuege {
+            for p in &mut b.punkte {
+                xy(&mut p.xy);
+            }
+            if let Some(f) = &mut b.fassade {
+                xy(&mut f.a);
+                xy(&mut f.b);
+            }
+        }
+        z(&mut self.decke);
+        self.hinweise.push(format!(
+            "Skalierung · Faktor {f:.9} · {beleg}. Unabhängig kontrollieren."
+        ));
+        self.einheit = "m".into();
+    }
+    pub fn uebersicht(&self) -> serde_json::Value {
+        let mut ohne_hoehe = 0;
+        let mut ohne_dicke = 0;
+        let mut offen = 0;
+        for w in &self.waende {
+            ohne_hoehe += usize::from(w.hoehe.or(self.ebenen[w.ebene].hoehe).is_none());
+            ohne_dicke += usize::from(w.dicke.is_none());
+            offen += w
+                .oeffnungen
+                .iter()
+                .filter(|o| o.hoehe.zip(o.bruestung).is_none())
+                .count();
+        }
+        serde_json::json!({"projekt":self.name,"adresse":self.adresse,"ort":self.ort.as_ref().and_then(|o|o["treffer"].as_object()),"einheit":self.einheit,"lauf":self.lauf,"geschosse":self.ebenen.len(),"waende":self.waende.len(),
+            "astra":self.protokoll.len(),"details":self.ausbau.as_ref().map_or(0,|a|a.details.len()),
+            "oeffnungen":self.waende.iter().map(|w|w.oeffnungen.len()).sum::<usize>(),
+            "ohneWandhoehe":ohne_hoehe,"ohneDicke":ohne_dicke,"ohneOeffnungshoehen":offen,"quellen":self.quellen.len(),"raeume":self.raeume.len(),"daecher":self.daecher.len(),"freigabe":false})
+    }
+}

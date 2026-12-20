@@ -49,11 +49,8 @@ type Task = Arc<Mutex<Option<Answer>>>;
 pub(crate) fn worker(job: Value) -> Answer {
     controlled_worker(job, None)
 }
-pub(crate) fn controlled_worker(
-    job: Value,
-    stop: Option<Arc<std::sync::atomic::AtomicBool>>,
-) -> Answer {
-    let python = std::env::var_os("SURVEY_PYTHON")
+pub(crate) fn python() -> PathBuf {
+    std::env::var_os("SURVEY_PYTHON")
         .map(PathBuf::from)
         .unwrap_or_else(|| {
             let p = PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default())
@@ -63,7 +60,13 @@ pub(crate) fn controlled_worker(
             } else {
                 PathBuf::from("python3")
             }
-        });
+        })
+}
+pub(crate) fn controlled_worker(
+    job: Value,
+    stop: Option<Arc<std::sync::atomic::AtomicBool>>,
+) -> Answer {
+    let python = python();
     let mut cmd = Command::new(python);
     #[cfg(windows)]
     {

@@ -6,12 +6,20 @@ Der eigenständige Einstieg liegt im Wurzelverzeichnis. Änderungen am Vorgänge
 
 Aus [KIONOV.plan, Stand bf3fb6e](https://github.com/KION-OV/plan/tree/bf3fb6e9d36e84566173108fdfd9dc15e7b3aee5/Plan-Rust) wurden die nativen Marken- und Navigationselemente, die Grundlage der SQLite-Leseschicht, eingebettete Schriften und Symbole sowie der optionale Zig-Adapter übernommen und angepasst. Die Arbeitsfläche, die Fachlogik, der Entwurfsspeicher und die anwendungsspezifischen Tests liegen in diesem Repository. Maßgeblich für neue Oberflächen ist [KIONOV Apps 1.1](../KIONOV-Design/Standard.md).
 
+Die Raumermittlung in [konturen.rs](../src/atelier/konturen.rs) und [konturen/index.rs](../src/atelier/konturen/index.rs) basiert auf dem [Raumkern von KIONOV.plan, Stand 12652f9](https://github.com/KION-OV/plan/blob/12652f9c549eb67dea509a9561359e9116a51f41/Plan-Rust/src/raeume.rs). Die lokale Anpassung vom 20. Dezember 2026 nutzt die Achsen der tatsächlich übergebenen SURVEY-Wände und gleicht Beschriftungen je Ebene ab. Copyright © 2026 Dietmar Siegele und die Mitwirkenden von KIONOV.plan. Für die übernommenen Programmteile gilt die [GNU Affero General Public License Version 3](PLAN-Lizenz.txt) (AGPL-3.0-only).
+
 ## Code lesen
 
 | Datei | Aufgabe |
 |---|---|
 | [main.rs](../src/main.rs) | Programmstart, Kommandozeile, lokale Sichtprobe |
 | [app.rs](../src/app.rs) | Arbeitsbereich, Suche, Astra, Tastatur, Verlauf und Wechsel des Modells |
+| [app/arbeitsplatz.rs](../src/app/arbeitsplatz.rs) | Zeichenwerkzeuge, Menü, Kartenansicht, Bauteilauswahl, synchroner Modellvergleich |
+| [app/agent.rs](../src/app/agent.rs) und [atelier/astra.rs](../src/atelier/astra.rs) | ChatGPT-Login, Aufträge, Abbruch, Modellansichten, Werkzeugprüfung und Übernahme |
+| [atelier/mod.rs](../src/atelier/mod.rs) und [atelier/zeichnung.rs](../src/atelier/zeichnung.rs) | Eigenständige Aufmaße, Bearbeitung und Plausibilitätskontrolle |
+| [atelier/raum.rs](../src/atelier/raum.rs) | Gemeinsames Dreiecksmodell für Tiefenprüfung, Auswahl, Vorschau, Dachvergleich und 3D-Ausgabe |
+| [atelier/geo.py](../src/atelier/geo.py) und [atelier/lage.rs](../src/atelier/lage.rs) | Adressen, Gebäudeumrisse, Höhenraster, lokale Kartenkoordinaten |
+| [atelier/planexport.rs](../src/atelier/planexport.rs) und [atelier/bericht.rs](../src/atelier/bericht.rs) | Neue PLAN-Zeichnung und begleitende Nachweise |
 | [design.rs](../src/design.rs) und [anzeige.rs](../src/anzeige.rs) | Schriften, Menü, Symbole, Farben, Kennzahlen und Zeichenflächen |
 | [profil.rs](../src/profil.rs) | Identität und Einstiegstexte von KIONOV.survey |
 | [fach.rs](../src/fach.rs) | Fachzustand, Eingabeprüfung, lokaler Vorschlag und Arbeitsfläche |
@@ -36,6 +44,6 @@ Die Sichtprobe in diesem Repository stammt aus der nativen Windows-Anwendung. Di
 
 ## Grenzen des aktuellen Stands
 
-Die erste Sichtung zählt Dateiendungen. Das [räumliche Aufmaß](Aufmass.md) trennt Bildrekonstruktion, Einpassung und Bauteilbearbeitung. src/spatial.rs verwaltet den Arbeitsstand, src/spatial.py verarbeitet Messdaten, src/sfm.py führt COLMAP aus. Die [Einzelansicht](Wandpilot.md) bleibt für ebene Wandzuschnitte verfügbar. Die Startansicht und ihre Maße bleiben synthetisch.
+Die erste Sichtung unter Aufnahmen zählt Dateiendungen. Das [räumliche Aufmaß](Aufmass.md) trennt Bildrekonstruktion, Einpassung und Bauteilbearbeitung. src/spatial.rs verwaltet den Arbeitsstand, src/spatial.py verarbeitet Messdaten, src/sfm.py führt COLMAP aus. Die [Einzelansicht](Wandpilot.md) bleibt für ebene Wandzuschnitte verfügbar. Die [neue Zeichnung](Atelier.md) startet leer. Die KI-Auswertung wird nur durch einen ausdrücklichen Auftrag ausgelöst. Modellbilder und öffentliche Raster ersetzen keine örtliche Maßkontrolle.
 
 Das Programm verwendet keine Telemetrie und benötigt für die lokalen Beispiele keinen Netzzugriff. Aus Quellstand und Nutzertexten können vertrauliche Daten in einem selbst gespeicherten Entwurf entstehen. Nur synthetische Testfälle in dieses Repository aufnehmen. Das betrifft auch Bildschirmfotos und Ausgaben der Kommandozeile.

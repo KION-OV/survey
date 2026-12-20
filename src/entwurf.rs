@@ -8,12 +8,14 @@ use serde::{Deserialize, Serialize};
 use std::{
     fs,
     io::{Read, Write},
-    path::Path,
+    path::{Path, PathBuf},
 };
 const LIMIT: u64 = 32 * 1024 * 1024;
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Default)]
 #[serde(deny_unknown_fields)]
 pub struct Stand {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub modell: Option<crate::atelier::Modell>,
     pub fach: Fach,
     pub notiz: String,
     pub markierung: Option<String>,
@@ -28,6 +30,12 @@ struct Datei {
     entwurf: Stand,
 }
 fn pruefen(p: &Plan, s: &Stand) -> Result<(), String> {
+    if let Some(m) = &s.modell {
+        m.pruefen()?;
+        if p.bezug != m.quelle() {
+            return Err("Entwurf und Projektbezug passen nicht zusammen.".into());
+        }
+    }
     if s.notiz.len() > 60_000 || s.vorschlag.as_ref().is_some_and(|s| s.len() > 60_000) {
         return Err("Der Text umfasst mehr als 60.000 Bytes.".into());
     }
@@ -72,6 +80,18 @@ pub fn neu_zuordnen(path: &Path, p: &Plan) -> Result<(Bezug, Fach), String> {
     }
     Ok((data.quelle, data.entwurf.fach))
 }
+pub fn eigen(path: &Path) -> Result<Option<(Plan, Stand)>, String> {
+    let d = datei(path)?;
+    if let Some(m) = &d.entwurf.modell {
+        if m.quelle() != d.quelle {
+            return Err("Projektbezug verändert.".into());
+        }
+        let p = m.plan();
+        pruefen(&p, &d.entwurf)?;
+        return Ok(Some((p, d.entwurf)));
+    }
+    Ok(None)
+}
 pub fn lesen(path: &Path, p: &Plan) -> Result<Stand, String> {
     let data = datei(path)?;
     if p.bezug != data.quelle {
@@ -115,6 +135,67 @@ pub fn speichern(path: &Path, p: &Plan, s: &Stand) -> Result<(), String> {
     }
     Ok(())
 }
+/// Nur einen zuvor in diesem Fenster geöffneten Fachentwurf fortschreiben.
+/// Die Quelle und neu angelegte Kopien gehen weiterhin ausschließlich über
+/// den lesenden bzw. create_new-Pfad.
+pub fn fortschreiben(
+    path: &Path,
+    p: &Plan,
+    vorher: &Stand,
+    neu: &Stand,
+) -> Result<Option<PathBuf>, String> {
+    if !path
+        .extension()
+        .is_some_and(|s| s.eq_ignore_ascii_case("json"))
+        || !fs::symlink_metadata(path).is_ok_and(|m| m.is_file())
+    {
+        return Err(
+            "Diese Datei kann nicht fortgeschrieben werden. Bitte eine Kopie sichern.".into(),
+        );
+    }
+    let pruefe_stand = || {
+        if lesen(path, p).as_ref() != Ok(vorher) {
+            return Err("Die gespeicherte Datei hat sich geändert. Den eigenen Stand als Kopie sichern oder die Datei erneut öffnen.".to_string());
+        }
+        Ok(())
+    };
+    pruefe_stand()?;
+    if vorher == neu {
+        return Ok(None);
+    }
+    let ordner = path.parent().ok_or("Dateiordner fehlt.")?;
+    let name = path
+        .file_stem()
+        .and_then(|v| v.to_str())
+        .ok_or("Dateiname fehlt.")?;
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_err(|e| e.to_string())?
+        .as_nanos();
+    let verlauf = ordner.join("SURVEY-Verlauf");
+    fs::create_dir_all(&verlauf).map_err(|e| format!("Verlauf nicht beschreibbar. {e}"))?;
+    let bak = verlauf.join(format!("{name}-{stamp}.json"));
+    let temp = ordner.join(format!(".survey-{}-{stamp}.json", std::process::id()));
+    speichern(&temp, p, neu)?;
+    let eintragen = || -> Result<(), String> {
+        speichern(&bak, p, vorher)?;
+        pruefe_stand()?;
+        fs::rename(&temp, path)
+            .map_err(|e| format!("Datei konnte nicht aktualisiert werden. {e}"))?;
+        if &lesen(path, p)? != neu {
+            return Err(format!(
+                "Stand beim Wiederlesen verändert. Der vorherige Entwurf liegt in {}.",
+                bak.display()
+            ));
+        }
+        Ok(())
+    };
+    if let Err(e) = eintragen() {
+        let _ = fs::remove_file(temp);
+        return Err(e);
+    }
+    Ok(Some(bak))
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -136,6 +217,14 @@ mod tests {
         speichern(&file, &p, &s).unwrap();
         assert_eq!(lesen(&file, &p).unwrap(), s);
         assert!(speichern(&file, &p, &Stand::default()).is_err());
+        let mut neu = s.clone();
+        neu.notiz = "zweiter Stand".into();
+        let bak = fortschreiben(&file, &p, &s, &neu).unwrap().unwrap();
+        assert_eq!(lesen(&bak, &p).unwrap(), s);
+        assert_eq!(lesen(&file, &p).unwrap(), neu);
+        assert!(fortschreiben(&file, &p, &s, &Stand::default()).is_err());
+        assert_eq!(lesen(&file, &p).unwrap(), neu);
+        fs::remove_file(bak).unwrap();
         let mut bad = s.clone();
         bad.markierung = Some("fehlt".into());
         assert!(pruefen(&p, &bad).is_err());

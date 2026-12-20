@@ -1,0 +1,898 @@
+use super::raum::relief::Umgebung;
+use super::*;
+use crate::design::*;
+use eframe::egui::*;
+
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
+pub enum Sicht {
+    #[default]
+    Grundriss,
+    Raum,
+    Schnitt,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
+pub enum Werkzeug {
+    #[default]
+    Auswahl,
+    Wand,
+    Tuer,
+    Fenster,
+    Mass,
+}
+impl Werkzeug {
+    pub const ALLE: [Self; 5] = [
+        Self::Auswahl,
+        Self::Wand,
+        Self::Tuer,
+        Self::Fenster,
+        Self::Mass,
+    ];
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Auswahl => "Auswahl",
+            Self::Wand => "Wand",
+            Self::Tuer => "Tür",
+            Self::Fenster => "Fenster",
+            Self::Mass => "Messen",
+        }
+    }
+    pub fn key(self) -> Key {
+        match self {
+            Self::Auswahl => Key::V,
+            Self::Wand => Key::W,
+            Self::Tuer => Key::T,
+            Self::Fenster => Key::F,
+            Self::Mass => Key::M,
+        }
+    }
+}
+
+pub struct Unterlage {
+    pub tex: TextureHandle,
+    pub fit: super::bildbezug::Entzerrung,
+    pub staerke: f32,
+}
+impl Unterlage {
+    fn zeichnen(&self, pen: &Painter, at: impl Fn(Punkt) -> Pos2) {
+        let mut mesh = Mesh::with_texture(self.tex.id());
+        // Dreiecke interpolieren die UV-Koordinaten linear. Die Teilung
+        // begrenzt diesen Darstellungsfehler der projektiven Abbildung.
+        let n = 48_u32;
+        let color = WHITE.gamma_multiply(self.staerke);
+        for j in 0..=n {
+            for i in 0..=n {
+                let uv = [i as f64 / n as f64, j as f64 / n as f64];
+                mesh.vertices.push(epaint::Vertex {
+                    pos: at(self.fit.ort(uv)),
+                    uv: pos2(uv[0] as f32, uv[1] as f32),
+                    color,
+                });
+                if i > 0 && j > 0 {
+                    let k = j * (n + 1) + i;
+                    mesh.add_triangle(k - n - 2, k - n - 1, k);
+                    mesh.add_triangle(k - n - 2, k, k - 1);
+                }
+            }
+        }
+        pen.add(Shape::mesh(mesh));
+    }
+}
+pub struct Blatt {
+    /// Bildschirmrahmen für georeferenzierte Modellvergleiche, ohne Eingriff in die Koordinaten.
+    pub(crate) rahmen: Option<Rect>,
+    pub unterlage: Option<Unterlage>,
+    pub sicht: Sicht,
+    pub werkzeug: Werkzeug,
+    pub ebene: usize,
+    pub wand: Option<usize>,
+    pub loch: Option<usize>,
+    pub detail: Option<usize>,
+    pub fang: bool,
+    pub ortho: bool,
+    pub raster: f64,
+    pub zoom: f32,
+    pub pan: Vec2,
+    pub drehung: f32,
+    pub blick: f32,
+    pub anker: Option<Punkt>,
+    pub maus: Option<Punkt>,
+    pub mass: Option<(Punkt, Punkt)>,
+    pub agent: bool,
+    pub eigenschaften: bool,
+    pub meldung: String,
+    pub dicke: Option<f64>,
+    pub hoehe: Option<f64>,
+    pub fenster: Option<(usize, f64)>,
+    pub teilen: bool,
+    fest: Option<(Vec2, f32)>,
+    bild: super::raum::RaumBild,
+}
+impl Default for Blatt {
+    fn default() -> Self {
+        Self {
+            rahmen: None,
+            unterlage: None,
+            sicht: Sicht::Grundriss,
+            werkzeug: Werkzeug::Auswahl,
+            ebene: 0,
+            wand: None,
+            loch: None,
+            detail: None,
+            fang: true,
+            ortho: false,
+            raster: 0.1,
+            zoom: 1.,
+            pan: Vec2::ZERO,
+            drehung: 0.62,
+            blick: 0.5,
+            anker: None,
+            maus: None,
+            mass: None,
+            agent: false,
+            eigenschaften: false,
+            meldung: String::new(),
+            dicke: None,
+            hoehe: None,
+            fenster: None,
+            teilen: false,
+            fest: None,
+            bild: Default::default(),
+        }
+    }
+}
+fn strecke(p: &Painter, a: Pos2, b: Pos2, col: Color32, d: f32) {
+    p.line_segment([a, b], Stroke::new(d, col));
+}
+fn mass(p: &Painter, a: Pos2, b: Pos2, wert: f64, einheit: &str, versatz: f32) {
+    if a.distance(b) < 12. {
+        return;
+    }
+    let t = (b - a).normalized();
+    let n = vec2(t.y, -t.x);
+    let l = a + n * versatz;
+    let r = b + n * versatz;
+    for (pt, end) in [(a, l), (b, r)] {
+        strecke(p, pt, end + n * versatz.signum() * 4., EDGE, 1.);
+        strecke(p, end - (t + n) * 3., end + (t + n) * 3., SUB, 1.3);
+    }
+    strecke(p, l, r, SUB, 1.);
+    let mid = l.lerp(r, 0.5);
+    let text = format!("{wert:.2} {einheit}").replace('.', ",");
+    let galley = p.layout_no_wrap(text, sem(12.), TEAL);
+    let size = galley.size();
+    p.rect_filled(Rect::from_center_size(mid, size + vec2(9., 4.)), 3, WHITE);
+    p.galley(mid - size * 0.5, galley, TEAL);
+}
+fn gitter(p: &Painter, r: Rect) {
+    let mut x = r.left() + 10.;
+    while x < r.right() {
+        let mut y = r.top() + 10.;
+        while y < r.bottom() {
+            p.circle_filled(pos2(x, y), 0.72, Color32::from_rgb(197, 213, 225));
+            y += 12.;
+        }
+        x += 12.;
+    }
+}
+impl Blatt {
+    pub(crate) fn ansicht_kopieren(&mut self, quelle: &Blatt) {
+        let b = &quelle.bild;
+        self.bild.einzeln = b.einzeln;
+        self.bild.dach_aus = b.dach_aus;
+        self.bild.schnitt = b.schnitt;
+        self.bild.roh = b.roh;
+        self.bild.keller = b.keller;
+    }
+    pub(crate) fn modusschalter(&self) -> (bool, bool, bool, bool, bool) {
+        let b = &self.bild;
+        (b.einzeln, b.dach_aus, b.schnitt, b.roh, b.keller)
+    }
+    pub fn fit(&mut self) {
+        self.zoom = 1.;
+        self.pan = Vec2::ZERO;
+        self.fest = None;
+    }
+    pub fn ebene(&mut self, ix: usize) {
+        self.detail = None;
+        self.ebene = ix;
+        self.wand = None;
+        self.loch = None;
+        self.anker = None;
+        self.fenster = None;
+        self.mass = None;
+        self.fit();
+    }
+    pub fn werkzeug(&mut self, w: Werkzeug) {
+        self.werkzeug = w;
+        self.anker = None;
+        self.fenster = None;
+        self.meldung.clear();
+        if self.sicht != Sicht::Grundriss {
+            self.sicht = Sicht::Grundriss;
+            self.fit();
+        }
+    }
+    pub fn wahl(&mut self, w: Option<usize>, o: Option<usize>) {
+        self.detail = None;
+        self.wand = w;
+        self.loch = o;
+    }
+    pub fn objekt<'a>(&self, m: &'a Modell) -> Option<&'a Wand> {
+        self.wand.and_then(|k| m.waende.get(k))
+    }
+    pub fn show(&mut self, ui: &mut Ui, m: &mut Modell, edit: bool) {
+        if self.ebene >= m.ebenen.len() {
+            self.ebene(0);
+        }
+        if self.wand.is_some_and(|k| k >= m.waende.len()) {
+            self.wahl(None, None);
+        }
+        let (r, res) = ui.allocate_exact_size(
+            ui.available_size().max(vec2(90., 100.)),
+            Sense::click_and_drag(),
+        );
+        let p = ui.painter_at(r);
+        p.rect_filled(r, 0, PAPER);
+        let mut left = r;
+        if self.teilen && r.width() > 340. {
+            left.max.x = r.center().x - 1.;
+            let right = Rect::from_min_max(pos2(left.right() + 2., r.top()), r.max);
+            self.schnitt(&ui.painter_at(right), right, m);
+            strecke(&p, left.right_top(), left.right_bottom(), EDGE, 1.);
+        }
+        let pen = ui.painter_at(left);
+        let cursor = res.hover_pos().filter(|pos| left.contains(*pos));
+        if let Some(q) = cursor {
+            let scroll = ui.input(|i| i.smooth_scroll_delta.y);
+            if scroll != 0. {
+                let z = self.zoom;
+                self.zoom = (z * (scroll * 0.0035).exp()).clamp(0.1, 120.);
+                self.pan += (q - left.center() - self.pan) * (1. - self.zoom / z);
+            }
+        }
+        if res.dragged() {
+            let d = res.drag_delta();
+            if self.sicht == Sicht::Raum && res.dragged_by(PointerButton::Primary) {
+                self.drehung += d.x * 0.009;
+                self.blick = (self.blick + d.y * 0.007).clamp(0.03, 1.55);
+            } else {
+                self.pan += d;
+            }
+        }
+        if self.sicht == Sicht::Raum {
+            self.raum(&pen, left, m, &res);
+            return;
+        }
+        if self.sicht == Sicht::Schnitt {
+            self.schnitt(&pen, left, m);
+            return;
+        }
+        gitter(&pen, left);
+        let mut bounds = Rect::NOTHING;
+        let v = |p: Punkt| vec2(p[0] as f32, p[1] as f32);
+        for w in m.waende.iter().filter(|w| w.ebene == self.ebene) {
+            bounds.extend_with(v(w.a).to_pos2());
+            bounds.extend_with(v(w.b).to_pos2());
+        }
+        if let Some(e) = m.ebenen.get(self.ebene) {
+            for a in &e.kontur {
+                bounds.extend_with(v(*a).to_pos2());
+            }
+        }
+        let hauptmass = bounds;
+        let hat_raumtexte = m.raeume.iter().any(|r| r.ebene == self.ebene);
+        for f in m.flaechen.iter().filter(|f| f.ebene == self.ebene) {
+            for a in &f.kontur {
+                bounds.extend_with(v(*a).to_pos2());
+            }
+        }
+        if bounds == Rect::NOTHING {
+            bounds = Rect::from_min_max(pos2(0., 0.), pos2(12., 9.));
+        }
+        let span = if m.einheit == "m" { 1.0 } else { 0.001 };
+        let (centre, base) = *self.fest.get_or_insert_with(|| {
+            (
+                bounds.center().to_vec2(),
+                ((left.width() - 112.).max(40.) / bounds.width().max(span))
+                    .min((left.height() - 132.).max(40.) / bounds.height().max(span)),
+            )
+        });
+        let scale = base * self.zoom;
+        let origin = left.center() + self.pan - centre * scale;
+        let at = |q: Punkt| origin + v(q) * scale;
+        if let Some(b) = &self.unterlage {
+            b.zeichnen(&pen, at);
+        }
+        let mut nearest: Option<(usize, Option<usize>, f64, f32)> = None;
+        let mut gap = 13f32;
+        let mut snap = None;
+        let mut radius = 10.;
+        if let Some(e) = m.ebenen.get(self.ebene) {
+            if e.kontur.len() > 2 {
+                pen.add(Shape::closed_line(
+                    e.kontur.iter().copied().map(at).collect(),
+                    Stroke::new(1.3_f32, TEAL),
+                ));
+            }
+        }
+        for f in m.flaechen.iter().filter(|f| f.ebene == self.ebene) {
+            pen.add(Shape::closed_line(
+                f.kontur.iter().copied().map(at).collect(),
+                Stroke::new(1.3_f32, SUB),
+            ));
+            let mut r = Rect::NOTHING;
+            for p in &f.kontur {
+                r.extend_with(at(*p));
+            }
+            if !hat_raumtexte && r.height() > 25. {
+                let name = pen.layout_no_wrap(f.name.clone(), sem(10.), SUB);
+                if r.width() > name.size().x + 10. {
+                    pen.galley(r.center() - name.size() * 0.5, name, SUB);
+                }
+            }
+        }
+        for (j, w) in m
+            .waende
+            .iter()
+            .enumerate()
+            .filter(|(_, w)| w.ebene == self.ebene)
+        {
+            let a = at(w.a);
+            let b = at(w.b);
+            let d = (b - a).normalized();
+            let n = d.rot90();
+            let wide = w.dicke.map_or(2.6, |v| v as f32 * scale).max(2.);
+            let selected = self.wand == Some(j);
+            let ink = if selected {
+                TEAL
+            } else {
+                Color32::from_rgb(39, 57, 75)
+            };
+            strecke(&pen, a, b, ink, wide);
+            if wide > 5. {
+                strecke(
+                    &pen,
+                    a - n * wide * 0.25,
+                    b - n * wide * 0.25,
+                    if selected {
+                        AQUA
+                    } else {
+                        Color32::from_rgb(112, 132, 147)
+                    },
+                    wide * 0.3,
+                );
+            }
+            if let Some(q) = cursor {
+                let mouse = (q - origin) / scale;
+                let s = w
+                    .station([mouse.x as f64, mouse.y as f64])
+                    .clamp(0., w.laenge());
+                let k = q.distance(at(w.punkt(s)));
+                if k < gap.max(wide * 0.5) && nearest.is_none_or(|(_, _, _, old)| k < old) {
+                    let hole = w
+                        .oeffnungen
+                        .iter()
+                        .position(|o| s >= o.ab && s <= o.ab + o.breite);
+                    nearest = Some((j, hole, s, k));
+                    gap = k;
+                }
+                for pt in [w.a, w.b] {
+                    let g = q.distance(at(pt));
+                    if g < radius {
+                        radius = g;
+                        snap = Some(pt);
+                    }
+                }
+            }
+            for (k, o) in w.oeffnungen.iter().enumerate() {
+                let l = at(w.punkt(o.ab));
+                let h = at(w.punkt(o.ab + o.breite));
+                let color = if selected && self.loch == Some(k) {
+                    RED
+                } else {
+                    TEAL
+                };
+                strecke(&pen, l, h, WHITE, wide + 1.);
+                for t in [l, h] {
+                    strecke(&pen, t - n * wide * 0.5, t + n * wide * 0.5, color, 1.2);
+                }
+                if o.art == "Fenster" {
+                    for side in [-0.25, 0.25] {
+                        strecke(&pen, l + n * wide * side, h + n * wide * side, color, 1.);
+                    }
+                } else if o.art == "Tür" {
+                    if o.anschlag.is_none() {
+                        let anzahl = (l.distance(h) / 7.).max(1.) as usize;
+                        for k in 0..anzahl {
+                            strecke(
+                                &pen,
+                                l.lerp(h, k as f32 / anzahl as f32),
+                                l.lerp(h, (k as f32 + 0.52) / anzahl as f32),
+                                color,
+                                1.3,
+                            );
+                        }
+                        continue;
+                    }
+                    let anschlag = o.anschlag.unwrap();
+                    let (l, h) = if anschlag.band_b { (h, l) } else { (l, h) };
+                    let d = (h - l).normalized();
+                    let n = vec2(-d.y, d.x) * if anschlag.umgekehrt { -1. } else { 1. };
+                    let w = l.distance(h);
+                    strecke(&pen, l, l + n * w, color, 1.4);
+                    pen.add(Shape::line(
+                        (0..=20)
+                            .map(|k| {
+                                let (s, c) =
+                                    (k as f32 * std::f32::consts::FRAC_PI_2 / 20.).sin_cos();
+                                l + (d * c + n * s) * w
+                            })
+                            .collect(),
+                        Stroke::new(0.9_f32, SUB),
+                    ));
+                }
+            }
+            if selected {
+                for pt in [a, b] {
+                    pen.circle(pt, 4.7, WHITE, Stroke::new(2_f32, TEAL));
+                }
+                mass(&pen, a, b, w.laenge(), &m.einheit, -32.);
+            }
+        }
+        for t in m.teilgeschosse.iter().filter(|t| t.ebene == self.ebene) {
+            pen.add(Shape::closed_line(
+                t.kontur.iter().copied().map(at).collect(),
+                Stroke::new(1.0_f32, TEAL),
+            ));
+            let (a, b) = super::rahmen(t.kontur.iter());
+            if (at(b) - at(a)).x > 74. && (!hat_raumtexte || scale > 90.) {
+                pen.text(
+                    at(mix(a, b, 0.5)) + vec2(0., 31.),
+                    Align2::CENTER_CENTER,
+                    format!("{:+.2} {}", t.z, m.einheit),
+                    sem(10.),
+                    TEAL,
+                );
+            }
+        }
+        for t in m
+            .treppen
+            .iter()
+            .filter(|t| t.ebene == self.ebene || t.ebene + 1 == self.ebene)
+        {
+            for ring in t.stufen() {
+                pen.add(Shape::closed_line(
+                    ring.into_iter().map(at).collect(),
+                    Stroke::new(0.75_f32, if t.ebene == self.ebene { INK } else { SUB }),
+                ));
+            }
+            if t.ebene == self.ebene {
+                for w in t.linie.windows(2) {
+                    strecke(&pen, at(w[0]), at(w[1]), TEAL, 1.3);
+                }
+                let ziel = at(*t.linie.last().unwrap());
+                let start = at(t.linie[t.linie.len() - 2]);
+                pen.arrow(
+                    ziel - (ziel - start).normalized() * 12.,
+                    (ziel - start).normalized() * 12.,
+                    Stroke::new(1.3_f32, TEAL),
+                );
+            }
+        }
+        let abstand = (hauptmass.min - bounds.min) * scale;
+        let bounds = hauptmass;
+        if self.wand.is_none()
+            && bounds.width() > 0.
+            && m.waende.iter().any(|w| w.ebene == self.ebene)
+        {
+            mass(
+                &pen,
+                origin + bounds.min.to_vec2() * scale,
+                origin + bounds.right_top().to_vec2() * scale,
+                bounds.width() as f64,
+                &m.einheit,
+                abstand.y + 26.,
+            );
+            if bounds.height() > 0. {
+                mass(
+                    &pen,
+                    origin + bounds.min.to_vec2() * scale,
+                    origin + bounds.left_bottom().to_vec2() * scale,
+                    bounds.height() as f64,
+                    &m.einheit,
+                    -abstand.x - 24.,
+                );
+            }
+        }
+        // Ausgewiesene Raumflächen stammen vom Blatt. Bei kleinem Maßstab
+        // bekommen sie Vorrang vor Treppen- und Verkehrsbezeichnungen.
+        let mut reserviert = Vec::<Rect>::new();
+        let mut raeume: Vec<_> = m.raeume.iter().filter(|r| r.ebene == self.ebene).collect();
+        raeume.sort_by_key(|r| r.flaeche.is_none());
+        for z in raeume {
+            let pt = at(z.mitte);
+            let metrisch = m.einheit == "m";
+            if !left.contains(pt)
+                || (metrisch && (scale < 16. || z.flaeche.is_none() && scale < 68.))
+            {
+                continue;
+            }
+            let size = if scale > 38. || !metrisch { 12. } else { 10. };
+            let name = pen.layout_no_wrap(z.name.clone(), sem(size), TEAL);
+            let area = z
+                .flaeche
+                .filter(|_| scale > 36. && metrisch)
+                .map(|a| pen.layout_no_wrap(format!("{a:.2} m²").replace('.', ","), sem(11.), INK));
+            let mut size = name.size();
+            if let Some(v) = &area {
+                size.x = size.x.max(v.size().x);
+                size.y += v.size().y + 1.;
+            }
+            let rect = Rect::from_center_size(pt, size).expand2(vec2(4., 2.));
+            if rect.width() > left.width() * 0.38 || reserviert.iter().any(|r| r.intersects(rect)) {
+                continue;
+            }
+            reserviert.push(rect.expand(2.));
+            pen.rect_filled(rect, 4, PAPER.gamma_multiply(0.94));
+            pen.galley(pt - vec2(name.size().x, size.y) * 0.5, name, TEAL);
+            if let Some(v) = area {
+                pen.galley(
+                    pt + vec2(-v.size().x * 0.5, size.y * 0.5 - v.size().y),
+                    v,
+                    INK,
+                );
+            }
+        }
+        if let Some((a, b)) = self.mass {
+            mass(&pen, at(a), at(b), dist(a, b), &m.einheit, 12.);
+        }
+        if let Some(q) = cursor {
+            let p = (q - origin) / scale;
+            let mut pt = [p.x as f64, p.y as f64];
+            if self.fang {
+                if let Some(x) = snap {
+                    pt = x;
+                    pen.circle_stroke(at(x), 7., Stroke::new(2_f32, TEAL));
+                } else if self.raster > 0. && m.einheit == "m" {
+                    pt = pt.map(|n| (n / self.raster).round() * self.raster);
+                }
+            }
+            if let Some(first) = self.anker {
+                if self.ortho {
+                    let ix = usize::from((pt[0] - first[0]).abs() > (pt[1] - first[1]).abs());
+                    pt[ix] = first[ix];
+                }
+                strecke(&pen, at(first), at(pt), TEAL, 2.);
+                mass(&pen, at(first), at(pt), dist(first, pt), &m.einheit, 18.);
+            }
+            self.maus = Some(pt);
+            if res.clicked() || res.secondary_clicked() {
+                if res.secondary_clicked() || self.werkzeug == Werkzeug::Auswahl {
+                    self.wahl(nearest.map(|v| v.0), nearest.and_then(|v| v.1));
+                    if res.double_clicked() {
+                        self.eigenschaften = true;
+                    }
+                } else if self.werkzeug == Werkzeug::Mass || edit {
+                    self.klick(m, pt, nearest.map(|r| (r.0, r.2)));
+                }
+            }
+        }
+        res.context_menu(|ui| {
+            if ui.button("Agent fragen …    Strg+J").clicked() {
+                self.agent = true;
+                ui.close_menu();
+            }
+            if ui.button("Eigenschaften").clicked() {
+                self.eigenschaften = true;
+                ui.close_menu();
+            }
+            if ui.button("Einpassen").clicked() {
+                self.fit();
+                ui.close_menu();
+            }
+            if ui.button("Messen    M").clicked() {
+                self.werkzeug(Werkzeug::Mass);
+                ui.close_menu();
+            }
+        });
+        let label = if !self.meldung.is_empty() {
+            self.meldung.clone()
+        } else if m.waende.is_empty() {
+            "Mit W eine Wand zeichnen oder Aufnahmen hinzufügen".into()
+        } else {
+            String::new()
+        };
+        if !label.is_empty() {
+            pen.text(
+                left.center_bottom() - vec2(0., 16.),
+                Align2::CENTER_BOTTOM,
+                label,
+                sem(12.),
+                SUB,
+            );
+        }
+    }
+    fn klick(&mut self, m: &mut Modell, pt: Punkt, wall: Option<(usize, f64)>) {
+        self.meldung.clear();
+        match self.werkzeug {
+            Werkzeug::Wand | Werkzeug::Mass => {
+                let Some(a) = self.anker else {
+                    self.anker = Some(pt);
+                    return;
+                };
+                if dist(a, pt) < 1e-4 {
+                    return;
+                }
+                if self.werkzeug == Werkzeug::Mass {
+                    self.mass = Some((a, pt));
+                    self.anker = None;
+                } else {
+                    m.waende.push(Wand {
+                        id: m.id_frei("W"),
+                        a,
+                        b: pt,
+                        ebene: self.ebene,
+                        dicke: self.dicke,
+                        hoehe: self.hoehe,
+                        quelle: "Manuell gezeichnet".into(),
+                        ..Default::default()
+                    });
+                    self.anker = Some(pt);
+                    self.wahl(Some(m.waende.len() - 1), None);
+                }
+            }
+            Werkzeug::Tuer | Werkzeug::Fenster => {
+                let Some((k, x)) = wall else {
+                    self.meldung = "Beide Laibungen auf derselben Wand wählen.".into();
+                    return;
+                };
+                if m.waende[k].fixiert {
+                    self.meldung = "Wand fixiert".into();
+                    return;
+                }
+                let Some((j, first)) = self.fenster else {
+                    self.fenster = Some((k, x));
+                    self.meldung = "Zweite Laibung anklicken".into();
+                    return;
+                };
+                self.fenster = None;
+                if k != j {
+                    self.meldung = "Zwei Punkte derselben Wand wählen".into();
+                    return;
+                }
+                let id = m.id_frei(if self.werkzeug == Werkzeug::Tuer {
+                    "T"
+                } else {
+                    "F"
+                });
+                let w = &mut m.waende[k];
+                self.wahl(Some(k), Some(w.oeffnungen.len()));
+                w.oeffnungen.push(Oeffnung {
+                    id,
+                    art: self.werkzeug.name().into(),
+                    ab: x.min(first),
+                    breite: (x - first).abs(),
+                    anschlag: (self.werkzeug == Werkzeug::Tuer).then_some(Anschlag {
+                        band_b: x < first,
+                        umgekehrt: false,
+                    }),
+                    quelle: "Manuelle Laibungspunkte".into(),
+                    ..Default::default()
+                });
+                self.eigenschaften = true;
+            }
+            _ => (),
+        }
+    }
+
+    fn schnitt(&self, p: &Painter, r: Rect, m: &Modell) {
+        let Some(w) = self.objekt(m) else {
+            p.text(
+                r.center(),
+                Align2::CENTER_CENTER,
+                "Wand im Grundriss wählen",
+                sem(13.),
+                SUB,
+            );
+            return;
+        };
+        let Some(h) = w.hoehe.or(m.ebenen[w.ebene].hoehe) else {
+            p.text(
+                r.center(),
+                Align2::CENTER_CENTER,
+                "Wandhöhe offen",
+                sem(13.),
+                WARNUNG,
+            );
+            return;
+        };
+        let scale = ((r.width() - 84.).max(40.) / w.laenge() as f32)
+            .min((r.height() - 120.).max(40.) / h as f32)
+            * if self.teilen { 1. } else { self.zoom };
+        let a = r.center()
+            + if self.teilen { Vec2::ZERO } else { self.pan }
+            + vec2(-w.laenge() as f32, h as f32) * scale * 0.5;
+        let at = |s: f64, z: f64| a + vec2(s as f32, -z as f32) * scale;
+        p.rect(
+            Rect::from_two_pos(a, at(w.laenge(), h)),
+            0,
+            Color32::from_rgb(215, 228, 231),
+            Stroke::new(1.7_f32, INK),
+            StrokeKind::Inside,
+        );
+        let mut open = 0;
+        for (n, o) in w.oeffnungen.iter().enumerate() {
+            if let Some((b, height)) = o.bruestung.zip(o.hoehe) {
+                let hole = Rect::from_two_pos(at(o.ab, b), at(o.ab + o.breite, b + height));
+                p.rect(
+                    hole,
+                    0,
+                    WHITE,
+                    Stroke::new(
+                        if self.loch == Some(n) {
+                            2.4_f32
+                        } else {
+                            1.2_f32
+                        },
+                        TEAL,
+                    ),
+                    StrokeKind::Inside,
+                );
+                if hole.width() > 44. {
+                    p.text(hole.center(), Align2::CENTER_CENTER, &o.id, sem(11.), TEAL);
+                }
+            } else {
+                open += 1;
+                strecke(p, at(o.ab, 0.), at(o.ab + o.breite, 0.), WARNUNG, 4.);
+            }
+        }
+        mass(p, a, at(w.laenge(), 0.), w.laenge(), &m.einheit, 26.);
+        mass(p, at(0., 0.), at(0., h), h, &m.einheit, -24.);
+        p.text(
+            r.left_top() + vec2(12., 10.),
+            Align2::LEFT_TOP,
+            format!("{} · Ansicht A → B", w.id),
+            sem(13.),
+            INK,
+        );
+        if open > 0 {
+            p.text(
+                r.center_bottom() - vec2(0., 10.),
+                Align2::CENTER_BOTTOM,
+                format!("{open} Öffnungen ohne Höhenbeleg"),
+                sem(12.),
+                WARNUNG,
+            );
+        }
+    }
+    fn raum(&mut self, p: &Painter, r: Rect, m: &Modell, res: &Response) {
+        let mut scene = std::mem::take(&mut self.bild);
+        scene.zeigen(self, p, r, m, res);
+        self.bild = scene;
+    }
+    pub fn mit_relief(&self) -> bool {
+        self.bild.umgebung.aktiv()
+    }
+    pub fn bildwinkel(&self) -> f32 {
+        self.bild.bildwinkel
+    }
+    pub fn perspektive(&mut self) {
+        self.bild.bildwinkel = 42.;
+        self.bild.umgebung = Umgebung::Aus;
+        self.sicht = Sicht::Raum;
+        self.fit();
+    }
+    pub(crate) fn kameraoptionen(&mut self, ui: &mut Ui) {
+        let aktiv = !self.mit_relief();
+        ui.add_enabled_ui(aktiv, |ui| {
+            let perspektive = aktiv && self.bild.bildwinkel > 0.;
+            ui.horizontal(|ui| {
+                if ui.selectable_label(!perspektive, "Parallel").clicked() {
+                    self.bild.bildwinkel = 0.;
+                    self.fit();
+                }
+                if ui.selectable_label(perspektive, "Perspektive").clicked() {
+                    self.perspektive();
+                }
+            });
+            if perspektive {
+                ui.add(Slider::new(&mut self.bild.bildwinkel, 15.0..=72.0).suffix("°"))
+                    .on_hover_text("Bildwinkel um die Modellmitte. Die Maße bleiben unverändert.");
+            }
+        });
+        if !aktiv {
+            ui.label(txt(
+                "Gelände und Oberfläche verwenden eine Parallelprojektion.",
+            ));
+        }
+    }
+    pub fn relief(&mut self, oberflaeche: bool) {
+        if !self.mit_relief() {
+            self.fit();
+            self.blick = self.blick.max(0.66);
+            self.zoom = 0.82;
+        }
+        self.bild.umgebung = if oberflaeche {
+            Umgebung::Oberflaeche
+        } else {
+            Umgebung::Gelaende
+        };
+        self.bild.einzeln = false;
+        self.bild.schnitt = false;
+        self.bild.roh = false;
+        self.bild.keller = false;
+        self.sicht = Sicht::Raum;
+        self.werkzeug = Werkzeug::Auswahl;
+        self.teilen = false;
+    }
+    pub(crate) fn relieftasten(&mut self, ui: &mut Ui) {
+        if ui.selectable_label(!self.mit_relief(), "Modell").clicked() {
+            self.bild.umgebung = Umgebung::Aus;
+        }
+        for (t, o) in [
+            ("Gelände", Umgebung::Gelaende),
+            ("Oberfläche", Umgebung::Oberflaeche),
+        ] {
+            if ui.selectable_label(self.bild.umgebung == o, t).clicked() {
+                self.relief(o == Umgebung::Oberflaeche);
+            }
+        }
+    }
+    pub(crate) fn reliefoptionen(&mut self, ui: &mut Ui, aktiv: bool) {
+        ui.separator();
+        if ui
+            .selectable_label(!self.mit_relief(), "Modell ohne Umgebung")
+            .clicked()
+        {
+            self.bild.umgebung = Umgebung::Aus;
+            self.fit();
+            ui.close_menu();
+        }
+        ui.add_enabled_ui(aktiv, |ui| {
+            for (name, typ) in [
+                ("Modell im Gelände", Umgebung::Gelaende),
+                ("Oberflächenraster ohne Modell", Umgebung::Oberflaeche),
+            ] {
+                if ui
+                    .selectable_label(self.bild.umgebung == typ, name)
+                    .clicked()
+                {
+                    self.relief(typ == Umgebung::Oberflaeche);
+                    ui.close_menu();
+                }
+            }
+        });
+        ui.separator();
+    }
+    pub fn raumoptionen(&mut self, ui: &mut Ui) {
+        ui.horizontal(|ui| {
+            for (name, a) in [
+                ("Vorne", 0.),
+                ("Rechts", 90.),
+                ("Hinten", 180.),
+                ("Links", -90.),
+            ] {
+                if ui.button(name).clicked() {
+                    self.drehung = (a as f32).to_radians();
+                    self.blick = 0.075;
+                    self.fit();
+                }
+            }
+        });
+        ui.add_enabled_ui(!self.mit_relief(), |ui| {
+            ui.checkbox(&mut self.bild.einzeln, "Nur aktives Geschoss");
+            ui.checkbox(&mut self.bild.roh, "Rohmodell ohne Ausbaudetails");
+            ui.checkbox(&mut self.bild.keller, "Unter Gelände zeigen");
+            ui.checkbox(&mut self.bild.dach_aus, "Dach ausblenden");
+            ui.checkbox(&mut self.bild.schnitt, "Wände halbhoch schneiden");
+        });
+        if ui.button("Standardansicht").clicked() {
+            self.bild.umgebung = Umgebung::Aus;
+            self.bild.bildwinkel = 0.;
+            self.drehung = 0.62;
+            self.blick = 0.5;
+            self.fit();
+            ui.close_menu();
+        }
+    }
+}

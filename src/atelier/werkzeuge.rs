@@ -1,0 +1,268 @@
+//! Lokale Prüfung der Änderungswünsche. Nur bekannte Felder an genau
+//! identifizierten Bauteilen sind schreibbar. Ein Fehler verwirft den Schritt.
+use super::*;
+use serde_json::Value;
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Lauf {
+    pub id: String,
+    pub auftrag: String,
+    pub antwort: String,
+    pub internet: bool,
+    #[serde(default)]
+    pub quellen: Vec<String>,
+    #[serde(default)]
+    pub ansichten: usize,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ueberlagerungen: Vec<String>,
+    #[serde(default)]
+    pub suche: Vec<String>,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default, deny_unknown_fields)]
+struct Umbau {
+    name: Option<String>,
+    ebenen: Option<Vec<Ebene>>,
+    umhaengen: Option<Vec<usize>>,
+    treppen: Option<Vec<Treppe>>,
+    teilgeschosse: Option<Vec<Teilgeschoss>>,
+    decke: Option<f64>,
+    daecher: Option<Vec<Dach>>,
+    flaechen: Option<Vec<Flaeche>>,
+    raeume: Option<Vec<Raum>>,
+    raumarten: std::collections::BTreeMap<String, Vec<usize>>,
+    ausbau: Option<ausbau::Ausbau>,
+    details_aendern: Vec<Detailkorrektur>,
+    details_neu: Vec<ausbau::Detail>,
+    dachdetails: Vec<usize>,
+    blick: Option<Punkt>,
+    lage: Option<lage::Lage>,
+    einpassen: Option<einpassung::Einpassung>,
+    aendern: Vec<Aenderung>,
+    hinweise: Vec<String>,
+    bildbezuege: Option<Vec<bildbezug::Bildbezug>>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Detailkorrektur {
+    index: usize,
+    name: String,
+    wert: serde_json::Map<String, Value>,
+    quelle: String,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Aenderung {
+    ids: Vec<String>,
+    wert: serde_json::Map<String, Value>,
+    beleg: String,
+    #[serde(default)]
+    annahme: bool,
+}
+
+fn aendere<T: Serialize + serde::de::DeserializeOwned>(
+    t: &mut T,
+    a: &Aenderung,
+    id: &str,
+) -> Result<(), String> {
+    let mut v = serde_json::to_value(&*t).map_err(|e| e.to_string())?;
+    for (feld, wert) in &a.wert {
+        if !matches!(
+            feld.as_str(),
+            "dicke"
+                | "hoehe"
+                | "ebene"
+                | "a"
+                | "b"
+                | "art"
+                | "ab"
+                | "breite"
+                | "bruestung"
+                | "anschlag"
+                | "oeffnungen"
+        ) {
+            return Err(format!("{id} · {feld} ist kein änderbares Bauteilfeld."));
+        }
+        v[feld] = wert.clone();
+    }
+    let zusatz = if a.annahme {
+        format!("Annahme · {}", a.beleg)
+    } else {
+        a.beleg.clone()
+    };
+    if a.annahme {
+        if let Some(o) = v["offen"].as_array_mut() {
+            o.push(Value::String(zusatz.clone()));
+        }
+    }
+    let s = v["quelle"].as_str().unwrap_or_default();
+    v["quelle"] = Value::String(if s.is_empty() {
+        zusatz
+    } else {
+        format!("{s} · {zusatz}")
+    });
+    *t = serde_json::from_value(v).map_err(|e| format!("{id} · {e}"))?;
+    Ok(())
+}
+pub(super) fn umbau(m: &mut Modell, v: &Value) -> Result<(), String> {
+    let t: Umbau = serde_json::from_value(v.clone()).map_err(|e| format!("Umbau · {e}"))?;
+    if let Some(e) = t.einpassen {
+        e.anwenden(m)?;
+    }
+    if let Some(ref index) = t.umhaengen {
+        let ebenen = t
+            .ebenen
+            .as_ref()
+            .ok_or("Bitte die neuen Zielebenen mitgeben.")?;
+        if index.len() != m.ebenen.len() || index.iter().any(|i| *i >= ebenen.len()) {
+            return Err("Für jede bisherige Ebene genau eine gültige Zielebene angeben.".into());
+        }
+        for w in &mut m.waende {
+            w.ebene = index[w.ebene];
+        }
+        for r in &mut m.raeume {
+            r.ebene = index[r.ebene];
+        }
+        for f in &mut m.flaechen {
+            f.ebene = index[f.ebene];
+        }
+        for d in &mut m.teilgeschosse {
+            d.ebene = index[d.ebene];
+        }
+        for b in &mut m.bildbezuege {
+            b.ebene = index[b.ebene];
+        }
+        if let Some(a) = &mut m.ausbau {
+            for d in &mut a.details {
+                if let Some(k) = d.ebene {
+                    d.ebene = Some(index[k]);
+                }
+            }
+        }
+        if t.treppen.is_none() {
+            for s in &mut m.treppen {
+                if index[s.ebene] + 1 != index[s.ebene + 1] {
+                    return Err("Treppen nach der Änderung der Ebenen neu zuordnen.".into());
+                }
+                s.ebene = index[s.ebene];
+            }
+        }
+    } else if t.ebenen.as_ref().is_some_and(|e| e.len() != m.ebenen.len()) {
+        return Err("Geänderte Ebenenzahl benötigt eine Zuordnung der alten Ebenen.".into());
+    }
+    if let Some(x) = t.name {
+        m.name = x;
+    }
+    if let Some(x) = t.ebenen {
+        m.ebenen = x;
+    }
+    if let Some(x) = t.treppen {
+        m.treppen = x;
+    }
+    if let Some(x) = t.teilgeschosse {
+        m.teilgeschosse = x;
+    }
+    if let Some(x) = t.decke {
+        m.decke = Some(x);
+    }
+    if let Some(x) = t.daecher {
+        m.daecher = x;
+    }
+    if let Some(x) = t.flaechen {
+        m.flaechen = x;
+    }
+    if let Some(x) = t.raeume {
+        m.raeume = x;
+    }
+    let mut schon = BTreeSet::new();
+    for (typ, ids) in t.raumarten {
+        for id in ids {
+            if !schon.insert(id) {
+                return Err("Mehrdeutige Zuordnung der Beschriftung.".into());
+            }
+            m.raeume
+                .get_mut(id)
+                .ok_or("Beschriftung nicht gefunden.")?
+                .art = typ.clone();
+        }
+    }
+    if let Some(x) = t.ausbau {
+        m.ausbau = Some(x);
+    }
+    if !t.details_aendern.is_empty()
+        || !t.details_neu.is_empty()
+        || !t.dachdetails.is_empty()
+        || t.blick.is_some()
+    {
+        let a = m.ausbau.get_or_insert_with(Default::default);
+        let mut bearbeitet = BTreeSet::new();
+        for k in t.details_aendern {
+            let d = a
+                .details
+                .get_mut(k.index)
+                .ok_or("Darstellungsdetail nicht gefunden.")?;
+            if !bearbeitet.insert(k.index)
+                || d.name != k.name
+                || k.quelle.trim().is_empty()
+                || k.wert.is_empty()
+            {
+                return Err(format!(
+                    "Detail {} · Kennung, Name, Beleg oder Änderungswerte prüfen.",
+                    k.index
+                ));
+            }
+            let mut j = serde_json::to_value(&*d).map_err(|e| e.to_string())?;
+            for (feld, wert) in k.wert {
+                j[feld] = wert;
+            }
+            j["quelle"] = Value::String(k.quelle);
+            *d = serde_json::from_value(j).map_err(|e| format!("Detail {} · {e}", k.index))?;
+        }
+        a.details.extend(t.details_neu);
+        for ix in t.dachdetails {
+            a.details
+                .get_mut(ix)
+                .ok_or("Dachdetail nicht gefunden.")?
+                .dach = true;
+        }
+        if t.blick.is_some() {
+            a.blick = t.blick;
+        }
+    }
+    if let Some(x) = t.lage {
+        m.lage = Some(x);
+    }
+    if let Some(x) = t.bildbezuege {
+        m.bildbezuege = x;
+    }
+    m.hinweise.extend(t.hinweise);
+    let mut n = 0;
+    for a in &t.aendern {
+        n += a.ids.len();
+        if n > 30000 || a.ids.is_empty() || a.beleg.trim().is_empty() || a.wert.is_empty() {
+            return Err("Jede Bauteiländerung braucht IDs, Werte und einen Beleg.".into());
+        }
+        let mut gesehen = BTreeSet::new();
+        for id in &a.ids {
+            if !gesehen.insert(id) {
+                return Err(format!("Doppelte Zuordnung in der Gruppe · {id}"));
+            }
+            if let Some(w) = m.waende.iter_mut().find(|w| &w.id == id) {
+                aendere(w, a, id)?;
+            } else if let Some(o) = m
+                .waende
+                .iter_mut()
+                .flat_map(|w| &mut w.oeffnungen)
+                .find(|o| &o.id == id)
+            {
+                aendere(o, a, id)?;
+            } else {
+                return Err(format!("Kein Bauteil mit der Kennung {id}."));
+            }
+        }
+    }
+    m.vorschlagskonturen();
+    Ok(())
+}

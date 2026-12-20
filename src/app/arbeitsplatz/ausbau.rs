@@ -1,0 +1,251 @@
+use super::*;
+use crate::atelier::ausbau::{rgb, Detail, Gruppe, Ort3};
+
+fn farbe(ui: &mut Ui, name: &str, s: &mut String) {
+    ui.label(txt(name));
+    ui.horizontal(|ui| {
+        let mut c = rgb(s).unwrap_or([205, 205, 205]);
+        if ui.color_edit_button_srgb(&mut c).changed() {
+            *s = format!("#{:02X}{:02X}{:02X}", c[0], c[1], c[2]);
+        }
+        if s.is_empty() {
+            ui.label(txt("Standard"));
+        } else {
+            ui.label(txt(s.as_str()));
+            if ui
+                .small_button("×")
+                .on_hover_text("Standardfarbe")
+                .clicked()
+            {
+                s.clear();
+            }
+        }
+    });
+    ui.end_row();
+}
+fn vektor(ui: &mut Ui, v: &mut Ort3) {
+    ui.horizontal(|ui| {
+        for k in v {
+            ui.add(DragValue::new(k).speed(0.005).max_decimals(4));
+        }
+    });
+}
+fn liste(ui: &mut Ui, p: &mut Vec<Ort3>) {
+    let mut raus = None;
+    for (i, p) in p.iter_mut().enumerate() {
+        ui.push_id(i, |ui| {
+            ui.horizontal(|ui| {
+                vektor(ui, p);
+                if ui.small_button("×").clicked() {
+                    raus = Some(i);
+                }
+            });
+        });
+    }
+    if let Some(i) = raus {
+        p.remove(i);
+    }
+    if ui.button("+ Koordinate").clicked() {
+        p.push(*p.last().unwrap_or(&[0.; 3]));
+    }
+}
+fn zeige_detail(ui: &mut Ui, d: &mut Detail, namen: &[String]) {
+    namefeld(ui, "Name", &mut d.name);
+    ui.checkbox(&mut d.verdeckt, "Ausblenden");
+    ui.checkbox(&mut d.dach, "Mit dem Dach ausblenden");
+    ComboBox::from_id_salt("typ")
+        .selected_text(if d.art.is_empty() {
+            "Typ wählen"
+        } else {
+            &d.art
+        })
+        .show_ui(ui, |ui| {
+            for typ in [
+                "Quader",
+                "Platte",
+                "Fläche",
+                "Stab",
+                "Rohr",
+                "Brüstung",
+                "Geländer",
+                "Glasgeländer",
+                "Holzgeländer",
+                "Handlauf",
+            ] {
+                ui.selectable_value(&mut d.art, typ.into(), typ);
+            }
+        });
+    ComboBox::from_id_salt("ebenenliste")
+        .selected_text(
+            d.ebene
+                .and_then(|k| namen.get(k))
+                .map_or("Gesamtmodell", String::as_str),
+        )
+        .show_ui(ui, |ui| {
+            ui.selectable_value(&mut d.ebene, None, "Gesamtmodell");
+            for (k, name) in namen.iter().enumerate() {
+                ui.selectable_value(&mut d.ebene, Some(k), name);
+            }
+        });
+    Grid::new("masse").show(ui, |ui| {
+        farbe(ui, "Farbe", &mut d.farbe);
+        if !matches!(d.art.as_str(), "Quader" | "Fläche") {
+            zahlfeld(ui, "Höhe", &mut d.hoehe);
+            if d.art != "Platte" {
+                zahlfeld(ui, "Breite", &mut d.breite);
+            }
+            if d.art.ends_with("geländer") || d.art == "Geländer" {
+                zahlfeld(ui, "Stababstand", &mut d.abstand);
+            }
+        }
+    });
+    ui.label(txt("Koordinaten · X / Y / Z"));
+    ui.push_id("punkte", |ui| liste(ui, &mut d.punkte));
+    ui.collapsing(
+        format!("Wiederholen · {} Versätze", d.versatz.len()),
+        |ui| liste(ui, &mut d.versatz),
+    );
+    ui.label(txt("Beleg und Annahmen"));
+    ui.add(TextEdit::multiline(&mut d.quelle).desired_width(ui.available_width()));
+}
+fn zeige_gruppe(ui: &mut Ui, g: &mut Gruppe) {
+    ui.label(txt(g.ids.join(", ")));
+    Grid::new("farbe").show(ui, |ui| {
+        farbe(ui, "Grundfarbe", &mut g.farbe);
+        farbe(ui, "Rahmen", &mut g.rahmen);
+        farbe(ui, "Läden", &mut g.laeden);
+        feld(ui, "Sichttiefe", &mut g.tiefe);
+    });
+    ComboBox::from_id_salt("gruppe")
+        .selected_text(if g.art.is_empty() {
+            "Ursprünglicher Typ"
+        } else {
+            &g.art
+        })
+        .show_ui(ui, |ui| {
+            ui.selectable_value(&mut g.art, String::new(), "Ursprünglicher Typ");
+            for t in ["Fenster", "Tür", "Tor", "Glas", "Lamellen", "Offen", "Putz"] {
+                ui.selectable_value(&mut g.art, t.into(), t);
+            }
+        });
+    let mut n = g.felder.unwrap_or_default();
+    if ui
+        .add(Slider::new(&mut n, 0..=16).text("Felder · 0 automatisch"))
+        .changed()
+    {
+        g.felder = (n != 0).then_some(n);
+    }
+    for (s, opt) in [("Oberlicht", &mut g.oberlicht), ("Fasche", &mut g.band)] {
+        ui.horizontal(|ui| {
+            ui.label(txt(s));
+            for (k, text) in [(None, "Auto"), (Some(true), "Ja"), (Some(false), "Nein")] {
+                ui.selectable_value(opt, k, text);
+            }
+        });
+    }
+    ui.label(txt(g.quelle.as_str()));
+}
+
+pub(super) fn inhalt(ui: &mut Ui, m: &mut Modell, b: &mut Blatt) {
+    if m.ausbau.is_none() && ui.button("+ Darstellungsdetails").clicked() {
+        m.ausbau = Some(Default::default());
+    }
+    let Some(a) = &mut m.ausbau else {
+        return;
+    };
+    let namen = m.ebenen.iter().map(|e| e.name.clone()).collect::<Vec<_>>();
+    ui.collapsing("Farben und Gebäudehülle", |ui| {
+        ui.label(txt(
+            "Darstellungsannahmen bleiben getrennt von übernommenen Maßen.",
+        ));
+        ui.label(txt(&a.befund));
+        Grid::new("stil").striped(true).show(ui, |ui| {
+            for (s, f) in [
+                ("Wand", &mut a.putz),
+                ("Dach", &mut a.dach),
+                ("Sockel", &mut a.sockel),
+                ("Rahmen", &mut a.rahmen),
+                ("Türen", &mut a.holz),
+                ("Verglasung", &mut a.glas),
+                ("Metall", &mut a.metall),
+                ("Platten", &mut a.decke),
+                ("Gelände", &mut a.boden),
+            ] {
+                farbe(ui, s, f);
+            }
+            feld(ui, "Gelände Z", &mut a.horizont);
+        });
+        if ui.button("Aktuellen Blick merken").clicked() {
+            a.blick = Some([
+                b.drehung.to_degrees().rem_euclid(360.) as f64,
+                b.blick.to_degrees() as f64,
+            ]);
+        }
+        for (k, g) in a.gruppen.iter_mut().enumerate() {
+            ui.push_id(k, |ui| {
+                ui.collapsing(
+                    format!(
+                        "Gruppe {} · {}",
+                        k + 1,
+                        g.ids.first().map_or("", String::as_str)
+                    ),
+                    |ui| zeige_gruppe(ui, g),
+                );
+            });
+        }
+    });
+    ui.label(bold(format!("Details in 3D · {}", a.details.len()), 13.));
+    ComboBox::from_id_salt("bauteile")
+        .width(ui.available_width())
+        .selected_text(
+            b.detail
+                .and_then(|k| a.details.get(k))
+                .map_or("Detail auswählen", |d| d.name.as_str()),
+        )
+        .show_ui(ui, |ui| {
+            ui.selectable_value(&mut b.detail, None, "Keine Auswahl");
+            for (k, d) in a.details.iter().enumerate() {
+                ui.selectable_value(&mut b.detail, Some(k), &d.name);
+            }
+        });
+    if let Some(k) = b.detail.filter(|k| *k < a.details.len()) {
+        ui.push_id(("erweitert", k), |ui| {
+            zeige_detail(ui, &mut a.details[k], &namen);
+            let id = ui.id().with("delta");
+            let mut delta = ui.data_mut(|d| d.get_temp::<Ort3>(id)).unwrap_or_default();
+            ui.label(txt("Gesamtversatz · X / Y / Z"));
+            vektor(ui, &mut delta);
+            ui.horizontal(|ui| {
+                if ui.button("Verschieben").clicked() {
+                    a.details[k].verschiebe(delta);
+                    delta = [0.; 3];
+                }
+                if ui.button("Kopieren").clicked() {
+                    let mut neu = a.details[k].clone();
+                    neu.verschiebe(delta);
+                    neu.name.push_str(" · Kopie");
+                    a.details.push(neu);
+                    b.detail = Some(a.details.len() - 1);
+                    delta = [0.; 3];
+                }
+                if ui.button("Löschen").clicked() {
+                    a.details.remove(k);
+                    b.detail = None;
+                }
+            });
+            ui.data_mut(|d| d.insert_temp(id, delta));
+        });
+    }
+    ui.collapsing("+ Neues Detail", |ui| {
+        let id = ui.id().with("neu");
+        let mut d = ui
+            .data_mut(|d| d.get_temp::<Detail>(id))
+            .unwrap_or_default();
+        zeige_detail(ui, &mut d, &namen);
+        ui.data_mut(|v| v.insert_temp(id, d.clone()));
+        if ui.button("Einsetzen").clicked() {
+            b.detail = Some(a.details.len());
+            a.details.push(d);
+        }
+    });
+}

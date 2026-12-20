@@ -2,6 +2,7 @@
 mod ansicht;
 mod anzeige;
 mod app;
+mod atelier;
 mod auswertung;
 mod design;
 mod entwurf;
@@ -18,13 +19,99 @@ use std::{path::PathBuf, sync::atomic::AtomicBool};
 fn main() -> Result<(), String> {
     let mut args = std::env::args_os().skip(1);
     let mut pfad = None;
+    let mut sicht = atelier::zeichnung::Sicht::Grundriss;
+    let mut ebene = None;
+    let mut lage = false;
+    let mut dachvergleich = false;
+    let mut relief = None;
+    let mut perspektive = false;
+    let mut osm = false;
+    let mut zweite = None;
+    let mut oeffnungsbericht = None;
+    let mut paare = Vec::new();
+    let mut radius = 1.;
+    let mut panel = true;
+    let mut original = None;
+    let mut unterlage = false;
     let mut pruefen = false;
+    let mut beispiel = false;
     let mut grat = false;
     let mut bild = None;
     let mut size = [1440., 900.];
     while let Some(a) = args.next() {
         match a.to_str() {
+            Some(
+                op @ ("--astra" | "--aufnahme" | "--entwurf" | "--plan-entwurf" | "--ort"
+                | "--bild" | "--perspektivbild" | "--glb" | "--bericht"),
+            ) => {
+                let src = PathBuf::from(args.next().ok_or("Eingabedatei fehlt.")?);
+                let out = PathBuf::from(args.next().ok_or("Ausgabedatei fehlt.")?);
+                let basis = args.next().map(PathBuf::from);
+                if (op != "--astra" && basis.is_some()) || args.next().is_some() {
+                    return Err("Unerwartete weitere Eingabe.".into());
+                }
+                if matches!(op, "--bild" | "--perspektivbild" | "--glb") {
+                    return atelier::raum::ausgabe::dateilauf(op, &src, &out);
+                }
+                return atelier::astra::dateilauf(op, &src, &out, basis.as_deref());
+            }
+            Some("--3d") => sicht = atelier::zeichnung::Sicht::Raum,
+            Some("--perspektive") => perspektive = true,
+            Some("--lage") => lage = true,
+            Some("--dachvergleich") => dachvergleich = true,
+            Some("--gelaende") => relief = Some(false),
+            Some("--oberflaeche") => relief = Some(true),
+            Some("--osm") => osm = true,
+            Some("--gegen") => {
+                zweite = Some(PathBuf::from(
+                    args.next().ok_or("Datei zum Vergleich angeben.")?,
+                ))
+            }
+            Some("--oeffnungsbericht") => {
+                oeffnungsbericht = Some(PathBuf::from(
+                    args.next()
+                        .ok_or("Dateiname zum Öffnungsvergleich fehlt.")?,
+                ));
+            }
+            Some("--paare") => {
+                let liste = args.next().ok_or("Geschosspaare angeben.")?;
+                for p in liste.to_str().ok_or("Geschosspaare prüfen.")?.split(',') {
+                    let (l, r) = p
+                        .split_once('/')
+                        .ok_or("Geschosspaare wie 0/0,1/1 angeben.")?;
+                    paare.push([
+                        l.parse::<usize>()
+                            .map_err(|_| "Linke Ebene ab 0 angeben.")?,
+                        r.parse::<usize>()
+                            .map_err(|_| "Rechte Ebene ab 0 angeben.")?,
+                    ]);
+                }
+            }
+            Some("--radius") => {
+                radius = args
+                    .next()
+                    .and_then(|v| v.to_str()?.replace(',', ".").parse::<f64>().ok())
+                    .ok_or("Suchradius in Metern angeben.")?;
+            }
+            Some("--ebene") => {
+                ebene = Some(
+                    args.next()
+                        .and_then(|a| a.to_str()?.parse::<usize>().ok())
+                        .ok_or("Ebene ab 0 angeben.")?,
+                )
+            }
+            Some("--blatt") => panel = false,
+            Some("--original") => {
+                original = Some(
+                    args.next()
+                        .and_then(|a| a.to_str()?.parse::<usize>().ok())
+                        .filter(|n| *n > 0)
+                        .ok_or("Bildnummer ab 1 angeben.")?,
+                )
+            }
+            Some("--unterlage") => unterlage = true,
             Some("--check") => pruefen = true,
+            Some("--beispiel") => beispiel = true,
             Some("--grat") => grat = true,
             Some("--capture") => {
                 bild = Some(PathBuf::from(
@@ -45,25 +132,50 @@ fn main() -> Result<(), String> {
                 size = [w as f32, h as f32]
             }
             Some("--help" | "-h") => {
-                println!("{} [Projekt.kplan] [--check] [--grat] [--size 1440x900] [--capture Ausgabe.png]",profil::NAME);
+                println!("{} [Projekt.kplan | Aufmaß.survey.json] [--3d | --perspektive] [--ebene 0] [--blatt] [--check] [--grat] [--size 1440x900] [--capture Ausgabe.png]\n[--lage] [--dachvergleich] [--osm] [--gelaende | --oberflaeche] [--original N] [--unterlage] [--gegen Zweites.survey.json] [--oeffnungsbericht Vergleich.json --paare 0/0,1/1 --radius 1.0]\n--astra Auftrag.json Vorschlag.json [Aufmaß.survey.json]\n--ort Auftrag.json Kartendaten.json\n--aufnahme Auftrag.json Registrierung.json\n--entwurf Vorschlag.json Aufmaß.survey.json\n--plan-entwurf Aufmaß.survey.json Zeichnung.json\n--bild Aufmaß.survey.json Bild.png\n--perspektivbild Aufmaß.survey.json Perspektive.png\n--glb Aufmaß.survey.json Modell.glb\n--bericht Aufmaß.survey.json Prüfung.json",profil::NAME);
                 return Ok(());
             }
             _ if pfad.is_none()
-                && PathBuf::from(&a)
-                    .extension()
-                    .is_some_and(|s| s.eq_ignore_ascii_case("kplan")) =>
+                && PathBuf::from(&a).extension().is_some_and(|s| {
+                    s.eq_ignore_ascii_case("kplan") || s.eq_ignore_ascii_case("json")
+                }) =>
             {
                 pfad = Some(PathBuf::from(a))
             }
             _ => return Err("Unbekannter Parameter. --help zeigt die Optionen.".into()),
         }
     }
+    let mut stand = None;
+    let mut dateiname = None;
     let quelle = if let Some(datei) = pfad {
-        plan::Plan::oeffnen(&datei, &AtomicBool::new(false))?
-    } else {
+        if datei
+            .extension()
+            .is_some_and(|s| s.eq_ignore_ascii_case("json"))
+        {
+            let (quelle, s) = entwurf::eigen(&datei)?
+                .ok_or("Entwurf zuerst mit zugehöriger PLAN-Quelle öffnen.")?;
+            stand = Some(s);
+            dateiname = Some(datei);
+            quelle
+        } else {
+            plan::Plan::oeffnen(&datei, &AtomicBool::new(false))?
+        }
+    } else if beispiel || pruefen {
         plan::Plan::beispiel()
+    } else {
+        let m = atelier::Modell::neu();
+        let p = m.plan();
+        let mut s = entwurf::Stand::default();
+        s.fach.sichten(std::iter::empty());
+        s.modell = Some(m);
+        stand = Some(s);
+        p
     };
     if pruefen {
+        if let Some(m) = stand.as_ref().and_then(|s| s.modell.as_ref()) {
+            println!("{}", m.uebersicht());
+            return Ok(());
+        }
         let d = fach::Fach::default();
         if !d.gueltig() || !d.vorschlag().gueltig() {
             return Err("Fachbeispiel ungültig.".into());
@@ -74,6 +186,31 @@ fn main() -> Result<(), String> {
             "summary":(!quelle.bezug.beispiel).then(||serde_json::json!({"columns":auswertung::SPALTEN,"levels":auswertung::gruppieren(&quelle),"elevationsM":quelle.hoehen.geschosse.iter().map(|g|g.z).collect::<Vec<_>>(),"stairOpenings":quelle.hoehen.geschosse.iter().map(|g|g.holes.len()).collect::<Vec<_>>(),"levelIssue":quelle.hoehen.zuordnung})),"hint":fach::pruefe(&quelle),"preview":quelle.bezug.beispiel.then(||d.empfehlung())})
         );
         return Ok(());
+    }
+    let vergleich = if let Some(datei) = zweite {
+        if stand.is_none() {
+            return Err("Zum Vergleich zuerst ein eigenes Aufmaß öffnen.".into());
+        }
+        Some(
+            entwurf::eigen(&datei)?
+                .and_then(|(_, s)| s.modell)
+                .ok_or("Zweites SURVEY-Modell wählen.")?,
+        )
+    } else {
+        None
+    };
+    if let Some(p) = oeffnungsbericht {
+        let links = stand
+            .as_ref()
+            .and_then(|s| s.modell.as_ref())
+            .ok_or("Linken SURVEY-Entwurf angeben.")?;
+        let rechts = vergleich
+            .as_ref()
+            .ok_or("Rechten SURVEY-Entwurf nach --gegen angeben.")?;
+        return atelier::abgleich::speichern(links, rechts, &paare, radius, &p);
+    }
+    if !paare.is_empty() || radius != 1. {
+        return Err("Für einen Dateivergleich --oeffnungsbericht angeben.".into());
     }
     let capture = bild.is_some();
     let mut viewport = egui::ViewportBuilder::default()
@@ -103,7 +240,25 @@ fn main() -> Result<(), String> {
             if capture {
                 cc.egui_ctx.set_pixels_per_point(1.)
             }
-            Ok(Box::new(app::App::neu(&cc.egui_ctx, quelle, grat, bild)))
+            let mut app = app::App::neu(&cc.egui_ctx, quelle, grat, bild);
+            app.dateiname = dateiname;
+            app.startansicht(stand, sicht, ebene, panel);
+            if perspektive {
+                app.perspektive_zeigen();
+            }
+            if let Some(n) = original {
+                app.original(n, unterlage);
+            }
+            if lage || dachvergleich || osm {
+                app.lage_zeigen(dachvergleich, osm);
+            }
+            if let Some(o) = relief {
+                app.relief_zeigen(o);
+            }
+            if let Some(m) = vergleich {
+                app.vergleichen(m);
+            }
+            Ok(Box::new(app))
         }),
     )
     .map_err(|e| e.to_string())

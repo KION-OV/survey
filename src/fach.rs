@@ -60,8 +60,8 @@ impl Fach {
         self.anzahl.iter().all(|n| *n <= 1000000)
             && self.weitere <= 1000000
             && (0..=100).contains(&self.toleranz)
-            && (1..=200000).contains(&self.kontrolle)
-            && (1..=200000).contains(&self.modell)
+            && ((self.lokal && self.kontrolle == 0 && self.modell == 0)
+                || (1..=200000).contains(&self.kontrolle) && (1..=200000).contains(&self.modell))
             && (0..3).all(|i| !self.aktiv[i] || self.anzahl[i] > 0)
             && (!self.auftrag || !self.quellen().is_empty())
     }
@@ -102,6 +102,9 @@ impl Fach {
         self.weitere = rest;
         self.aktiv = n.map(|n| n > 0);
         self.lokal = true;
+        self.kontrolle = 0;
+        self.modell = 0;
+        self.toleranz = 0;
         self.auftrag = false;
     }
     fn quellen(&self) -> String {
