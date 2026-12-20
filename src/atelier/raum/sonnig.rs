@@ -69,19 +69,43 @@ struct Sonnenkarte {
     kamera: Kamera,
     n: usize,
     d: Vec<f32>,
+    direkt: bool,
 }
 impl Sonnenkarte {
     fn neu(s: &Szene, n: usize) -> Self {
-        let az = s.sin.atan2(s.cos) - 0.925;
+        let direkt = s.sonne.as_ref().is_none_or(|v| v.direkt());
+        let (az, hoehe) = s
+            .sonne
+            .as_ref()
+            .map_or((s.sin.atan2(s.cos) - 0.925, 0.847f32), |v| {
+                let [x, y, _] = v.strahl;
+                (x.atan2(y) as f32, v.hoehe_grad.to_radians() as f32)
+            });
         let (sin, cos) = az.sin_cos();
-        let (e, b) = (0.847f32).sin_cos();
+        let (e, b) = hoehe.sin_cos();
         let mut kamera = Kamera::neu(sin, cos, e, b);
+        if !direkt {
+            return Self {
+                kamera,
+                n,
+                d: vec![],
+                direkt,
+            };
+        }
         let mut r = Rect::NOTHING;
         for t in &s.dreiecke {
+            if s.freistellen
+                && (relief::umgebung::BODEN..relief::umgebung::BODEN + 1024).contains(&t.id)
+            {
+                continue;
+            }
             for p in t.welt {
                 let [x, y, _] = kamera.proj(p);
                 r.extend_with(pos2(x, y));
             }
+        }
+        if s.freistellen && r.is_positive() {
+            r = r.expand(r.width().max(r.height()) * 0.4);
         }
         let skala = (n as f32 - 36.) / r.width().max(r.height()).max(0.001);
         kamera.skala = skala;
@@ -92,6 +116,12 @@ impl Sonnenkarte {
         ];
         let mut d = vec![f32::NEG_INFINITY; n * n];
         for t in &s.dreiecke {
+            if s.sonne.is_some()
+                && (DETAIL..relief::umgebung::BODEN).contains(&t.id)
+                && matches!(t.material, Material::Glas)
+            {
+                continue;
+            }
             füllen(
                 |i, z| d[i] = d[i].max(z),
                 t.welt.map(|p| kamera.proj(p)),
@@ -99,10 +129,15 @@ impl Sonnenkarte {
                 n,
             );
         }
-        Self { kamera, n, d }
+        Self {
+            kamera,
+            n,
+            d,
+            direkt,
+        }
     }
-    fn schatten(&self, p: V, empfaenger: V) -> f32 {
-        if empfaenger[2] < 0.035 {
+    fn schatten(&self, p: V, empfaenger: V, raster: bool) -> f32 {
+        if !self.direkt || empfaenger[2] < 0.001 {
             return 0.;
         }
         let [x, y, z] = self.kamera.proj(p);
@@ -113,6 +148,14 @@ impl Sonnenkarte {
         // Texelzentrum. Auch flache Dächer verschatten sich so nicht selbst.
         let dz_u = -empfaenger[0] / empfaenger[2];
         let dz_v = -empfaenger[1] / empfaenger[2];
+        // An der Grenze zweier geneigter Rasterzellen wird die Tangentialebene
+        // unzuverlässig. Kleine Differenzen im Filterkern nur bei der
+        // Darstellung des DGM/DOM abfedern. Die Strahlprüfung bleibt exakt.
+        let toleranz = if raster {
+            0.18 + (0.055 * self.kamera.skala).min(1.0)
+        } else {
+            0.18
+        };
         let mut frei = 0.;
         let mut sum = 0.;
         let radius = if self.d[y as usize * self.n + x as usize] - z > 18. {
@@ -133,7 +176,7 @@ impl Sonnenkarte {
                 }
                 let h = self.d[v as usize * self.n + u as usize];
                 sum += f;
-                if h <= z + dz_u * dx + dz_v * dy + 0.18 {
+                if h <= z + dz_u * dx + dz_v * dy + toleranz {
                     frei += f;
                 }
             }
@@ -241,6 +284,10 @@ pub(super) fn zeichnen(
             richtung: kreuz(k, n),
             first: k,
         });
+        if s.freistellen && (relief::umgebung::REST..relief::umgebung::REST + 1024).contains(&t.id)
+        {
+            continue;
+        }
         min_z = min_z.min(a[2]).min(b[2]).min(c[2]);
         füllen(
             |i, d| {
@@ -303,7 +350,7 @@ pub(super) fn zeichnen(
                 (boden * sc + s.b * dy) / s.e.max(0.03)
             };
             let world = cam.welt(x, y, z, s.linse);
-            let direct = sonne.schatten(world, bodenlicht);
+            let direct = sonne.schatten(world, bodenlicht, false);
             let ao = abschattung(&tiefe, w, i, richtung, z, &striche);
             let v = 1. - y / h as f32;
             let haze = (v.powi(3) * 0.46).max(
@@ -326,7 +373,13 @@ pub(super) fn zeichnen(
         index[i] = t.id;
         let z = tiefe[i];
         let pos = cam.welt(x, y, z, s.linse);
-        let sh = sonne.schatten(pos, l.sonne);
+        let umfeld = (relief::umgebung::BODEN..relief::umgebung::BODEN + 1024).contains(&t.id);
+        let gelaende = t.id == relief::umgebung::BODEN;
+        let sh = sonne.schatten(
+            pos,
+            l.sonne,
+            gelaende || (umfeld && t.material == Material::Dach),
+        );
         let ao = abschattung(&tiefe, w, i, l.normal, z, &striche);
         let u = l.oben;
         let direct = l.sonne[2].max(0.) * sh;
@@ -344,7 +397,7 @@ pub(super) fn zeichnen(
             Material::Holz => {
                 d += ((pos[0] + pos[1]) * 1600. / einheit).sin() * 2.2;
             }
-            Material::Dach if l.oben > 0.2 && l.oben < 0.999 => {
+            Material::Dach if !umfeld && l.oben > 0.2 && l.oben < 0.999 => {
                 let k = (dot(pos, l.richtung) / einheit * 58.).rem_euclid(1.);
                 let u = dot(pos, l.first) / einheit * 86.;
                 f *= 0.996 + 0.032 * (u * std::f32::consts::TAU).cos()
@@ -354,6 +407,20 @@ pub(super) fn zeichnen(
                 d += direct * 4.;
             }
             _ => {}
+        }
+        if s.sonne.is_some() {
+            // Mehr Kontrast für den Verlauf der Schattengrenze.
+            if gelaende {
+                // Den Charakter eines Geländemodells beibehalten, ohne dass
+                // jede kleine Neigungsänderung die Silhouette unterbricht.
+                let flach = (u.clamp(0., 1.) * 2. - 1.).max(0.);
+                f = (0.855 + 0.044 * u + 0.090 * direct.sqrt()) * (ao + (1. - ao) * 0.45 * flach);
+            }
+            f *= if !sonne.direkt {
+                0.79
+            } else {
+                0.83 + 0.24 * sh
+            };
         }
         *c = farbton(q, f, d, 0.60 - direct);
     }

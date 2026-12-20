@@ -5,6 +5,47 @@ use serde::{Deserialize, Serialize};
 
 pub type Ort3 = [f64; 3];
 
+pub const SCHUTZARTEN: [&str; 7] = [
+    "Rollladen",
+    "Jalousie",
+    "Fensterladen",
+    "Markise",
+    "Sonnensegel",
+    "Sonnenschirm",
+    "Screen",
+];
+
+/// Beschreibt nur das bewegliche Bauteil. Feste Kästen, Schienen und
+/// Befestigungen bleiben in beiden Sonnenstudien im Modell.
+#[derive(Default, Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Sonnenschutz {
+    pub art: String,
+    pub beleg: String,
+    pub bilder: Vec<usize>,
+}
+
+impl Modell {
+    pub fn schutzteile(&self) -> impl Iterator<Item = (usize, &Detail, &Sonnenschutz)> {
+        self.ausbau
+            .iter()
+            .flat_map(|a| &a.details)
+            .enumerate()
+            .filter_map(|(i, d)| Some((i, d, d.sonnenschutz.as_ref()?)))
+    }
+
+    pub fn schutzbericht(&self) -> Vec<serde_json::Value> {
+        self.schutzteile()
+            .map(|(i, d, z)| {
+                serde_json::json!({
+                    "index":i,"name":d.name,"art":z.art,"beleg":z.beleg,"bilder":z.bilder,
+                    "versteckt":d.verdeckt,"anzahl":1+d.versatz.len()
+                })
+            })
+            .collect()
+    }
+}
+
 #[derive(Default, Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default, deny_unknown_fields)]
 pub struct Ausbau {
@@ -44,6 +85,8 @@ pub struct Gruppe {
 #[derive(Default, Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default, deny_unknown_fields)]
 pub struct Detail {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sonnenschutz: Option<Sonnenschutz>,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub staffel: String,
     #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
@@ -130,8 +173,22 @@ impl Ausbau {
                 ));
             }
         }
+        let n = super::bildbezug::bildfolge(&m.quellen).len();
         let mut gewicht = 0;
         for d in &self.details {
+            if let Some(z) = &d.sonnenschutz {
+                let mut bilder = std::collections::BTreeSet::new();
+                if d.dach
+                    || !SCHUTZARTEN.contains(&z.art.as_str())
+                    || z.beleg.trim().is_empty()
+                    || z.beleg.len() > 4096
+                    || z.bilder
+                        .iter()
+                        .any(|&i| i == 0 || i > n || !bilder.insert(i))
+                {
+                    return Err(format!("{} · Beweglichen Sonnenschutz mit Art, Beleg und gültigen Bildnummern prüfen. Dachdetails bleiben fest.",d.name));
+                }
+            }
             let voll = match d.art.as_str() {
                 "Quader" => {
                     d.punkte.len() == 2

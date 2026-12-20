@@ -60,6 +60,9 @@ impl Szene {
     pub(super) fn kamera(sin: f32, cos: f32, e: f32, b: f32) -> Self {
         Self {
             linse: None,
+            sonne: None,
+            freistellen: false,
+            umfeld: Default::default(),
             sin,
             cos,
             e,
@@ -398,7 +401,7 @@ impl Szene {
                     id,
                 );
             }
-            if s > 0. {
+            if s > 0. && typ == "Fenster" {
                 self.material = Material::Stein;
                 self.prism(
                     block(

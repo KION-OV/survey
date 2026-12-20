@@ -47,6 +47,8 @@ struct Umbau {
     oeffnungen_neu: Vec<Ergaenzung>,
     gruppen_neu: Vec<ausbau::Gruppe>,
     oeffnungsarten: Vec<Artvorschlag>,
+    fenster: Vec<fenster::Vorschlag>,
+    sonnenschutz: Option<Vec<Schutzgruppe>>,
     zurueckstellen: Option<alternative::Vorschlag>,
     staffeln: Vec<staffel::Auswahl>,
     wandfugen: Vec<fuge::Fuge>,
@@ -54,6 +56,14 @@ struct Umbau {
     umsetzen: Vec<zuordnung::Wechsel>,
     hinweise: Vec<String>,
     bildbezuege: Option<Vec<bildbezug::Bildbezug>>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Schutzgruppe {
+    details: Vec<usize>,
+    art: String,
+    beleg: String,
+    bilder: Vec<usize>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -235,6 +245,53 @@ fn aendere<T: Serialize + serde::de::DeserializeOwned>(
 }
 pub(super) fn umbau(m: &mut Modell, v: &Value) -> Result<(), String> {
     let t: Umbau = serde_json::from_value(v.clone()).map_err(|e| format!("Umbau · {e}"))?;
+    if let Some(gruppen) = t.sonnenschutz {
+        if gruppen.is_empty()
+            || v.as_object()
+                .unwrap()
+                .keys()
+                .any(|k| !matches!(k.as_str(), "sonnenschutz" | "hinweise"))
+        {
+            return Err("Beweglichen Sonnenschutz in einem eigenen Vorschlag kennzeichnen.".into());
+        }
+        let a = m.ausbau.as_mut().ok_or("Darstellungsdetails fehlen.")?;
+        let mut belegt = BTreeSet::new();
+        for g in gruppen {
+            if g.details.is_empty() || g.bilder.is_empty() || g.beleg.trim().is_empty() {
+                return Err("Sonnenschutz erfordert Detailindizes und einen Bildbeleg.".into());
+            }
+            for i in g.details {
+                let d = a
+                    .details
+                    .get_mut(i)
+                    .ok_or_else(|| format!("Detail {i} fehlt."))?;
+                if !belegt.insert(i) || d.verdeckt || d.dach {
+                    return Err(format!("Detail {i} · Nur eindeutige sichtbare bewegliche Teile kennzeichnen. Dachdetails bleiben fest."));
+                }
+                d.sonnenschutz = Some(ausbau::Sonnenschutz {
+                    art: g.art.clone(),
+                    beleg: g.beleg.clone(),
+                    bilder: g.bilder.clone(),
+                });
+            }
+        }
+        m.hinweise.extend(t.hinweise);
+        return Ok(());
+    }
+    if !t.fenster.is_empty() {
+        if v.as_object().unwrap().keys().any(|k| {
+            !matches!(
+                k.as_str(),
+                "fenster" | "details_aendern" | "details_neu" | "hinweise"
+            )
+        }) {
+            return Err(
+                "Fensterbefunde nur mit zugehörigen Darstellungsdetails und Hinweisen verbinden."
+                    .into(),
+            );
+        }
+        *m = m.fenster_aendern(&t.fenster, false)?;
+    }
     if let Some(alt) = t.zurueckstellen {
         if v.as_object()
             .unwrap()

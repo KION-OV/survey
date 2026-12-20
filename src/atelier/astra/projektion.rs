@@ -1,5 +1,6 @@
 //! Kontrollen im Bildraum. Nur bereits angehängte und zugeordnete Bilder
 //! dürfen hier verwendet werden. Keine Suche nach zusätzlichen Originalen.
+mod laibungen;
 use super::{dekodieren, Modell, Punkt};
 use crate::atelier::bildbezug::{Bildbezug, Entzerrung};
 use image::RgbImage;
@@ -139,6 +140,7 @@ pub(super) fn vorbereiten(
     stop: &AtomicBool,
 ) -> Result<Vec<(PathBuf, String)>, String> {
     let mut result = Vec::new();
+    let mut fenster = Vec::new();
     for b in &m.bildbezuege {
         if stop.load(Ordering::Relaxed) {
             return Err("Abgebrochen.".into());
@@ -156,6 +158,13 @@ pub(super) fn vorbereiten(
         } else {
             bild.into_rgb8()
         };
+        if fenster.len() < 4 && b.fassade.is_some() {
+            if let Some((blatt, legende)) = laibungen::blatt(m, b, &fit, &img, stop) {
+                let pfad = ziel.join(format!("fenster-{}.png", fenster.len() + 1));
+                blatt.save(&pfad).map_err(|e| e.to_string())?;
+                fenster.push((pfad, legende));
+            }
+        }
         if !zeichne(&mut img, m, b, &fit) {
             continue;
         }
@@ -171,5 +180,6 @@ pub(super) fn vorbereiten(
             format!("#{} · {} · {}", b.bild, typ, m.ebenen[b.ebene].name),
         ));
     }
+    result.extend(fenster);
     Ok(result)
 }

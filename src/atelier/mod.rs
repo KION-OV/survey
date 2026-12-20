@@ -12,12 +12,14 @@ pub mod bericht;
 pub mod bildbezug;
 pub(crate) mod durchgang;
 pub mod einpassung;
+pub(crate) mod fenster;
 pub(crate) mod fuge;
 pub mod koerper;
 pub mod konturen;
 pub mod lage;
 pub mod planexport;
 pub(crate) mod raum;
+pub(crate) mod sonne;
 pub mod staffel;
 #[cfg(test)]
 mod tests;
@@ -125,6 +127,8 @@ pub struct Modell {
     pub ort: Option<serde_json::Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lage: Option<lage::Lage>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sonne: Option<sonne::Studie>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub einpassungen: Vec<einpassung::Nachweis>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -145,6 +149,8 @@ pub struct Modell {
     pub zuordnungen: Vec<zuordnung::Nachweis>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub alternativen: Vec<alternative::Alternative>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub fensterbuch: Vec<fenster::Eintrag>,
     pub waende: Vec<Wand>,
     pub hinweise: Vec<String>,
     pub quellen: Vec<String>,
@@ -403,15 +409,22 @@ impl Modell {
         if let Some(l) = &self.lage {
             l.pruefen(self)?;
         }
+        if let Some(s) = &self.sonne {
+            s.pruefen()?;
+        }
         self.koerper_pruefen()?;
         self.fortsetzungen()?;
         self.staffeln_pruefen()?;
         self.fugen_pruefen()?;
+        self.fensterbuch_pruefen()?;
         self.alternativen_pruefen()
     }
 }
 impl Modell {
     pub fn skalieren(&mut self, f: f64, beleg: &str) {
+        if self.sonne.take().is_some() {
+            self.hinweise.push("Der Maßstab hat sich geändert. Sonnenstand, Lage und Höhenkorrekturen bitte erneut prüfen.".into());
+        }
         if self.lage.take().is_some() {
             self.hinweise.push("Neue Messreferenz · Visuelle Kartenzuordnung vor dem nächsten Vergleich neu einpassen.".into());
         }
@@ -561,6 +574,8 @@ impl Modell {
         serde_json::json!({"projekt":self.name,"adresse":self.adresse,"ort":self.ort.as_ref().and_then(|o|o["treffer"].as_object()),"einheit":self.einheit,"lauf":self.lauf,"geschosse":self.ebenen.len(),"waende":self.waende.len(),
             "astra":self.protokoll.len(),"details":self.ausbau.as_ref().map_or(0,|a|a.details.len()),
             "oeffnungen":self.waende.iter().map(|w|w.oeffnungen.len()).sum::<usize>(),
+            "fensterbefunde":self.fensterbuch.len(),
+            "geteilteOeffnungen":self.fensterbuch.iter().filter(|v|v.nachher.len()>1 && !v.veraendert(self)).count(),
             "zurueckgestellt":self.alternativen.iter().map(|a|a.objekte.len()).sum::<usize>(),
             "geschossuebergreifend":self.waende.iter().flat_map(|w|&w.oeffnungen).filter(|o|!o.weiter_in.is_empty()).count(),"wandfugen":self.wandfugen.len(),
             "oeffnungsarten":arten,"toreInPlanAlsTuer":als_tuer,"quellen":self.quellzahl(),"bildanzahl":bildbezug::bildfolge(&self.quellen).len(),

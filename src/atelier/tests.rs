@@ -688,3 +688,147 @@ fn konkurrierende_wandachsen_bleiben_reversibel() {
     assert!(!g.ausbau.as_ref().unwrap().details[0].verdeckt);
     assert!(g.alternativen.is_empty());
 }
+
+#[test]
+fn bruestung_teilfelder_echte_laibung_und_ruecknahme() {
+    let mut m = rechteckhaus();
+    m.quellen
+        .push(format!("Aufnahme.jpg · SHA256 {}", "a".repeat(64)));
+    let mut schritt = json!({"umbau":{"fenster":[{
+        "ids":["T"],"bilder":[1],"beleg":"Synthetische Schnittprobe","vorher":"Tür","befund":"sichtbar",
+        "felder":[{"art":"Fenster","bruestung":0.83,"anteil":0.6,"fluegel":2},
+                  {"art":"Tür","bruestung":0.02,"anteil":0.4,"fluegel":1}]
+    }]}});
+    let anwenden = |v: &serde_json::Value, m: &Modell| astra::anwenden(v, m, &[], "Feldprüfung");
+    assert!(anwenden(&schritt, &m).is_err(), "manueller Anschlag");
+    m.waende[0].oeffnungen[0].anschlag = None;
+    let neu = anwenden(&schritt, &m).unwrap().unwrap();
+    let w = &neu.waende[0];
+    let t = &w.oeffnungen[0];
+    let f = &w.oeffnungen[1];
+    assert_eq!((t.id.as_str(), t.ab, t.breite), ("T", 2.5, 0.5));
+    assert_eq!(f.id, "T-F1");
+    assert_eq!((f.ab, f.breite, f.bruestung), (1.75, 0.75, Some(0.83)));
+    assert_eq!(f.hoehe.unwrap() + f.bruestung.unwrap(), 2.2);
+    let zeichnung = planexport::zeichnung(&neu).unwrap();
+    assert_eq!(zeichnung["items"][2]["kind"], "window");
+    assert_eq!(zeichnung["items"][2]["sill"], 0.83);
+    assert_eq!(zeichnung["items"][2]["b"], zeichnung["items"][1]["a"]);
+    let geladen: Modell = serde_json::from_slice(&serde_json::to_vec(&neu).unwrap()).unwrap();
+    let alt = geladen.fenster_zurueck("T-F1").unwrap();
+    assert_eq!(alt.waende, m.waende);
+    assert_eq!(alt.ausbau, m.ausbau);
+    assert!(alt.fensterbuch.is_empty());
+    let mut edit = geladen;
+    edit.waende[0].oeffnungen[1].bruestung = Some(0.71);
+    assert!(edit.fenster_zurueck("T").is_err());
+    schritt["umbau"]["fenster"][0]["bilder"] = json!([2]);
+    assert!(anwenden(&schritt, &m).is_err(), "unbekanntes Foto");
+    schritt["umbau"]["fenster"][0]["bilder"] = json!([1]);
+    schritt["umbau"]["fenster"][0]["felder"][1]["anteil"] = json!(0.7);
+    assert!(anwenden(&schritt, &m).is_err(), "ungültige Feldbreiten");
+}
+
+#[test]
+fn sonnenschein_ausrichtung_lokale_zeit_und_schattenkoerper() {
+    use crate::atelier::{raum::schatten, sonne::Studie};
+    let mut m = rechteckhaus();
+    m.adresse = "Prüfstand".into();
+    let gitter = vec![vec![0; 25]; 25];
+    let bauteile = json!([{"id":"eigen","kontur":m.ebenen[0].kontur},
+        {"id":"nachbar","kontur":[[-8.,9.],[16.,9.],[16.,12.],[-8.,12.]],"n":40,"abdeckung":1.,
+        "terrain_m":200.,"dom_m":214.,"punkte_cm":[[-500,1000,21400],[600,1000,21400],[1400,1000,21400]]}]);
+    m.ort = Some(
+        json!({"adresse":"Prüfstand","treffer":{"wgs84":[15.,46.5]},"gebaeude":bauteile,
+            "hoehen":{"umfeld":{"gebaeude":bauteile},"relief":{"dgm_cm":gitter,"dom_cm":gitter,"schritt_m":1.,
+                "basis_m":200.,"ost_m":-10.,"sued_m":-8.}}}),
+    );
+    m.lage = Some(lage::Lage {
+        id: "eigen".into(),
+        grund: "Test".into(),
+        faktor: 1.,
+        hoehenbezug: Some(lage::Hoehenbezug {
+            modell_z: 0.,
+            raster_z: 200.,
+            beleg: "Synthetischer Bezug".into(),
+        }),
+        ..Default::default()
+    });
+    m.waende[2].dicke = None;
+    m.waende[2].oeffnungen.push(Oeffnung {
+        id: "S".into(),
+        art: "Fenster".into(),
+        ab: 3.,
+        breite: 2.,
+        bruestung: Some(0.9),
+        hoehe: Some(1.3),
+        ..Default::default()
+    });
+    let mut s = Studie::default();
+    let winter = s.stand(&m).unwrap();
+    assert_eq!(winter.utc_minuten, 60);
+    assert!((winter.hoehe_grad - 20.1).abs() < 0.3);
+    assert!((winter.azimut_grad - 180.).abs() < 1.2);
+    assert!((winter.strahl.iter().map(|n| n * n).sum::<f64>() - 1.).abs() < 1e-10);
+    let r = schatten::bericht(&m, &s, false).unwrap();
+    assert_eq!(r["umfeld"]["selbst"], json!(["eigen"]));
+    assert_eq!(r["zeitpunkt"]["fenster"][0]["weitere"]["nachbar"], 144);
+    s.umgebung = false;
+    let r = schatten::bericht(&m, &s, false).unwrap();
+    assert_eq!(r["zeitpunkt"]["fenster"][0]["direkt"], 144);
+    m.waende[2].drehen();
+    assert_eq!(
+        schatten::bericht(&m, &s, false).unwrap()["zeitpunkt"]["fenster"][0]["direkt"],
+        144
+    );
+    m.quellen
+        .push(format!("Aufnahme.jpg · SHA256 {}", "b".repeat(64)));
+    m.ausbau = Some(ausbau::Ausbau {
+        details: vec![ausbau::Detail {
+            name: "Vergleichsfläche".into(),
+            quelle: "Prüfstand".into(),
+            art: "Quader".into(),
+            punkte: vec![[2.9, 5.08, 0.8], [5.1, 5.1, 2.4]],
+            ..Default::default()
+        }],
+        ..Default::default()
+    });
+    let fall = json!({"umbau":{"sonnenschutz":[{"details":[0],"beleg":"Bild des synthetischen Schilds","bilder":[1],"art":"Rollladen"}]}});
+    let mut falsch = fall.clone();
+    falsch["umbau"]["sonnenschutz"][0]["details"] = json!([0, 0]);
+    assert!(astra::anwenden(&falsch, &m, &[], "Fachtest").is_err());
+    falsch["umbau"]["sonnenschutz"][0]["details"] = json!([0]);
+    falsch["umbau"]["sonnenschutz"][0]["bilder"] = json!([2]);
+    assert!(astra::anwenden(&falsch, &m, &[], "Fachtest").is_err());
+    m = astra::anwenden(&fall, &m, &[], "Fachtest")
+        .unwrap()
+        .unwrap();
+    let frei = schatten::bericht(&m, &s, false).unwrap();
+    assert_eq!(frei["zeitpunkt"]["fenster"][0]["direkt"], 144);
+    s.aufnahmezustand = true;
+    let mit = schatten::bericht(&m, &s, false).unwrap();
+    assert_eq!(mit["zeitpunkt"]["fenster"][0]["selbst"], 144);
+    assert_eq!(mit["beweglicherSonnenschutz"][0]["bilder"], json!([1]));
+    assert_eq!(
+        frei["beweglicherSonnenschutz"],
+        mit["beweglicherSonnenschutz"]
+    );
+    m.ort.as_mut().unwrap()["fernhorizont"] =
+        json!({"nord_hoehe_grad":(0..12).map(|i|[i*30,25]).collect::<Vec<_>>()});
+    assert!(!s.stand(&m).unwrap().direkt());
+    s.zeit = "2026-03-29T02:25".into();
+    assert!(s.stand(&m).is_err());
+    s.zeit = "2026-10-25T02:25".into();
+    assert_eq!(s.stand(&m).unwrap().utc_minuten, 120);
+    s.zweite_stunde = true;
+    assert_eq!(s.stand(&m).unwrap().utc_minuten, 60);
+    s.zeit = "2026-06-21T13:00".into();
+    let sommer = s.stand(&m).unwrap();
+    assert_eq!(sommer.utc_minuten, 120);
+    assert!((sommer.hoehe_grad - 66.95).abs() < 0.3 && sommer.direkt());
+    m.sonne = Some(s);
+    assert_eq!(
+        m,
+        serde_json::from_slice::<Modell>(&serde_json::to_vec(&m).unwrap()).unwrap()
+    );
+}

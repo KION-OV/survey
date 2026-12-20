@@ -27,6 +27,19 @@ fn main() -> Result<(), String> {
     let mut lage = false;
     let mut dachvergleich = false;
     let mut relief = None;
+    let mut schatten = false;
+    let mut zeit = None;
+    let mut zweite_stunde = false;
+    let mut freistellen = false;
+    let mut schutz = None;
+    let mut gesamt = false;
+    let mut fensterbefunde = false;
+    let mut nur_haus = false;
+    let mut ohne_fern = false;
+    let mut alle_objekte = false;
+    let mut schattenbericht = None;
+    let mut schattenmodell = None;
+    let mut tagesgang = false;
     let mut perspektive = false;
     let mut osm = false;
     let mut zweite = None;
@@ -59,6 +72,10 @@ fn main() -> Result<(), String> {
                 return atelier::astra::dateilauf(op, &src, &out, basis.as_deref());
             }
             Some("--3d") => sicht = atelier::zeichnung::Sicht::Raum,
+            Some("--fensterbefunde") => {
+                sicht = atelier::zeichnung::Sicht::Raum;
+                fensterbefunde = true;
+            }
             Some("--hoehen") => sicht = atelier::zeichnung::Sicht::Hoehen,
             Some("--schnitt") => sicht = atelier::zeichnung::Sicht::Schnitt,
             Some("--objekt") => {
@@ -87,6 +104,41 @@ fn main() -> Result<(), String> {
             Some("--perspektive") => perspektive = true,
             Some("--lage") => lage = true,
             Some("--dachvergleich") => dachvergleich = true,
+            Some("--schatten") => {
+                schatten = true;
+                sicht = atelier::zeichnung::Sicht::Raum;
+            }
+            Some("--zeit") => {
+                zeit = Some(
+                    args.next()
+                        .ok_or("Datum und Uhrzeit fehlen.")?
+                        .to_string_lossy()
+                        .to_string(),
+                )
+            }
+            Some("--zweite-stunde") => zweite_stunde = true,
+            Some("--freistellen") => freistellen = true,
+            Some("--umfeld-einpassen") => gesamt = true,
+            Some("--aufnahmezustand" | "--sonnenschutz-offen") => {
+                if schutz.is_some() {
+                    return Err("Nur einen Zustand für den Sonnenschutz wählen.".into());
+                }
+                schutz = Some(a.to_str() == Some("--aufnahmezustand"));
+            }
+            Some("--eigenverschattung") => nur_haus = true,
+            Some("--ohne-fernhorizont") => ohne_fern = true,
+            Some("--weitere-oberflaechen") => alle_objekte = true,
+            Some("--schattenbericht") => {
+                schattenbericht = Some(PathBuf::from(
+                    args.next().ok_or("Datei für den Schattenbericht fehlt.")?,
+                ))
+            }
+            Some("--tagesgang") => tagesgang = true,
+            Some("--schattenmodell") => {
+                schattenmodell = Some(PathBuf::from(
+                    args.next().ok_or("Ziel für das Schattenmodell fehlt.")?,
+                ))
+            }
             Some("--gelaende") => relief = Some(false),
             Some("--oberflaeche") => relief = Some(true),
             Some("--osm") => osm = true,
@@ -160,7 +212,7 @@ fn main() -> Result<(), String> {
                 size = [w as f32, h as f32]
             }
             Some("--help" | "-h") => {
-                println!("{} [Projekt.kplan | Aufmaß.survey.json] [--objekt Kennung] [--3d | --perspektive | --schnitt | --hoehen [--teil Name] [--azimut Grad]] [--ebene 0] [--blatt] [--check] [--grat] [--size 1440x900] [--capture Ausgabe.png]\n[--lage] [--dachvergleich] [--osm] [--gelaende | --oberflaeche] [--original N] [--unterlage] [--gegen Zweites.survey.json] [--oeffnungsbericht Vergleich.json --paare 0/0,1/1 --radius 1.0]\n--astra Auftrag.json Vorschlag.json [Aufmaß.survey.json]\n--ort Auftrag.json Kartendaten.json\n--aufnahme Auftrag.json Registrierung.json\n--entwurf Vorschlag.json Aufmaß.survey.json\n--plan-entwurf Aufmaß.survey.json Zeichnung.json\n--bild Aufmaß.survey.json Bild.png\n--perspektivbild Aufmaß.survey.json Perspektive.png\n--glb Aufmaß.survey.json Modell.glb\n--bericht Aufmaß.survey.json Prüfung.json",profil::NAME);
+                println!("{} [Projekt.kplan | Aufmaß.survey.json] [--objekt Kennung] [--3d | --fensterbefunde | --perspektive | --schnitt | --hoehen [--teil Name] [--azimut Grad]] [--ebene 0] [--blatt] [--check] [--grat] [--size 1440x900] [--capture Ausgabe.png]\n[--lage] [--dachvergleich] [--osm] [--gelaende | --oberflaeche] [--original N] [--unterlage] [--gegen Zweites.survey.json] [--oeffnungsbericht Vergleich.json --paare 0/0,1/1 --radius 1.0]\n[--schatten --zeit JJJJ-MM-TTTHH:MM] [--freistellen | --eigenverschattung | --umfeld-einpassen] [--aufnahmezustand | --sonnenschutz-offen] [--ohne-fernhorizont] [--weitere-oberflaechen] [--schattenbericht Datei.json [--tagesgang]] [--schattenmodell Umfeld.glb|Sonne.png]\n--astra Auftrag.json Vorschlag.json [Aufmaß.survey.json]\n--ort Auftrag.json Kartendaten.json\n--aufnahme Auftrag.json Registrierung.json\n--entwurf Vorschlag.json Aufmaß.survey.json\n--plan-entwurf Aufmaß.survey.json Zeichnung.json\n--bild Aufmaß.survey.json Bild.png\n--perspektivbild Aufmaß.survey.json Perspektive.png\n--glb Aufmaß.survey.json Modell.glb\n--bericht Aufmaß.survey.json Prüfung.json",profil::NAME);
                 return Ok(());
             }
             _ if pfad.is_none()
@@ -199,6 +251,93 @@ fn main() -> Result<(), String> {
         stand = Some(s);
         p
     };
+    let mut studie = None;
+    if fensterbefunde
+        && (sicht != atelier::zeichnung::Sicht::Raum
+            || schatten
+            || schattenmodell.is_some()
+            || schattenbericht.is_some()
+            || lage
+            || osm
+            || dachvergleich
+            || relief.is_some()
+            || original.is_some()
+            || perspektive
+            || zweite.is_some()
+            || stand.as_ref().and_then(|s| s.modell.as_ref()).is_none())
+    {
+        return Err("Für Fensterbefunde ein einzelnes SURVEY-Aufmaß in 3D wählen.".into());
+    }
+    if schatten || schattenmodell.is_some() || schattenbericht.is_some() {
+        if lage
+            || relief.is_some()
+            || osm
+            || original.is_some()
+            || perspektive
+            || zweite.is_some()
+            || dachvergleich
+            || teil.is_some()
+            || azimut.is_some()
+            || pruefen
+        {
+            return Err("Für den Schattenwurf eine einzelne 3D-Ansicht öffnen.".into());
+        }
+        let m = stand
+            .as_ref()
+            .and_then(|s| s.modell.as_ref())
+            .ok_or("Schattenstudie erfordert ein SURVEY-Aufmaß.")?;
+        let mut st = m.sonne.clone().unwrap_or_default();
+        if let Some(mit) = schutz {
+            st.aufnahmezustand = mit;
+        }
+        if gesamt && (freistellen || nur_haus || !st.umgebung) {
+            return Err("Für die Gesamtansicht muss die Umgebung sichtbar sein.".into());
+        }
+        if let Some(t) = zeit {
+            st.zeit = t;
+            st.zweite_stunde = zweite_stunde;
+        }
+        if zweite_stunde {
+            st.zweite_stunde = true;
+        }
+        if nur_haus {
+            st.umgebung = false;
+        }
+        if ohne_fern {
+            st.horizont = false;
+        }
+        if alle_objekte {
+            st.restflaechen = true;
+        }
+        st.pruefen()?;
+        if tagesgang && schattenbericht.is_none() {
+            return Err("Tagesgang als Schattenbericht speichern.".into());
+        }
+        if schattenmodell.is_some() || schattenbericht.is_some() {
+            if bild.is_some() {
+                return Err("Sichtprobe und Schattenausgabe getrennt aufrufen.".into());
+            }
+            if let Some(p) = schattenmodell {
+                atelier::raum::ausgabe::sonnenmodell(m, &st, &p, freistellen, gesamt)?;
+            }
+            if let Some(p) = schattenbericht {
+                atelier::raum::ausgabe::sonnenbericht(m, &st, &p, tagesgang)?;
+            }
+            return Ok(());
+        }
+        studie = Some(st);
+    } else if zeit.is_some()
+        || schutz.is_some()
+        || gesamt
+        || freistellen
+        || nur_haus
+        || zweite_stunde
+        || ohne_fern
+        || alle_objekte
+        || tagesgang
+    {
+        return Err("Für Sonnenstand und Umgebung --schatten auswählen.".into());
+    }
     if teil.is_some() || azimut.is_some() {
         if sicht != atelier::zeichnung::Sicht::Hoehen
             || lage
@@ -329,6 +468,9 @@ fn main() -> Result<(), String> {
             let mut app = app::App::neu(&cc.egui_ctx, quelle, grat, bild);
             app.dateiname = dateiname;
             app.startansicht(stand, sicht, ebene, panel);
+            if fensterbefunde {
+                app.fensterpruefung(true);
+            }
             if teil.is_some() || azimut.is_some() {
                 app.aufriss_zeigen(teil, azimut);
             }
@@ -343,6 +485,12 @@ fn main() -> Result<(), String> {
             }
             if let Some(o) = relief {
                 app.relief_zeigen(o);
+            }
+            if let Some(st) = studie {
+                app.schatten_zeigen(Some(st), freistellen, panel);
+                if gesamt {
+                    app.umfeld_einpassen();
+                }
             }
             if let Some(m) = vergleich {
                 app.vergleichen(m);

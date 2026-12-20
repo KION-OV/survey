@@ -115,6 +115,41 @@ Wähle die Öffnung unter **Eigenschaften** als Fenster, Tür, Tor oder noch off
 
 **In PLAN vereinfacht als Tür zeichnen** ist eine ausdrückliche Auswahl pro Tor. Sie betrifft nur die neue Zeichnung mit symbolischem Anschlag. In SURVEY bleibt das Tor erhalten. Ohne die Auswahl bleibt die Übergabe dieses Teils offen.
 
+## Brüstungen und Teilfelder
+
+Mit **Fenster prüfen** vergleichst du verglaste Öffnungen in 3D. Die Anzeige blendet vorgelagerte Details aus und unterscheidet den jüngsten Sichtbefund, Annahmen, offene Felder und eingetragene Aufmaße. Die Farben gelten nur in der Prüfansicht. Filtere über die Legende oder suche nach Geschoss, Kennung oder Bildnummer. Wähle eine Zeile, um die zugehörige Wand von außen zu sehen, soweit die Geschosskontur die Richtung eindeutig vorgibt. **Wandschnitt** zeigt die örtliche Unterkante und die Lage in der Wand.
+
+Wähle die Öffnung im Grundriss oder in 3D und gehe zu **Eigenschaften → Brüstung und Teilung**. In der Wandansicht siehst du die Öffnung von A nach B. Wenn du eine breite Balkontür in einen Fensterausschnitt und einen Austritt aufteilst, bleiben die Außenlaibungen und die Oberkante zunächst stehen.
+
+1. Mit **+ Feld** halbierst du das letzte Feld in der Vorschau. Gib dann die tatsächlich ermittelte Breite des ersten Felds an. Das letzte Feld übernimmt den Rest. **Spiegeln** tauscht die Reihenfolge.
+2. Wähle je Teilfeld Fenster oder verglaste Tür, die Unterkante über dem örtlichen Wandfuß und die Zahl der Scheiben. Eine eigene lichte Höhe ersetzt den gemeinsamen Sturz für dieses Feld. Prüfe bei versetzten Flügeln den in der Wandansicht gezeigten Fußpunkt.
+3. Ergänze deine Herleitung oder den Messbeleg. Bei einem Bildbefund kannst du die Bildnummern angeben. Mit **Übernehmen** entstehen getrennte, weiter bearbeitbare Öffnungen. Unter einem Fenster bleibt ein echtes Stück Wand erhalten. Bei einem eingegebenen Türanschlag, einer Fortsetzung ins nächste Geschoss oder einer Fixierung ist die Teilung gesperrt.
+4. Über die Kennung kannst du in den Eigenschaften die Teilfelder wechseln und die zugehörigen Originale öffnen. **Öffnungsänderung zurücknehmen** stellt die frühere Öffnung samt Darstellung auch nach dem Wiederöffnen wieder her. Spätere Änderungen, neue Überschneidungen oder eine andere Wandachse können eine Rücknahme verhindern. Diese gezielte Rücknahme betrifft die Öffnung und ihre Darstellungsgruppe. Für gleichzeitig geänderte Rollläden und andere selbstständige Details nutze in derselben Sitzung die Rücknahme des gesamten Arbeitsschritts.
+
+Astra kann die Öffnung mit `umbau.fenster` prüfen oder aufteilen. Bei zugeordneten Fassaden erhält sie für die Kontrolle auch entzerrte Ausschnitte mit und ohne die vorhandene Kontur. Eine Vergrößerung verbessert die Lesbarkeit. Sie liefert keine neuen Messpunkte. Die Entzerrung gilt nur in der Ebene des Bildbezugs. Ein zurückgesetztes Fenster und das Geländer davor können auf verschiedenen Ebenen liegen.
+
+Mit **Bildlupe** wählt Astra in einem zusätzlichen Durchgang bis zu 16 Bildausschnitte. SURVEY prüft die Belegnummern und Grenzen, vergrößert die Bereiche und stellt daneben den Helligkeitskontrast von der ersten bis zur 99. Perzentile dar. Die Ausschnitte stammen ausschließlich aus den für diese Anfrage ausgewählten Originalen. Die zugehörigen Bildnummern, Pixelbereiche, Zielfragen und der Auswahlvorgang stehen bei den Überlagerungen im Prüfbericht. Bei langen Bearbeitungen begrenzt SURVEY ältere allgemeine Notizen im Modellkontext. Die Projektdatei behält alle Einträge.
+
+**Sichtbar** bezieht sich auf die erkannte Form. Aus Bildern abgeleitete Maßwerte sind Schätzungen. Bei **Annahme** gehört die Herleitung zum Vorschlag. Bei **offen** bleiben die bisherigen Modellmaße unverändert. **Aufmaß** erfordert einen manuellen Eintrag. Der Prüfbericht enthält für jeden Schritt den Ausgangsstand, die neuen Felder und die Belege. Ein später bearbeitetes Feld bleibt von seinem früheren Befund unterscheidbar. PLAN erhält im Zeichnungsentwurf je Feld eine getrennte Öffnung, wenn die übrigen Bedingungen für die Zeichnung erfüllt sind.
+
+## Sonne und Schatten
+
+Öffne **Sonne und Schatten** in der linken Spalte, in **3D → Darstellung** oder über die Suche. Wähle Datum und Ortszeit. **Im Projekt merken** übernimmt die Einstellungen in das Aufmaß. Speichere es anschließend. Ohne eigene Wahl startet die Ansicht mit einer Vergleichszeit zur Wintersonnenwende. Das ist ein Rechenfall und keine Angabe zum Aufnahmezeitpunkt.
+
+- Die Kartenlage liefert Hausnummer, Ausrichtung und Höhenbezug. Über **Standort und Nordrichtung** kannst du ein metrisches Modell auch ohne Kartendaten untersuchen. Gib Breite und Länge in Grad, geographisch Nord im Uhrzeigersinn ab Blatt-oben und einen Beleg an. Ein leerer UTC-Versatz verwendet MEZ oder MESZ gemäß der seit 1996 üblichen [EU-Zeitumstellung](https://eur-lex.europa.eu/legal-content/DE/TXT/?uri=CELEX%3A32000L0084). Im März entfällt die übersprungene Stunde. Im Oktober kannst du zwischen der ersten und zweiten Stunde wählen. Ein eingegebener UTC-Versatz in Minuten gilt fest für die Studie.
+- **Gelände und Nachbarn** nutzt die öffentlichen Gebäudeumrisse und das gespeicherte Raster des Landes Südtirol. Die eigene Hauskontur und die zugeordneten weiteren Flügel werden aus den Schattenkörpern ausgenommen. Ein gesetzter Höhenbezug hat Vorrang. Andernfalls gilt der vorläufige Median des Dachvergleichs. Bei unklarem Höhenbezug bleibt die Umgebung offen. Bei älteren Projektständen mit kleinem Ausschnitt unter **Lage** neu abrufen und die Zuordnung prüfen.
+- Der Abruf versucht einen etwa 320 m breiten Ausschnitt, beim feineren Raster etwa 260 m. Bei beschränkter Verfügbarkeit reduziert er den Bereich. Außerhalb des Hausmodells verwendet SURVEY die amtlichen Ringe samt Innenhöfen. Pro Nachbar ermittelt es lokale Mediane des Oberflächenrasters mit Randabzug und interpoliert die Höhe zwischen benachbarten Stützpunkten. Bei knappem Datenumfang ist ersatzweise eine ausdrücklich gekennzeichnete Medianhöhe möglich. Fehlende, unplausible oder zu spärliche Höhen bleiben offen. Unter **Nachbargebäude** kannst du einen Körper mit Beleg ausschließen oder eine eigene horizontale Dachkote im lokalen Modell angeben.
+- **Umfeld einpassen** zeigt den ganzen verfügbaren Ausschnitt. **Haus im Fokus** vergrößert die eigene Fassade.
+- **Sonnenschutz wie im Modell** vergleicht den modellierten Aufnahmezustand mit eingezogenem Schutz. Bei ausgeschalteter Option fehlen nur die ausdrücklich als beweglich gekennzeichneten Teile in der Sonnenstudie und ihrer 3D-Ausgabe. Feste Kästen, Balkonplatten und unklare Abschirmungen bleiben erhalten. Wähle ein 3D-Detail, aktiviere **Beweglicher Sonnenschutz** und hinterlege Art und Beleg. Die Zuordnung gilt für dieses Detail einschließlich aller Kopien. Astra kann über `umbau.sonnenschutz` eine Zuordnung mit Bildnummern vorschlagen. In der normalen Modellansicht bleiben die Teile unabhängig von der Schattenstudie sichtbar.
+- **Nachbarn nur als Schatten zeigen** blendet die Umgebungskörper im Bild aus. Die Wirkung bleibt bestehen. Für die Gegenprobe ohne fremde Schatten deaktiviere **Gelände und Nachbarn**. **Weitere Oberflächen im Nahbereich** berücksichtigt zusätzlich zusammenhängende Erhebungen ab einem Meter über Gelände außerhalb der Umrisse. Ein solches Rasterfeld kann zum Beispiel Bewuchs enthalten. Bestand, Durchlässigkeit und heutige Ausdehnung sind ungeprüft.
+- Bei aktivem Internet fragt SURVEY für eine zugeordnete Südtiroler Hausnummer das [PVGIS-Geländeprofil der Europäischen Kommission](https://joint-research-centre.ec.europa.eu/photovoltaic-geographical-information-system-pvgis/using-pvgis-5/pvgis-5-tools/horizon-profile_en) mit Längen- und Breitengrad ab. Der Berghorizont wird zwischen den verfügbaren Richtungen interpoliert. Er gilt für alle Geschosse gemeinsam. Das rund 90 m auflösende Geländemodell beschreibt keine nahen Einzelgebäude. Ein fehlendes Profil erscheint als Hinweis.
+
+Die Ansicht verwendet die geometrische Sonnenmitte nach der [Näherung der NOAA](https://www.gml.noaa.gov/grad/solcalc/solareqns.PDF). Bei einer zugeordneten UTM-Karte berücksichtigt sie die Meridiankonvergenz und die Drehung des Gebäudes. Beim Drehen der Ansicht bleibt der Sonnenstand fest.
+
+Im Eigenschaftenfeld findest du die Ergebnisse für die einzelnen Öffnungen. Die Prozentangabe beschreibt den direkt besonnten Anteil der Bruttoöffnung im Modell bei klarem Himmel. SURVEY prüft 12 × 12 Strahlen ab Wandachse unabhängig von der Bildauflösung. Rahmen und Pfosten der untersuchten Öffnung sind dabei ausgenommen. Bei uneindeutiger Außenseite oder fehlenden Höhen bleibt die Auswertung offen. Eine Abdeckung durch eigene Geometrie zählt zuerst. Benachbarte Gebäude, Gelände und weitere Oberflächen zählen mit ihrem zusätzlichen Beitrag. Der Bericht nennt die berücksichtigte Stellung und die beweglichen Teile mit Beleg.
+
+Der **Tagesbericht** enthält die Maske für den gewählten Zeitpunkt sowie Stichproben zu jeder vollen Stunde. Nacht, Rückseite und Horizont bleiben getrennt von den Objektverschattungen. Die Werte sind keine aufsummierten Sonnenstunden. Prüfe vor einer energetischen Verwendung unter anderem Wanddicken, Laibungstiefen, Höhen, Datenalter und bewegliche Verschattungen. Die Studie liefert keinen Strahlungs- oder Energienachweis. Die Umgebung bleibt im GLB separat benannt und gelangt nicht in den PLAN-Entwurf.
+
 ## Prüfung und Ausgabe
 
 Unter **Datei → Mit anderem Aufmaß vergleichen** öffnest du den zweiten Stand daneben. Bei gleicher amtlicher Hausnummer, gleichem Gebäude und metrischer Geometrie lassen sich Blickrichtung und Abbildungsmaßstab gemeinsam führen. Die Höhen bleiben auf die jeweiligen Modellnullpunkte bezogen. Wähle in beiden Ansichten je eine Wand oder Öffnung für den horizontalen Abstand der Mittelpunkte. Die Zuordnung erfolgt von Hand.
@@ -133,7 +168,7 @@ Bei versetzten Gebäudeteilen bietet **PLAN-Entwurf** getrennte Zeichnungen mit 
 
 ## Kommandozeile
 
-Die Befehle verwenden dieselben Rechen- und Prüfmodule wie das Fenster. Für neu erzeugte Dateien freie Namen wählen. Ein Auftrag für `--astra` enthält `frage`, `dateien` als Liste, optional `adresse`, `internet`, `selbstpruefung`, `neu_abrufen`, `einzelbilder`, `von` und `bis`. Im Dateiauftrag muss der Internetzugriff ausdrücklich aktiviert sein. Die Zeiten sind Sekunden. Ein reiner Kartenauftrag benötigt nur Adresse und Internetfreigabe.
+Die Befehle verwenden dieselben Rechen- und Prüfmodule wie das Fenster. Für neu erzeugte Dateien freie Namen wählen. Ein Auftrag für `--astra` enthält `frage`, `dateien` als Liste, optional `adresse`, `internet`, `selbstpruefung`, `bildlupe`, `neu_abrufen`, `einzelbilder`, `von` und `bis`. Im Dateiauftrag muss der Internetzugriff ausdrücklich aktiviert sein. Die Zeiten sind Sekunden. Ein reiner Kartenauftrag benötigt nur Adresse und Internetfreigabe.
 
 ```text
 kionov-survey --ort Kartenauftrag.json Standort.json
@@ -155,6 +190,13 @@ kionov-survey --check Haus.survey.json
 kionov-survey --bericht Haus.survey.json Nachweise.json
 kionov-survey --bild Haus.survey.json Bild.png
 kionov-survey --glb Haus.survey.json Modell.glb
+kionov-survey Haus.survey.json --fensterbefunde
+kionov-survey Haus.survey.json --schatten --zeit 2026-03-21T11:00 --umfeld-einpassen
+kionov-survey Haus.survey.json --zeit 2026-06-21T15:00 --aufnahmezustand --schattenbericht JuniDetail.json
+kionov-survey Haus.survey.json --zeit 2026-06-21T15:00 --sonnenschutz-offen --schattenbericht JuniOffen.json
+kionov-survey Haus.survey.json --zeit 2026-06-21T15:00 --schattenbericht Juni.json --tagesgang
+kionov-survey Haus.survey.json --zeit 2026-12-21T10:00 --schattenmodell Umgebung.glb
+kionov-survey Haus.survey.json --zeit 2026-12-21T10:00 --schattenmodell Morgens.png --freistellen
 kionov-survey --plan-entwurf Haus.survey.json Zeichnung.json
 ```
 

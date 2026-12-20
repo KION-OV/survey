@@ -37,16 +37,21 @@ pub(crate) fn speichern(
     let mut blatt = Blatt::default();
     blatt.ebene = b.ebene;
     let (einzeln, ohne_dach, schnitt, roh, keller) = b.modusschalter();
-    s.keller = keller;
+    s.keller = keller || b.sonne();
     s.roh = roh;
     s.geometrie(m, &blatt, einzeln, ohne_dach, schnitt);
-    if !objekt {
+    if b.sonne() {
+        schatten::vorbereiten(m, &mut s, &b.studie(m), b.freistellen())?;
+        if b.ganzes_umfeld() {
+            s.umfeld_einpassen();
+        }
+    } else if !objekt {
         s.perspektive(b.bildwinkel());
     }
     if s.dreiecke.is_empty() {
         return Err("Keine sichtbaren Körper.".into());
     }
-    if s.dreiecke.len() > 350000 {
+    if s.dreiecke.len() > if b.sonne() { 480000 } else { 350000 } {
         return Err("3D-Ausgabe zu komplex. Wiederholungen überprüfen.".into());
     }
     if objekt {
@@ -61,7 +66,8 @@ pub(crate) fn speichern(
         // Stäbe und geneigten Kanten. Kein vierfacher Tiefenpuffer nötig.
         let mut sum = vec![[0u16; 3]; 2200 * 1600];
         for (u, v) in [(-3., -1.), (1., -3.), (3., 1.), (-1., 3.)] {
-            let (img, _) = sonnig::zeichnen([2200, 1600], &s, 1., vec2(u, v) / 16., 2.);
+            let zoom = if b.sonne() { b.zoom } else { 1. };
+            let (img, _) = sonnig::zeichnen([2200, 1600], &s, zoom, vec2(u, v) / 16., 2.);
             for (kanal, p) in sum.iter_mut().zip(img.pixels) {
                 for (wert, n) in kanal.iter_mut().zip([p.r(), p.g(), p.b()]) {
                     *wert += n as u16;
@@ -117,6 +123,7 @@ fn merkmale(m: &Modell, id: usize) -> Value {
     if id >= DETAIL {
         let detail = m.ausbau.as_ref().and_then(|a| a.details.get(id - DETAIL));
         return json!({"klasse":"Darstellungsdetail","index":id-DETAIL,
+            "beweglicherSonnenschutz":detail.and_then(|d|d.sonnenschutz.as_ref()),
             "staffel":detail.map(|d|&d.staffel),"kopienStaffeln":detail.map(|d|&d.kopien_staffeln)});
     }
     if id >= OEFFNUNG {
@@ -174,11 +181,18 @@ fn glb(m: &Modell, s: &Szene) -> Result<Vec<u8>, String> {
             zugriffe.push(json!({"bufferView":views.len()-1,"componentType":5126,"count":tris.len()*3,"type":"VEC3","min":min,"max":max}));
             p.push(json!({"attributes":{"POSITION":zugriffe.len()-1},"mode":4,"material":mat}));
         }
-        let n = name(m, id);
+        let (n, extras) = if let Some(obj) = s.umfeld.bezeichnung(id) {
+            (
+                format!("Umgebung · {obj}"),
+                json!({"klasse":"Umgebung","kennung":obj,"hinweis":s.umfeld.beschreibung(id),"stand":s.umfeld.aufnahme,"zuPlan":false}),
+            )
+        } else {
+            (name(m, id), merkmale(m, id))
+        };
         meshes.push(json!({"name":n,"primitives":p}));
-        nodes.push(json!({"mesh":meshes.len()-1,"name":n,"extras":merkmale(m,id)}));
+        nodes.push(json!({"mesh":meshes.len()-1,"name":n,"extras":extras}));
     }
-    let mut head=serde_json::to_vec(&json!({"asset":{"version":"2.0","generator":"KIONOV.survey"},"extras":{"status":"Entwurf","freigabe":false,"einheit":m.einheit},
+    let mut head=serde_json::to_vec(&json!({"asset":{"version":"2.0","generator":"KIONOV.survey"},"extras":{"status":"Entwurf","freigabe":false,"einheit":m.einheit,"sonnenstand":s.sonne,"umfeld":s.sonne.as_ref().map(|_|&s.umfeld)},
     "scene":0,"scenes":[{"name":m.name,"nodes":(0..nodes.len()).collect::<Vec<usize>>()}],"nodes":nodes,"meshes":meshes,
     "materials":material,"bufferViews":views,"accessors":zugriffe,"buffers":[{"byteLength":bytes.len()}]})).map_err(|e|e.to_string())?;
     while head.len() % 4 != 0 {
@@ -209,5 +223,40 @@ pub(crate) fn dateilauf(op: &str, src: &Path, ziel: &Path) -> Result<(), String>
         b.blick = (e as f32).to_radians().clamp(0.03, 1.55);
     }
     println!("{}", speichern(&m, ziel, &b, op == "--glb")?);
+    Ok(())
+}
+
+pub(crate) fn sonnenbericht(
+    m: &Modell,
+    st: &crate::atelier::sonne::Studie,
+    p: &Path,
+    tagesgang: bool,
+) -> Result<(), String> {
+    let bericht = schatten::bericht(m, st, tagesgang)?;
+    let bytes = serde_json::to_vec_pretty(&bericht).map_err(|e| e.to_string())?;
+    schreib(p, &bytes)
+}
+pub(crate) fn sonnenmodell(
+    m: &Modell,
+    st: &crate::atelier::sonne::Studie,
+    p: &Path,
+    fokus: bool,
+    gesamt: bool,
+) -> Result<(), String> {
+    let mut b = Blatt::default();
+    if let Some([a, e]) = m.ausbau.as_ref().and_then(|a| a.blick) {
+        b.drehung = (a as f32).to_radians();
+        b.blick = (e as f32).to_radians().clamp(0.03, 1.55);
+    }
+    b.schatten(fokus);
+    if gesamt {
+        b.umfeld_einpassen();
+    }
+    b.zeit_setzen(Some(st.clone()));
+    let ext = p.extension().and_then(|s| s.to_str()).unwrap_or_default();
+    if !matches!(ext, "glb" | "png") {
+        return Err("Schattenmodell als .glb oder Ansicht als .png speichern.".into());
+    }
+    println!("{}", speichern(m, p, &b, ext == "glb")?);
     Ok(())
 }

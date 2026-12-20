@@ -1,9 +1,11 @@
 //! Gemeinsame Bedienlogik von Zeichenfläche, Projektbrowser und Agent.
 mod alternativen;
 mod ausbau;
+mod fenster;
 mod formen;
 mod gegenueber;
 mod karte;
+mod sonne;
 mod staffel;
 mod uebergabe;
 mod wandfugen;
@@ -30,6 +32,9 @@ pub(super) struct Platz {
     pub(super) belege: super::belege::Vergleich,
     karte: karte::Karte,
     staffel: staffel::Editor,
+    sonne: sonne::Bedienung,
+    fenster: fenster::Editor,
+    fensterfilter: String,
     zuordnung: zuordnung::Editor,
     #[cfg(windows)]
     plan_programm: Option<std::path::PathBuf>,
@@ -57,6 +62,9 @@ impl Platz {
             belege: Default::default(),
             karte: Default::default(),
             staffel: Default::default(),
+            sonne: Default::default(),
+            fenster: Default::default(),
+            fensterfilter: String::new(),
             zuordnung: Default::default(),
             #[cfg(windows)]
             plan_programm: std::env::var_os("SURVEY_PLAN_EXE")
@@ -229,6 +237,7 @@ enum Befehl {
     Element(usize, Option<usize>),
     Ebene(usize),
     Lage,
+    Sonne,
     Eigenschaften,
 }
 impl App {
@@ -292,6 +301,9 @@ impl App {
             c.memory_mut(|m| m.surrender_focus(id));
             return true;
         }
+        if self.platz.fenster.abbrechen() {
+            return true;
+        }
         if self.platz.neben.take().is_some() {
             return true;
         }
@@ -345,6 +357,10 @@ impl App {
             ("Neues Aufmaß".into(), Befehl::Neu),
             ("Agent fragen · Strg+J".into(), Befehl::Agent(String::new())),
             ("Eigenschaften".into(), Befehl::Eigenschaften),
+            (
+                "Sonne und Schatten · Verschattung · Umgebung".into(),
+                Befehl::Sonne,
+            ),
         ];
         for w in Werkzeug::ALLE {
             list.push((format!("{} · {:?}", w.name(), w.key()), Befehl::Werkzeug(w)));
@@ -447,6 +463,7 @@ impl App {
                 self.platz.blatt.ansicht(s);
             }
             Befehl::Lage => self.lage_zeigen(false, false),
+            Befehl::Sonne => self.schatten_zeigen(None, false, true),
             Befehl::Ebene(ix) => self.platz.blatt.ebene(ix),
             Befehl::Element(ix, loch) => {
                 let eb = self.sichtbar().waende[ix].ebene;
@@ -626,9 +643,17 @@ impl App {
         }
         gruppe(ui, "ANSICHTEN");
         if ui.button("Gesamtmodell in 3D").clicked() {
-            self.platz.blatt.sicht = Sicht::Raum;
-            self.platz.blatt.teilen = false;
-            self.platz.blatt.fit();
+            self.fensterpruefung(false);
+        }
+        let farben = self.platz.blatt.prueffarben();
+        if ui.selectable_label(farben, "Fenster prüfen").clicked() {
+            self.fensterpruefung(!farben);
+        }
+        if ui
+            .selectable_label(self.platz.blatt.sonne(), "Sonne und Schatten")
+            .clicked()
+        {
+            self.schatten_zeigen(None, false, true);
         }
         if ui.button("Wandansicht teilen").clicked() {
             self.platz.blatt.teilen = !self.platz.blatt.teilen;
@@ -770,6 +795,10 @@ impl App {
                                     ui.close_menu();
                                 }
                             }
+                            if ui.selectable_label(self.platz.blatt.sonne(),"Sonne und Schatten …").clicked(){
+                                self.schatten_zeigen(None,false,true);
+                                ui.close_menu();
+                            }
                             let da=crate::atelier::raum::relief::Umgebung::vorhanden(self.sichtbar());
                             if da || self.platz.blatt.mit_relief(){
                                 self.platz.blatt.reliefoptionen(ui,da);
@@ -779,14 +808,14 @@ impl App {
                             ui.separator();
                             #[cfg(windows)]
                             {
-                                if ui.add_enabled(!self.platz.blatt.mit_relief(),Button::new("Ansicht als PNG speichern …")).on_disabled_hover_text("Geodaten dienen nur der Kontrolle. Zuerst Modell ohne Umgebung auswählen.").clicked() {
+                                if ui.add_enabled(!self.platz.blatt.mit_relief() || self.platz.blatt.sonne(),Button::new("Ansicht als PNG speichern …")).on_disabled_hover_text("Geodaten dienen nur der Kontrolle. Zuerst Modell ohne Umgebung auswählen.").clicked() {
                                     self.raumausgabe(false);
                                     ui.close_menu();
                                 }
                                 if ui
                                     .add_enabled(
-                                        self.sichtbar().einheit == "m" && !self.platz.blatt.mit_relief(),
-                                        Button::new("3D-Modell als GLB speichern …"),
+                                        self.sichtbar().einheit == "m" && (!self.platz.blatt.mit_relief() || self.platz.blatt.sonne()),
+                                        Button::new(if self.platz.blatt.sonne(){"Haus und Umgebung als GLB …"}else{"3D-Modell als GLB speichern …"}),
                                     )
                                     .on_disabled_hover_text("Metrisches Modell ohne Umgebung auswählen")
                                     .clicked()
@@ -953,6 +982,13 @@ impl App {
                     {
                         ui.separator();
                         self.platz.blatt.relieftasten(ui);
+                        if ui.available_width() > 163.
+                            && ui
+                                .selectable_label(self.platz.blatt.sonne(), "Sonne")
+                                .clicked()
+                        {
+                            self.schatten_zeigen(None, false, true);
+                        }
                     }
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         if verlaufstaste(ui, true, !self.wieder.is_empty()) {
@@ -995,6 +1031,18 @@ impl App {
             self.platz.panel = Panel::Zu;
         }
         let b = &mut self.platz.blatt;
+        if b.prueffarben() {
+            fenster::uebersicht(ui, m, b, &mut self.platz.fensterfilter);
+            if b.loch.is_none() {
+                return;
+            }
+        }
+        if b.sonne() {
+            self.platz.sonne.zeigen(ui, m, b, edit);
+            if b.wand.is_none() {
+                return;
+            }
+        }
         let einheit = if m.einheit == "m" { "m" } else { "rel." };
         let level = b.ebene.min(m.ebenen.len() - 1);
         if (b.wand.is_none() || self.platz.staffel.aktiv())
@@ -1023,6 +1071,9 @@ impl App {
                 if m.adresse != alt {
                     m.ort = None;
                     m.lage = None;
+                    m.sonne = None;
+                    b.zeit_setzen(None);
+                    self.platz.sonne = Default::default();
                     self.platz.agent.adresse_zuruecksetzen();
                 }
                 ui.label(txt(&m.herkunft));
@@ -1256,6 +1307,16 @@ impl App {
             }
         }
         if let Some(j) = b.loch {
+            let mut start = None;
+            let aktiv = self.platz.fenster.zeigen(ui, m, b, k, j, edit, &mut start);
+            if let Some(n) = start {
+                self.platz.belege.start(b, m, n, false);
+                self.platz.panel = Panel::Zu;
+                return;
+            }
+            if aktiv {
+                return;
+            }
             if self.platz.zuordnung.zeigen(ui, m, b, k, j, edit) {
                 return;
             }
@@ -1565,6 +1626,15 @@ impl App {
         if hoehenmodus {
             ansicht = self.platz.staffel.vorschau.clone();
         }
+        let fenstermodus = ansicht.is_none()
+            && self.platz.panel == Panel::Eigenschaften
+            && self.platz.fenster.aktiv(&m, &self.platz.blatt);
+        if fenstermodus {
+            ansicht = self.platz.fenster.vorschau.clone();
+        }
+        if self.platz.fenster.in_bearbeitung() && !self.platz.fenster.aktiv(&m, &self.platz.blatt) {
+            self.platz.fenster.abbrechen();
+        }
         let preview = ansicht.is_some();
         CentralPanel::default()
             .frame(Frame::new().fill(PAPER))
@@ -1582,7 +1652,7 @@ impl App {
                 }
                 if preview {
                     ui.label(
-                        txt(if hoehenmodus{"Höhenversatz · Vorschau · In den Eigenschaften übernehmen oder abbrechen"}else{"Astra · Vorschau · Änderungen noch nicht übernommen"}).color(TEAL),
+                        txt(if fenstermodus{"Öffnung · Vorschau · Teilung und Unterkanten in den Eigenschaften prüfen"}else if hoehenmodus{"Höhenversatz · Vorschau · In den Eigenschaften übernehmen oder abbrechen"}else{"Astra · Vorschau · Änderungen noch nicht übernommen"}).color(TEAL),
                     );
                 }
                 let b = &mut self.platz.blatt;
@@ -1639,6 +1709,38 @@ impl App {
             self.platz.karte.dach = dach;
             self.platz.karte.osm = osm;
         }
+    }
+    pub fn fensterpruefung(&mut self, an: bool) {
+        self.platz.karte_schliessen();
+        if self.platz.belege.aktiv {
+            self.platz.belege.zu(&mut self.platz.blatt);
+        }
+        self.platz.blatt.prueffarben_setzen(an);
+        if an {
+            self.platz.panel = Panel::Eigenschaften;
+            self.platz.fensterfilter.clear();
+        }
+    }
+    pub fn schatten_zeigen(
+        &mut self,
+        st: Option<crate::atelier::sonne::Studie>,
+        fokus: bool,
+        panel: bool,
+    ) {
+        self.platz.karte_schliessen();
+        if self.platz.belege.aktiv {
+            self.platz.belege.zu(&mut self.platz.blatt);
+        }
+        self.platz.blatt.schatten(fokus);
+        if st.is_some() {
+            self.platz.blatt.zeit_setzen(st);
+        }
+        if panel {
+            self.platz.panel = Panel::Eigenschaften;
+        }
+    }
+    pub fn umfeld_einpassen(&mut self) {
+        self.platz.blatt.umfeld_einpassen();
     }
     pub fn relief_zeigen(&mut self, oberflaeche: bool) {
         self.platz.karte.offen = false;

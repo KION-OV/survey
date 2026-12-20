@@ -147,7 +147,7 @@ pub(crate) fn richtungen(m: &Modell, lage: &Lage) -> serde_json::Value {
     json!({"ohneVersatz":kurz(&ohne),"entwurf":kurz(&ist),"umgekehrteRichtung":kurz(&anders),"einzelprobe":bezug,
         "verfahren":"Dachform bei gleicher XY-Lage. Alternative ohne Höhenversatz und mit allen Vorzeichen umgekehrt. Je Variante gilt derselbe gemessene Bezug oder bei fest=false der jeweilige Medianabzug. Kein Beweis einer Fußbodenhöhe."})
 }
-fn messen(m: &Modell, lage: &Lage, neigungen: bool) -> Result<Vergleich, &'static str> {
+pub(super) fn messen(m: &Modell, lage: &Lage, neigungen: bool) -> Result<Vergleich, &'static str> {
     if m.einheit != "m" || (lage.faktor - 1.).abs() > 1e-8 {
         return Err("Ein metrischer Modellbezug fehlt.");
     }

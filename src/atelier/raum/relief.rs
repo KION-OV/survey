@@ -3,6 +3,7 @@
 use super::*;
 use crate::atelier::lage::{umriss, Lage};
 use serde::Deserialize;
+pub(crate) mod umgebung;
 pub(crate) mod zugang;
 
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
@@ -11,6 +12,7 @@ pub(crate) enum Umgebung {
     Aus,
     Gelaende,
     Oberflaeche,
+    Sonne,
 }
 impl Umgebung {
     pub(crate) fn vorhanden(m: &Modell) -> bool {
@@ -106,14 +108,23 @@ impl Feld {
 /// IDs für das Ablesen sind nur im Bildpuffer dieser Ansicht gültig.
 const ANFANG: usize = usize::MAX - 100000;
 #[derive(Default)]
-pub(super) struct Hinweis {
+pub(crate) struct Hinweis {
     pub(super) text: String,
     pub(super) zusatz: String,
-    pub(super) fehler: bool,
-    werte: Vec<(Punkt, f64, f64)>,
+    pub(crate) fehler: bool,
+    pub(crate) umfeld: umgebung::Umfeld,
+    pub(crate) ergebnis: Option<super::schatten::Auswertung>,
+    pub(super) fenster: std::collections::BTreeMap<usize, String>,
+    pub(super) werte: Vec<(Punkt, f64, f64)>,
 }
 impl Hinweis {
     pub(super) fn an(&self, id: usize) -> Option<String> {
+        if let Some(t) = self.fenster.get(&id) {
+            return Some(t.clone());
+        }
+        if let Some(t) = self.umfeld.beschreibung(id) {
+            return Some(t);
+        }
         let (xy, z0, z1) = self.werte.get(id.checked_sub(ANFANG)?)?;
         Some(format!(
             "ΔOst {:+.1} m · ΔSüd {:+.1} m · Z {:.2} bis {:.2} m",

@@ -58,6 +58,7 @@ pub(super) struct Agent {
     korrektur: Option<serde_json::Value>,
     ohne_web: bool,
     ohne_bilder: bool,
+    bildlupe: bool,
     neu_abrufen: bool,
     adresse: Option<String>,
     fehler: String,
@@ -198,6 +199,7 @@ impl Agent {
                 .unwrap_or_else(|| basis.adresse.clone()),
             internet: !self.ohne_web,
             selbstpruefung: !self.ohne_bilder,
+            bildlupe: self.bildlupe,
             neu_abrufen: self.neu_abrufen,
             dateien: self.quellen.clone(),
             bezug,
@@ -650,6 +652,7 @@ impl App {
             ui.horizontal_wrapped(|ui|{
                 let mut online=!a.ohne_web;
                 if ui.checkbox(&mut online,"Internet").on_hover_text("Erlaubt Websuche und den Abruf öffentlicher Kartendaten für die Adresse.").changed(){a.ohne_web=!online;}
+                ui.checkbox(&mut a.bildlupe,"Bildlupe").on_hover_text("Ein zusätzlicher Astra-Durchgang wählt bis zu 16 Ausschnitte aus den angehängten Bildern. Danach prüft Astra die Details in Farbe und mit verstärktem Kontrast.");
                 let mut bilder=!a.ohne_bilder;
                 if ui.checkbox(&mut bilder,"3D prüfen").on_hover_text("Drei Modellansichten und bis zu sechs Überlagerungen mit den Originalen. Bei versetzten Gebäudeteilen zusätzlich zwei frontale Ansichten.").changed(){a.ohne_bilder=!bilder;}
             });
@@ -667,7 +670,7 @@ impl App {
             }
             if !adresse.is_empty()&&!a.ohne_web {
                 ui.collapsing("Karten und Höhen",|ui|{
-                    ui.label(txt("SURVEY fragt die Adresse beim Südtiroler Geodienst ab. Bei einem eindeutigen Treffer lädt es den Kartenausschnitt von OpenStreetMap oder OpenFreeMap. Gespeicherte Daten kannst du offline ansehen."));
+                    ui.label(txt("SURVEY fragt die Adresse beim Südtiroler Geodienst ab. Bei einem eindeutigen Treffer lädt es den Kartenausschnitt von OpenStreetMap oder OpenFreeMap. Für den Berghorizont gehen die geographischen Koordinaten an PVGIS. Gespeicherte Daten kannst du offline ansehen."));
                     ui.checkbox(&mut a.neu_abrufen,"Beim Senden neu abrufen");
                     if a.vorschlag.is_none() && ui.button("Karten abrufen · ohne ChatGPT").clicked(){kartenabruf=Some(adresse.clone());}
                     if let Some(ort)=aktuell.ort.as_ref().filter(|o|o["adresse"].as_str()==Some(adresse.as_str())){
@@ -677,6 +680,7 @@ impl App {
                         }
                         if let Some(d)=ort["hoehen"]["datensatz"].as_str(){ui.label(txt(format!("Höhenraster · {d}")));}
                         ui.hyperlink_to("© OpenStreetMap-Mitwirkende","https://www.openstreetmap.org/copyright");
+                        ui.hyperlink_to("EU-Kommission · PVGIS","https://joint-research-centre.ec.europa.eu/photovoltaic-geographical-information-system-pvgis_en");
                         ui.hyperlink_to("Gemeindenverband und Land Südtirol","https://natur-raum.provinz.bz.it/de/geodienste-nutzen");
                     }
                 });
@@ -784,6 +788,8 @@ impl App {
                 m.adresse = adresse;
                 m.lage = None;
                 m.ort = None;
+                m.sonne = None;
+                self.platz.blatt.zeit_setzen(None);
             }
             self.merke(vorher, "Projektadresse ändern");
             self.melden(

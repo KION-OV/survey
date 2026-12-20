@@ -9,7 +9,7 @@ from urllib.request import build_opener, HTTPRedirectHandler, Request
 
 SOURCES = []
 WARN = []
-ALLOWED = {'geoservices3.civis.bz.it','geoservices9.civis.bz.it','overpass-api.de','overpass.private.coffee','tiles.openfreemap.org'}
+ALLOWED = {'geoservices3.civis.bz.it','geoservices9.civis.bz.it','overpass-api.de','overpass.private.coffee','tiles.openfreemap.org','re.jrc.ec.europa.eu'}
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self,req,fp,code,msg,headers,newurl):
         raise ValueError('Unerwartete Weiterleitung')
@@ -135,9 +135,9 @@ def distance(p,q):
     f=max(0,min(1,-sum(x*y for x,y in zip(p,d))/max(1e-12,sum(k*k for k in d))))
     return math.hypot(*(x+y*f for x,y in zip(p,d)))
 def outlines(x,y):
-    delta=75
+    delta=145
     data=wfs('gvcc-BasicCore:BuilBuilding-Polygon',
-             bbox=f'{x-delta},{y-delta},{x+delta},{y+delta},EPSG:25832',
+             count=320,bbox=f'{x-delta},{y-delta},{x+delta},{y+delta},EPSG:25832',
              propertyName='ID,IDED,USE_DE,METI_BEGIN,METI_END,SHAPE')
     found=[]
     for f in data:
@@ -158,7 +158,8 @@ def outlines(x,y):
                               kontur=r,loecher=outer[1:]))
     found.sort(key=lambda p:(not p['eingang_im_umriss'],p['distanz_m']))
     if not found: raise ValueError('Keine Gebäudeumrisse im Kartenausschnitt')
-    return found[:14]
+    if len(data)>=320: WARN.append('Dichte Bebauung · Ausschnitt des Gebäuderegisters möglicherweise unvollständig.')
+    return found
 def osm(point):
     import time
     x,y=point['ost'],point['nord']
@@ -360,18 +361,122 @@ def relief(x,y,a,dem,step):
     return dict(ost_m=round(float(a[1][u[0]]-x),3),sued_m=round(float(y-a[2][v[0]]),3),
                 schritt_m=round(sprung*step,3),basis_m=basis,dgm_cm=rows(dem),dom_cm=rows(a[0]),
                 bezug='Zellmitten ab Hausnummer, X Ost, Y Süd. Zentimeterdifferenz zu basis_m, null bei Fehlstelle. Nur zur räumlichen Kontrolle.')
-def terrain(x,y,objects,addresses):
+def gebirgshorizont(point):
+    """PVGIS für die Fernverschattung. Das Ausgabemaß A zählt ab Süd nach Westen."""
+    if not point.get('wgs84'):raise ValueError('Geographischer Hausnummernpunkt fehlt')
+    lon,lat=point['wgs84']
+    url='https://re.jrc.ec.europa.eu/api/v5_3/printhorizon'
+    raw=fetch(url,dict(lat=f'{lat:.6f}',lon=f'{lon:.6f}',outputformat='json'),
+              'Europäische Kommission · JRC PVGIS 5.3 · Geländehorizont')
+    info=json.loads(raw)
+    loc=info['inputs']['location']
+    if abs(float(loc['latitude'])-lat)>0.002 or abs(float(loc['longitude'])-lon)>0.002:
+        raise ValueError('Abweichender Standort im Geländehorizont')
+    ring={}
+    for v in info['outputs']['horizon_profile']:
+        a,h=float(v['A']),float(v['H_hor'])
+        if not (-180<=a<=180 and -15<=h<=90):raise ValueError('Unplausibler Horizontwinkel')
+        az=round((a+180)%360,6)
+        if az in ring and ring[az]!=h:raise ValueError('Widersprüchliche Horizontwinkel')
+        ring[az]=h
+    angles=sorted(ring)
+    if not (12<=len(ring)<=720) or max(b-a for a,b in zip(angles,angles[1:]+[360+angles[0]]))>30.001:
+        raise ValueError('Unvollständiges Geländeprofil')
+    return dict(quelle='JRC PVGIS 5.3 · DHM ca. 90 m',ort=loc,
+                nord_hoehe_grad=[[a,ring[a]] for a in angles],
+                hinweis='Geländehorizont am Hausnummernpunkt. Keine Höhenkorrektur je Etage. Gebäudenähe gesondert berechnet.')
+def umfeld(x,y,a,dem,step,objects,radius):
+    """Dachstützpunkte nur innerhalb der amtlichen Kontur. Keine Höhe aus einer Typologie."""
+    import numpy as np
+    import cv2
+    s=a[0]
+    links,oben=float(a[1][0]-x),float(y-a[2][0])
+    breite=s.shape[1]
+    hoehe=s.shape[0]
+    objekte=[]
+    for obj in objects:
+        umriss=[np.rint((np.asarray(r)-[links,oben])/step).astype(np.int32) for r in [obj['kontur']]+obj['loecher']]
+        if not umriss or len(umriss[0])<3:continue
+        eintrag={k:obj[k] for k in ('id','kontur','loecher','distanz_m','flaeche_m2','bestand','ende')}
+        objekte.append(eintrag)
+        if obj.get('ende'):
+            eintrag['offen']='Bestandsende im Register eingetragen'
+            continue
+        i,j,w,h=cv2.boundingRect(umriss[0])
+        if i<0 or j<0 or i+w>breite or j+h>hoehe:
+            eintrag['offen']='Dach ragt über die Rastergrenze'
+            continue
+        innen=np.zeros((h,w),np.uint8)
+        for k,r in enumerate(umriss):cv2.fillPoly(innen,[(r-[i,j]).astype(np.int32)],int(k==0))
+        rand=max(1,int(round(0.65/step)))
+        maske=cv2.erode(innen,np.ones((rand*2+1,rand*2+1),np.uint8),
+                        borderType=cv2.BORDER_CONSTANT,borderValue=0).astype(bool)
+        if maske.sum()*step*step<1.5:
+            eintrag['offen']='Zu kleine Innenfläche nach Randabzug'
+            continue
+        d=dem[j:j+h,i:i+w]
+        o=s[j:j+h,i:i+w]
+        ok=maske&(o>100)&(o<4000)&(d>100)&(d<4000)&(o-d>0)&(o-d<200)
+        eintrag.update(n=int(ok.sum()),abdeckung=round(float(ok.sum()/maske.sum()),3))
+        if eintrag['abdeckung']<0.7:
+            eintrag['offen']='Zu wenige gültige Rasterwerte in der Innenfläche'
+            continue
+        diff=o[ok]-d[ok]
+        if np.percentile(diff,50)<1:
+            eintrag['offen']='Kein ausgeprägter Körper im Oberflächenraster'
+            continue
+        med=float(np.median(o[ok]))
+        z0=float(np.median(d[ok]))
+        eintrag.update(terrain_m=round(z0,2),dom_m=round(med,2),
+                       p10_p90_m=[round(float(t),2)for t in np.percentile(o[ok],[10,90])],
+                       dom_dgm_m=[round(float(t),2)for t in np.percentile(diff,[10,50,90])])
+        # Lokale Mediane auf dem Raster, mit Schwerpunkt der tatsächlich verwendeten Zellen.
+        # Position und Höhe in cm mit demselben Bezug wie das Geländemodell.
+        schritt=max(2,int(round((2 if obj['distanz_m']<65 else 3.5)/step)))
+        punkte=[]
+        for v in range(0,h,schritt):
+            for u in range(0,w,schritt):
+                q=ok[v:v+schritt,u:u+schritt]
+                if not q.any():continue
+                yy,xx=np.where(q)
+                z=float(np.median(o[v:v+schritt,u:u+schritt][q]))
+                punkte.append([round(100*(links+(i+u+float(xx.mean()))*step)),
+                               round(100*(oben+(j+v+float(yy.mean()))*step)),round(100*z)])
+        eintrag['punkte_cm']=punkte
+    # Grobes Geländeraster über den Nahbereich hinaus, ab derselben Zellmitte.
+    i,j=int(np.argmin(abs(a[1]-x))),int(np.argmin(abs(a[2]-y)))
+    schritt=int(round(4/step))
+    size=int((radius-1)/4)
+    u=i+np.arange(-size,size+1)*schritt
+    v=j+np.arange(-size,size+1)*schritt
+    u=u[(u>=0)&(u<breite)]
+    v=v[(v>=0)&(v<hoehe)]
+    z=dem[np.ix_(v,u)]
+    valid=np.isfinite(z)&(z>100)&(z<4000)
+    fern=dict(ost_m=round(float(a[1][u[0]]-x),3),sued_m=round(float(y-a[2][v[0]]),3),
+              schritt_m=round(schritt*step,3),hoehen_cm=np.where(valid,np.rint(np.where(valid,z,0)*100).astype(int),None).tolist())
+    return dict(halbweite_m=radius,gebaeude=objekte,fern=fern,
+                methode='Amtliche Umrisse mit Innenhöfen. DOM-Mediane der Innenzellen, Randabzug ca. 0,65 m. X Ost, Y Süd ab Hausnummer, Z absolut in cm. Modellierung der Schattenkörper, keine aktuellen Aufmaße.')
+def terrain(x,y,objects,addresses,umrisse):
     import numpy as np
     import cv2
     cv2.setNumThreads(1)
-    xy=round(x),round(y),80
     for product,step in [('EtschAdige-0.2m-2024',0.2),('0.5m',0.5)]:
         # Grenzen aus DescribeCoverage, damit nur im erfassten Gebiet angefragt wird.
         if step==0.2 and not (659857.4948<=x<=678104.0949 and 5121953.5548<=y<=5172035.5549): continue
         try:
-            a=tile('Elevation',product,xy,step)
+            radius=130 if step==0.2 else 160
+            xy=round(x),round(y),radius
+            try:
+                a=tile('Elevation',product,xy,step)
+                b=tile('Terrain',product,xy,step)
+            except Exception:
+                radius=80
+                WARN.append('Weiter Umkreis nicht verfügbar. Abruf der Höhen auf den Nahbereich begrenzt.')
+                xy=round(x),round(y),radius
+                a=tile('Elevation',product,xy,step)
+                b=tile('Terrain',product,xy,step)
             if not np.isfinite(sample(a,x,y)).any():continue
-            b=tile('Terrain',product,xy,step)
             if not np.isfinite(sample(b,x,y)).any():continue
             X,Y=np.meshgrid(a[1],a[2])
             dem=sample(b,X,Y)
@@ -436,7 +541,8 @@ def terrain(x,y,objects,addresses):
                   'befliegung':'November 2013 · Solar Tirol',
                   'herkunft':'https://natur-raum.provinz.bz.it/de/solar-tirol'} if product=='0.5m' else {}
             return dict(datensatz=product,auflösung_m=step,gelände_am_adresspunkt=round(float(sample(b,x,y)),2),
-                        relief=task('Relief',relief,x,y,a,dem,step),**meta,
+                        relief=task('Relief',relief,x,y,a,dem,step),
+                        umfeld=task('Umgebungsmodell',umfeld,x,y,a,dem,step,umrisse,radius),**meta,
                         hinweis='DOM minus DGM beschreibt die erfasste Oberfläche über Gelände. Keine Geschossmessung. Bäume, Anbauten und Datenstand prüfen.')
         except Exception as err:
             WARN.append('Raster '+product+' · '+str(err)[:160])
@@ -447,15 +553,32 @@ def main(address):
           'bezug':'ETRS89 / UTM 32N (EPSG:25832). Lokale X nach Osten, Y nach Süden, Ursprung am amtlichen Hausnummernpunkt. Umrisse sind Zuordnungskandidaten.'}
     if p:
         x,y=p['ost'],p['nord']
-        geos=task('Gebäude',outlines,x,y) or []
+        alle=task('Gebäude',outlines,x,y) or []
+        geos=alle[:14]
         data['gebaeude']=geos
         data['weitere_adresspunkte']=zugaenge(p,neben,geos)
-        data['hoehen']=task('Höhen',terrain,x,y,geos,data['weitere_adresspunkte'])
+        data['hoehen']=task('Höhen',terrain,x,y,geos,data['weitere_adresspunkte'],alle)
         data['osm']=task('OpenStreetMap · Overpass',osm,p)
         if not data['osm'] and p.get('wgs84'):
             data['osm']=task('OpenStreetMap · OpenFreeMap',ersatz,p)
             if data['osm']:data['osm_hinweis']='OpenFreeMap · © OpenMapTiles · Daten von OpenStreetMap-Mitwirkenden (ODbL). Generalisierte Ausschnitte, keine gemessenen Höhen. IDs sind lokale Kachelobjekte, keine OSM-Ways.'
+        if p.get('wgs84'):
+            data['fernhorizont']=task('PVGIS',gebirgshorizont,p)
     def pack():return json.dumps(data,ensure_ascii=False,allow_nan=False,separators=(',',':'))
+    # Vorrang für die belegten eigenen Dachflächen, das lokale Relief und
+    # die nahen Hindernisse. Im Fernbereich ggf. den Medianblock verwenden.
+    umg=((data.get('hoehen') or {}).get('umfeld') or {})
+    if umg and len(pack().encode())>585000:
+        b=umg['gebaeude']
+        gekuerzt=0
+        for i,k in enumerate(reversed(b)):
+            if i%5==0 and len(pack().encode())<580000:break
+            if k.pop('punkte_cm',None):gekuerzt+=1
+        if gekuerzt: WARN.append(f'Datenumfang · {gekuerzt} Umgebungsdächer nur mit Medianhöhe.')
+        while b and len(pack().encode())>580000:
+            del b[-5:]
+            umg['gekuerzt']=True
+        if umg.get('gekuerzt'):WARN.append('Umgebungsmodell wegen Datenumfang am Rand gekürzt.')
     if len(pack().encode())>590000 and data.get('hoehen',{}):
         data['hoehen'].pop('relief',None)
         WARN.append('Relief zu groß. Gebäude- und Dachvergleich bleiben verfügbar.')

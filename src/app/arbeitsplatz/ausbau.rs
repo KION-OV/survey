@@ -1,5 +1,5 @@
 use super::*;
-use crate::atelier::ausbau::{rgb, Detail, Gruppe, Ort3};
+use crate::atelier::ausbau::{rgb, Detail, Gruppe, Ort3, SCHUTZARTEN};
 
 fn farbe(ui: &mut Ui, name: &str, s: &mut String) {
     ui.label(txt(name));
@@ -49,10 +49,96 @@ fn liste(ui: &mut Ui, p: &mut Vec<Ort3>) {
         p.push(*p.last().unwrap_or(&[0.; 3]));
     }
 }
-fn zeige_detail(ui: &mut Ui, d: &mut Detail, namen: &[String]) {
+fn zeige_detail(
+    ui: &mut Ui,
+    d: &mut Detail,
+    namen: &[String],
+    staffeln: &[(String, f64)],
+    bilder: usize,
+) {
     namefeld(ui, "Name", &mut d.name);
     ui.checkbox(&mut d.verdeckt, "Ausblenden");
     ui.checkbox(&mut d.dach, "Mit dem Dach ausblenden");
+    if !staffeln.is_empty() {
+        ui.label(txt("Höhenbezug · Versatz zu Z"));
+        ComboBox::from_id_salt("detail_staffel")
+            .width(ui.available_width())
+            .selected_text(if d.staffel.is_empty() {
+                "Hauptteil · ±0 m"
+            } else {
+                &d.staffel
+            })
+            .show_ui(ui, |ui| {
+                ui.selectable_value(&mut d.staffel, String::new(), "Hauptteil · ±0 m");
+                for (n, z) in staffeln {
+                    ui.selectable_value(&mut d.staffel, n.clone(), format!("{n} · {z:+.3} m"));
+                }
+            });
+        if let Some((_, z)) = staffeln.iter().find(|(n, _)| n == &d.staffel) {
+            ui.label(txt(format!("Zum eingegebenen Z kommt einmal {z:+.3} m.")));
+        }
+        if !d.kopien_staffeln.is_empty() {
+            ui.label(txt(
+                "Einzelzuordnungen haben Vorrang. Unter Höhenstaffel prüfen.",
+            ));
+        }
+    }
+    let mut mobil = d.sonnenschutz.is_some();
+    if ui
+        .add_enabled(
+            !d.dach || mobil,
+            Checkbox::new(&mut mobil, "Beweglicher Sonnenschutz"),
+        )
+        .changed()
+    {
+        d.sonnenschutz = mobil.then(Default::default);
+    }
+    if let Some(z) = &mut d.sonnenschutz {
+        ComboBox::from_id_salt("schutzart")
+            .selected_text(if z.art.is_empty() {
+                "Art auswählen"
+            } else {
+                &z.art
+            })
+            .show_ui(ui, |ui| {
+                for name in SCHUTZARTEN {
+                    ui.selectable_value(&mut z.art, name.into(), name);
+                }
+            });
+        ui.label(txt("Befund für dieses Teil und alle Wiederholungen"));
+        ui.add(
+            TextEdit::multiline(&mut z.beleg)
+                .desired_rows(2)
+                .desired_width(ui.available_width()),
+        );
+        if bilder > 0 {
+            ui.collapsing(
+                format!(
+                    "Bildbelege · {}",
+                    z.bilder
+                        .iter()
+                        .map(|n| format!("#{n}"))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ),
+                |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        for n in 1..=bilder {
+                            let an = z.bilder.contains(&n);
+                            if ui.selectable_label(an, format!("#{n}")).clicked() {
+                                if an {
+                                    z.bilder.retain(|i| *i != n)
+                                } else {
+                                    z.bilder.push(n);
+                                    z.bilder.sort_unstable();
+                                }
+                            }
+                        }
+                    });
+                },
+            );
+        }
+    }
     ComboBox::from_id_salt("typ")
         .selected_text(if d.art.is_empty() {
             "Typ wählen"
@@ -147,6 +233,12 @@ fn zeige_gruppe(ui: &mut Ui, g: &mut Gruppe) {
 }
 
 pub(super) fn inhalt(ui: &mut Ui, m: &mut Modell, b: &mut Blatt) {
+    let staffeln = m
+        .staffeln
+        .iter()
+        .map(|s| (s.name.clone(), m.dz(&s.name)))
+        .collect::<Vec<_>>();
+    let bilder = crate::atelier::bildbezug::bildfolge(&m.quellen).len();
     if m.ausbau.is_none() && ui.button("+ Darstellungsdetails").clicked() {
         m.ausbau = Some(Default::default());
     }
@@ -210,7 +302,7 @@ pub(super) fn inhalt(ui: &mut Ui, m: &mut Modell, b: &mut Blatt) {
         });
     if let Some(k) = b.detail.filter(|k| *k < a.details.len()) {
         ui.push_id(("erweitert", k), |ui| {
-            zeige_detail(ui, &mut a.details[k], &namen);
+            zeige_detail(ui, &mut a.details[k], &namen, &staffeln, bilder);
             let id = ui.id().with("delta");
             let mut delta = ui.data_mut(|d| d.get_temp::<Ort3>(id)).unwrap_or_default();
             ui.label(txt("Gesamtversatz · X / Y / Z"));
@@ -241,7 +333,7 @@ pub(super) fn inhalt(ui: &mut Ui, m: &mut Modell, b: &mut Blatt) {
         let mut d = ui
             .data_mut(|d| d.get_temp::<Detail>(id))
             .unwrap_or_default();
-        zeige_detail(ui, &mut d, &namen);
+        zeige_detail(ui, &mut d, &namen, &staffeln, bilder);
         ui.data_mut(|v| v.insert_temp(id, d.clone()));
         if ui.button("Einsetzen").clicked() {
             b.detail = Some(a.details.len());

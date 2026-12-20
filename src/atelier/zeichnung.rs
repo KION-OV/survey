@@ -199,6 +199,12 @@ impl Blatt {
         self.bild.schnitt = b.schnitt;
         self.bild.roh = b.roh;
         self.bild.keller = b.keller;
+        if quelle.sonne() {
+            self.bild.umgebung = Umgebung::Sonne;
+            self.bild.studie = b.studie.clone();
+            self.bild.freistellen = b.freistellen;
+            self.bild.ganzes_umfeld = b.ganzes_umfeld;
+        }
     }
     pub(crate) fn modusschalter(&self) -> (bool, bool, bool, bool, bool) {
         let b = &self.bild;
@@ -210,6 +216,12 @@ impl Blatt {
         self.fest = None;
     }
     pub fn ansicht(&mut self, s: Sicht) {
+        if s != Sicht::Raum {
+            self.bild.prueffarben = false;
+        }
+        if self.sonne() && s != Sicht::Raum {
+            self.bild.umgebung = Umgebung::Aus;
+        }
         if s != Sicht::Hoehen {
             self.teil = None;
         }
@@ -839,7 +851,35 @@ impl Blatt {
                     StrokeKind::Inside,
                 );
                 if hole.width() > 44. {
-                    p.text(hole.center(), Align2::CENTER_CENTER, &o.id, sem(11.), TEAL);
+                    let text = if hole.height() > 48. && hole.width() > 67. {
+                        format!("{}\n{:.2} × {:.2}", o.id, o.breite, height)
+                    } else {
+                        o.id.clone()
+                    };
+                    p.text(hole.center(), Align2::CENTER_CENTER, text, sem(11.), TEAL);
+                    if hole.bottom() + 16. < a.y && hole.width() > 55. {
+                        p.text(
+                            hole.center_bottom() + vec2(0., 2.),
+                            Align2::CENTER_TOP,
+                            format!("UK {b:.2}"),
+                            sem(11.),
+                            INK,
+                        );
+                    }
+                    if let Some(g) = m.ausbau.as_ref().map(|d| d.stil(&o.id, &o.art, w.ebene)) {
+                        let anzahl = g.felder.unwrap_or(1);
+                        for kk in 1..anzahl {
+                            let x = hole.left() + hole.width() * kk as f32 / anzahl as f32;
+                            for [ya, yb] in [
+                                [hole.top(), hole.center().y - 16.],
+                                [hole.center().y + 16., hole.bottom()],
+                            ] {
+                                if yb > ya {
+                                    strecke(p, pos2(x, ya), pos2(x, yb), TEAL, 1.);
+                                }
+                            }
+                        }
+                    }
                 }
                 if !o.weiter_in.is_empty() {
                     p.text(
@@ -885,23 +925,20 @@ impl Blatt {
         }
         mass(p, a, at(w.laenge(), 0.), w.laenge(), &m.einheit, 26.);
         mass(p, at(0., 0.), at(0., h), h, &m.einheit, -24.);
-        p.text(
-            r.left_top() + vec2(12., 10.),
-            Align2::LEFT_TOP,
-            format!(
-                "{} · Ansicht A → B{}{}",
-                w.id,
-                if w.staffel.is_empty() {
-                    String::new()
-                } else {
-                    format!(" · {}", w.staffel)
-                },
-                m.wandfuss(w)
-                    .map_or(String::new(), |z| format!(" · Fuß {z:+.3} {}", m.einheit))
-            ),
-            sem(13.),
-            INK,
+        let kopf = format!(
+            "{} · Ansicht A → B{}",
+            w.id,
+            m.wandfuss(w)
+                .map_or(String::new(), |z| format!(" · Fuß {z:+.3} {}", m.einheit))
         );
+        let titel = if w.staffel.is_empty() {
+            kopf
+        } else {
+            format!("{kopf} · {}", w.staffel)
+        };
+        let galley = p.layout(titel, sem(13.), INK, (r.width() - 31.).max(40.));
+        p.with_clip_rect(r)
+            .galley(r.left_top() + vec2(12., 10.), galley, INK);
         if open > 0 {
             p.text(
                 r.center_bottom() - vec2(0., 10.),
@@ -919,6 +956,24 @@ impl Blatt {
     }
     pub fn mit_relief(&self) -> bool {
         self.bild.umgebung.aktiv()
+    }
+    pub fn prueffarben(&self) -> bool {
+        self.bild.prueffarben && self.sicht == Sicht::Raum && !self.mit_relief()
+    }
+    pub fn prueffarben_setzen(&mut self, an: bool) {
+        self.bild.prueffarben = an;
+        self.bild.umgebung = Umgebung::Aus;
+        self.bild.roh = false;
+        self.bild.einzeln = false;
+        self.bild.schnitt = false;
+        self.bild.dach_aus = false;
+        self.bild.keller = an;
+        self.bild.bildwinkel = 0.;
+        self.teil = None;
+        self.sicht = Sicht::Raum;
+        self.werkzeug = Werkzeug::Auswahl;
+        self.teilen = false;
+        self.fit();
     }
     pub fn bildwinkel(&self) -> f32 {
         self.bild.bildwinkel
@@ -954,9 +1009,14 @@ impl Blatt {
         }
     }
     pub fn relief(&mut self, oberflaeche: bool) {
+        self.bild.prueffarben = false;
         if !self.mit_relief() {
             self.fit();
             self.blick = self.blick.max(0.66);
+            self.zoom = 0.82;
+        }
+        if self.sonne() {
+            self.fit();
             self.zoom = 0.82;
         }
         self.bild.umgebung = if oberflaeche {
@@ -973,7 +1033,16 @@ impl Blatt {
         self.teilen = false;
     }
     pub(crate) fn relieftasten(&mut self, ui: &mut Ui) {
-        if ui.selectable_label(!self.mit_relief(), "Modell").clicked() {
+        if ui
+            .selectable_label(!self.mit_relief() && !self.prueffarben(), "Modell")
+            .clicked()
+        {
+            if self.prueffarben() {
+                self.prueffarben_setzen(false);
+            }
+            if self.sonne() {
+                self.fit();
+            }
             self.bild.umgebung = Umgebung::Aus;
         }
         for (t, o) in [
@@ -991,6 +1060,9 @@ impl Blatt {
             .selectable_label(!self.mit_relief(), "Modell ohne Umgebung")
             .clicked()
         {
+            if self.prueffarben() {
+                self.prueffarben_setzen(false);
+            }
             self.bild.umgebung = Umgebung::Aus;
             self.fit();
             ui.close_menu();
@@ -1041,5 +1113,54 @@ impl Blatt {
             self.fit();
             ui.close_menu();
         }
+    }
+}
+
+// Studium des Sonnenstands ist eine Ansicht. Erst "Im Projekt merken"
+// übernimmt Zeit, Standort und Ausnahmen explizit in die Projektdaten.
+impl Blatt {
+    pub(crate) fn sonne(&self) -> bool {
+        self.bild.umgebung == Umgebung::Sonne && self.sicht == Sicht::Raum
+    }
+    pub(crate) fn studie(&self, m: &Modell) -> super::sonne::Studie {
+        self.bild
+            .studie
+            .as_ref()
+            .or(m.sonne.as_ref())
+            .cloned()
+            .unwrap_or_default()
+    }
+    pub(crate) fn zeit_setzen(&mut self, studie: Option<super::sonne::Studie>) {
+        self.bild.studie = studie;
+    }
+    pub(crate) fn freistellen(&self) -> bool {
+        self.bild.freistellen
+    }
+    pub(crate) fn umfeld_einpassen(&mut self) {
+        self.fit();
+        self.bild.ganzes_umfeld = true;
+    }
+    pub(crate) fn ganzes_umfeld(&self) -> bool {
+        self.bild.ganzes_umfeld
+    }
+    pub(crate) fn befund(&self) -> &super::raum::relief::Hinweis {
+        &self.bild.geodaten
+    }
+    pub(crate) fn schatten(&mut self, fokus: bool) {
+        if !self.sonne() {
+            self.relief(false);
+            self.bild.dach_aus = false;
+            self.bild.umgebung = Umgebung::Sonne;
+            self.bild.bildwinkel = 0.;
+            self.teil = None;
+            self.blick = self.blick.max(0.69);
+            self.fit();
+            self.zoom = if fokus { 1. } else { 0.51 };
+        } else if self.bild.freistellen != fokus {
+            self.fit();
+            self.zoom = if fokus { 1. } else { 0.51 };
+        }
+        self.bild.freistellen = fokus;
+        self.bild.ganzes_umfeld = false;
     }
 }

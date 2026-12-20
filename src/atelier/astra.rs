@@ -13,6 +13,7 @@ use std::{
 pub const MODEL: &str = "gpt-6.3-astra";
 pub const MAX_BILDER: usize = 48;
 mod auswahl;
+mod lupe;
 mod projektion;
 pub(crate) use auswahl::nummern as belegnummern;
 
@@ -24,6 +25,7 @@ pub struct Auftrag {
     pub internet: bool,
     pub neu_abrufen: bool,
     pub selbstpruefung: bool,
+    pub bildlupe: bool,
     pub dateien: Vec<PathBuf>,
     pub bezug: String,
     pub verlauf: Vec<[String; 2]>,
@@ -450,6 +452,8 @@ pub fn anwenden(
                 || v.get("staffeln").is_some()
                 || v.get("anbau").is_some()
                 || v.get("wandfugen").is_some()
+                || v.get("fenster").is_some()
+                || v.get("sonnenschutz").is_some()
                 || v.get("zurueckstellen").is_some()
                 || v.get("oeffnungen_neu").is_some()
                 || v.get("gruppen_neu").is_some()
@@ -459,6 +463,13 @@ pub fn anwenden(
                 return Err(
                     "Öffnungsart, Höhenstaffel oder Anbau getrennt von einem Wandersatz vorschlagen.".into(),
                 );
+            }
+            if v.get("fenster").is_some() || v.get("sonnenschutz").is_some() {
+                for q in quellen {
+                    if !neu.quellen.contains(q) {
+                        neu.quellen.push(q.clone());
+                    }
+                }
             }
             super::werkzeuge::umbau(&mut neu, v)?;
         }
@@ -526,6 +537,10 @@ pub fn anwenden(
             );
         }
         neu.alternativen = basis.alternativen.clone();
+        if !neu.fensterbuch.is_empty() && neu.fensterbuch != basis.fensterbuch {
+            return Err("Bildbefunde nur über umbau.fenster eingeben.".into());
+        }
+        neu.fensterbuch = basis.fensterbuch.clone();
         if neu.zuordnungen != basis.zuordnungen && !neu.zuordnungen.is_empty() {
             return Err("Die belegte Geschichte der Öffnungen kann nicht ersetzt werden.".into());
         }
@@ -570,6 +585,17 @@ pub fn anwenden(
             return Err("Höhenbezüge und zugehörige Wandkennungen nur im Werkzeug für die Höhenstaffel ändern.".into());
         }
     }
+    if obj["umbau"]
+        .get("sonnenschutz")
+        .and_then(Value::as_array)
+        .is_none()
+        && !neu
+            .schutzteile()
+            .map(|(i, d, z)| (i, &d.name, z))
+            .eq(basis.schutzteile().map(|(i, d, z)| (i, &d.name, z)))
+    {
+        return Err("Beweglichen Sonnenschutz über umbau.sonnenschutz mit Beleg kennzeichnen. Bestehende Zuordnung erhalten.".into());
+    }
     neu.id = basis.id.clone();
     if neu.name.trim().is_empty() {
         neu.name = basis.name.clone();
@@ -599,6 +625,7 @@ pub fn anwenden(
     neu.protokoll = basis.protokoll.clone();
     neu.adresse = basis.adresse.clone();
     neu.ort = basis.ort.clone();
+    neu.sonne = basis.sonne.clone();
     if let Some(lage) = &mut neu.lage {
         let gesichert = basis
             .lage
@@ -623,7 +650,7 @@ pub fn anwenden(
     neu.schutz_oben(basis)?;
     Ok(Some(neu))
 }
-fn json_antwort(text: &str) -> Result<Value, String> {
+fn json_antwort(text: &str, auswahl: bool) -> Result<Value, String> {
     let t = text.trim();
     let t = t
         .strip_prefix("```json")
@@ -632,6 +659,16 @@ fn json_antwort(text: &str) -> Result<Value, String> {
         .unwrap_or(t);
     let obj: Value = serde_json::from_str(t)
         .map_err(|e| format!("Astra hat keine gültige Zeichnung geliefert. {e}"))?;
+    // Eine Auswahl liefert ausschließlich Bildrechtecke. Umgekehrt darf ein
+    // Änderungsauftrag keine weiteren Ausschnitte oder Durchläufe auslösen.
+    if auswahl {
+        return match obj.as_object() {
+            Some(o) if o.len() == 1 && o.get("lupe").is_some_and(Value::is_array) => Ok(obj),
+            _ => Err(
+                "Bildlupe · Ausschließlich Ausschnitte der gewählten Originale anfordern.".into(),
+            ),
+        };
+    }
     if obj.as_object().is_none_or(|o| {
         o.keys().any(|k| {
             !matches!(
@@ -683,7 +720,21 @@ fn kartenstand(grund: &mut Modell, ort: Value) {
                     .get(k)
                     .is_none_or(|x| x.is_null() || x.as_array().is_some_and(Vec::is_empty))
         };
-        if ["treffer", "gebaeude", "hoehen"].iter().any(|k| luecke(k)) {
+        if ["treffer", "gebaeude", "hoehen", "fernhorizont"]
+            .iter()
+            .any(|k| luecke(k))
+            || ["/hoehen/relief/dgm_cm", "/hoehen/umfeld/gebaeude"]
+                .iter()
+                .any(|p| {
+                    alt.pointer(p)
+                        .and_then(Value::as_array)
+                        .is_some_and(|a| !a.is_empty())
+                        && ort
+                            .pointer(p)
+                            .and_then(Value::as_array)
+                            .is_none_or(|a| a.is_empty())
+                })
+        {
             let fehler = ort["offen"]
                 .as_array()
                 .into_iter()
@@ -720,6 +771,7 @@ fn kartenstand(grund: &mut Modell, ort: Value) {
                 }))
         {
             grund.lage = None;
+            grund.sonne = None;
             grund.hinweise.push("Geänderter Adresspunkt, Umriss oder Raumbezug. Bitte den Lagevorschlag neu zuordnen.".to_owned());
         }
     }
@@ -754,6 +806,7 @@ pub fn kartenabruf(adresse: &str, m: &Modell, stop: &AtomicBool) -> Result<Antwo
         neu.adresse = adresse.to_owned();
         neu.ort = None;
         neu.lage = None;
+        neu.sonne = None;
     }
     let n = neu.hinweise.len();
     kartenstand(&mut neu, ort);
@@ -822,6 +875,7 @@ pub fn auswerten(
     melde(Phase::Pruefung(Box::new(m.clone())));
     let mut k = a.clone();
     k.neu_abrufen = false;
+    k.bildlupe = false;
     k.adresse = m.adresse.clone();
     k.korrektur = None;
     k.verlauf.push([a.frage.clone(), r.text.clone()]);
@@ -926,6 +980,7 @@ fn schritt(
         grund.adresse = a.adresse.trim().to_owned();
         grund.ort = None;
         grund.lage = None;
+        grund.sonne = None;
     }
     if a.internet
         && !grund.adresse.is_empty()
@@ -952,6 +1007,7 @@ fn schritt(
         .and_then(Value::as_object_mut)
     {
         h.remove("relief");
+        h.remove("umfeld");
     }
     if let Some(obj) = m
         .ort
@@ -1002,6 +1058,41 @@ fn schritt(
         .map(|p| json!([p.auftrag, p.antwort]))
         .collect::<Vec<_>>();
     m.protokoll.clear();
+    // Aktuelle Öffnungen stehen bereits im Modell. Alte Geometrien und
+    // Darstellungsgruppen würden die Darstellung der neuen Felder verdoppeln.
+    let befunde = m
+        .fensterbuch
+        .iter()
+        .rev()
+        .take(400)
+        .map(|p| {
+            json!([
+                p.wand,
+                p.nachher.iter().map(|o| &o.id).collect::<Vec<_>>(),
+                p.befund,
+                p.bilder
+            ])
+        })
+        .collect::<Vec<_>>();
+    m.fensterbuch.clear();
+    // Bei langen Aufnahmefolgen belegen die historischen Laufnotizen oft mehr
+    // Platz als die gesamte geometrische Beschreibung. Nur die Kopie für die
+    // Modellanfrage begrenzen. Aktuelle Objektbelege und Kontrollpunkte bleiben.
+    let vorher = m.hinweise.len();
+    let mut budget = 36_000usize;
+    let mut gesehen = std::collections::BTreeSet::new();
+    m.hinweise.reverse();
+    m.hinweise.retain(|t| {
+        if t.len() > budget || !gesehen.insert(t.clone()) {
+            return false;
+        }
+        budget -= t.len();
+        true
+    });
+    m.hinweise.reverse();
+    if m.hinweise.len() < vorher {
+        m.hinweise.insert(0,format!("Auszug der letzten Hinweise. {} ältere oder wiederholte Einträge im Aufmaß erhalten. Maßgeblich sind aktueller Objektstand und Einzelbelege.", vorher-m.hinweise.len()));
+    }
     let pruefung = if a.selbstpruefung {
         super::bericht::kompakt(&grund)
     } else {
@@ -1012,7 +1103,7 @@ fn schritt(
         // Der aktuelle Kartenstand ist in „stand“ schon enthalten.
         obj.remove("ort");
     }
-    let mut user = json!({"auftrag":a.frage,"bezug":a.bezug,"dialog":a.verlauf,"bisher":chronik,"bildfolge":legend,"internet":a.internet,"ueberlagerungen_nach_originalen":ueberlagerungen,"modellansichten_am_ende":ansichten,"stand":m,"pruefung":pruefung,"zu_korrigieren":korrektur});
+    let mut user = json!({"fensterbefunde_neueste_zuerst":befunde,"auftrag":a.frage,"bezug":a.bezug,"dialog":a.verlauf,"bisher":chronik,"bildfolge":legend,"internet":a.internet,"ueberlagerungen_nach_originalen":ueberlagerungen,"modellansichten_am_ende":ansichten,"stand":m,"pruefung":pruefung,"zu_korrigieren":korrektur});
     if a.selbstpruefung && !m.waende.is_empty() {
         // Eindeutige Indizes für tatsächlich existierende Kanten und lange
         // Listen von Ausbaudetails. Keine Werte aus der Zeichnung raten.
@@ -1040,96 +1131,132 @@ fn schritt(
             .collect::<Vec<_>>();
         user["zeitbezug_frueher_nicht_angehaengt"] = json!(vorher);
     }
-    let prompt = format!(
-        "{ANWEISUNG}\n{}\nEingabe als JSON\n{user}",
-        include_str!("werkzeuge.txt")
-    );
-    if prompt.len() > 540_000 {
-        return Err("Zu umfangreich. Einen kleineren Arbeitsbereich auswählen.".into());
-    }
-    let mut cmd = befehl(&codex(), &t.0);
-    cmd.args([
-        "exec",
-        "--ephemeral",
-        "--ignore-user-config",
-        "--skip-git-repo-check",
-        "--no-subagents",
-        "--sandbox",
-        "read-only",
-        "--color",
-        "never",
-        "--model",
-        MODEL,
-        "--json",
-        "-c",
-        "model_reasoning_effort=\"high\"",
-        "-c",
-        "features.shell_tool=false",
-        "-c",
-        if a.internet {
-            "web_search=\"live\""
-        } else {
-            "web_search=\"disabled\""
-        },
-        "-c",
-        "mcp_servers={}",
-        "-c",
-        "features.apps=false",
-    ]);
-    for p in paths {
-        cmd.arg("-i").arg(p);
-    }
-    cmd.arg("-");
-    melde(Phase::Text(format!(
-        "GPT-6.3 Astra · High · {} Bilder · {} Überlagerungen · {} Modellansichten",
-        legend.len(),
-        ueberlagerungen.len(),
-        ansichten
-    )));
-    let (ok, out, err) = ausfuehren(cmd, prompt.as_bytes(), stop, 2400)?;
-    let mut suche = Vec::new();
-    let mut text = String::new();
-    let mut fehler = String::new();
-    let mut lauf = String::new();
-    for line in out.lines() {
-        let Ok(ev) = serde_json::from_str::<Value>(line) else {
-            continue;
-        };
-        match ev["type"].as_str() {
-            Some("thread.started") => lauf = ev["thread_id"].as_str().unwrap_or("").into(),
-            Some("item.completed") if ev["item"]["type"] == "web_search" => {
-                if let Some(q) = ev["item"]["query"].as_str() {
-                    suche.push(q.to_owned());
+    let gpt = |user: &Value,
+               phase: &str,
+               bildpfade: &[PathBuf],
+               zahl: usize|
+     -> Result<(Value, String, Vec<String>), Fehler> {
+        let prompt = format!(
+            "{ANWEISUNG}\n{}\n{phase}\nEingabe als JSON\n{user}",
+            include_str!("werkzeuge.txt")
+        );
+        if prompt.len() > 540_000 {
+            return Err("Zu umfangreich. Einen kleineren Arbeitsbereich auswählen.".into());
+        }
+        let mut cmd = befehl(&codex(), &t.0);
+        cmd.args([
+            "exec",
+            "--ephemeral",
+            "--ignore-user-config",
+            "--skip-git-repo-check",
+            "--no-subagents",
+            "--sandbox",
+            "read-only",
+            "--color",
+            "never",
+            "--model",
+            MODEL,
+            "--json",
+            "-c",
+            "model_reasoning_effort=\"high\"",
+            "-c",
+            "features.shell_tool=false",
+            "-c",
+            if a.internet {
+                "web_search=\"live\""
+            } else {
+                "web_search=\"disabled\""
+            },
+            "-c",
+            "mcp_servers={}",
+            "-c",
+            "features.apps=false",
+        ]);
+        for p in bildpfade {
+            cmd.arg("-i").arg(p);
+        }
+        cmd.arg("-");
+        melde(Phase::Text(format!(
+            "GPT-6.3 Astra · High · {} Bilder · {} Überlagerungen · {} Modellansichten",
+            legend.len(),
+            zahl,
+            ansichten
+        )));
+        let (ok, out, err) = ausfuehren(cmd, prompt.as_bytes(), stop, 2400)?;
+        let mut suche = Vec::new();
+        let mut text = String::new();
+        let mut fehler = String::new();
+        let mut lauf = String::new();
+        for line in out.lines() {
+            let Ok(ev) = serde_json::from_str::<Value>(line) else {
+                continue;
+            };
+            match ev["type"].as_str() {
+                Some("thread.started") => lauf = ev["thread_id"].as_str().unwrap_or("").into(),
+                Some("item.completed") if ev["item"]["type"] == "web_search" => {
+                    if let Some(q) = ev["item"]["query"].as_str() {
+                        suche.push(q.to_owned());
+                    }
                 }
+                Some("item.completed") if ev["item"]["type"] == "agent_message" => {
+                    text = ev["item"]["text"].as_str().unwrap_or("").into()
+                }
+                Some("error" | "turn.failed") => {
+                    fehler = ev["message"]
+                        .as_str()
+                        .or_else(|| ev["error"]["message"].as_str())
+                        .unwrap_or("Antwort abgebrochen.")
+                        .to_owned()
+                }
+                _ => (),
             }
-            Some("item.completed") if ev["item"]["type"] == "agent_message" => {
-                text = ev["item"]["text"].as_str().unwrap_or("").into()
-            }
-            Some("error" | "turn.failed") => {
-                fehler = ev["message"]
-                    .as_str()
-                    .or_else(|| ev["error"]["message"].as_str())
-                    .unwrap_or("Antwort abgebrochen.")
-                    .to_owned()
-            }
-            _ => (),
         }
-    }
-    if !ok || text.is_empty() {
-        if fehler.is_empty() {
-            fehler = err.lines().rev().take(3).collect::<Vec<_>>().join(" ");
+        if !ok || text.is_empty() {
+            if fehler.is_empty() {
+                fehler = err.lines().rev().take(3).collect::<Vec<_>>().join(" ");
+            }
+            return Err(format!(
+                "ChatGPT · {MODEL} · {}",
+                fehler.chars().take(600).collect::<String>()
+            )
+            .into());
         }
-        return Err(format!(
-            "ChatGPT · {MODEL} · {}",
-            fehler.chars().take(600).collect::<String>()
-        )
-        .into());
+        let nachweis = format!("{MODEL} · {lauf}");
+        let obj = json_antwort(&text, phase == lupe::AUFTRAG).map_err(|s| Fehler {
+            text: s,
+            daten: Some(json!({"antwort":text,"lauf":nachweis,"quellen":qs})),
+        })?;
+        Ok((obj, nachweis, suche))
+    };
+    let mut teil = None;
+    let mut phase = "";
+    if a.bildlupe && !nummern.is_empty() {
+        melde(Phase::Text(
+            "Astra wählt Details auf den angehängten Originalen".into(),
+        ));
+        let (wahl, kennung, suche) = gpt(&user, lupe::AUFTRAG, &paths, ueberlagerungen.len())?;
+        let ausschnitte = lupe::anfordern(&wahl, &paths[..nummern.len()], &nummern, &t.0, stop)?;
+        let n = ausschnitte.len();
+        let anfang = paths.len() - ansichten;
+        let kontrollen = paths.split_off(anfang);
+        for (pfad, info) in ausschnitte {
+            paths.push(pfad);
+            ueberlagerungen.push(info);
+        }
+        paths.extend(kontrollen);
+        user["ueberlagerungen_nach_originalen"] = json!(ueberlagerungen);
+        teil = Some((kennung, suche));
+        phase = lupe::ANLEITUNG;
+        melde(Phase::Text(format!(
+            "Astra prüft {n} vergrößerte Bereiche an den Originalbildern"
+        )));
     }
-    let nachweis = format!("{MODEL} · {lauf}");
-    let obj = json_antwort(&text).map_err(|s| Fehler {
-        text: s,
-        daten: Some(json!({"antwort":text,"lauf":nachweis,"quellen":qs})),
-    })?;
+    let (obj, nachweis, mut suche) = gpt(&user, phase, &paths, ueberlagerungen.len())?;
+    if let Some((kennung, mut vorab)) = teil {
+        ueberlagerungen.push(format!("Auswahl der Bildlupe durch {kennung}"));
+        vorab.append(&mut suche);
+        suche = vorab;
+    }
     let text = obj["antwort"]
         .as_str()
         .filter(|s| !s.trim().is_empty())
@@ -1143,6 +1270,7 @@ fn schritt(
         grund.adresse = adresse.to_owned();
         grund.ort = None;
         grund.lage = None;
+        grund.sonne = None;
         if a.internet {
             melde(Phase::Text(format!(
                 "Adresse aus dem Gespräch prüfen · {}",
@@ -1158,7 +1286,20 @@ fn schritt(
     }
     // Ausgewählte Bestandszeitpunkte stehen bereits im Quellenverzeichnis.
     // Nur der Lauf erhält die Teilauswahl, keine zweite Bildnummer.
-    let mut vorschlag = anwenden(&obj, &grund, if exakt{&[]}else{&qs}, &nachweis).map_err(|s| Fehler {
+    let mut vorschlag = anwenden(&obj, &grund, if exakt{&[]}else{&qs}, &nachweis)
+        .and_then(|v|{
+            if let Some(n)=v.as_ref().and_then(|m|m.fensterbuch.iter().skip(grund.fensterbuch.len()).flat_map(|b|&b.bilder).find(|n|!nummern.contains(n))){
+                return Err(format!("Bild #{n} war diesem Auftrag nicht beigefügt. Nur aktuell sichtbare Originale als Fensterbeleg verwenden."));
+            }
+            if let Some(gruppen)=obj["umbau"]["sonnenschutz"].as_array() {
+                for g in gruppen {
+                    if let Some(n)=g["bilder"].as_array().into_iter().flatten().filter_map(|n|n.as_u64()).find(|n|!nummern.contains(&(*n as usize))) {
+                        return Err(format!("Bild #{n} war diesem Auftrag nicht beigefügt. Nur aktuell sichtbare Originale für Sonnenschutz verwenden."));
+                    }
+                }
+            }
+            Ok(v)
+        }).map_err(|s| Fehler {
         text: s.clone(),
         daten: Some(json!({"vorschlag":obj,"fehler":s,"lauf":nachweis,"quellen":qs,"adresse":grund.adresse,"ort":grund.ort,"internet":a.internet,"ansichten":ansichten,"ueberlagerungen":ueberlagerungen,"suche":suche})),
     })?;

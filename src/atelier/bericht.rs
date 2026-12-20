@@ -311,6 +311,8 @@ pub fn bericht(m: &Modell) -> Value {
         "ort":m.ort,"lage":m.lage,"einpassungen":m.einpassungen,"hinweise":m.hinweise,"belege":m.quellen,"astra":m.protokoll,
         "oeffnungszuordnungen":m.zuordnungen,
         "zurueckgestellteAlternativen":m.alternativen,
+        "fensterbuch":m.fensterbuch,"beweglicherSonnenschutz":m.schutzbericht(),
+        "fensterSeitBefundGeaendert":m.fensterbuch.iter().filter(|v|v.veraendert(m)).map(|v|&v.vorher.id).collect::<Vec<_>>(),
         "hauptteil":m.hauptteil,
         "grenzen":["Bildkontrollpunkte beschreiben die Übereinstimmung mit der Darstellung, keine örtliche Maßkontrolle.",
         "Wandanschlüsse prüfen deckungsgleiche Achsen zwischen verschiedenen Höhenbereichen mit bekannten Nennhöhen. Die Überdeckung bezieht sich auf den Zustand vor der Bindung, ohne Dachverlängerung und Wandstärken. Ein Beleg bindet den unteren Kopf an den oberen Fuß. Kein Nachweis der Konstruktion.",

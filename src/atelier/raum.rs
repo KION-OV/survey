@@ -8,9 +8,11 @@ pub(crate) mod ausgabe;
 pub(crate) mod dachvergleich;
 mod durchgang;
 mod fassade;
+pub(crate) mod fensterstand;
 mod hoehen;
 mod perspektive;
 pub(crate) mod relief;
+pub(crate) mod schatten;
 mod sonnig;
 use fassade::*;
 
@@ -26,7 +28,11 @@ pub(super) struct RaumBild {
     pub keller: bool,
     pub umgebung: relief::Umgebung,
     pub bildwinkel: f32,
-    geodaten: relief::Hinweis,
+    pub(super) geodaten: relief::Hinweis,
+    pub(super) studie: Option<super::sonne::Studie>,
+    pub(super) freistellen: bool,
+    pub(super) ganzes_umfeld: bool,
+    pub(super) prueffarben: bool,
     offen: usize,
     leer: bool,
     hoehenrahmen: Option<Rect>,
@@ -107,6 +113,9 @@ struct Dreieck {
 }
 struct Szene {
     linse: Option<perspektive::Perspektive>,
+    sonne: Option<super::sonne::Sonnenstand>,
+    freistellen: bool,
+    umfeld: relief::umgebung::Umfeld,
     sin: f32,
     cos: f32,
     e: f32,
@@ -784,6 +793,11 @@ fn raster(
         ]
     };
     for obj in &szene.dreiecke {
+        if szene.freistellen
+            && (relief::umgebung::REST..relief::umgebung::REST + 1024).contains(&obj.id)
+        {
+            continue;
+        }
         let [a, b, c] = obj.p.map(proj);
         let d = minus(b, a);
         let e = minus(c, a);
@@ -884,6 +898,7 @@ impl RaumBild {
         let hoehen = b.sicht == super::zeichnung::Sicht::Hoehen;
         let solo = self.einzeln && !hoehen || m.ebenen.iter().any(|e| e.z.is_none());
         let umfeld = self.umgebung.aktiv() && !hoehen;
+        let pruefen = self.prueffarben && !umfeld && !hoehen;
         let moving = res.dragged()
             || res.ctx.input(|i| {
                 i.pointer.is_decidedly_dragging() || i.smooth_scroll_delta.y.abs() > 0.2
@@ -916,7 +931,13 @@ impl RaumBild {
             self.keller,
             (
                 (b.detail, hoehen, b.hoehenfilter(m)),
-                self.umgebung,
+                (
+                    self.umgebung,
+                    &self.studie,
+                    self.freistellen,
+                    self.ganzes_umfeld,
+                    pruefen
+                ),
                 self.bildwinkel,
                 b.rahmen.map(|r| [r.left(), r.top(), r.right(), r.bottom()])
             )
@@ -936,7 +957,27 @@ impl RaumBild {
                 self.schnitt && !hoehen,
             );
             self.geodaten = relief::Hinweis::default();
-            if umfeld {
+            if umfeld && self.umgebung == relief::Umgebung::Sonne {
+                let st = self
+                    .studie
+                    .as_ref()
+                    .or(m.sonne.as_ref())
+                    .cloned()
+                    .unwrap_or_default();
+                match schatten::ansicht(m, &mut s, &st, self.freistellen, moving) {
+                    Ok(anzeige) => {
+                        self.geodaten = anzeige;
+                        if self.ganzes_umfeld {
+                            s.umfeld_einpassen()
+                        }
+                    }
+                    Err(e) => {
+                        self.geodaten.fehler = true;
+                        self.geodaten.text = format!("Schattenstudie offen · {e}");
+                        s.roh = true;
+                    }
+                }
+            } else if umfeld {
                 match relief::zeichnen(m, &mut s, self.umgebung) {
                     Ok(d) => self.geodaten = d,
                     Err(e) => {
@@ -944,8 +985,13 @@ impl RaumBild {
                         self.geodaten.text = e.into();
                     }
                 }
-            } else if b.rahmen.is_none() && !hoehen {
-                s.perspektive(self.bildwinkel);
+            } else if !hoehen {
+                if pruefen {
+                    fensterstand::sichtbar(m, &mut s, &mut self.geodaten, b);
+                }
+                if b.rahmen.is_none() {
+                    s.perspektive(self.bildwinkel);
+                }
             }
             self.leer = s.dreiecke.is_empty();
             self.offen = s.offen;
@@ -1028,7 +1074,7 @@ impl RaumBild {
             hoehen::koten(p, r, m, b, rahmen, moving, solo);
             return;
         }
-        if umfeld {
+        if umfeld || pruefen {
             let meldung = &self.geodaten;
             let clip = p.with_clip_rect(r.shrink(5.));
             let at = r.left_top() + vec2(13., 10.);
