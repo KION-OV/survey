@@ -770,7 +770,19 @@ fn sonnenschein_ausrichtung_lokale_zeit_und_schattenkoerper() {
     assert!((winter.hoehe_grad - 20.1).abs() < 0.3);
     assert!((winter.azimut_grad - 180.).abs() < 1.2);
     assert!((winter.strahl.iter().map(|n| n * n).sum::<f64>() - 1.).abs() < 1e-10);
+    m.nachaufnahme(
+        vec![sichtluecken::Vorschlag {
+            waende: vec!["W1".into()],
+            bilder: Vec::new(),
+            beleg: "Außenwand verdeckt".into(),
+            blick: "Seitlicher Blick".into(),
+        }],
+        true,
+    )
+    .unwrap();
     let r = schatten::bericht(&m, &s, false).unwrap();
+    assert_eq!(r["waendeZurNachaufnahme"], 1);
+    assert_eq!(r["zeitpunkt"]["fenster"].as_array().unwrap().len(), 1);
     assert_eq!(r["umfeld"]["selbst"], json!(["eigen"]));
     assert_eq!(r["zeitpunkt"]["fenster"][0]["weitere"]["nachbar"], 144);
     s.umgebung = false;
@@ -831,4 +843,50 @@ fn sonnenschein_ausrichtung_lokale_zeit_und_schattenkoerper() {
         m,
         serde_json::from_slice::<Modell>(&serde_json::to_vec(&m).unwrap()).unwrap()
     );
+}
+
+#[test]
+fn verdeckung_bleibt_ohne_ersatzfenster_und_folgt_dem_pruefstand() {
+    use sichtluecken::Status;
+    let mut m = rechteckhaus();
+    m.quellen
+        .push(format!("Standort.jpg · SHA256 {}", "e".repeat(64)));
+    let mut t = json!({"umbau":{"sichtluecken":[{
+        "waende":["W1","W2"],"bilder":[1],"beleg":"Sichtblende verdeckt den unteren Abschluss.",
+        "blick":"Seitlicher Blick auf die Rückwand mit sichtbarer Schwelle."
+    }]}});
+    let anwenden =
+        |v: &serde_json::Value, m: &Modell| astra::anwenden(v, m, &[], "Fassadenkontrolle");
+    let mut neu = anwenden(&t, &m).unwrap().unwrap();
+    assert_eq!(neu.sichtauftraege(), 2);
+    assert_eq!(m.waende, neu.waende);
+    assert_eq!(m.fensterbuch, neu.fensterbuch);
+    assert_eq!(
+        bericht::bericht(&neu)["sichtluecken"][0]["status"],
+        "Nachaufnahme"
+    );
+    assert!(anwenden(&t, &neu).is_err(), "bereits markiert");
+    let mut gemischt = t.clone();
+    gemischt["umbau"]["aendern"] = json!([]);
+    assert!(anwenden(&gemischt, &m).is_err());
+    t["umbau"]["sichtluecken"][0]["bilder"] = json!([2]);
+    assert!(anwenden(&t, &m).is_err(), "kein zweites Foto");
+    assert!(neu.sichtvermerk("W2", true, " ").is_err());
+    neu.sichtvermerk("W2", true, "Kontrolle am Bau, durchgehend geschlossen.")
+        .unwrap();
+    let mut stand: Modell = serde_json::from_slice(&serde_json::to_vec(&neu).unwrap()).unwrap();
+    stand.pruefen().unwrap();
+    assert_eq!(stand.sichtauftraege(), 1);
+    stand.waende[2].drehen();
+    assert_eq!(
+        stand.luecke("W2").unwrap().status(&stand),
+        Status::Geaendert
+    );
+    assert_eq!(stand.sichtauftraege(), 2);
+    stand
+        .sichtvermerk("W2", false, "Neue Richtung und Zuordnung prüfen.")
+        .unwrap();
+    assert_eq!(stand.luecke("W2").unwrap().verlauf.len(), 2);
+    stand.waende.remove(2);
+    assert_eq!(stand.luecke("W2").unwrap().status(&stand), Status::Fehlt);
 }

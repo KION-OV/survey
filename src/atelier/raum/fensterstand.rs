@@ -2,7 +2,10 @@
 //! gehören nur zur Prüfung. Sie werden weder in die Geometrie noch in den
 //! PLAN-Entwurf oder die Sonnenstudie geschrieben.
 use super::*;
+use crate::atelier::sichtluecken::Status;
 use crate::atelier::{abgleich::darstellung, Oeffnung, Wand};
+
+pub(crate) const LUECKE: Color32 = Color32::from_rgb(176, 65, 112);
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Stand {
@@ -88,12 +91,45 @@ pub(super) fn sichtbar(m: &Modell, s: &mut Szene, info: &mut relief::Hinweis, b:
             info.fenster.insert(id, status.beschreibung(m, w, o));
         }
     }
+    let mut luecken = std::collections::BTreeMap::new();
+    for (i, w) in m.waende.iter().enumerate() {
+        if let Some(v) = m.luecke(&w.id) {
+            let status = v.status(m);
+            if status == Status::Geklaert {
+                continue;
+            }
+            info.fenster
+                .insert(i, format!("{} · {} · {}", w.id, status.text(), v.blick));
+            let farbe = if status == Status::Geaendert {
+                Stand::Geaendert.farbe()
+            } else {
+                LUECKE
+            };
+            luecken.insert(
+                i,
+                if b.wand == Some(i) && b.loch.is_none() {
+                    farbe.gamma_multiply(0.7)
+                } else {
+                    farbe
+                },
+            );
+        }
+    }
     info.text = format!(
         "{} Fenster und Glastüren · Form und Unterkante prüfen",
         farben.len()
     );
-    info.zusatz =
-        "Darstellungsdetails ausgeblendet · Fenster anklicken für Belege und Korrektur".into();
+    if !luecken.is_empty() {
+        info.text = format!(
+            "{} Felder · {} Wände zur Nachaufnahme",
+            farben.len(),
+            luecken.len()
+        );
+        info.zusatz = "Farbige Wände anklicken · Hier könnten noch Öffnungen fehlen".into();
+    } else {
+        info.zusatz =
+            "Darstellungsdetails ausgeblendet · Fenster anklicken für Belege und Korrektur".into();
+    }
     // Die Markierung bleibt auch hinter einer geschlossenen Markise lesbar.
     s.dreiecke.retain(|d| d.id < DETAIL || d.id == DECKE);
     for d in &mut s.dreiecke {
@@ -109,6 +145,8 @@ pub(super) fn sichtbar(m: &Modell, s: &mut Szene, info: &mut relief::Hinweis, b:
                     (farbe.b() as f32 * 0.82) as u8,
                 )
             }
+        } else if let Some(farbe) = luecken.get(&d.id) {
+            *farbe
         } else {
             let g = ((d.roh.r() as u16 + d.roh.g() as u16 + d.roh.b() as u16) / 6 + 116) as u8;
             Color32::from_gray(g)

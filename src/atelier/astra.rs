@@ -453,6 +453,7 @@ pub fn anwenden(
                 || v.get("anbau").is_some()
                 || v.get("wandfugen").is_some()
                 || v.get("fenster").is_some()
+                || v.get("sichtluecken").is_some()
                 || v.get("sonnenschutz").is_some()
                 || v.get("zurueckstellen").is_some()
                 || v.get("oeffnungen_neu").is_some()
@@ -464,7 +465,10 @@ pub fn anwenden(
                     "Öffnungsart, Höhenstaffel oder Anbau getrennt von einem Wandersatz vorschlagen.".into(),
                 );
             }
-            if v.get("fenster").is_some() || v.get("sonnenschutz").is_some() {
+            if v.get("fenster").is_some()
+                || v.get("sonnenschutz").is_some()
+                || v.get("sichtluecken").is_some()
+            {
                 for q in quellen {
                     if !neu.quellen.contains(q) {
                         neu.quellen.push(q.clone());
@@ -541,6 +545,10 @@ pub fn anwenden(
             return Err("Bildbefunde nur über umbau.fenster eingeben.".into());
         }
         neu.fensterbuch = basis.fensterbuch.clone();
+        if !neu.sichtluecken.is_empty() && neu.sichtluecken != basis.sichtluecken {
+            return Err("Nachaufnahmen nur über umbau.sichtluecken vorschlagen. Entscheidungen bleiben bei der Person.".into());
+        }
+        neu.sichtluecken = basis.sichtluecken.clone();
         if neu.zuordnungen != basis.zuordnungen && !neu.zuordnungen.is_empty() {
             return Err("Die belegte Geschichte der Öffnungen kann nicht ersetzt werden.".into());
         }
@@ -1290,6 +1298,9 @@ fn schritt(
         .and_then(|v|{
             if let Some(n)=v.as_ref().and_then(|m|m.fensterbuch.iter().skip(grund.fensterbuch.len()).flat_map(|b|&b.bilder).find(|n|!nummern.contains(n))){
                 return Err(format!("Bild #{n} war diesem Auftrag nicht beigefügt. Nur aktuell sichtbare Originale als Fensterbeleg verwenden."));
+            }
+            if let Some(n)=v.as_ref().and_then(|m|m.sichtluecken.iter().skip(grund.sichtluecken.len()).flat_map(|b|&b.bilder).find(|n|!nummern.contains(n))){
+                return Err(format!("Bild #{n} war diesem Auftrag nicht beigefügt. Den Bedarf für die Nachaufnahme an aktuell sichtbaren Originalen belegen."));
             }
             if let Some(gruppen)=obj["umbau"]["sonnenschutz"].as_array() {
                 for g in gruppen {

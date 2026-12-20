@@ -483,6 +483,11 @@ fn entscheidung(ui: &mut Ui, v: &mut Vorschlag, m: &Modell, edit: bool) -> Optio
                 }
                 ui.label(txt("Die früheren Ansätze bleiben unter Eigenschaften → Zurückgestellte Öffnungen verfügbar."));
             }
+            let auftraege=v.neu.sichtluecken.len().saturating_sub(m.sichtluecken.len());
+            if auftraege>0 {
+                ui.label(bold(format!("Nachaufnahme an {auftraege} Wänden"),13.).color(WARNUNG));
+                ui.label(txt("Die Markierung ergänzt keine Öffnungen. Unter Fenster prüfen siehst du die betroffenen Flächen."));
+            }
             if weg > 0 {
                 ui.label(txt("Enthält Löschungen").color(RED));
             }

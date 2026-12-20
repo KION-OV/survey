@@ -5,6 +5,7 @@ mod fenster;
 mod formen;
 mod gegenueber;
 mod karte;
+mod sichtluecken;
 mod sonne;
 mod staffel;
 mod uebergabe;
@@ -35,6 +36,7 @@ pub(super) struct Platz {
     sonne: sonne::Bedienung,
     fenster: fenster::Editor,
     fensterfilter: String,
+    luecken: sichtluecken::Editor,
     zuordnung: zuordnung::Editor,
     #[cfg(windows)]
     plan_programm: Option<std::path::PathBuf>,
@@ -65,6 +67,7 @@ impl Platz {
             sonne: Default::default(),
             fenster: Default::default(),
             fensterfilter: String::new(),
+            luecken: Default::default(),
             zuordnung: Default::default(),
             #[cfg(windows)]
             plan_programm: std::env::var_os("SURVEY_PLAN_EXE")
@@ -1033,7 +1036,7 @@ impl App {
         let b = &mut self.platz.blatt;
         if b.prueffarben() {
             fenster::uebersicht(ui, m, b, &mut self.platz.fensterfilter);
-            if b.loch.is_none() {
+            if b.wand.is_none() {
                 return;
             }
         }
@@ -1187,6 +1190,30 @@ impl App {
             return;
         }
         let k = b.wand.unwrap();
+        if b.loch.is_none() {
+            match self.platz.luecken.zeigen(ui, m, k, edit, b) {
+                sichtluecken::Aktion::Bild(n) => {
+                    self.platz.belege.start(b, m, n, false);
+                    self.platz.panel = Panel::Zu;
+                    return;
+                }
+                sichtluecken::Aktion::Frage(t) => {
+                    self.platz.lokal = false;
+                    let a = &mut self.platz.agent;
+                    if !a.text.trim().is_empty() {
+                        a.text.push_str("\n\n")
+                    }
+                    a.text.push_str(&t);
+                    a.fokus = true;
+                    self.platz.panel = Panel::Agent;
+                    return;
+                }
+                sichtluecken::Aktion::Keine => {}
+            }
+            if b.prueffarben() {
+                return;
+            }
+        }
         wandfugen::zeigen(ui, m, b, edit, Some(k));
         if b.wand != Some(k) {
             return;

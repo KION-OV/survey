@@ -386,6 +386,11 @@ impl Bedienung {
             ui.label(txt(&self.meldung).color(if self.fehler { RED } else { TEAL }));
         }
         ui.label(txt("Studie bei klarem Himmel. Öffnungsfläche ohne Rahmen. Modellmaße und Datenstand prüfen."));
+        let offen = m.sichtauftraege();
+        if offen>0 && ui.link(format!("Nachaufnahme an {offen} Wänden")).on_hover_text("Mögliche weitere Öffnungen fehlen in der Berechnung. Prüfstellen auf den betroffenen Wänden ansehen.").clicked(){
+            b.prueffarben_setzen(true);
+            return;
+        }
         if let Some(v) = &b.befund().ergebnis {
             let mut wahl = None;
             let name = b

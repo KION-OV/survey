@@ -411,6 +411,8 @@ pub fn teilmodell(m: &Modell, teil: &str) -> Result<Modell, String> {
             .ok_or_else(|| format!("{} · Bauteil ohne Teilplatte.", m.ebenen[i].name))
     };
     neu.waende.retain(|w| w.staffel == teil);
+    neu.sichtluecken
+        .retain(|v| neu.waende.iter().any(|w| w.id == v.wand));
     neu.wandfugen.clear();
     neu.alternativen.clear();
     for w in &mut neu.waende {

@@ -49,7 +49,7 @@ fn teile(m: &Modell) -> BTreeMap<String, Daten> {
             }
             werte
         };
-        let werte = basis(
+        let mut werte = basis(
             &w.quelle,
             &w.offen,
             vec![
@@ -78,6 +78,11 @@ fn teile(m: &Modell) -> BTreeMap<String, Daten> {
                 ("Fußpunkt Z", wert(m.wandfuss(w))),
             ],
         );
+        if let Some(v) = m.luecke(&w.id) {
+            werte.push(("Sichtprüfung", v.status(m).text().into()));
+            werte.push(("Verdeckung", v.beleg.clone()));
+            werte.push(("Benötigter Blick", v.blick.clone()));
+        }
         res.insert(
             w.id.clone(),
             Daten {

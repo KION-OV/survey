@@ -132,6 +132,14 @@ Mit **Bildlupe** wählt Astra in einem zusätzlichen Durchgang bis zu 16 Bildaus
 
 **Sichtbar** bezieht sich auf die erkannte Form. Aus Bildern abgeleitete Maßwerte sind Schätzungen. Bei **Annahme** gehört die Herleitung zum Vorschlag. Bei **offen** bleiben die bisherigen Modellmaße unverändert. **Aufmaß** erfordert einen manuellen Eintrag. Der Prüfbericht enthält für jeden Schritt den Ausgangsstand, die neuen Felder und die Belege. Ein später bearbeitetes Feld bleibt von seinem früheren Befund unterscheidbar. PLAN erhält im Zeichnungsentwurf je Feld eine getrennte Öffnung, wenn die übrigen Bedingungen für die Zeichnung erfüllt sind.
 
+### Verdeckte Wandabschnitte
+
+Bei einer verdeckten Balkonrückwand kann sogar die Zahl der Öffnungen unbekannt sein. In **Fenster prüfen** markiert SURVEY die betroffene Wand weinrot. Der Prüfauftrag legt weder eine Tür noch ein Fenster an. Geänderte Wände sind rot. Die Liste **Wände zur Nachaufnahme** enthält auch fehlende Wandbezüge. Wähle eine Wand in der Liste oder direkt im Modell. Die Eigenschaften zeigen den Bildbefund, die Originale und den für die Klärung benötigten Blick.
+
+Wähle für eine eigene Markierung eine Wand und **Nachaufnahme vormerken**. Beschreibe die Verdeckung und die erforderliche Blickrichtung. Optional kannst du bekannte Bildnummern angeben. Astra kann dafür `umbau.sichtluecken` mit den zugehörigen Originalen vorschlagen. Über **Prüfung mit Astra vorbereiten** wird der Auftrag im Eingabefeld ergänzt. Hänge die passenden Aufnahmen an und prüfe die Auswahl vor dem Senden.
+
+Nach der Modellkorrektur kannst du einen **Vermerk zur Nachaufnahme** mit Beleg eintragen, den Auftrag offen halten oder als geklärt kennzeichnen. Das bleibt eine Entscheidung der bearbeitenden Person. Frühere Vermerke bleiben nach dem Speichern und Wiederöffnen erhalten. Bei einer Änderung von Achse, Geschossbezug, Körpermaßen oder Öffnungsgeometrie verlangt die Zuordnung eine neue Prüfung. Prüfbericht und Schattenbericht führen die Wand gesondert. Ein Bereich ohne modelliertes Fenster wird in der Studie weder als Fensterfläche noch als vollständig verschattetes Fenster gezählt.
+
 ## Sonne und Schatten
 
 Öffne **Sonne und Schatten** in der linken Spalte, in **3D → Darstellung** oder über die Suche. Wähle Datum und Ortszeit. **Im Projekt merken** übernimmt die Einstellungen in das Aufmaß. Speichere es anschließend. Ohne eigene Wahl startet die Ansicht mit einer Vergleichszeit zur Wintersonnenwende. Das ist ein Rechenfall und keine Angabe zum Aufnahmezeitpunkt.

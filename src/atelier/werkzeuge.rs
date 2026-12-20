@@ -48,6 +48,7 @@ struct Umbau {
     gruppen_neu: Vec<ausbau::Gruppe>,
     oeffnungsarten: Vec<Artvorschlag>,
     fenster: Vec<fenster::Vorschlag>,
+    sichtluecken: Option<Vec<sichtluecken::Vorschlag>>,
     sonnenschutz: Option<Vec<Schutzgruppe>>,
     zurueckstellen: Option<alternative::Vorschlag>,
     staffeln: Vec<staffel::Auswahl>,
@@ -245,6 +246,18 @@ fn aendere<T: Serialize + serde::de::DeserializeOwned>(
 }
 pub(super) fn umbau(m: &mut Modell, v: &Value) -> Result<(), String> {
     let t: Umbau = serde_json::from_value(v.clone()).map_err(|e| format!("Umbau · {e}"))?;
+    if let Some(auftraege) = t.sichtluecken {
+        if v.as_object()
+            .unwrap()
+            .keys()
+            .any(|k| !matches!(k.as_str(), "sichtluecken" | "hinweise"))
+        {
+            return Err("Nachaufnahmen getrennt von Änderungen der Geometrie vorschlagen.".into());
+        }
+        m.nachaufnahme(auftraege, false)?;
+        m.hinweise.extend(t.hinweise);
+        return Ok(());
+    }
     if let Some(gruppen) = t.sonnenschutz {
         if gruppen.is_empty()
             || v.as_object()

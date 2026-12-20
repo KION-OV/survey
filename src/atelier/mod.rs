@@ -19,6 +19,7 @@ pub mod konturen;
 pub mod lage;
 pub mod planexport;
 pub(crate) mod raum;
+pub(crate) mod sichtluecken;
 pub(crate) mod sonne;
 pub mod staffel;
 #[cfg(test)]
@@ -151,6 +152,8 @@ pub struct Modell {
     pub alternativen: Vec<alternative::Alternative>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub fensterbuch: Vec<fenster::Eintrag>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub sichtluecken: Vec<sichtluecken::Luecke>,
     pub waende: Vec<Wand>,
     pub hinweise: Vec<String>,
     pub quellen: Vec<String>,
@@ -417,6 +420,7 @@ impl Modell {
         self.staffeln_pruefen()?;
         self.fugen_pruefen()?;
         self.fensterbuch_pruefen()?;
+        self.luecken_pruefen()?;
         self.alternativen_pruefen()
     }
 }
@@ -575,6 +579,7 @@ impl Modell {
             "astra":self.protokoll.len(),"details":self.ausbau.as_ref().map_or(0,|a|a.details.len()),
             "oeffnungen":self.waende.iter().map(|w|w.oeffnungen.len()).sum::<usize>(),
             "fensterbefunde":self.fensterbuch.len(),
+            "waendeZurNachaufnahme":self.sichtauftraege(),
             "geteilteOeffnungen":self.fensterbuch.iter().filter(|v|v.nachher.len()>1 && !v.veraendert(self)).count(),
             "zurueckgestellt":self.alternativen.iter().map(|a|a.objekte.len()).sum::<usize>(),
             "geschossuebergreifend":self.waende.iter().flat_map(|w|&w.oeffnungen).filter(|o|!o.weiter_in.is_empty()).count(),"wandfugen":self.wandfugen.len(),

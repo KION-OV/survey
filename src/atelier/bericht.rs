@@ -299,7 +299,7 @@ pub fn bericht(m: &Modell) -> Value {
         None,
     );
     let anschluesse = m.anschluesse();
-    json!({"format":"kionov.survey/pruefbericht-1","projekt":m.id,"uebersicht":m.uebersicht(),"adresse":m.adresse,
+    let mut daten = json!({"format":"kionov.survey/pruefbericht-1","projekt":m.id,"uebersicht":m.uebersicht(),"adresse":m.adresse,
         "wandanschluesse":anschluesse,"anschlussLimitErreicht":anschluesse.len()>=1024,
         "gelaendeAnOeffnungen":gelaende,
         "dachvergleich":dachvergleich,"richtungsprobe":m.lage.as_ref().map(|l|super::raum::dachvergleich::richtungen(m,l)),
@@ -322,5 +322,7 @@ pub fn bericht(m: &Modell) -> Value {
         "Zeichnungsnummern sind lokale Indizes der PLAN-Studie. Die dauerhaften Kennungen vergibt PLAN.",
         "Flächen an Wandachsen sind keine lichten Flächen. Unzugeordnete Beschriftungen bleiben in SURVEY.",
         "Ohne Wandkörper berücksichtigt modellierte Wandstärken mit durchgehenden Schwellen. Die Differenz zum Aufdruck entfällt bei weiteren Teilzonen oder Treppentexten. Keine Normfläche.",
-        "Ein möglicher Export bestätigt keine Maßhaltigkeit und ersetzt nicht das Einlesen und Prüfen in PLAN."]})
+        "Ein möglicher Export bestätigt keine Maßhaltigkeit und ersetzt nicht das Einlesen und Prüfen in PLAN."]});
+    daten["sichtluecken"] = Value::Array(m.sichtbericht());
+    daten
 }

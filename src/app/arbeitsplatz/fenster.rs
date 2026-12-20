@@ -46,52 +46,55 @@ pub(super) fn uebersicht(ui: &mut Ui, m: &Modell, b: &mut Blatt, filter: &mut St
         }
     });
     let suche = filter.trim().to_lowercase();
-    ScrollArea::vertical()
-        .id_salt("fensterliste")
-        .max_height(if b.loch.is_some() { 110. } else { 280. })
-        .show(ui, |ui| {
-            for (i, j, w, o, v) in felder {
-                let s = v.beschreibung(m, w, o);
-                if !suche.is_empty()
-                    && !format!(
-                        "{s} {} {}",
-                        w.staffel,
-                        m.fensterpruefung(&o.id).map_or("", |v| &v.beleg)
-                    )
-                    .to_lowercase()
-                    .contains(&suche)
-                {
-                    continue;
-                }
-                let h = o
-                    .bruestung
-                    .map_or("offen".into(), |n| format!("{n:.3} {}", m.einheit));
-                if ui
-                    .selectable_label(
-                        b.wand == Some(i) && b.loch == Some(j),
-                        RichText::new(format!("■ {} · {} · UK {h}", o.id, o.art))
-                            .color(v.farbe())
-                            .strong(),
-                    )
-                    .on_hover_text(&s)
-                    .clicked()
-                {
-                    b.wahl(Some(i), Some(j));
-                    b.ebene = w.ebene;
-                    if let Some(n) = m
-                        .platten(w.ebene)
-                        .ok()
-                        .and_then(|p| schatten::aussen(w, o, &p))
+    let luecken = super::sichtluecken::liste(ui, m, b, &suche);
+    if !luecken {
+        ScrollArea::vertical()
+            .id_salt("fensterliste")
+            .max_height(if b.loch.is_some() { 110. } else { 280. })
+            .show(ui, |ui| {
+                for (i, j, w, o, v) in felder {
+                    let s = v.beschreibung(m, w, o);
+                    if !suche.is_empty()
+                        && !format!(
+                            "{s} {} {}",
+                            w.staffel,
+                            m.fensterpruefung(&o.id).map_or("", |v| &v.beleg)
+                        )
+                        .to_lowercase()
+                        .contains(&suche)
                     {
-                        b.drehung = n[0].atan2(n[1]) as f32;
-                        b.blick = 0.07;
-                        b.fit();
+                        continue;
+                    }
+                    let h = o
+                        .bruestung
+                        .map_or("offen".into(), |n| format!("{n:.3} {}", m.einheit));
+                    if ui
+                        .selectable_label(
+                            b.wand == Some(i) && b.loch == Some(j),
+                            RichText::new(format!("■ {} · {} · UK {h}", o.id, o.art))
+                                .color(v.farbe())
+                                .strong(),
+                        )
+                        .on_hover_text(&s)
+                        .clicked()
+                    {
+                        b.wahl(Some(i), Some(j));
+                        b.ebene = w.ebene;
+                        if let Some(n) = m
+                            .platten(w.ebene)
+                            .ok()
+                            .and_then(|p| schatten::aussen(w, o, &p))
+                        {
+                            b.drehung = n[0].atan2(n[1]) as f32;
+                            b.blick = 0.07;
+                            b.fit();
+                        }
                     }
                 }
-            }
-        });
+            });
+    }
     ui.horizontal_wrapped(|ui| {
-        if b.loch.is_some() && ui.button("Wandschnitt").clicked() {
+        if b.wand.is_some() && ui.button("Wandschnitt").clicked() {
             b.ansicht(Sicht::Schnitt);
         }
         if ui.button("Zurück zum Modell").clicked() {

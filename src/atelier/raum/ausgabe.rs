@@ -136,6 +136,7 @@ fn merkmale(m: &Modell, id: usize) -> Value {
     }
     let w = &m.waende[id];
     json!({"kennung":w.id,"klasse":"Wand","ebene":w.ebene,"staffel":w.staffel,
+        "sichtpruefung":m.luecke(&w.id).map(|v|v.status(m).text()),
         "wandfussM":m.wandfuss(w),"dickeM":w.dicke,"hoeheM":m.wandhoehe(w),"eingabehoeheM":w.hoehe.or(m.ebenen[w.ebene].hoehe),"wandfuge":m.wandfuge(w),"offeneHinweise":w.offen.len()})
 }
 fn glb(m: &Modell, s: &Szene) -> Result<Vec<u8>, String> {

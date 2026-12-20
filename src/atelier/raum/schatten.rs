@@ -182,11 +182,19 @@ pub(crate) fn aussen(
     o: &Oeffnung,
     platten: &[crate::atelier::staffel::Platte],
 ) -> Option<Punkt> {
+    aussenseite(w, o.ab, o.breite, platten)
+}
+pub(crate) fn aussenseite(
+    w: &Wand,
+    ab: f64,
+    breite: f64,
+    platten: &[crate::atelier::staffel::Platte],
+) -> Option<Punkt> {
     let l = w.laenge();
     let n = [(w.a[1] - w.b[1]) / l, (w.b[0] - w.a[0]) / l];
     let mut seiten = Vec::new();
     for t in [0.2, 0.5, 0.8] {
-        let mitte = w.punkt(o.ab + t * o.breite);
+        let mitte = w.punkt(ab + t * breite);
         for r in [0.025, 0.1, 0.25] {
             let drin = |a: f64| {
                 platten
@@ -473,6 +481,8 @@ pub(crate) fn bericht(
         "quellen":quellen,"fernhorizont":m.ort.as_ref().and_then(|o|o.get("fernhorizont")),
         "tagesgang":stunden,"legendeStunden":"Je Kennung [direkt, eigenverschattet, zusätzlich im Umfeld verschattet]. Nullwert bei offenem Bezug. Punktwerte zur vollen Stunde, keine aufsummierte Dauer. Bei Nacht, verschattendem Fernhorizont oder abgewandter Fassade keine direkte Sonne.",
         "offeneGeometrie":szene.offen,"beweglicherSonnenschutz":m.schutzbericht(),
+        "sichtluecken":m.sichtbericht(),
+        "waendeZurNachaufnahme":m.sichtauftraege(),
         "zustand":if st.aufnahmezustand {"Mit den gekennzeichneten beweglichen Teilen in Modellstellung."}else{"Gekennzeichnete bewegliche Teile ausgeblendet. Feste Teile und unklare Zuordnungen bleiben."},
         "verfahren":"Sonnenmitte nach NOAA, geometrischer Sonnenstand ohne Refraktion. Klarer Himmel. 12 × 12 Strahlen je Bruttoöffnung ab Wandachse, ohne eigenen Rahmen und Pfosten. . = direkt, E = eigene Geometrie, N = Nachbar, G = Gelände, R = weitere Oberfläche. Oben nach unten, Wandanfang links. Eigenverschattung hat Vorrang. Nachbarbeitrag zusätzlich gegenüber demselben Haus ohne Umgebung.",
         "einschraenkungen":"Geometrische Studie im Modellstand. Kein Energienachweis, keine Messung. Öffnungsmaße, Tiefe der Laibungen, Detailgeometrie und Schließzustände prüfen. Fehlende Dicken werden nicht ergänzt. Begrenztes Gelände- und Gebäudeumfeld. Fernprofil gegebenenfalls für alle Felder identisch. Keine diffuse Strahlung, Reflexion oder jahreszeitliche Vegetation.",
