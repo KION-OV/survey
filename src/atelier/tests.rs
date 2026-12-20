@@ -890,3 +890,59 @@ fn verdeckung_bleibt_ohne_ersatzfenster_und_folgt_dem_pruefstand() {
     stand.waende.remove(2);
     assert_eq!(stand.luecke("W2").unwrap().status(&stand), Status::Fehlt);
 }
+
+#[test]
+fn balkontiefe_verschiebt_vorderkante_und_gelaender_gemeinsam() {
+    let mut m = rechteckhaus();
+    m.quellen
+        .push(format!("Profil.jpg · SHA256 {}", "e".repeat(64)));
+    m.flaechen.push(Flaeche {
+        name: "Balkon".into(),
+        kontur: vec![[1., 5.], [5., 5.], [5., 6.6], [1., 6.6]],
+        dicke: Some(0.15),
+        quelle: "Kontrollkörper".into(),
+        ..Default::default()
+    });
+    let g = ausbau::Detail {
+        name: "Seitengeländer".into(),
+        art: "Geländer".into(),
+        punkte: vec![
+            [1.1, 5.25, 0.],
+            [1.1, 6.5, 0.],
+            [4.9, 6.5, 0.],
+            [4.9, 5.25, 0.],
+        ],
+        hoehe: 1.,
+        breite: 0.03,
+        quelle: "Synthetische Prüfung".into(),
+        ..Default::default()
+    };
+    m.ausbau = Some(ausbau::Ausbau {
+        details: vec![g],
+        ..Default::default()
+    });
+    let v = json!({"umbau":{"ausladung":{"wand":"W2","bisher_m":1.6,"tiefe_m":0.9,"flaechen":[0],"details":[0],"bilder":[1],"beleg":"Synthetisches Profil"}}});
+    let anwenden = |v: &serde_json::Value, m: &Modell| astra::anwenden(v, m, &[], "Balkon");
+    let mut fehlt = v.clone();
+    fehlt["umbau"]["ausladung"]["details"] = json!([]);
+    assert!(anwenden(&fehlt, &m).is_err());
+    let neu = anwenden(&v, &m).unwrap().unwrap();
+    assert_eq!(neu.waende, m.waende);
+    let r = &neu.flaechen[0].kontur;
+    assert_eq!(&r[..2], &m.flaechen[0].kontur[..2]);
+    assert!((r[2][1] - 5.9).abs() < 1e-8);
+    let d = &neu.ausbau.as_ref().unwrap().details[0].punkte;
+    assert_eq!(d[0], [1.1, 5.25, 0.]);
+    assert!((d[1][1] - 5.8).abs() < 1e-8);
+    let mut geladen: Modell = serde_json::from_slice(&serde_json::to_vec(&neu).unwrap()).unwrap();
+    let vorher = geladen.ausladung_zurueck("W2").unwrap();
+    assert_eq!(vorher.flaechen, m.flaechen);
+    assert_eq!(vorher.ausbau, m.ausbau);
+    assert!(anwenden(&v, &neu).is_err(), "Ausgangsmaß veraltet");
+    geladen.ausbau.as_mut().unwrap().details[0].hoehe += 0.1;
+    assert!(geladen.ausladung_zurueck("W2").is_err());
+    m.waende[2].drehen();
+    assert_eq!(anwenden(&v, &m).unwrap().unwrap().flaechen, neu.flaechen);
+    m.waende[2].fixiert = true;
+    assert!(anwenden(&v, &m).is_err());
+}

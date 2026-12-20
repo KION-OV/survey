@@ -483,6 +483,13 @@ fn entscheidung(ui: &mut Ui, v: &mut Vorschlag, m: &Modell, edit: bool) -> Optio
                 }
                 ui.label(txt("Die früheren Ansätze bleiben unter Eigenschaften → Zurückgestellte Öffnungen verfügbar."));
             }
+            for k in v.neu.ausladungen.iter().skip(m.ausladungen.len()){
+                let p=&k.auftrag;
+                ui.label(bold(format!("Balkontiefe {:.3} → {:.3} m",p.bisher_m,p.tiefe_m),13.).color(TEAL));
+                ui.label(txt(format!("Bildannahme ab Wandachse · {}",k.waende.join(", "))));
+                ui.label(txt(format!("{} Flächen · {} Darstellungsdetails",p.flaechen.len(),p.details.len())));
+                ui.label(txt(&p.beleg));
+            }
             let auftraege=v.neu.sichtluecken.len().saturating_sub(m.sichtluecken.len());
             if auftraege>0 {
                 ui.label(bold(format!("Nachaufnahme an {auftraege} Wänden"),13.).color(WARNUNG));

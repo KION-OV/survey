@@ -140,6 +140,15 @@ Wähle für eine eigene Markierung eine Wand und **Nachaufnahme vormerken**. Bes
 
 Nach der Modellkorrektur kannst du einen **Vermerk zur Nachaufnahme** mit Beleg eintragen, den Auftrag offen halten oder als geklärt kennzeichnen. Das bleibt eine Entscheidung der bearbeitenden Person. Frühere Vermerke bleiben nach dem Speichern und Wiederöffnen erhalten. Bei einer Änderung von Achse, Geschossbezug, Körpermaßen oder Öffnungsgeometrie verlangt die Zuordnung eine neue Prüfung. Prüfbericht und Schattenbericht führen die Wand gesondert. Ein Bereich ohne modelliertes Fenster wird in der Studie weder als Fensterfläche noch als vollständig verschattetes Fenster gezählt.
 
+### Ausladung der Balkone
+
+Wähle die Anschlusswand und öffne **Balkontiefe**. SURVEY zeigt die bisherige Ausladung bis zur Vorderkante, die beteiligten Wände, die Platten und die erkannten Darstellungsdetails. Ein gemeinsamer Vorschlag betrifft die gesamte angezeigte Reihe.
+
+- Gib die neue Tiefe ab Wandachse ein. Bei **Ab Außenfläche gemessen** ergänze den belegten Abstand zwischen Wandachse und fertiger Außenfläche. Die sichtbare Wandtiefe ist kein Messwert.
+- Vergleiche die beiden Tiefen, prüfe die Bauteilliste und trage die Herkunft des Maßes ein. **Balkonreihe anpassen** verschiebt die Vorderkante senkrecht zur Achse. Die Rückkante, Höhen, Breiten und Abstände der vorderen Geländerachsen zum Plattenrand bleiben erhalten. Bei durchgehenden seitlichen Details verschieben sich Zwischenpunkte anteilig.
+- Das Werkzeug benötigt rechteckige Platten am Wandfuß, eine eindeutige Außenseite und eine gemeinsame Anschlussachse. Es unterstützt übereinanderliegende Platten und senkrecht wiederholte Details. Es prüft die Lage passender Geländer und seitlicher Elemente innerhalb der Plattenkontur. Benachbarte Aufbauten, Befestigungen, Abstände und mögliche Kollisionen weiterhin am Modell prüfen. Bei abweichenden Konturen oder einzelnen abweichenden Balkonen bleibt die getrennte Eingabe von Kontur und Darstellungsdetails möglich.
+- Über **Letzte Tiefenkorrektur zurücknehmen** kannst du den früheren Stand auch nach dem Speichern und Wiederöffnen wiederherstellen. Geänderte Teile und Fixierungen sind geschützt. Astra kann die Korrektur mit `umbau.ausladung` als Bildannahme vorschlagen. Der Prüfbericht enthält den Änderungsverlauf mit früheren Konturen. Der Schattenbericht enthält die zugrunde liegenden Ansätze.
+
 ## Sonne und Schatten
 
 Öffne **Sonne und Schatten** in der linken Spalte, in **3D → Darstellung** oder über die Suche. Wähle Datum und Ortszeit. **Im Projekt merken** übernimmt die Einstellungen in das Aufmaß. Speichere es anschließend. Ohne eigene Wahl startet die Ansicht mit einer Vergleichszeit zur Wintersonnenwende. Das ist ein Rechenfall und keine Angabe zum Aufnahmezeitpunkt.

@@ -1,6 +1,7 @@
 //! Gemeinsame Bedienlogik von Zeichenfläche, Projektbrowser und Agent.
 mod alternativen;
 mod ausbau;
+mod balkon;
 mod fenster;
 mod formen;
 mod gegenueber;
@@ -37,6 +38,7 @@ pub(super) struct Platz {
     fenster: fenster::Editor,
     fensterfilter: String,
     luecken: sichtluecken::Editor,
+    balkon: balkon::Editor,
     zuordnung: zuordnung::Editor,
     #[cfg(windows)]
     plan_programm: Option<std::path::PathBuf>,
@@ -68,6 +70,7 @@ impl Platz {
             fenster: Default::default(),
             fensterfilter: String::new(),
             luecken: Default::default(),
+            balkon: Default::default(),
             zuordnung: Default::default(),
             #[cfg(windows)]
             plan_programm: std::env::var_os("SURVEY_PLAN_EXE")
@@ -1191,6 +1194,7 @@ impl App {
         }
         let k = b.wand.unwrap();
         if b.loch.is_none() {
+            self.platz.balkon.zeigen(ui, m, k, edit);
             match self.platz.luecken.zeigen(ui, m, k, edit, b) {
                 sichtluecken::Aktion::Bild(n) => {
                     self.platz.belege.start(b, m, n, false);

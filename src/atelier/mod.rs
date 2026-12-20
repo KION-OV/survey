@@ -8,6 +8,7 @@ pub(crate) mod alternative;
 pub(crate) mod anbau;
 pub mod astra;
 pub mod ausbau;
+pub(crate) mod balkon;
 pub mod bericht;
 pub mod bildbezug;
 pub(crate) mod durchgang;
@@ -154,6 +155,8 @@ pub struct Modell {
     pub fensterbuch: Vec<fenster::Eintrag>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub sichtluecken: Vec<sichtluecken::Luecke>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub ausladungen: Vec<balkon::Aenderung>,
     pub waende: Vec<Wand>,
     pub hinweise: Vec<String>,
     pub quellen: Vec<String>,
@@ -421,6 +424,7 @@ impl Modell {
         self.fugen_pruefen()?;
         self.fensterbuch_pruefen()?;
         self.luecken_pruefen()?;
+        self.ausladungen_pruefen()?;
         self.alternativen_pruefen()
     }
 }

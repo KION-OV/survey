@@ -49,6 +49,7 @@ struct Umbau {
     oeffnungsarten: Vec<Artvorschlag>,
     fenster: Vec<fenster::Vorschlag>,
     sichtluecken: Option<Vec<sichtluecken::Vorschlag>>,
+    ausladung: Option<balkon::Vorschlag>,
     sonnenschutz: Option<Vec<Schutzgruppe>>,
     zurueckstellen: Option<alternative::Vorschlag>,
     staffeln: Vec<staffel::Auswahl>,
@@ -246,6 +247,18 @@ fn aendere<T: Serialize + serde::de::DeserializeOwned>(
 }
 pub(super) fn umbau(m: &mut Modell, v: &Value) -> Result<(), String> {
     let t: Umbau = serde_json::from_value(v.clone()).map_err(|e| format!("Umbau · {e}"))?;
+    if let Some(k) = t.ausladung {
+        if v.as_object()
+            .unwrap()
+            .keys()
+            .any(|s| !matches!(s.as_str(), "ausladung" | "hinweise"))
+        {
+            return Err("Eine Balkonreihe in einem eigenen Vorschlag korrigieren.".into());
+        }
+        *m = m.balkon_vorschlag(&k, false)?;
+        m.hinweise.extend(t.hinweise);
+        return Ok(());
+    }
     if let Some(auftraege) = t.sichtluecken {
         if v.as_object()
             .unwrap()

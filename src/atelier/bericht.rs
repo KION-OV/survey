@@ -324,5 +324,6 @@ pub fn bericht(m: &Modell) -> Value {
         "Ohne Wandkörper berücksichtigt modellierte Wandstärken mit durchgehenden Schwellen. Die Differenz zum Aufdruck entfällt bei weiteren Teilzonen oder Treppentexten. Keine Normfläche.",
         "Ein möglicher Export bestätigt keine Maßhaltigkeit und ersetzt nicht das Einlesen und Prüfen in PLAN."]});
     daten["sichtluecken"] = Value::Array(m.sichtbericht());
+    daten["ausladungen"] = json!(&m.ausladungen);
     daten
 }

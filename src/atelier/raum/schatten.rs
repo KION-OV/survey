@@ -482,6 +482,7 @@ pub(crate) fn bericht(
         "tagesgang":stunden,"legendeStunden":"Je Kennung [direkt, eigenverschattet, zusätzlich im Umfeld verschattet]. Nullwert bei offenem Bezug. Punktwerte zur vollen Stunde, keine aufsummierte Dauer. Bei Nacht, verschattendem Fernhorizont oder abgewandter Fassade keine direkte Sonne.",
         "offeneGeometrie":szene.offen,"beweglicherSonnenschutz":m.schutzbericht(),
         "sichtluecken":m.sichtbericht(),
+        "ausladungen":m.ausladungen.iter().map(|x|json!({"auftrag":x.auftrag,"waende":x.waende,"manuell":x.manuell})).collect::<Vec<_>>(),
         "waendeZurNachaufnahme":m.sichtauftraege(),
         "zustand":if st.aufnahmezustand {"Mit den gekennzeichneten beweglichen Teilen in Modellstellung."}else{"Gekennzeichnete bewegliche Teile ausgeblendet. Feste Teile und unklare Zuordnungen bleiben."},
         "verfahren":"Sonnenmitte nach NOAA, geometrischer Sonnenstand ohne Refraktion. Klarer Himmel. 12 × 12 Strahlen je Bruttoöffnung ab Wandachse, ohne eigenen Rahmen und Pfosten. . = direkt, E = eigene Geometrie, N = Nachbar, G = Gelände, R = weitere Oberfläche. Oben nach unten, Wandanfang links. Eigenverschattung hat Vorrang. Nachbarbeitrag zusätzlich gegenüber demselben Haus ohne Umgebung.",

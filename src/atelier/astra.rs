@@ -454,6 +454,7 @@ pub fn anwenden(
                 || v.get("wandfugen").is_some()
                 || v.get("fenster").is_some()
                 || v.get("sichtluecken").is_some()
+                || v.get("ausladung").is_some()
                 || v.get("sonnenschutz").is_some()
                 || v.get("zurueckstellen").is_some()
                 || v.get("oeffnungen_neu").is_some()
@@ -468,6 +469,7 @@ pub fn anwenden(
             if v.get("fenster").is_some()
                 || v.get("sonnenschutz").is_some()
                 || v.get("sichtluecken").is_some()
+                || v.get("ausladung").is_some()
             {
                 for q in quellen {
                     if !neu.quellen.contains(q) {
@@ -549,6 +551,10 @@ pub fn anwenden(
             return Err("Nachaufnahmen nur über umbau.sichtluecken vorschlagen. Entscheidungen bleiben bei der Person.".into());
         }
         neu.sichtluecken = basis.sichtluecken.clone();
+        if !neu.ausladungen.is_empty() && neu.ausladungen != basis.ausladungen {
+            return Err("Balkontiefe über umbau.ausladung korrigieren. Historie erhalten.".into());
+        }
+        neu.ausladungen = basis.ausladungen.clone();
         if neu.zuordnungen != basis.zuordnungen && !neu.zuordnungen.is_empty() {
             return Err("Die belegte Geschichte der Öffnungen kann nicht ersetzt werden.".into());
         }
@@ -1083,6 +1089,7 @@ fn schritt(
         })
         .collect::<Vec<_>>();
     m.fensterbuch.clear();
+    m.ausladungen.clear();
     // Bei langen Aufnahmefolgen belegen die historischen Laufnotizen oft mehr
     // Platz als die gesamte geometrische Beschreibung. Nur die Kopie für die
     // Modellanfrage begrenzen. Aktuelle Objektbelege und Kontrollpunkte bleiben.
@@ -1121,6 +1128,22 @@ fn schritt(
             "details":m.ausbau.iter().flat_map(|a|&a.details).enumerate().map(|(i,d)|json!([i,d.name,d.versatz.len()+1])).collect::<Vec<_>>()});
         if index.to_string().len() < 39000 {
             user["werkzeugindex"] = index;
+            if m.waende.len() <= 800 && m.flaechen.len() <= 250 {
+                let mut zugeordnet = BTreeSet::new();
+                let mut angebote = Vec::new();
+                for w in &m.waende {
+                    if zugeordnet.contains(&w.id) {
+                        continue;
+                    }
+                    if let Some(g) = m.balkon(w) {
+                        zugeordnet.extend(g.waende.iter().cloned());
+                        angebote.push(json!({"waende":g.waende,"wand":w.id,"bisher_m":g.daten.bisher_m,"flaechen":g.daten.flaechen,"details":g.daten.details}));
+                    }
+                }
+                if !angebote.is_empty() {
+                    user["werkzeugindex"]["balkonreihen"] = json!(angebote);
+                }
+            }
         }
         let anschluesse = super::anbau::nachbarn(&m);
         if anschluesse.as_array().is_some_and(|a| !a.is_empty())
@@ -1301,6 +1324,9 @@ fn schritt(
             }
             if let Some(n)=v.as_ref().and_then(|m|m.sichtluecken.iter().skip(grund.sichtluecken.len()).flat_map(|b|&b.bilder).find(|n|!nummern.contains(n))){
                 return Err(format!("Bild #{n} war diesem Auftrag nicht beigefügt. Den Bedarf für die Nachaufnahme an aktuell sichtbaren Originalen belegen."));
+            }
+            if let Some(n)=v.as_ref().and_then(|m|m.ausladungen.iter().skip(grund.ausladungen.len()).flat_map(|b|&b.auftrag.bilder).find(|n|!nummern.contains(n))){
+                return Err(format!("Bild #{n} war diesem Auftrag nicht beigefügt. Die Ausladung an aktuell sichtbaren Originalen belegen."));
             }
             if let Some(gruppen)=obj["umbau"]["sonnenschutz"].as_array() {
                 for g in gruppen {

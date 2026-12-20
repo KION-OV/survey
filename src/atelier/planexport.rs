@@ -414,6 +414,7 @@ pub fn teilmodell(m: &Modell, teil: &str) -> Result<Modell, String> {
     neu.sichtluecken
         .retain(|v| neu.waende.iter().any(|w| w.id == v.wand));
     neu.wandfugen.clear();
+    neu.ausladungen.clear();
     neu.alternativen.clear();
     for w in &mut neu.waende {
         if m.wandfuge(w).is_some() {
