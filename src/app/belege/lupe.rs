@@ -31,7 +31,7 @@ fn belege<'a>(b: &Blatt, m: &'a Modell) -> Option<Bezug<'a>> {
             id: &o.id,
             bilder: &f.bilder,
             beleg: &f.beleg,
-            status: if f.veraendert(m) {
+            status: if f.feld_veraendert(m, &o.id) {
                 "Früherer Befund · geändert"
             } else {
                 &f.befund

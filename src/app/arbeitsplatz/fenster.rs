@@ -173,8 +173,8 @@ impl Editor {
         }
         if self.start.is_none() {
             if let Some(e) = eintrag {
-                gruppe(ui, &format!("{} · {}", e.vorher.id, e.befund));
-                if e.veraendert(m) {
+                gruppe(ui, &format!("{} · {}", o.id, e.befund));
+                if e.feld_veraendert(m, &o.id) {
                     ui.label(txt("Seit diesem Befund geändert").color(WARNUNG));
                 }
                 ui.label(txt(&e.beleg));
@@ -185,21 +185,38 @@ impl Editor {
                         }
                     }
                 });
-                if e.nachher.len() > 1 {
-                    ui.label(txt("Teilfelder ab Wandanfang A"));
-                    for a in &e.nachher {
-                        if let Some(ix) = w.oeffnungen.iter().position(|x| x.id == a.id) {
+                if let Some(g) = m
+                    .fenstergruppen()
+                    .into_iter()
+                    .find(|f| f.wand == w.id && f.felder.contains(&o.id.as_str()))
+                {
+                    gruppe(ui, &format!("Teilung {} · A → B", g.ursprung));
+                    if !g.aktuell {
+                        ui.label(txt("Die Teilung passt nicht mehr vollständig zum Befund. Lage und Zwischenräume prüfen.").color(WARNUNG));
+                    }
+                    for id in g.felder {
+                        if let Some(ix) = w.oeffnungen.iter().position(|x| x.id == id) {
+                            let a = &w.oeffnungen[ix];
+                            let uk = a.bruestung.map_or("offen".into(), |u| format!("{u:.2}"));
                             if ui
                                 .selectable_label(
                                     j == ix,
-                                    format!("{} · {} · {:.2} {}", a.id, a.art, a.breite, m.einheit),
+                                    format!(
+                                        "{} · {} · {:.2} {} · UK {uk}",
+                                        a.id, a.art, a.breite, m.einheit
+                                    ),
                                 )
                                 .clicked()
                             {
                                 b.wahl(Some(k), Some(ix));
                                 return true;
                             }
+                        } else {
+                            ui.label(txt(format!("{id} · fehlt auf dieser Wand")).color(WARNUNG));
                         }
+                    }
+                    if e.nachher.len() == 1 || e.veraendert(m) {
+                        ui.label(txt("Einzelne Felder getrennt bearbeiten. Zum Aufheben der Teilung die späteren Feldänderungen zuerst zurücknehmen."));
                     }
                 }
                 if erlaubt && ui.small_button(if e.aenderung(){"Öffnungsänderung zurücknehmen"}else{"Befund zurücknehmen"})
@@ -225,7 +242,9 @@ impl Editor {
                 ui.label(txt("Für die Teilung zuerst Unterkante und Höhe eintragen."));
                 return false;
             };
-            if !ui.button("Brüstung und Teilung …").clicked() {
+            let einzeln = eintrag.is_some_and(|e| e.nachher.len() > 1 && !e.veraendert(m))
+                && ui.button(format!("Nur {} ändern …", o.id)).clicked();
+            if !ui.button("Brüstung und Teilung …").clicked() && !einzeln {
                 return false;
             }
             let mut v = Vorschlag {
@@ -237,7 +256,8 @@ impl Editor {
                 sturz: Some(uk + h),
                 ..Default::default()
             };
-            self.aus_gruppe = eintrag.is_some_and(|e| e.nachher.len() > 1 && !e.veraendert(m))
+            self.aus_gruppe = !einzeln
+                && eintrag.is_some_and(|e| e.nachher.len() > 1 && !e.veraendert(m))
                 && m.fenster_zurueck(&o.id).is_ok();
             let teile = if let Some(e) = eintrag.filter(|_| self.aus_gruppe) {
                 v.ids = vec![e.vorher.id.clone()];

@@ -32,6 +32,7 @@ fn main() -> Result<(), String> {
     let mut zweite_stunde = false;
     let mut freistellen = false;
     let mut schutz = None;
+    let mut wandannahmen = None;
     let mut gesamt = false;
     let mut fensterbefunde = false;
     let mut strahl = false;
@@ -129,6 +130,12 @@ fn main() -> Result<(), String> {
                 }
                 schutz = Some(a.to_str() == Some("--aufnahmezustand"));
             }
+            Some("--ohne-wandannahmen" | "--mit-wandannahmen") => {
+                if wandannahmen.is_some() {
+                    return Err("Für die Wanddicken nur einen Vergleichsfall wählen.".into());
+                }
+                wandannahmen = Some(a.to_str() == Some("--mit-wandannahmen"));
+            }
             Some("--eigenverschattung") => nur_haus = true,
             Some("--ohne-fernhorizont") => ohne_fern = true,
             Some("--weitere-oberflaechen") => alle_objekte = true,
@@ -216,7 +223,7 @@ fn main() -> Result<(), String> {
                 size = [w as f32, h as f32]
             }
             Some("--help" | "-h") => {
-                println!("{} [Projekt.kplan | Aufmaß.survey.json] [--objekt Kennung [--auswahl-detail | --pruefstrahl]] [--3d | --fensterbefunde | --perspektive | --schnitt | --hoehen [--teil Name] [--azimut Grad]] [--ebene 0] [--blatt] [--check] [--grat] [--size 1440x900] [--capture Ausgabe.png]\n[--lage] [--dachvergleich] [--osm] [--gelaende | --oberflaeche] [--original N] [--unterlage] [--gegen Zweites.survey.json] [--oeffnungsbericht Vergleich.json --paare 0/0,1/1 --radius 1.0]\n[--schatten --zeit JJJJ-MM-TTTHH:MM] [--freistellen | --eigenverschattung | --umfeld-einpassen] [--aufnahmezustand | --sonnenschutz-offen] [--ohne-fernhorizont] [--weitere-oberflaechen] [--schattenbericht Datei.json [--tagesgang]] [--schattenmodell Umfeld.glb|Sonne.png]\n--astra Auftrag.json Vorschlag.json [Aufmaß.survey.json]\n--ort Auftrag.json Kartendaten.json\n--aufnahme Auftrag.json Registrierung.json\n--entwurf Vorschlag.json Aufmaß.survey.json\n--plan-entwurf Aufmaß.survey.json Zeichnung.json\n--bild Aufmaß.survey.json Bild.png\n--perspektivbild Aufmaß.survey.json Perspektive.png\n--glb Aufmaß.survey.json Modell.glb\n--bericht Aufmaß.survey.json Prüfung.json",profil::NAME);
+                println!("{} [Projekt.kplan | Aufmaß.survey.json] [--objekt Kennung [--auswahl-detail | --pruefstrahl]] [--3d | --fensterbefunde | --perspektive | --schnitt | --hoehen [--teil Name] [--azimut Grad]] [--ebene 0] [--blatt] [--check] [--grat] [--size 1440x900] [--capture Ausgabe.png]\n[--lage] [--dachvergleich] [--osm] [--gelaende | --oberflaeche] [--original N] [--unterlage] [--gegen Zweites.survey.json] [--oeffnungsbericht Vergleich.json --paare 0/0,1/1 --radius 1.0]\n[--schatten --zeit JJJJ-MM-TTTHH:MM] [--freistellen | --eigenverschattung | --umfeld-einpassen] [--aufnahmezustand | --sonnenschutz-offen] [--ohne-wandannahmen | --mit-wandannahmen] [--ohne-fernhorizont] [--weitere-oberflaechen] [--schattenbericht Datei.json [--tagesgang]] [--schattenmodell Umfeld.glb|Sonne.png]\n--astra Auftrag.json Vorschlag.json [Aufmaß.survey.json]\n--ort Auftrag.json Kartendaten.json\n--aufnahme Auftrag.json Registrierung.json\n--entwurf Vorschlag.json Aufmaß.survey.json\n--plan-entwurf Aufmaß.survey.json Zeichnung.json\n--bild Aufmaß.survey.json Bild.png\n--perspektivbild Aufmaß.survey.json Perspektive.png\n--glb Aufmaß.survey.json Modell.glb\n--bericht Aufmaß.survey.json Prüfung.json",profil::NAME);
                 return Ok(());
             }
             _ if pfad.is_none()
@@ -302,6 +309,9 @@ fn main() -> Result<(), String> {
             .and_then(|s| s.modell.as_ref())
             .ok_or("Schattenstudie erfordert ein SURVEY-Aufmaß.")?;
         let mut st = m.sonne.clone().unwrap_or_default();
+        if let Some(mit) = wandannahmen {
+            st.ohne_wandannahmen = !mit;
+        }
         if let Some(mit) = schutz {
             st.aufnahmezustand = mit;
         }
@@ -342,6 +352,7 @@ fn main() -> Result<(), String> {
         }
         studie = Some(st);
     } else if zeit.is_some()
+        || wandannahmen.is_some()
         || schutz.is_some()
         || gesamt
         || freistellen

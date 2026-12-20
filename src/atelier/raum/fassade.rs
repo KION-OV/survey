@@ -77,6 +77,8 @@ impl Szene {
             gelände: Color32::from_rgb(233, 235, 232),
             roh: false,
             keller: false,
+            ohne_wandannahmen: false,
+            wandtiefen: Vec::new(),
         }
     }
     fn prism(&mut self, pts: [V; 8], c: Color32, id: usize) {

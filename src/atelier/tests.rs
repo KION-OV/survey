@@ -715,12 +715,33 @@ fn bruestung_teilfelder_echte_laibung_und_ruecknahme() {
     assert_eq!(zeichnung["items"][2]["sill"], 0.83);
     assert_eq!(zeichnung["items"][2]["b"], zeichnung["items"][1]["a"]);
     let geladen: Modell = serde_json::from_slice(&serde_json::to_vec(&neu).unwrap()).unwrap();
+    let folge = json!({"umbau":{"fenster":[{
+        "ids":["T-F1"],"bilder":[1],"beleg":"Trennung am Rahmen geprüft","vorher":"Fenster","befund":"sichtbar",
+        "felder":[{"art":"Fenster","bruestung":0.83,"anteil":1.0,"fluegel":1}]
+    }]}});
+    let teil = anwenden(&folge, &geladen).unwrap().unwrap();
+    let teil: Modell = serde_json::from_slice(&serde_json::to_vec(&teil).unwrap()).unwrap();
+    let ausgabe = bericht::bericht(&teil);
+    assert_eq!(ausgabe["uebersicht"]["geteilteOeffnungen"], 1);
+    assert_eq!(ausgabe["fenstergruppen"][0]["felder"], json!(["T-F1", "T"]));
+    assert_eq!(ausgabe["fensterSeitBefundGeaendert"], json!([]));
+    assert!(!teil
+        .fensterpruefung("T")
+        .unwrap()
+        .feld_veraendert(&teil, "T"));
+    assert!(teil.fenster_zurueck("T").is_err());
+    let rueck = teil.fenster_zurueck("T-F1").unwrap();
+    assert_eq!(rueck.fensterbuch, geladen.fensterbuch);
+    assert_eq!(rueck.waende, geladen.waende);
+    assert_eq!(rueck.ausbau, geladen.ausbau);
     let alt = geladen.fenster_zurueck("T-F1").unwrap();
     assert_eq!(alt.waende, m.waende);
     assert_eq!(alt.ausbau, m.ausbau);
     assert!(alt.fensterbuch.is_empty());
     let mut edit = geladen;
     edit.waende[0].oeffnungen[1].bruestung = Some(0.71);
+    assert_eq!(edit.offene_feldwechsel(), vec!["T-F1"]);
+    assert!(!edit.fenstergruppen()[0].aktuell);
     assert!(edit.fenster_zurueck("T").is_err());
     schritt["umbau"]["fenster"][0]["bilder"] = json!([2]);
     assert!(anwenden(&schritt, &m).is_err(), "unbekanntes Foto");
@@ -803,6 +824,39 @@ fn sonnenschein_ausrichtung_lokale_zeit_und_schattenkoerper() {
     s.umgebung = false;
     let r = schatten::bericht(&m, &s, false).unwrap();
     assert_eq!(r["zeitpunkt"]["fenster"][0]["direkt"], 144);
+    // Nur grafisch eingetragene 50 cm Tiefe dürfen in der Gegenprobe
+    // keinen Schatten werfen. Am Südfenster wird genau eine Reihe zusätzlich
+    // vom Sturz getroffen (0,25 m · tan(20°) zwischen 1/24 und 3/24 der Höhe).
+    let mut achse = m.clone();
+    achse.ausbau = Some(ausbau::Ausbau {
+        gruppen: vec![ausbau::Gruppe {
+            ids: vec!["W2".into()],
+            tiefe: Some(0.5),
+            quelle: "Synthetische Geometrie".into(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    });
+    let stand = |m: &Modell, st: &Studie| {
+        schatten::bericht(m, st, false).unwrap()["zeitpunkt"]["fenster"][0].clone()
+    };
+    let mit_tiefe = stand(&achse, &s);
+    assert_eq!(mit_tiefe["direkt"], 132);
+    assert_eq!(mit_tiefe["wandtiefe_im_modell_m"], 0.5);
+    assert_eq!(mit_tiefe["wanddicke_m"], serde_json::Value::Null);
+    let mut ohne = s.clone();
+    ohne.ohne_wandannahmen = true;
+    let achsflaeche = stand(&achse, &ohne);
+    assert_eq!(achsflaeche["direkt"], 144);
+    assert_eq!(achsflaeche["brutto_m2"], 2.6);
+    assert!((achsflaeche["direkt_m2"].as_f64().unwrap() - 2.6).abs() < 1e-8);
+    assert_eq!(
+        achsflaeche["wandtiefe_im_modell_m"],
+        serde_json::Value::Null
+    );
+    achse.waende[2].dicke = Some(0.5);
+    assert_eq!(stand(&achse, &ohne)["direkt"], 132);
+    assert_eq!(stand(&achse, &ohne)["wanddicke_m"], 0.5);
     m.waende[2].drehen();
     assert_eq!(
         schatten::bericht(&m, &s, false).unwrap()["zeitpunkt"]["fenster"][0]["direkt"],

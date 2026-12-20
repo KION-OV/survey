@@ -38,6 +38,8 @@ pub struct Studie {
     pub restflaechen: bool,
     /// Nur gekennzeichnete bewegliche Teile. Feste Bauteile bleiben erhalten.
     pub aufnahmezustand: bool,
+    /// In der Gegenprobe bleibt eine Wand ohne Dickenmaß eine Achsfläche.
+    pub ohne_wandannahmen: bool,
 }
 impl Default for Studie {
     fn default() -> Self {
@@ -50,6 +52,7 @@ impl Default for Studie {
             korrekturen: vec![],
             restflaechen: false,
             aufnahmezustand: false,
+            ohne_wandannahmen: false,
         }
     }
 }

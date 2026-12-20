@@ -312,7 +312,6 @@ pub fn bericht(m: &Modell) -> Value {
         "oeffnungszuordnungen":m.zuordnungen,
         "zurueckgestellteAlternativen":m.alternativen,
         "fensterbuch":m.fensterbuch,"beweglicherSonnenschutz":m.schutzbericht(),
-        "fensterSeitBefundGeaendert":m.fensterbuch.iter().filter(|v|v.veraendert(m)).map(|v|&v.vorher.id).collect::<Vec<_>>(),
         "hauptteil":m.hauptteil,
         "grenzen":["Bildkontrollpunkte beschreiben die Übereinstimmung mit der Darstellung, keine örtliche Maßkontrolle.",
         "Wandanschlüsse prüfen deckungsgleiche Achsen zwischen verschiedenen Höhenbereichen mit bekannten Nennhöhen. Die Überdeckung bezieht sich auf den Zustand vor der Bindung, ohne Dachverlängerung und Wandstärken. Ein Beleg bindet den unteren Kopf an den oberen Fuß. Kein Nachweis der Konstruktion.",
@@ -323,6 +322,8 @@ pub fn bericht(m: &Modell) -> Value {
         "Flächen an Wandachsen sind keine lichten Flächen. Unzugeordnete Beschriftungen bleiben in SURVEY.",
         "Ohne Wandkörper berücksichtigt modellierte Wandstärken mit durchgehenden Schwellen. Die Differenz zum Aufdruck entfällt bei weiteren Teilzonen oder Treppentexten. Keine Normfläche.",
         "Ein möglicher Export bestätigt keine Maßhaltigkeit und ersetzt nicht das Einlesen und Prüfen in PLAN."]});
+    daten["fenstergruppen"] = json!(m.fenstergruppen());
+    daten["fensterSeitBefundGeaendert"] = json!(m.offene_feldwechsel());
     daten["sichtluecken"] = Value::Array(m.sichtbericht());
     daten["ausladungen"] = json!(&m.ausladungen);
     daten

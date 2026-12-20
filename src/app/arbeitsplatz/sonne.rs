@@ -36,6 +36,10 @@ fn feldlicht(ui: &mut Ui, f: &Fenster, n: usize) {
             h + z
         )));
     }
+    if let (Some(a), Some(b)) = (f.direkt_m2, f.brutto_m2) {
+        ui.label(txt(format!("{a:.2} von {b:.2} m² Bruttoöffnung direkt besonnt")))
+            .on_hover_text("Modellwerte in der Wandebene. Rahmen und Pfosten sind enthalten. Die geschlossene Brüstung ist abgezogen.");
+    }
     if let Some(az) = f.nordazimut {
         ui.label(txt(format!("Außenrichtung {az:.1}° ab Nord")));
     }
@@ -81,7 +85,15 @@ fn feldlicht(ui: &mut Ui, f: &Fenster, n: usize) {
         }
     }
     if f.dicke_offen {
-        ui.label(txt("Wanddicke offen. Laibung am Bau prüfen.").color(WARNUNG));
+        let s = match f.wandtiefe_im_modell_m {
+            Some(t) => format!("Wanddicke offen. Außenfläche im Bild {:.1} cm vor der Achse. Laibung am Bau prüfen.",t*50.),
+            None => "Wanddicke offen. Nur die Achsfläche wirft Schatten.".into(),
+        };
+        ui.label(txt(s).color(WARNUNG));
+    } else if let Some(t) = f.wanddicke_m {
+        ui.label(txt(format!(
+            "Wandmaß {t:.3} m · Prüfung ab Achse. Einbaulage am Bau prüfen."
+        )));
     }
 }
 fn auswahl(ui: &mut Ui, m: &Modell, b: &mut Blatt) {
@@ -374,6 +386,10 @@ impl Bedienung {
                 }
             });
         }
+        if m.waende.iter().any(|w| w.dicke.is_none()) {
+            ui.checkbox(&mut st.ohne_wandannahmen, "Ohne angenommene Wanddicken")
+                .on_hover_text("In der Gegenprobe wirft eine Wand ohne Dickenmaß als Fläche auf der Achse Schatten. Die Brüstung bleibt erhalten. Eingetragene Wandmaße, Geländer und Balkonplatten bleiben wirksam.");
+        }
         if vorher == st && stand.is_ok() {
             auswahl(ui, m, b);
         }
@@ -462,7 +478,7 @@ impl Bedienung {
         if !self.meldung.is_empty() {
             ui.label(txt(&self.meldung).color(if self.fehler { RED } else { TEAL }));
         }
-        ui.label(txt("Studie bei klarem Himmel. Öffnungsfläche ohne Rahmen. Modellmaße und Datenstand prüfen."));
+        ui.label(txt("Studie bei klarem Himmel. Bruttoöffnung ohne Abzug der Rahmen. Modellmaße und Datenstand prüfen."));
         let offen = m.sichtauftraege();
         if offen>0 && ui.link(format!("Nachaufnahme an {offen} Wänden")).on_hover_text("Mögliche weitere Öffnungen fehlen in der Berechnung. Prüfstellen auf den betroffenen Wänden ansehen.").clicked(){
             b.prueffarben_setzen(true);

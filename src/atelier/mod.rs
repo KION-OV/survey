@@ -584,7 +584,7 @@ impl Modell {
             "oeffnungen":self.waende.iter().map(|w|w.oeffnungen.len()).sum::<usize>(),
             "fensterbefunde":self.fensterbuch.len(),
             "waendeZurNachaufnahme":self.sichtauftraege(),
-            "geteilteOeffnungen":self.fensterbuch.iter().filter(|v|v.nachher.len()>1 && !v.veraendert(self)).count(),
+            "geteilteOeffnungen":self.fenstergruppen().iter().filter(|v|v.aktuell).count(),
             "zurueckgestellt":self.alternativen.iter().map(|a|a.objekte.len()).sum::<usize>(),
             "geschossuebergreifend":self.waende.iter().flat_map(|w|&w.oeffnungen).filter(|o|!o.weiter_in.is_empty()).count(),"wandfugen":self.wandfugen.len(),
             "oeffnungsarten":arten,"toreInPlanAlsTuer":als_tuer,"quellen":self.quellzahl(),"bildanzahl":bildbezug::bildfolge(&self.quellen).len(),

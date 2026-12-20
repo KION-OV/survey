@@ -27,9 +27,14 @@ pub(crate) struct Fenster {
     pub z: Option<f64>,
     pub beleg: String,
     pub dicke_offen: bool,
+    pub wanddicke_m: Option<f64>,
+    pub wandtiefe_im_modell_m: Option<f64>,
     pub nordazimut: Option<f64>,
     pub status: String,
     pub direkt: Option<usize>,
+    /// Bruttoöffnung in der Wandebene, ohne Abzug für Profile.
+    pub brutto_m2: Option<f64>,
+    pub direkt_m2: Option<f64>,
     pub selbst: usize,
     pub weitere: BTreeMap<String, usize>,
     pub schattenbild: Vec<String>,
@@ -308,7 +313,7 @@ fn berechnen(
             let beleg = nachweis.map_or_else(
                 || "Modellstand · ohne Einzelprüfung".to_owned(),
                 |v| {
-                    if v.veraendert(m) {
+                    if v.feld_veraendert(m, &o.id) {
                         "Nach Prüfung geändert".into()
                     } else if v.befund == "Aufmaß" {
                         v.befund.clone()
@@ -328,6 +333,8 @@ fn berechnen(
                 wand: w.id.clone(),
                 art: o.art.clone(),
                 dicke_offen: w.dicke.is_none(),
+                wanddicke_m: w.dicke,
+                wandtiefe_im_modell_m: s.wandtiefen[ix],
                 ebene: m.ebenen[w.ebene].name.clone(),
                 teil,
                 beleg,
@@ -415,6 +422,11 @@ fn berechnen(
                 }
                 .into();
             }
+            f.brutto_m2 = o.hoehe.map(|h| h * o.breite);
+            f.direkt_m2 = f
+                .brutto_m2
+                .zip(f.direkt)
+                .map(|(a, n)| a * n as f64 / (N * N) as f64);
             felder.push(f);
         }
     }
@@ -526,6 +538,7 @@ pub(crate) fn bericht(
     m.pruefen()?;
     let mut szene = Szene::kamera(0., 1., 0., 1.);
     szene.keller = true;
+    szene.ohne_wandannahmen = st.ohne_wandannahmen;
     szene.geometrie(m, &Blatt::default(), false, false, false);
     vorbereiten(m, &mut szene, st, false)?;
     let ort = szene.sonne.as_ref().unwrap();
@@ -570,9 +583,11 @@ pub(crate) fn bericht(
         "ausladungen":m.ausladungen.iter().map(|x|json!({"auftrag":x.auftrag,"waende":x.waende,"manuell":x.manuell})).collect::<Vec<_>>(),
         "waendeZurNachaufnahme":m.sichtauftraege(),
         "zustand":if st.aufnahmezustand {"Mit den gekennzeichneten beweglichen Teilen in Modellstellung."}else{"Gekennzeichnete bewegliche Teile ausgeblendet. Feste Teile und unklare Zuordnungen bleiben."},
+        "wandansatz":if st.ohne_wandannahmen {"Wände ohne Dickenmaß sind Flächen auf der Achse. Vorhandene Wandmaße und feste Details bleiben wirksam."} else {"Wände ohne Dickenmaß verwenden die grafische Tiefe des Modells, soweit vorhanden. Der Abstand zur Außenfläche beträgt im Rechenmodell die halbe Darstellungstiefe. Kein Messwert für die Laibung."},
+        "fenstergruppen":m.fenstergruppen(),
         "pruefstrahlen":"Je Schattenursache Zahl der getroffenen Punkte und ein möglichst mittiger ihrer Prüfstrahlen. Zeile und Spalte ab 1, Spalte 1 an A, Zeile 1 am Sturz. Von und bis in lokalen Modellmetern. Nächste Fläche am eigenen Gebäude, sonst nächstes Umfeld. Gruppen umfassen auch wiederholte Details.",
-        "verfahren":"Sonnenmitte nach NOAA, geometrischer Sonnenstand ohne Refraktion. Klarer Himmel. 12 × 12 Strahlen je Bruttoöffnung ab Wandachse, ohne eigenen Rahmen und Pfosten. . = direkt, E = eigene Geometrie, N = Nachbar, G = Gelände, R = weitere Oberfläche. Oben nach unten, Wandanfang links. Eigenverschattung hat Vorrang. Nachbarbeitrag zusätzlich gegenüber demselben Haus ohne Umgebung.",
-        "einschraenkungen":"Geometrische Studie im Modellstand. Kein Energienachweis, keine Messung. Öffnungsmaße, Tiefe der Laibungen, Detailgeometrie und Schließzustände prüfen. Fehlende Dicken werden nicht ergänzt. Begrenztes Gelände- und Gebäudeumfeld. Fernprofil gegebenenfalls für alle Felder identisch. Keine diffuse Strahlung, Reflexion oder jahreszeitliche Vegetation.",
+        "verfahren":"Sonnenmitte nach NOAA, geometrischer Sonnenstand ohne Refraktion. Klarer Himmel. 12 × 12 Strahlen je Bruttoöffnung ab Wandachse. direkt_m2 ist der besonnte Anteil in der Wandebene, ohne Abzug für Rahmen und Pfosten. . = direkt, E = eigene Geometrie, N = Nachbar, G = Gelände, R = weitere Oberfläche. Oben nach unten, Wandanfang links. Eigenverschattung hat Vorrang. Nachbarbeitrag zusätzlich gegenüber demselben Haus ohne Umgebung.",
+        "einschraenkungen":"Geometrische Studie im Modellstand. Kein Energienachweis, keine Messung. Öffnungsmaße, Tiefe der Laibungen, Detailgeometrie und Schließzustände prüfen. Grafische Tiefen bei fehlendem Wandmaß bleiben Annahmen. Begrenztes Gelände- und Gebäudeumfeld. Fernprofil gegebenenfalls für alle Felder identisch. Keine diffuse Strahlung, Reflexion oder jahreszeitliche Vegetation.",
         "grundlage":"https://www.gml.noaa.gov/grad/solcalc/solareqns.PDF"
     }))
 }

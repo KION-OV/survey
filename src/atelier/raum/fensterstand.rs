@@ -46,7 +46,7 @@ impl Stand {
             return None;
         }
         Some(match v {
-            Some(e) if e.veraendert(m) => Self::Geaendert,
+            Some(e) if e.feld_veraendert(m, &o.id) => Self::Geaendert,
             Some(e) => match e.befund.as_str() {
                 "sichtbar" => Self::Sichtbar,
                 "Annahme" => Self::Annahme,

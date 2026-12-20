@@ -2,7 +2,7 @@
 //! einem Fenster ist Bestandteil der Wand, auch bei einer gemeinsamen Laibung.
 use super::{ausbau::Gruppe, bildbezug, Modell, Oeffnung, Punkt};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -59,6 +59,29 @@ impl Eintrag {
     pub fn aenderung(&self) -> bool {
         self.nachher.as_slice() != std::slice::from_ref(&self.vorher) || !self.stil.is_empty()
     }
+    /// Ein späterer Befund zu einem anderen Teilfeld ändert weder die
+    /// Lage noch den Bildbeleg dieses Felds. Die Rücknahme prüft separat
+    /// den vollständigen damaligen Schritt einschließlich aller Geschwister.
+    pub fn feld_veraendert(&self, m: &Modell, id: &str) -> bool {
+        let Some(w) = m.waende.iter().find(|w| w.id == self.wand) else {
+            return true;
+        };
+        let Some(alt) = self.nachher.iter().find(|f| f.id == id) else {
+            return true;
+        };
+        if self.einheit != m.einheit || self.achse != [w.a, w.b] || !w.oeffnungen.contains(alt) {
+            return true;
+        }
+        let Some(g) = self.stil.iter().find(|g| g.ids.iter().any(|k| k == id)) else {
+            return false;
+        };
+        let Some(a) = &m.ausbau else { return true };
+        let jetzt = a.stil(id, &alt.art, w.ebene);
+        !a.gruppen.contains(g)
+            || jetzt.art != g.art
+            || jetzt.felder != g.felder
+            || jetzt.oberlicht != g.oberlicht
+    }
     pub fn veraendert(&self, m: &Modell) -> bool {
         let Some(w) = m.waende.iter().find(|w| w.id == self.wand) else {
             return true;
@@ -72,7 +95,99 @@ impl Eintrag {
                 .any(|g| !m.ausbau.as_ref().is_some_and(|a| a.gruppen.contains(g)))
     }
 }
+/// Zusammenhängende Felder einer geteilten Öffnung, in Stationsrichtung.
+/// Auch bei einer weiteren Unterteilung bleibt die erste Kennung erhalten.
+#[derive(Debug, Serialize)]
+pub struct Feldgruppe<'a> {
+    pub ursprung: &'a str,
+    pub wand: &'a str,
+    pub felder: Vec<&'a str>,
+    pub aktuell: bool,
+}
 impl Modell {
+    pub fn fenstergruppen(&self) -> Vec<Feldgruppe<'_>> {
+        let mut gruppen: Vec<Feldgruppe> = Vec::new();
+        let mut zuordnung = BTreeMap::<&str, usize>::new();
+        let mut zuletzt = BTreeMap::<&str, &Eintrag>::new();
+        for e in &self.fensterbuch {
+            let id = e.vorher.id.as_str();
+            let index = zuordnung.get(id).copied().or_else(|| {
+                if e.nachher.len() < 2 {
+                    return None;
+                }
+                gruppen.push(Feldgruppe {
+                    ursprung: id,
+                    wand: &e.wand,
+                    felder: Vec::new(),
+                    aktuell: true,
+                });
+                Some(gruppen.len() - 1)
+            });
+            let Some(i) = index else { continue };
+            let g = &mut gruppen[i];
+            if let Some(alt) = zuletzt.get(id) {
+                // Keine neu vergebene Kennung an eine alte Öffnung hängen.
+                g.aktuell &= e.wand == alt.wand
+                    && e.einheit == alt.einheit
+                    && e.achse == alt.achse
+                    && alt.nachher.contains(&e.vorher);
+            }
+            for f in &e.nachher {
+                let key = f.id.as_str();
+                if let Some(vorher) = zuordnung.get(key) {
+                    if *vorher != i || key != id {
+                        g.aktuell = false;
+                        continue;
+                    }
+                } else {
+                    zuordnung.insert(key, i);
+                    g.felder.push(key);
+                }
+                zuletzt.insert(key, e);
+            }
+        }
+        for g in &mut gruppen {
+            let Some(w) = self.waende.iter().find(|w| w.id == g.wand) else {
+                g.aktuell = false;
+                continue;
+            };
+            let stand = w
+                .oeffnungen
+                .iter()
+                .map(|o| (o.id.as_str(), o))
+                .collect::<BTreeMap<_, _>>();
+            g.aktuell &= g.felder.len() >= 2
+                && g.felder.iter().all(|id| {
+                    let e = zuletzt[*id];
+                    e.wand == g.wand && !e.feld_veraendert(self, id)
+                });
+            g.felder.sort_by(|x, y| {
+                let ab = |id: &str| stand.get(id).map_or(f64::INFINITY, |o| o.ab);
+                ab(x).total_cmp(&ab(y))
+            });
+            if g.aktuell {
+                g.aktuell = g.felder.windows(2).all(|p| {
+                    let a = stand[p[0]];
+                    (a.ab + a.breite - stand[p[1]].ab).abs() <= 1e-6
+                });
+            }
+        }
+        gruppen
+    }
+
+    pub fn offene_feldwechsel(&self) -> Vec<&str> {
+        let mut gesehen = BTreeSet::new();
+        let mut offen = Vec::new();
+        for e in self.fensterbuch.iter().rev() {
+            for f in &e.nachher {
+                if gesehen.insert(&f.id) && e.feld_veraendert(self, &f.id) {
+                    offen.push(f.id.as_str());
+                }
+            }
+        }
+        offen.sort_unstable();
+        offen
+    }
     pub fn fensterpruefung(&self, id: &str) -> Option<&Eintrag> {
         self.fensterbuch.iter().rev().find(|e| e.enthaelt(id))
     }

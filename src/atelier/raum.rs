@@ -134,6 +134,8 @@ struct Szene {
     gelände: Color32,
     roh: bool,
     keller: bool,
+    ohne_wandannahmen: bool,
+    wandtiefen: Vec<Option<f64>>,
 }
 fn punkt(a: Punkt, z: f64) -> V {
     [a[0] as f32, a[1] as f32, z as f32]
@@ -364,6 +366,21 @@ impl Szene {
         } else {
             m.ausbau.as_ref().unwrap_or(&standard)
         };
+        // Die Geometrie, die Strahlprüfung und die 3D-Ausgabe verwenden
+        // dieselbe Tiefe. Die Vergleichsoption entfernt nur grafische Ansätze.
+        self.wandtiefen = m
+            .waende
+            .iter()
+            .map(|w| {
+                w.dicke.or_else(|| {
+                    if self.ohne_wandannahmen {
+                        None
+                    } else {
+                        stil.stil(&w.id, "Wand", w.ebene).tiefe
+                    }
+                })
+            })
+            .collect();
         let stein = ton(&stil.putz, [233, 228, 215]);
         let unter = ton(&stil.decke, [208, 206, 198]);
         let weiter = m.fortsetzungen().unwrap_or_default();
@@ -435,19 +452,11 @@ impl Szene {
                     if w.ebene != k || w.staffel != platte.staffel {
                         continue;
                     }
-                    let t = w
-                        .dicke
-                        .or_else(|| stil.stil(&w.id, "Wand", k).tiefe)
-                        .unwrap_or(0.)
-                        * 0.5;
+                    let t = self.wandtiefen[oben].unwrap_or(0.) * 0.5;
                     for f in stellen {
                         let unten = &m.waende[f.wand];
                         let o = &unten.oeffnungen[f.loch];
-                        let u = unten
-                            .dicke
-                            .or_else(|| stil.stil(&unten.id, "Wand", unten.ebene).tiefe)
-                            .unwrap_or(0.)
-                            * 0.5;
+                        let u = self.wandtiefen[f.wand].unwrap_or(0.) * 0.5;
                         let rand = o.breite.min(o.hoehe.unwrap_or(0.)) * 0.051;
                         self.laibung_freistellen(beginn, w, f.von, f.bis, t.max(u).max(rand));
                     }
@@ -519,7 +528,7 @@ impl Szene {
             let h = if schnitt { h * 0.52 } else { h };
             let l = w.laenge();
             let opt = stil.stil(&w.id, "Wand", w.ebene);
-            let t = w.dicke.or(opt.tiefe).unwrap_or(0.) / 2.;
+            let t = self.wandtiefen[ix].unwrap_or(0.) / 2.;
             let n = [-(w.b[1] - w.a[1]) / l, (w.b[0] - w.a[0]) / l];
             let pt = |x: f64, y: f64, v: f64| {
                 let a = w.punkt(x);
@@ -664,7 +673,10 @@ impl Szene {
                         ((v.b[0] - v.a[0]) * n[0] + (v.b[1] - v.a[1]) * n[1]).abs()
                             > v.laenge() * 0.95
                     })
-                    .map(|v| v.dicke.map_or(t, |d| 0.5 * d))
+                    .map(|v| {
+                        v.dicke
+                            .map_or(if self.ohne_wandannahmen { 0. } else { t }, |d| 0.5 * d)
+                    })
                     .fold(0., f64::max)
             };
             let (anfang, ende) = (ecke(w.a), ecke(w.b));
@@ -983,6 +995,13 @@ impl RaumBild {
             let mut s = Szene::kamera(sin, cos, e, blick);
             s.roh = self.roh && !hoehen;
             s.keller = self.keller || umfeld || hoehen;
+            s.ohne_wandannahmen = umfeld
+                && self.umgebung == relief::Umgebung::Sonne
+                && self
+                    .studie
+                    .as_ref()
+                    .or(m.sonne.as_ref())
+                    .is_some_and(|s| s.ohne_wandannahmen);
             s.geometrie(
                 m,
                 b,

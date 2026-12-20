@@ -38,6 +38,7 @@ pub(crate) fn speichern(
     blatt.ebene = b.ebene;
     let (einzeln, ohne_dach, schnitt, roh, keller) = b.modusschalter();
     s.keller = keller || b.sonne();
+    s.ohne_wandannahmen = b.sonne() && b.studie(m).ohne_wandannahmen;
     s.roh = roh;
     s.geometrie(m, &blatt, einzeln, ohne_dach, schnitt);
     if b.sonne() {
@@ -116,7 +117,7 @@ pub(super) fn name(m: &Modell, id: usize) -> String {
     }
     format!("{} · Wand", m.waende[id].id)
 }
-fn merkmale(m: &Modell, id: usize) -> Value {
+fn merkmale(m: &Modell, s: &Szene, id: usize) -> Value {
     if id == DECKE {
         return json!({"klasse":"Platten, Treppen und Dach"});
     }
@@ -137,7 +138,7 @@ fn merkmale(m: &Modell, id: usize) -> Value {
     let w = &m.waende[id];
     json!({"kennung":w.id,"klasse":"Wand","ebene":w.ebene,"staffel":w.staffel,
         "sichtpruefung":m.luecke(&w.id).map(|v|v.status(m).text()),
-        "wandfussM":m.wandfuss(w),"dickeM":w.dicke,"hoeheM":m.wandhoehe(w),"eingabehoeheM":w.hoehe.or(m.ebenen[w.ebene].hoehe),"wandfuge":m.wandfuge(w),"offeneHinweise":w.offen.len()})
+        "wandfussM":m.wandfuss(w),"dickeM":w.dicke,"wandtiefeImModell":s.wandtiefen[id],"hoeheM":m.wandhoehe(w),"eingabehoeheM":w.hoehe.or(m.ebenen[w.ebene].hoehe),"wandfuge":m.wandfuge(w),"offeneHinweise":w.offen.len()})
 }
 fn glb(m: &Modell, s: &Szene) -> Result<Vec<u8>, String> {
     let mut gruppen = BTreeMap::<usize, BTreeMap<(u8, [u8; 3]), Vec<&Dreieck>>>::new();
@@ -188,12 +189,12 @@ fn glb(m: &Modell, s: &Szene) -> Result<Vec<u8>, String> {
                 json!({"klasse":"Umgebung","kennung":obj,"hinweis":s.umfeld.beschreibung(id),"stand":s.umfeld.aufnahme,"zuPlan":false}),
             )
         } else {
-            (name(m, id), merkmale(m, id))
+            (name(m, id), merkmale(m, s, id))
         };
         meshes.push(json!({"name":n,"primitives":p}));
         nodes.push(json!({"mesh":meshes.len()-1,"name":n,"extras":extras}));
     }
-    let mut head=serde_json::to_vec(&json!({"asset":{"version":"2.0","generator":"KIONOV.survey"},"extras":{"status":"Entwurf","freigabe":false,"einheit":m.einheit,"sonnenstand":s.sonne,"umfeld":s.sonne.as_ref().map(|_|&s.umfeld)},
+    let mut head=serde_json::to_vec(&json!({"asset":{"version":"2.0","generator":"KIONOV.survey"},"extras":{"status":"Entwurf","freigabe":false,"einheit":m.einheit,"sonnenstand":s.sonne,"ohneWandannahmen":s.ohne_wandannahmen,"umfeld":s.sonne.as_ref().map(|_|&s.umfeld)},
     "scene":0,"scenes":[{"name":m.name,"nodes":(0..nodes.len()).collect::<Vec<usize>>()}],"nodes":nodes,"meshes":meshes,
     "materials":material,"bufferViews":views,"accessors":zugriffe,"buffers":[{"byteLength":bytes.len()}]})).map_err(|e|e.to_string())?;
     while head.len() % 4 != 0 {
