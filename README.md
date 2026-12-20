@@ -22,7 +22,10 @@ Der erste Build kann Pakete von crates.io laden. Mit vorhandenem Cargo-Cache lä
 
 1. Ziehe Pläne, Fotos oder ein Video auf die Zeichenfläche oder wähle sie unter **Agent** aus. Unter **Lage** kannst du eine Adresse eingeben und öffentliche Karten und Höhen für Südtirol abrufen.
 2. Beschreibe im Agentenfeld dein Ziel. Vor dem Senden siehst du die Anhänge. GPT-6.3 Astra arbeitet über deinen ChatGPT-Login mit hohem Reasoning. Senden übermittelt Modell, Gespräch und ausgewählte Bilder an OpenAI. Die Option **Internet** steuert die zusätzliche Websuche und den Abruf von Karten.
-3. Vergleiche den Vorschlag in Grundriss, Schnitt und 3D mit den Belegen. Korrigiere einzelne Bauteile oder gib Astra einen Folgeauftrag. Übernimm den Vorschlag erst nach der Prüfung.
+3. Vergleiche den Vorschlag in Grundriss, Schnitt und 3D mit den Belegen. Unter **Höhen** siehst du die Fußbodenlinien im Aufriss. [Versetzte Gebäudeteile](docs/Atelier.md#höhen-versetzter-gebäudeteile) kannst du an einen Anteil der Geschosshöhe binden und ihre Richtung am Dach prüfen. Im [Vergleich](docs/Atelier.md#höhen-zweier-aufmaße-vergleichen) lassen sich zwei Aufrisse an derselben Wohnebene ausrichten.
+
+   Bei Bedarf kannst du [weitere Umrisse anbauen](docs/Atelier.md#angrenzende-flügel-und-gemeinsame-kanten), [Wandanschlüsse im Schnitt prüfen](docs/Atelier.md#wandanschlüsse-über-geschossgrenzen) und eine [doppelt erfasste Öffnung zurückstellen](docs/Atelier.md#dasselbe-motiv-an-zwei-wänden). Eine [Tür am Zwischenpodest](docs/Atelier.md#tür-am-zwischenpodest) kann sich über zwei Wände erstrecken. Im Schnitt siehst du die gesamte Öffnung. In den Eigenschaften lässt sich die Schwelle mit dem Gelände vergleichen. Du kannst Astra auch einen Folgeauftrag geben. Übernimm den Vorschlag erst nach der Prüfung.
+
 4. Speichere das eigene Aufmaß als `.survey.json`. Unter **Datei** kannst du zwei getrennte Projekte vergleichen oder einen Prüfbericht schreiben. Unter **3D → Darstellung** stehen Parallelprojektion, Perspektive, PNG und GLB zur Verfügung. Mit öffentlichem Höhenraster kannst du Modell, Gelände und Oberfläche getrennt ansehen.
 
 **Eigene Aufnahmen**

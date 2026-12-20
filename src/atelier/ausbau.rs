@@ -44,6 +44,10 @@ pub struct Gruppe {
 #[derive(Default, Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default, deny_unknown_fields)]
 pub struct Detail {
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub staffel: String,
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub kopien_staffeln: std::collections::BTreeMap<usize, String>,
     pub name: String,
     pub ebene: Option<usize>,
     pub art: String,

@@ -73,10 +73,12 @@ fn zeichne(img: &mut RgbImage, m: &Modell, b: &Bildbezug, fit: &Entzerrung) -> b
     };
     for w in &m.waende {
         if let Some(f) = &b.fassade {
-            let e = &m.ebenen[w.ebene];
-            let (Some(a), Some(u), Some(z), Some(h)) =
-                (f.station(w.a), f.station(w.b), e.z, w.hoehe.or(e.hoehe))
-            else {
+            let (Some(a), Some(u), Some(z), Some(h)) = (
+                f.station(w.a),
+                f.station(w.b),
+                m.wandfuss(w).map(|h| h - m.dz(&f.staffel)),
+                m.wandhoehe(w),
+            ) else {
                 continue;
             };
             let mut rahmen = |x: f64, y: f64, v: f64, t: f64, c| {
@@ -102,6 +104,15 @@ fn zeichne(img: &mut RgbImage, m: &Modell, b: &Bildbezug, fit: &Entzerrung) -> b
         }
     }
     if b.fassade.is_none() {
+        for (ix, stellen) in m.fortsetzungen().unwrap_or_default() {
+            let w = &m.waende[ix];
+            if w.ebene != b.ebene {
+                continue;
+            }
+            for f in stellen {
+                linie(w.punkt(f.von), w.punkt(f.bis), OEFFNUNG)
+            }
+        }
         for t in m.treppen.iter().filter(|t| t.ebene == b.ebene) {
             for seg in t.linie.windows(2) {
                 linie(seg[0], seg[1], TREPPE);

@@ -76,6 +76,17 @@ pub fn zeichnung(m: &Modell) -> Result<Value, String> {
     if m.waende.is_empty() {
         return Err("Keine Wände vorhanden.".into());
     }
+    if let Some(o) = m
+        .waende
+        .iter()
+        .flat_map(|w| &w.oeffnungen)
+        .find(|o| !o.weiter_in.is_empty())
+    {
+        return Err(format!("{} · Die Öffnung reicht in Wand {}. Der PLAN-Entwurf benötigt eine einzelne durchgehende Trägerwand und einen geprüften Deckenanschluss. In SURVEY bleibt die Öffnung ungeteilt.",o.id,o.weiter_in));
+    }
+    if !m.staffeln.is_empty() {
+        return Err("Mehrere Fußbodenhöhen je Geschoss. Eine gemeinsame PLAN-Zeichnung würde die Wände auf dieselbe Höhe setzen. Die Gebäudeteile getrennt übergeben.".into());
+    }
     if let Some(hinweis) = super::bericht::treppen(m).first() {
         return Err(hinweis.clone());
     }
@@ -111,7 +122,10 @@ pub fn zeichnung(m: &Modell) -> Result<Value, String> {
                 .bruestung
                 .zip(o.hoehe)
                 .ok_or_else(|| format!("{} · Brüstung oder Öffnungshöhe fehlt.", o.id))?;
-            if !matches!(o.art.as_str(), "Fenster" | "Tür") {
+            if o.art == "Tor" && !o.plan_als_tuer {
+                return Err(format!("{} · Für Tore hat PLAN keinen eigenen Typ. Unter Eigenschaften kannst du die vereinfachte Zeichnung als Tür wählen.",o.id));
+            }
+            if !matches!(o.art.as_str(), "Fenster" | "Tür" | "Tor") {
                 return Err(format!(
                     "{} · PLAN braucht die Zuordnung als Tür oder Fenster.",
                     o.id
@@ -322,4 +336,132 @@ pub fn speichern(p: &Path, m: &Modell) -> Result<String, String> {
     let doc = zeichnung(m)?;
     astra::schreiben(p, &doc)?;
     Ok(format!("PLAN-Studie mit {} Wänden. Ungeprüft. Raumtexte und Quellen im SURVEY-Entwurf aufbewahren.",m.waende.len()))
+}
+
+/// PLAN-Zeichnungen teilen sich pro Geschoss eine OK FFB. Getrennte
+/// Gebäudeteile erhalten eigene Zeichnungen im gleichen XY- und Z-System.
+/// Keine Ergänzung einer fiktiven Innenwand an der Schnittlinie.
+pub fn teilmodell(m: &Modell, teil: &str) -> Result<Modell, String> {
+    m.pruefen()?;
+    if m.staffeln.is_empty() || (!teil.is_empty() && !m.staffeln.iter().any(|q| q.name == teil)) {
+        return Err("Gebäudeteil nicht vorhanden.".into());
+    }
+    if !m.teilgeschosse.is_empty() {
+        return Err("Weitere Teilgeschosse sind keinem Gebäudeteil eindeutig zugeordnet.".into());
+    }
+    let fugen = m.anschluesse();
+    if fugen.len() >= 1024 {
+        return Err("Zu viele Wandanschlüsse für den getrennten Export.".into());
+    }
+    for f in fugen.iter().filter(|f| f.beleg.is_none()) {
+        if m.waende
+            .iter()
+            .any(|w| w.staffel == teil && (w.id == f.unten || w.id == f.oben))
+        {
+            return Err(format!(
+                "{} und {} · Die überlagerten Wandabschnitte zuerst prüfen.",
+                f.unten, f.oben
+            ));
+        }
+    }
+    let mut neu = m.clone();
+    neu.staffeln.clear();
+    neu.ebenen.clear();
+    let mut index = std::collections::BTreeMap::new();
+    let mut schriften = Vec::new();
+    for (i, e) in m.ebenen.iter().enumerate() {
+        let bereiche = m.platten(i)?;
+        for r in m.raeume.iter().filter(|r| r.ebene == i) {
+            let mut passend = bereiche
+                .iter()
+                .filter(|p| staffel::enthaelt(&p.ring, r.mitte));
+            let ziel = passend.next();
+            if ziel.is_none() || passend.next().is_some() {
+                return Err(format!(
+                    "{} · Raumtext nicht eindeutig in einem Gebäudeteil.",
+                    r.name
+                ));
+            }
+            if ziel.is_some_and(|p| p.staffel == teil) {
+                let mut r = r.clone();
+                r.ebene = neu.ebenen.len();
+                schriften.push(r);
+            }
+        }
+        let Some(p) = bereiche.into_iter().find(|p| p.staffel == teil) else {
+            continue;
+        };
+        if e.z.is_none() {
+            return Err(format!("{} · Bezugshöhe fehlt.", e.name));
+        }
+        index.insert(i, neu.ebenen.len());
+        neu.ebenen.push(Ebene {
+            z: Some(p.z),
+            kontur: p.ring,
+            ..e.clone()
+        });
+    }
+    if neu.ebenen.is_empty() {
+        return Err("Keine Geschossplatte in diesem Teil.".into());
+    }
+    let k = |i: usize| {
+        index
+            .get(&i)
+            .copied()
+            .ok_or_else(|| format!("{} · Bauteil ohne Teilplatte.", m.ebenen[i].name))
+    };
+    neu.waende.retain(|w| w.staffel == teil);
+    neu.wandfugen.clear();
+    neu.alternativen.clear();
+    for w in &mut neu.waende {
+        if m.wandfuge(w).is_some() {
+            w.hoehe = m.wandhoehe(w);
+        }
+        w.ebene = k(w.ebene)?;
+        w.staffel.clear();
+    }
+    neu.treppen.retain(|t| t.staffel == teil);
+    for t in &mut neu.treppen {
+        let n = k(t.ebene)?;
+        if k(t.ebene + 1)? != n + 1 {
+            return Err("Treppenziel fehlt.".into());
+        }
+        t.ebene = n;
+        t.staffel.clear();
+    }
+    neu.flaechen.retain(|f| f.staffel == teil);
+    for f in &mut neu.flaechen {
+        f.ebene = k(f.ebene)?;
+        f.z += m.dz(teil);
+        f.staffel.clear();
+    }
+    neu.daecher = m
+        .dachlagen()
+        .into_iter()
+        .filter(|d| d.staffel == teil)
+        .map(|mut d| {
+            d.staffel.clear();
+            d
+        })
+        .collect();
+    neu.raeume = schriften;
+    let titel = if !teil.is_empty() {
+        teil
+    } else if !m.hauptteil.is_empty() {
+        &m.hauptteil
+    } else {
+        "Hauptteil"
+    };
+    neu.hauptteil = titel.to_owned();
+    neu.name = format!("{} · {}", m.name, titel);
+    // Nur neue Projektkennungen verwenden. Das SURVEY-Aufmaß samt Belegen bleibt unberührt.
+    use sha2::{Digest, Sha256};
+    neu.id = format!(
+        "survey-teil-{:x}",
+        Sha256::digest(format!("{}\0{}", m.id, teil).as_bytes())
+    );
+    neu.bildbezuege.clear();
+    neu.ausbau = None;
+    neu.pruefen()?;
+    Ok(neu)
 }

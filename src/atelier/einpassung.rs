@@ -282,6 +282,10 @@ impl Einpassung {
         for e in &mut m.ebenen {
             fit.ring(&mut e.kontur);
         }
+        for t in m.staffeln.iter_mut().flat_map(|s| &mut s.platten) {
+            fit.ring(&mut t.weg);
+            fit.ring(&mut t.anbau);
+        }
         for f in &mut m.flaechen {
             fit.ring(&mut f.kontur);
         }

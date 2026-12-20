@@ -160,8 +160,14 @@ fn lagevergleich_erzwingt_keine_mehrdeutigen_paare() {
     let w = &mut b.waende[0];
     std::mem::swap(&mut w.a, &mut w.b);
     w.oeffnungen[0].ab = 5.1;
+    w.oeffnungen[0].bruestung = Some(0.13);
+    w.oeffnungen[0].hoehe = Some(2.07);
+    b.ebenen[0].z = Some(-2.); // Modelle haben absichtlich andere Nullpunkte.
     let q = abgleich::vergleichen(&a, &b, [0, 0], 1.).unwrap();
     assert_eq!(q.paare.len(), 1);
+    assert_eq!(q.paare[0].unterkante_ab_hauptebene_delta_m, Some(0.13));
+    assert!(q.paare[0].sturz_ab_hauptebene_delta_m.unwrap().abs() < 1e-8);
+    assert!((q.paare[0].rechts.lokale_unterkante_m.unwrap() + 1.87).abs() < 1e-8);
     assert!((q.median_horizontal_m.unwrap() - 0.1).abs() < 1e-8);
     let mut w = b.waende[0].oeffnungen[0].clone();
     w.id = "Zweite".into();
@@ -279,4 +285,406 @@ fn fassadenpunkte_und_glb_sind_am_modell_nachpruefbar() {
     m.einheit = "relativ".into();
     assert!(raum::ausgabe::speichern(&m, &pfad, &b, true).is_err());
     assert!(!pfad.exists());
+}
+
+#[test]
+fn halbgeschoss_schneidet_platten_und_behaelt_lokale_masse() {
+    let mut m = rechteckhaus();
+    m.raeume.clear();
+    m.ebenen[0].kontur = vec![[0., 0.], [8., 0.], [8., 2.], [8., 5.], [0., 5.], [0., 2.]];
+    m.ebenen[0].aufbau = Some(Aufbau {
+        roh: 0.2,
+        aufbau: 0.1,
+        belag: 0.02,
+        estrich: 0.06,
+        quelle: "Synthetische Prüfung".into(),
+    });
+    m.decke = Some(0.2);
+    m.ebenen.push(Ebene {
+        name: "OG".into(),
+        z: Some(3.1),
+        ..m.ebenen[0].clone()
+    });
+    for i in [1, 3] {
+        let mut v = m.waende[i].clone();
+        v.a[1] = 2.;
+        m.waende[i].b = v.a;
+        v.id = format!("Ende{i}");
+        m.waende.push(v);
+    }
+    let mut oben = m.waende.clone();
+    for w in &mut oben {
+        w.id.push_str("-OG");
+        w.ebene = 1;
+        w.oeffnungen.clear();
+    }
+    m.waende.extend(oben);
+    m.daecher.push(Dach {
+        a: [0., 0.],
+        b: [8., 2.],
+        art: "Flach".into(),
+        dicke: Some(0.2),
+        traufe: 6.1,
+        ..Default::default()
+    });
+    m.ausbau = Some(ausbau::Ausbau {
+        details: vec![ausbau::Detail {
+            name: "Wiederholung".into(),
+            quelle: "Prüfung".into(),
+            art: "Quader".into(),
+            punkte: vec![[1., 4., 0.], [2., 5., 1.]],
+            versatz: vec![[0., -4., 0.]],
+            ..Default::default()
+        }],
+        ..Default::default()
+    });
+    let arg = json!({"umbau":{"staffeln":[{
+        "stufe":{"name":"Anbau","grund":"Synthetische Prüfung","bezug":[0,1],"anteil":-0.5,
+        "platten":[{"ebene":0,"von":5,"bis":2},{"ebene":1,"von":5,"bis":2}]},
+        "daecher":[0],"kopien":{"0":[1]}}]}});
+    let g = astra::anwenden(&arg, &m, &[], "Fachtest").unwrap().unwrap();
+    let mut g: Modell = serde_json::from_slice(&serde_json::to_vec(&g).unwrap()).unwrap();
+    g.pruefen().unwrap();
+    assert_eq!(g.wandfuss(&g.waende[0]), Some(-1.55));
+    assert_eq!(g.wandfuss(&g.waende[2]), Some(0.));
+    assert_eq!(g.waende[0].oeffnungen, m.waende[0].oeffnungen);
+    assert_eq!(
+        g.platten(1)
+            .unwrap()
+            .iter()
+            .map(|p| flaeche(&p.ring))
+            .sum::<f64>(),
+        40.
+    );
+    assert_eq!(
+        g.detail_lage(&g.ausbau.as_ref().unwrap().details[0])
+            .versatz[0][2],
+        -1.55
+    );
+    assert_eq!(g.dachlagen()[0].traufe, 6.1 - 1.55);
+    assert_eq!(
+        bericht::bericht(&g)["bauteile"][0]["oeffnungen"][0]["unterkanteZ"],
+        -1.55
+    );
+    assert!(planexport::zeichnung(&g).is_err());
+    let teil = planexport::teilmodell(&g, "Anbau").unwrap();
+    let json = planexport::zeichnung(&teil).unwrap();
+    assert_eq!(json["cad_ng"]["house"]["datum"]["offset"], -1.55);
+    assert_eq!(teil.waende.len(), 6);
+    let st = staffel::Auswahl::lesen(&g, &g.staffeln[0]);
+    assert_eq!(st.vorschau(&g, Some("Anbau")).unwrap(), g);
+    g.ebenen[1].z = Some(3.4);
+    assert_eq!(g.wandfuss(&g.waende[0]), Some(-1.7));
+    let mut fehler = st.clone();
+    fehler.stufe.platten[0].von = Some(2);
+    assert!(fehler.vorschau(&g, Some("Anbau")).is_err());
+    staffel::Auswahl::loesen(&mut g, "Anbau").unwrap();
+    assert_eq!(g.waende, m.waende);
+    assert_eq!(g.ausbau, m.ausbau);
+}
+
+#[test]
+fn tor_nur_mit_ausdruecklicher_plan_zuordnung() {
+    let mut m = rechteckhaus();
+    let a = json!({"id":"T","vorher":"Tür","art":"Tor","quelle":"Bild #1 · durchgehende Führungsschienen"});
+    let q = json!({"umbau":{"oeffnungsarten":[a]}});
+    assert!(astra::anwenden(&q, &m, &[], "Fachtest").is_err());
+    m.waende[0].oeffnungen[0].anschlag = None;
+    m.waende[0].oeffnungen[0].quelle = "Ausgangsbeleg".into();
+    let mut g = astra::anwenden(&q, &m, &[], "Fachtest").unwrap().unwrap();
+    assert!(g.waende[0].oeffnungen[0].quelle.contains("Ausgangsbeleg"));
+    assert!(astra::anwenden(&q, &g, &[], "Fachtest").is_err());
+    assert!(planexport::zeichnung(&g).is_err());
+    let mut fremd = g.clone();
+    fremd.waende[0].oeffnungen[0].plan_als_tuer = true;
+    assert!(astra::anwenden(&json!({"modell":fremd}), &g, &[], "Fachtest").is_err());
+    g.waende[0].oeffnungen[0].plan_als_tuer = true;
+    assert_eq!(
+        planexport::zeichnung(&g).unwrap()["items"][1]["kind"],
+        "door"
+    );
+    assert_eq!(g.waende[0].oeffnungen[0].art, "Tor");
+    let sum = "a".repeat(64);
+    g.quellen = vec![
+        format!("Film.mp4 · SHA256 {sum} · 1.000 s, 2.120 s"),
+        format!("Film.mp4 · SHA256 {sum} · 1.510 s"),
+    ];
+    assert_eq!(g.quellzahl(), 1);
+    assert_eq!(bildbezug::bildfolge(&g.quellen).len(), 3);
+}
+
+#[test]
+fn anbau_mit_gemeinsamer_fuge_und_unabhaengiger_richtungsprobe() {
+    let mut m = rechteckhaus();
+    m.adresse = "Synthetischer Doppelbau".into();
+    m.ebenen.push(Ebene {
+        name: "OG".into(),
+        z: Some(3.),
+        hoehe: Some(2.8),
+        kontur: m.ebenen[0].kontur.clone(),
+        ..Default::default()
+    });
+    m.lage = Some(lage::Lage {
+        id: "G".into(),
+        faktor: 1.,
+        grund: "Fachtest".into(),
+        ..Default::default()
+    });
+    m.ort = Some(json!({"adresse":m.adresse,"gebaeude":[
+        {"id":"G","kontur":m.ebenen[0].kontur,"raster_m":{"x_y_dom_dgm_n":[[1,1,106,100,9],[4,2,106,100,9],[6,3,106,100,9]]}},
+        {"id":"H","kontur":[[7.93,0.2],[12,0],[12,5],[7.94,4.8]],"raster_m":{"x_y_dom_dgm_n":[[9,1,104.5,100,9],[10,2,104.5,100,9],[11,3,104.5,100,9],[11,3,104.5,100,9]]}}
+    ],"weitere_adresspunkte":[{"nummer":"Test","xy":[10,2],"kandidaten":[{"id":"H","im_umriss":true}]}]}));
+    m.daecher.push(Dach {
+        a: [0., 0.],
+        b: [8., 5.],
+        art: "Flach".into(),
+        traufe: 6.,
+        ..Default::default()
+    });
+    assert_eq!(anbau::nachbarn(&m)[0]["lokalerUmriss"][0][0], 7.93);
+    let mut v = json!({"umbau":{"anbau":{"name":"Kopf","gebaeude":"H","prefix":"K","grund":"Fachtest","geschosse":[0],
+        "bezug":[0,1],"anteil":-0.5,
+        "oeffnungen":[{"ebene":0,"kante":1,"oeffnung":{"id":"Fenster-K","art":"Fenster","ab":1.0,"breite":0.8,"bruestung":1.0,"hoehe":1.1,"quelle":"Fachtest"}}],
+        "daecher":[{"art":"Flach","a":[8,0],"b":[12,5],"traufe":6,"prozent":0.0,"quelle":"Fachtest"}]}}});
+    // Überlappung, dann doppelte Wand an der Fuge.
+    let flaechenfehler = astra::anwenden(&v, &m, &[], "Fachtest").unwrap_err();
+    assert!(flaechenfehler.contains("überschneidet"), "{flaechenfehler}");
+    v["umbau"]["anbau"]["anschluesse"] = json!([[0, 0, 1], [3, 0, 2]]);
+    let kantenfehler = astra::anwenden(&v, &m, &[], "Fachtest").unwrap_err();
+    assert!(kantenfehler.contains("überlagert"), "{kantenfehler}");
+    v["umbau"]["anbau"]["fugen"] = json!([[0, 3]]);
+    let g = astra::anwenden(&v, &m, &[], "Fachtest").unwrap().unwrap();
+    let mut g: Modell = serde_json::from_slice(&serde_json::to_vec(&g).unwrap()).unwrap();
+    g.pruefen().unwrap();
+    assert_eq!(g.waende.len(), 7);
+    assert_eq!(g.waende[5].dicke, None);
+    assert_eq!(g.wandfuss(&g.waende[5]), Some(-1.5));
+    assert_eq!(
+        g.platten(0)
+            .unwrap()
+            .iter()
+            .map(|p| flaeche(&p.ring).abs())
+            .sum::<f64>(),
+        60.
+    );
+    let b = bericht::bericht(&g);
+    assert_eq!(b["dachvergleich"]["anzahl"], 6);
+    assert_eq!(b["dachvergleich"]["umrisse"][1]["anzahl"], 3);
+    let p = &b["richtungsprobe"]["einzelprobe"];
+    assert_eq!(p["bezugspunkte"], 3);
+    let q = &p["teile"][0];
+    assert_eq!(
+        (
+            q["entwurfRmsM"].as_f64(),
+            q["ohneRmsM"].as_f64(),
+            q["umgekehrtRmsM"].as_f64()
+        ),
+        (Some(0.), Some(1.5), Some(3.))
+    );
+    assert!(astra::anwenden(&v, &g, &[], "Fachtest").is_err());
+    let teil = planexport::teilmodell(&g, "Kopf").unwrap();
+    assert_eq!(teil.ebenen[0].z, Some(-1.5));
+    assert_eq!(teil.waende.len(), 3);
+    assert!(planexport::zeichnung(&teil).is_err());
+    // Die nächste obere Wand des Nachbarn beginnt im unteren Geschoss
+    // auf derselben Achse, aber in umgekehrter Richtung.
+    v["umbau"]["anbau"]["geschosse"] = json!([0, 1]);
+    let vorher = astra::anwenden(&v, &m, &[], "Fachtest").unwrap().unwrap();
+    let fund = vorher.anschluesse();
+    assert_eq!(fund.len(), 1);
+    assert!(fund[0].gegenlaeufig && fund[0].frei);
+    assert!((fund[0].ueberdeckung - 1.3).abs() < 1e-8);
+    assert!(planexport::teilmodell(&vorher, "").is_err());
+    let befehl = json!({"umbau":{"wandfugen":[{"unten":"W1","oben":"K-1-3","beleg":"Synthetische Doppelachse"}]}});
+    let mut sperre = vorher.clone();
+    sperre.waende[1].fixiert = true;
+    assert!(astra::anwenden(&befehl, &sperre, &[], "Fachtest").is_err());
+    let mut mit = astra::anwenden(&befehl, &vorher, &[], "Fachtest")
+        .unwrap()
+        .unwrap();
+    assert_eq!(vorher.waende, mit.waende);
+    assert_eq!(mit.wandhoehe(&mit.waende[1]), Some(1.5));
+    assert_eq!(
+        planexport::teilmodell(&mit, "").unwrap().waende[1].hoehe,
+        Some(1.5)
+    );
+    assert!(mit.anschluesse()[0].beleg.is_some());
+    assert!(astra::anwenden(&befehl, &mit, &[], "Fachtest").is_err());
+    mit.ebenen[1].z = Some(3.2);
+    let mut geladen: Modell = serde_json::from_slice(&serde_json::to_vec(&mit).unwrap()).unwrap();
+    geladen.pruefen().unwrap();
+    assert_eq!(bericht::bericht(&geladen)["bauteile"][1]["kopfZ"], 1.6);
+    geladen.waende[1].a[0] += 0.01;
+    assert!(geladen.pruefen().is_err());
+    geladen.wandfugen.clear();
+    assert_eq!(geladen.wandhoehe(&geladen.waende[1]), Some(2.8));
+    g.skalieren(2., "Prüfung");
+    g.pruefen().unwrap();
+    assert_eq!(g.platten(0).unwrap()[0].ring[0], [16., 0.]);
+    assert_eq!(g.wandfuss(&g.waende[5]), Some(-3.));
+}
+
+#[test]
+fn geschosswechsel_mit_wendung_und_aufgeloester_doppelzeichnung() {
+    let mut m = rechteckhaus();
+    m.ebenen.push(Ebene {
+        name: "OG".into(),
+        z: Some(3.),
+        hoehe: Some(2.8),
+        ..Default::default()
+    });
+    m.ebenen.push(Ebene {
+        name: "DG".into(),
+        z: Some(6.),
+        hoehe: Some(2.8),
+        ..Default::default()
+    });
+    for k in 1..=2 {
+        let mut w = m.waende[0].clone();
+        w.id = format!("Z{k}");
+        w.ebene = k;
+        w.oeffnungen[0].art = "Fenster".into();
+        w.oeffnungen[0].anschlag = None;
+        w.oeffnungen[0].id = format!("F{k}");
+        w.drehen();
+        m.waende.push(w);
+    }
+    let mut v = json!({"umbau":{"umsetzen":[{"id":"T","von":"W0","nach":"Z1","bruestung":0.1,"beleg":"Synthetische Prüfung"}]}});
+    assert!(astra::anwenden(&v, &m, &[], "Fachtest").is_err());
+    v["umbau"]["umsetzen"].as_array_mut().unwrap().push(json!({"id":"F1","von":"Z1","nach":"Z2","doppelt_mit":"F2","beleg":"Synthetisch doppelt erfasstes Treppenfeld"}));
+    let g = astra::anwenden(&v, &m, &[], "Fachtest").unwrap().unwrap();
+    assert!(g.waende[0].oeffnungen.is_empty());
+    assert_eq!(g.waende[4].oeffnungen[0].id, "T");
+    assert_eq!(g.waende[4].oeffnungen[0].ab, 5.);
+    assert_eq!(g.zuordnungen[0].nachher_z, Some(3.1));
+    assert_eq!(g.zuordnungen[1].vorher.id, "F1");
+    assert_eq!(g.zuordnungen[1].nachher, "F2");
+    assert_eq!(g.waende[5].oeffnungen.len(), 1);
+    m.waende[5].fixiert = true;
+    assert!(astra::anwenden(&v, &m, &[], "Fachtest").is_err());
+}
+
+#[test]
+fn zwischenpodest_und_gelaende_bleiben_getrennt() {
+    assert_eq!(astra::belegnummern("#4, 1–3").unwrap(), vec![4, 1, 2, 3]);
+    assert!(astra::belegnummern("1-5, 5").is_err());
+    assert!(astra::belegnummern("2–51").is_err());
+    let mut m = rechteckhaus();
+    m.ebenen.push(Ebene {
+        name: "OG".into(),
+        z: Some(3.),
+        hoehe: Some(2.8),
+        kontur: m.ebenen[0].kontur.clone(),
+        ..Default::default()
+    });
+    let mut oben = m.waende[0].clone();
+    oben.id = "Z1".into();
+    oben.ebene = 1;
+    oben.oeffnungen.clear();
+    oben.drehen();
+    m.waende.push(oben);
+    let mut v = json!({"umbau":{"umsetzen":[{"von":"W0","nach":"W0","weiter_in":"Z1","id":"T","bruestung":1.5,"hoehe":2.2,"beleg":"Synthetische Prüfung, Tür über Zwischenpodest"}]}});
+    let mut g = astra::anwenden(&v, &m, &[], "Fachtest").unwrap().unwrap();
+    let f = g.fortsetzungen().unwrap()[&4][0];
+    assert_eq!((f.von, f.bis), (5., 6.25));
+    assert!((f.hoehe - 0.7).abs() < 1e-8);
+    assert_eq!(g.zuordnungen[0].vorher_z, Some(0.));
+    assert_eq!(g.waende[0].oeffnungen.len(), 1);
+    assert!(g.waende[4].oeffnungen.is_empty());
+    assert!(planexport::zeichnung(&g)
+        .unwrap_err()
+        .contains("Trägerwand"));
+    let neu = |uk: f64| json!({"umbau":{"oeffnungen_neu":[{"wand":"Z1","oeffnung":{"id":"Oben","art":"Fenster","ab":5.1,"breite":0.8,"bruestung":uk,"hoehe":1.2,"quelle":"synthetisch"}}]}});
+    assert!(astra::anwenden(&neu(0.6), &g, &[], "Fachtest").is_err());
+    let klar = astra::anwenden(&neu(0.8), &g, &[], "Fachtest")
+        .unwrap()
+        .unwrap();
+    assert_eq!(klar.waende[4].oeffnungen.len(), 1);
+    assert!(astra::anwenden(&neu(0.8), &klar, &[], "Fachtest").is_err());
+    let mut gesperrt = m.clone();
+    gesperrt.waende[4].fixiert = true;
+    assert!(astra::anwenden(&v, &gesperrt, &[], "Fachtest").is_err());
+    v["umbau"]["umsetzen"][0]["weiter_in"] = json!("");
+    assert!(astra::anwenden(&v, &m, &[], "Fachtest").is_err());
+    g.adresse = "Prüfstand".into();
+    let z = vec![vec![-50; 10]; 8];
+    g.ort = Some(
+        json!({"adresse":g.adresse,"gebaeude":[{"id":"G","kontur":g.ebenen[0].kontur}],
+        "hoehen":{"relief":{"dgm_cm":z,"dom_cm":z,"basis_m":100.0,"ost_m":0.0,"sued_m":-6.0,"schritt_m":1.0}}}),
+    );
+    g.lage = Some(lage::Lage {
+        id: "G".into(),
+        faktor: 1.,
+        grund: "synthetisch".into(),
+        ..Default::default()
+    });
+    let profil = raum::relief::zugang::berechnen(&g, None, None).unwrap();
+    assert_eq!(profil.eintraege.len(), 1);
+    assert_eq!(profil.eintraege[0].punkte[0].differenz_m, None);
+    g.lage.as_mut().unwrap().hoehenbezug = Some(lage::Hoehenbezug {
+        raster_z: 100.,
+        modell_z: 0.,
+        beleg: "synthetisch".into(),
+    });
+    g.pruefen().unwrap();
+    let b = bericht::bericht(&g);
+    let zug = &b["gelaendeAnOeffnungen"]["eintraege"][0];
+    assert_eq!(zug["punkte"].as_array().unwrap().len(), 5);
+    assert_eq!(zug["punkte"][0]["differenz_m"], 2.);
+    assert_eq!(b["bauteile"][0]["oeffnungen"][0]["sturzZ"], 3.7);
+    assert_eq!(bericht::kompakt(&g)["zugaenge"]["profile"][0][0], "T");
+    let noch: Modell = serde_json::from_slice(&serde_json::to_vec(&g).unwrap()).unwrap();
+    assert_eq!(g, noch);
+    assert_eq!(noch.fortsetzungen().unwrap()[&4][0], f);
+}
+
+#[test]
+fn konkurrierende_wandachsen_bleiben_reversibel() {
+    let mut m = rechteckhaus();
+    let mut aktiv = m.waende[0].oeffnungen[0].clone();
+    aktiv.id = "Eingang".into();
+    m.waende[1].oeffnungen.push(aktiv);
+    m.ausbau = Some(ausbau::Ausbau {
+        details: vec![ausbau::Detail {
+            name: "Vordach".into(),
+            quelle: "Synthetische Zeichnung".into(),
+            art: "Quader".into(),
+            punkte: vec![[1., 0., 2.], [3., 1., 2.2]],
+            ..Default::default()
+        }],
+        gruppen: vec![ausbau::Gruppe {
+            ids: vec!["T".into()],
+            art: "Tür".into(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    });
+    let befehl = json!({"umbau":{"zurueckstellen":{"paare":[{"id":"T","wand":"W0","stattdessen":"Eingang"}],"details":[{"index":0,"name":"Vordach"}],"beleg":"Synthetische Eckzuordnung"}}});
+    // Ein von Hand gesetzter Anschlag sowie eine Fixierung sperren die Rückstellung.
+    assert!(astra::anwenden(&befehl, &m, &[], "Fachtest").is_err());
+    m.waende[0].oeffnungen[0].anschlag = None;
+    m.waende[1].fixiert = true;
+    assert!(astra::anwenden(&befehl, &m, &[], "Fachtest").is_err());
+    m.waende[1].fixiert = false;
+    let v = astra::anwenden(&befehl, &m, &[], "Fachtest")
+        .unwrap()
+        .unwrap();
+    let mut g: Modell = serde_json::from_slice(&serde_json::to_vec(&v).unwrap()).unwrap();
+    g.pruefen().unwrap();
+    assert!(g.reserviert("T") && g.waende[0].oeffnungen.is_empty());
+    assert!(g.ausbau.as_ref().unwrap().details[0].verdeckt);
+    let r = bericht::bericht(&g);
+    assert_eq!(r["uebersicht"]["oeffnungen"], 1);
+    assert_eq!(r["darstellungOhneZiel"], json!([]));
+    let mut konflikt = g.clone();
+    konflikt.waende[1].oeffnungen[0].id = "T".into();
+    assert!(konflikt.pruefen().is_err());
+    g.waende[0].drehen();
+    g.waende[1].oeffnungen[0].hoehe = Some(2.4);
+    g.skalieren(2., "Prüfung");
+    g.wieder_aufnehmen(0).unwrap();
+    assert_eq!(g.waende[0].oeffnungen[0].ab, 10.);
+    assert_eq!(g.waende[1].oeffnungen[0].hoehe, Some(4.8));
+    assert!(!g.ausbau.as_ref().unwrap().details[0].verdeckt);
+    assert!(g.alternativen.is_empty());
 }

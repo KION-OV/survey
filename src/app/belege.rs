@@ -63,10 +63,12 @@ fn fassadennetz(
 ) -> Option<(usize, usize)> {
     let mut treffer = None;
     for (ix, w) in m.waende.iter().enumerate() {
-        let e = &m.ebenen[w.ebene];
-        let (Some(s), Some(t), Some(z), Some(h)) =
-            (a.station(w.a), a.station(w.b), e.z, w.hoehe.or(e.hoehe))
-        else {
+        let (Some(s), Some(t), Some(z), Some(h)) = (
+            a.station(w.a),
+            a.station(w.b),
+            m.wandfuss(w).map(|h| h - m.dz(&a.staffel)),
+            m.wandhoehe(w),
+        ) else {
             continue;
         };
         let zeige = |x: f64, y: f64, u: f64, v: f64, f: Color32, d: f32| {
@@ -345,7 +347,7 @@ impl Vergleich {
                 if let (Some(mut u), Some(mut v), Some(z), Some(br), Some(h)) = (
                     a.station(w.punkt(o.ab)),
                     a.station(w.punkt(o.ab + o.breite)),
-                    m.ebenen[w.ebene].z,
+                    m.wandfuss(w).map(|z| z - m.dz(&a.staffel)),
                     o.bruestung,
                     o.hoehe,
                 ) {
@@ -704,6 +706,7 @@ impl Vergleich {
                             .clicked()
                         {
                             self.achse = Some(Fassade {
+                                staffel: w.staffel.clone(),
                                 a: w.a,
                                 b: w.b,
                                 bezug: w.id.clone(),

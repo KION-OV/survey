@@ -31,6 +31,8 @@ impl Raum {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Default)]
 #[serde(deny_unknown_fields)]
 pub struct Flaeche {
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub staffel: String,
     pub name: String,
     pub ebene: usize,
     pub kontur: Vec<Punkt>,
@@ -41,6 +43,8 @@ pub struct Flaeche {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Default)]
 #[serde(deny_unknown_fields)]
 pub struct Dach {
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub staffel: String,
     /// Winkel des gesamten Rechtecks um die erste Ecke, im Uhrzeigersinn.
     /// Die zweite Ecke gibt die ungedrehte Ausdehnung an.
     #[serde(default, skip_serializing_if = "nullwinkel")]
@@ -409,6 +413,8 @@ impl Modell {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Default)]
 #[serde(deny_unknown_fields)]
 pub struct Treppe {
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub staffel: String,
     pub ebene: usize,
     pub linie: Vec<Punkt>,
     pub breite: f64,

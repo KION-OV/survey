@@ -1,7 +1,16 @@
-//! Vergleich zweier getrennter Zeichnungen. Es werden ausschließlich die
-//! horizontalen Modellmaße ausgewertet. Das ist kein Messnachweis.
-use super::{dist, Modell, Punkt};
+//! Getrennte Zeichnungen. Nur die horizontale Lage entscheidet über eine
+//! mögliche Paarung. Relative Höhen der Öffnungen geben Hinweise auf
+//! Geschossfehler, ohne einen gemeinsamen vermessenen Nullpunkt anzunehmen.
+use super::{dist, Modell, Oeffnung, Punkt, Wand};
 use serde::Serialize;
+
+pub fn darstellung(m: &Modell, w: &Wand, o: &Oeffnung) -> String {
+    m.ausbau
+        .as_ref()
+        .map(|a| a.stil(&o.id, &o.art, w.ebene).art)
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| o.art.clone())
+}
 
 pub(crate) fn lage(m: &Modell) -> Option<(&str, &str, Punkt, f32)> {
     let l = m.lage.as_ref()?;
@@ -29,6 +38,15 @@ pub(crate) struct Objekt {
     pub index: usize,
     pub id: String,
     pub art: String,
+    pub darstellung: String,
+    pub beleg: String,
+    pub staffel: String,
+    pub lokaler_fuss_m: Option<f64>,
+    pub versatz_m: f64,
+    pub lokale_unterkante_m: Option<f64>,
+    pub lokaler_sturz_m: Option<f64>,
+    pub weiter_in: String,
+    pub unterkante_ab_naechster_hauptebene_m: Option<f64>,
     pub mitte: Punkt,
     pub breite: f64,
     pub hoehe: Option<f64>,
@@ -41,6 +59,29 @@ pub(crate) struct Paar {
     pub rechts: Objekt,
     pub horizontal_m: f64,
     pub breitenunterschied_m: f64,
+    pub versatzunterschied_m: f64,
+    pub unterkante_ab_hauptebene_delta_m: Option<f64>,
+    pub sturz_ab_hauptebene_delta_m: Option<f64>,
+    pub unterkante_ab_naechster_hauptebene_delta_m: Option<f64>,
+    pub befund: String,
+}
+fn befund(l: &Objekt, r: &Objekt) -> String {
+    if l.art == r.art {
+        if l.art == "Öffnung" {
+            "Öffnungsart offen".into()
+        } else {
+            "Gleicher Fachtyp".into()
+        }
+    } else if l.darstellung == r.darstellung {
+        format!(
+            "Abweichender Fachtyp, beide als {} dargestellt",
+            l.darstellung
+        )
+    } else if l.art == "Öffnung" || r.art == "Öffnung" {
+        "Öffnungsart einseitig offen".into()
+    } else {
+        "Unterschiedliche Typangabe".into()
+    }
 }
 #[derive(Debug, Serialize)]
 pub(crate) struct Offen {
@@ -72,6 +113,25 @@ fn liste(m: &Modell, k: usize, null: Punkt) -> Vec<Objekt> {
                 index,
                 id: o.id.clone(),
                 art: o.art.clone(),
+                darstellung: darstellung(m, w, o),
+                beleg: o.quelle.chars().take(500).collect(),
+                staffel: w.staffel.clone(),
+                lokaler_fuss_m: m.wandfuss(w),
+                versatz_m: m.dz(&w.staffel),
+                weiter_in: o.weiter_in.clone(),
+                unterkante_ab_naechster_hauptebene_m: m
+                    .wandfuss(w)
+                    .zip(o.bruestung)
+                    .zip(m.ebenen.get(k + 1).and_then(|e| e.z))
+                    .and_then(|((z, h), oben)| {
+                        m.ebenen[k].z.filter(|v| *v < oben).map(|_| z + h - oben)
+                    }),
+                lokale_unterkante_m: m.wandfuss(w).zip(o.bruestung).map(|(z, h)| z + h),
+                lokaler_sturz_m: m
+                    .wandfuss(w)
+                    .zip(o.bruestung)
+                    .zip(o.hoehe)
+                    .map(|((z, h), v)| z + h + v),
                 mitte: [p[0] + null[0], p[1] + null[1]],
                 breite: o.breite,
                 hoehe: o.hoehe,
@@ -129,9 +189,22 @@ pub(crate) fn vergleichen(
     for (a, (n, y)) in links.into_iter().zip(&l) {
         if *n == 1 && r[*y].0 == 1 {
             let b = rechts[*y].clone();
+            let versatz = b.versatz_m - a.versatz_m;
+            let schwelle = b.bruestung.zip(a.bruestung).map(|(r, l)| versatz + r - l);
             paare.push(Paar {
                 horizontal_m: dist(a.mitte, b.mitte),
                 breitenunterschied_m: b.breite - a.breite,
+                versatzunterschied_m: versatz,
+                unterkante_ab_hauptebene_delta_m: schwelle,
+                unterkante_ab_naechster_hauptebene_delta_m: b
+                    .unterkante_ab_naechster_hauptebene_m
+                    .zip(a.unterkante_ab_naechster_hauptebene_m)
+                    .map(|(r, l)| r - l),
+                sturz_ab_hauptebene_delta_m: schwelle
+                    .zip(b.hoehe)
+                    .zip(a.hoehe)
+                    .map(|((d, r), l)| d + r - l),
+                befund: befund(&a, &b),
                 links: a,
                 rechts: b,
             });
@@ -182,6 +255,7 @@ pub(crate) fn bericht(
         serde_json::json!({"format":"kionov.survey/oeffnungsvergleich-1",
         "links":a.uebersicht(),"rechts":b.uebersicht(),"lageLinks":a.lage,"lageRechts":b.lage,
         "geschosspaare":ebenen,"vergleich":werte,
+        "hoehenbezug":"Örtliche Koten gelten ab dem jeweiligen Modellnullpunkt. Die Differenzen der Unterkante und des Sturzes sind rechts minus links, jeweils ab eigener unversetzter Bezugsebene des gewählten Geschosspaars. Höhenversatz eingeschlossen. Kein Vergleich absoluter Höhen.",
         "verfahren":"Manuell gewählte Geschosse. Gegenseitig nur eine Öffnungsmitte im Suchradius bei maximal 15 Grad Achsabweichung. Mitte ab linkem Adresspunkt, X Ost, Y Süd. Breitenunterschied rechts minus links in Metern. Öffnungsart und Z sind keine Zuordnungskriterien. Mehrdeutigkeiten und fehlende Gegenstücke bleiben offen. Geteilte Kartenquellen. Kein Messbeleg und keine Zusammenführung."}),
     )
 }

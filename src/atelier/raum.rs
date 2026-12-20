@@ -6,7 +6,9 @@ use crate::design::{sem, PAPER, SUB, TEAL, WARNUNG};
 use eframe::egui::*;
 pub(crate) mod ausgabe;
 pub(crate) mod dachvergleich;
+mod durchgang;
 mod fassade;
+mod hoehen;
 mod perspektive;
 pub(crate) mod relief;
 mod sonnig;
@@ -27,6 +29,7 @@ pub(super) struct RaumBild {
     geodaten: relief::Hinweis,
     offen: usize,
     leer: bool,
+    hoehenrahmen: Option<Rect>,
 }
 type V = [f32; 3];
 /// Vermindert den Darstellungsunterschied zwischen zwei Aufnahmen. Beide Bilder
@@ -56,11 +59,15 @@ impl Huelle {
             null: punkt(null, 0.),
         }
     }
-    fn ansicht(&self, b: &Blatt) -> (Vec2, Rect) {
+    fn ansicht(&self, b: &Blatt, z: f32) -> (Vec2, Rect) {
         let (s, c) = b.drehung.sin_cos();
-        let (e, v) = b.blick.sin_cos();
+        let (e, v) = if b.sicht == super::zeichnung::Sicht::Hoehen {
+            (0., 1.)
+        } else {
+            b.blick.sin_cos()
+        };
         let sz = Szene::kamera(s, c, e, v);
-        let [x, y, _] = sz.proj(self.null);
+        let [x, y, _] = sz.proj([self.null[0], self.null[1], z]);
         let mut rahmen = Rect::NOTHING;
         for &p in &self.punkte {
             let [u, w, _] = sz.proj(p);
@@ -68,9 +75,9 @@ impl Huelle {
         }
         (vec2(x, y), rahmen)
     }
-    pub fn abgleichen([a, b]: &[Self; 2], l: &mut Blatt, r: &mut Blatt) {
-        let (u, links) = a.ansicht(l);
-        let (v, rechts) = b.ansicht(r);
+    pub fn abgleichen([a, b]: &[Self; 2], l: &mut Blatt, r: &mut Blatt, z: [f32; 2]) {
+        let (u, links) = a.ansicht(l, z[0]);
+        let (v, rechts) = b.ansicht(r, z[1]);
         let beide = links.union(rechts);
         l.rahmen = beide.is_positive().then(|| beide.translate(u));
         r.rahmen = beide.is_positive().then(|| beide.translate(v));
@@ -330,6 +337,8 @@ impl Szene {
     }
     fn geometrie(&mut self, m: &Modell, b: &Blatt, einzeln: bool, dach_aus: bool, schnitt: bool) {
         let sichtbar = |k: usize| !einzeln || k == b.ebene;
+        let ziel = b.hoehenfilter(m);
+        let passt = |teil: &str| ziel.is_none_or(|s| s == teil);
         let standard = Ausbau::default();
         let stil = if self.roh {
             &standard
@@ -338,6 +347,7 @@ impl Szene {
         };
         let stein = ton(&stil.putz, [233, 228, 215]);
         let unter = ton(&stil.decke, [208, 206, 198]);
+        let weiter = m.fortsetzungen().unwrap_or_default();
         self.gelände = ton(&stil.boden, [231, 233, 229]);
         if !self.keller && !einzeln && !schnitt {
             self.ebene = stil.horizont.map(|z| z as f32);
@@ -347,16 +357,24 @@ impl Szene {
             if !sichtbar(k) {
                 continue;
             }
-            if !e.kontur.is_empty() {
-                let z = e.z.unwrap_or(0.);
+            let Ok(platten) = m.platten(k) else {
+                self.offen += 1;
+                continue;
+            };
+            for platte in platten {
+                if !passt(&platte.staffel) {
+                    continue;
+                }
+                let z = platte.z;
                 let holes = m
                     .treppen
                     .iter()
-                    .filter(|t| t.ebene + 1 == k)
+                    .filter(|t| t.ebene + 1 == k && t.staffel == platte.staffel)
                     .map(|t| t.loch())
                     .collect::<Vec<_>>();
+                let beginn = self.dreiecke.len();
                 self.platte(
-                    &e.kontur,
+                    &platte.ring,
                     |_| z,
                     e.aufbau.as_ref().map_or_else(
                         || {
@@ -365,7 +383,7 @@ impl Szene {
                             }
                             let e0 = &m.ebenen[k - 1];
                             e0.z.zip(e0.hoehe).map_or(0., |(base, h)| {
-                                let d = z - base - h;
+                                let d = e.z.unwrap_or(0.) - base - h;
                                 if d > 0. && d < h * 0.35 {
                                     d
                                 } else {
@@ -379,9 +397,35 @@ impl Szene {
                     Color32::from_rgb(240, 237, 221),
                     unter,
                 );
+                for (&oben, stellen) in &weiter {
+                    let w = &m.waende[oben];
+                    if w.ebene != k || w.staffel != platte.staffel {
+                        continue;
+                    }
+                    let t = w
+                        .dicke
+                        .or_else(|| stil.stil(&w.id, "Wand", k).tiefe)
+                        .unwrap_or(0.)
+                        * 0.5;
+                    for f in stellen {
+                        let unten = &m.waende[f.wand];
+                        let o = &unten.oeffnungen[f.loch];
+                        let u = unten
+                            .dicke
+                            .or_else(|| stil.stil(&unten.id, "Wand", unten.ebene).tiefe)
+                            .unwrap_or(0.)
+                            * 0.5;
+                        let rand = o.breite.min(o.hoehe.unwrap_or(0.)) * 0.051;
+                        self.laibung_freistellen(beginn, w, f.von, f.bis, t.max(u).max(rand));
+                    }
+                }
             }
         }
-        for t in m.teilgeschosse.iter().filter(|t| sichtbar(t.ebene)) {
+        for t in m
+            .teilgeschosse
+            .iter()
+            .filter(|t| sichtbar(t.ebene) && passt(""))
+        {
             self.koerper(
                 t.kontur.iter().map(|p| punkt(*p, t.z)).collect(),
                 0.,
@@ -390,7 +434,7 @@ impl Szene {
             );
         }
         for t in &m.treppen {
-            if !sichtbar(t.ebene) {
+            if !sichtbar(t.ebene) || !passt(&t.staffel) {
                 continue;
             }
             let Some((a, z)) = m.ebenen[t.ebene].z.zip(m.ebenen[t.ebene + 1].z) else {
@@ -398,6 +442,7 @@ impl Szene {
                 continue;
             };
             let st = (z - a) / t.steigungen as f64;
+            let a = a + m.dz(&t.staffel);
             for (j, p) in t.stufen().into_iter().enumerate() {
                 self.koerper(
                     p.into_iter()
@@ -410,24 +455,27 @@ impl Szene {
             }
         }
         for f in &m.flaechen {
-            if !sichtbar(f.ebene) {
+            if !sichtbar(f.ebene) || !passt(&f.staffel) {
                 continue;
             }
             self.koerper(
-                f.kontur.iter().map(|p| punkt(*p, f.z)).collect(),
+                f.kontur
+                    .iter()
+                    .map(|p| punkt(*p, f.z + m.dz(&f.staffel)))
+                    .collect(),
                 f.dicke.unwrap_or(0.),
                 Color32::from_rgb(238, 232, 218),
                 unter,
             );
         }
         self.material = Material::Putz;
+        let daecher = m.dachlagen();
         for (ix, w) in m.waende.iter().enumerate() {
-            if !sichtbar(w.ebene) {
+            if !sichtbar(w.ebene) || !passt(&w.staffel) {
                 continue;
             }
-            let e = &m.ebenen[w.ebene];
-            let z = e.z.unwrap_or(0.);
-            let Some(h) = w.hoehe.or(e.hoehe) else {
+            let z = m.wandfuss(w).unwrap_or(0.);
+            let Some(h) = m.wandhoehe(w) else {
                 self.offen += 1;
                 continue;
             };
@@ -458,16 +506,16 @@ impl Szene {
             };
             let mut cuts = vec![0., l];
             let an_dach = !schnitt
+                && m.wandfuge(w).is_none()
                 && !dach_aus
                 && !einzeln
                 && stil
                     .ans_dach
                     .iter()
                     .any(|s| s == &w.id || (s == "*" && w.ebene + 1 == m.ebenen.len()));
-            let seiten: Vec<_> = m
-                .daecher
+            let seiten: Vec<_> = daecher
                 .iter()
-                .filter(|d| an_dach && d.traufe > z)
+                .filter(|d| an_dach && d.traufe > z && d.staffel == w.staffel)
                 .flat_map(|d| d.seiten().into_iter().map(move |s| (d, s)))
                 .collect();
             if !seiten.is_empty() {
@@ -486,6 +534,10 @@ impl Szene {
                     self.offen += 1;
                 }
             }
+            let fortsetzungen = weiter.get(&ix).map(Vec::as_slice).unwrap_or(&[]);
+            for f in fortsetzungen {
+                cuts.extend([f.von, f.bis]);
+            }
             cuts.sort_by(f64::total_cmp);
             let mut blocks = Vec::new();
             for interval in cuts.windows(2) {
@@ -498,19 +550,21 @@ impl Szene {
                     .oeffnungen
                     .iter()
                     .filter(|o| o.ab < pos && pos < o.ab + o.breite)
-                    .filter_map(|o| Some((o.bruestung?, o.hoehe?, o)))
+                    .filter_map(|o| Some((o.bruestung?, o.hoehe?)))
+                    .chain(
+                        fortsetzungen
+                            .iter()
+                            .filter(|f| f.von < pos && pos < f.bis)
+                            .map(|f| (0., f.hoehe)),
+                    )
                     .collect::<Vec<_>>();
                 holes.sort_by(|a, b| a.0.total_cmp(&b.0));
                 let mut low = 0.;
-                for (s, g, _) in holes {
+                for (s, g) in holes {
                     if s > low {
                         blocks.push((x, u, low, s.min(h)));
                     }
                     low = s + g;
-                    let top = low.min(h);
-                    if top <= s {
-                        continue;
-                    }
                 }
                 if h > low {
                     blocks.push((x, u, low, h));
@@ -518,7 +572,11 @@ impl Szene {
             }
             for (j, o) in w.oeffnungen.iter().enumerate() {
                 if let Some((s, g)) = o.bruestung.zip(o.hoehe) {
-                    let top = (s + g).min(h);
+                    let top = if !o.weiter_in.is_empty() && !schnitt && !einzeln {
+                        s + g
+                    } else {
+                        (s + g).min(h)
+                    };
                     if top <= s {
                         continue;
                     }
@@ -536,6 +594,26 @@ impl Szene {
                         stil,
                         id,
                         Some(ix) == b.wand && b.loch == Some(j),
+                    );
+                }
+            }
+            if einzeln && !schnitt {
+                for f in fortsetzungen {
+                    let unten = &m.waende[f.wand];
+                    let o = &unten.oeffnungen[f.loch];
+                    let opt = stil.stil(&o.id, &o.art, unten.ebene);
+                    self.oeffnung(
+                        &pt,
+                        f.von,
+                        f.bis,
+                        0.,
+                        f.hoehe,
+                        t,
+                        &o.art,
+                        &opt,
+                        stil,
+                        OEFFNUNG + f.wand * 1024 + f.loch,
+                        Some(f.wand) == b.wand && b.loch == Some(f.loch),
                     );
                 }
             }
@@ -601,7 +679,10 @@ impl Szene {
         }
         if !einzeln && !dach_aus && !schnitt {
             self.material = Material::Dach;
-            for d in &m.daecher {
+            for d in &daecher {
+                if !passt(&d.staffel) {
+                    continue;
+                }
                 for (j, s) in d.seiten().into_iter().enumerate() {
                     let z = |p: Punkt| s.hoehe(d, p);
                     let holes = d
@@ -650,7 +731,20 @@ impl Szene {
                     continue;
                 }
                 let start = self.dreiecke.len();
-                self.detail(d, stil, DETAIL + k);
+                let lage = m.detail_lage(d);
+                if ziel.is_some() && !d.kopien_staffeln.is_empty() {
+                    for (i, p) in lage.kopien().enumerate() {
+                        if !passt(d.kopien_staffeln.get(&i).unwrap_or(&d.staffel)) {
+                            continue;
+                        }
+                        let mut kopie = lage.clone().into_owned();
+                        kopie.versatz.clear();
+                        kopie.verschiebe(p);
+                        self.detail(&kopie, stil, DETAIL + k);
+                    }
+                } else if passt(&d.staffel) {
+                    self.detail(&lage, stil, DETAIL + k);
+                }
                 if b.detail == Some(k) {
                     for t in &mut self.dreiecke[start..] {
                         t.roh = TEAL;
@@ -753,16 +847,21 @@ pub(super) fn kontrollbilder(
         .and_then(|a| a.blick)
         .unwrap_or([36., 23.]);
     let mut bilder = Vec::new();
-    for (j, (az, el, offen)) in [(a, e, false), (a + 180., 20., false), (a + 90., 65., true)]
-        .into_iter()
-        .enumerate()
-    {
+    let mut winkel = vec![(a, e, false), (a + 180., 20., false), (a + 90., 65., true)];
+    if !m.staffeln.is_empty() {
+        winkel.extend([(0., 0., false), (180., 0., false)]);
+    }
+    if m.staffeln.iter().any(|s| s.eigenstaendig()) {
+        winkel.extend([(90., 0., false), (270., 0., false)]);
+    }
+    for (j, (az, el, offen)) in winkel.into_iter().enumerate() {
         if stop.load(std::sync::atomic::Ordering::Relaxed) {
             return Err("Abgebrochen.".into());
         }
         let (sin, cos) = (az as f32).to_radians().sin_cos();
         let (e, blick) = (el as f32).to_radians().sin_cos();
         let mut s = Szene::kamera(sin, cos, e, blick);
+        s.keller = el == 0.;
         s.geometrie(m, &b, false, offen, false);
         if s.dreiecke.is_empty() {
             continue;
@@ -782,7 +881,9 @@ pub(super) fn kontrollbilder(
 }
 impl RaumBild {
     pub fn zeigen(&mut self, b: &mut Blatt, p: &Painter, r: Rect, m: &Modell, res: &Response) {
-        let solo = self.einzeln || m.ebenen.iter().any(|e| e.z.is_none());
+        let hoehen = b.sicht == super::zeichnung::Sicht::Hoehen;
+        let solo = self.einzeln && !hoehen || m.ebenen.iter().any(|e| e.z.is_none());
+        let umfeld = self.umgebung.aktiv() && !hoehen;
         let moving = res.dragged()
             || res.ctx.input(|i| {
                 i.pointer.is_decidedly_dragging() || i.smooth_scroll_delta.y.abs() > 0.2
@@ -814,7 +915,7 @@ impl RaumBild {
             self.roh,
             self.keller,
             (
-                b.detail,
+                (b.detail, hoehen, b.hoehenfilter(m)),
                 self.umgebung,
                 self.bildwinkel,
                 b.rahmen.map(|r| [r.left(), r.top(), r.right(), r.bottom()])
@@ -823,13 +924,19 @@ impl RaumBild {
         if self.schluessel != k {
             self.schluessel = k;
             let (sin, cos) = b.drehung.sin_cos();
-            let (e, blick) = b.blick.sin_cos();
+            let (e, blick) = if hoehen { (0., 1.) } else { b.blick.sin_cos() };
             let mut s = Szene::kamera(sin, cos, e, blick);
-            s.roh = self.roh;
-            s.keller = self.keller || self.umgebung.aktiv();
-            s.geometrie(m, b, solo, self.dach_aus, self.schnitt);
+            s.roh = self.roh && !hoehen;
+            s.keller = self.keller || umfeld || hoehen;
+            s.geometrie(
+                m,
+                b,
+                solo,
+                self.dach_aus && !hoehen,
+                self.schnitt && !hoehen,
+            );
             self.geodaten = relief::Hinweis::default();
-            if self.umgebung.aktiv() {
+            if umfeld {
                 match relief::zeichnen(m, &mut s, self.umgebung) {
                     Ok(d) => self.geodaten = d,
                     Err(e) => {
@@ -837,7 +944,7 @@ impl RaumBild {
                         self.geodaten.text = e.into();
                     }
                 }
-            } else if b.rahmen.is_none() {
+            } else if b.rahmen.is_none() && !hoehen {
                 s.perspektive(self.bildwinkel);
             }
             self.leer = s.dreiecke.is_empty();
@@ -846,7 +953,19 @@ impl RaumBild {
                 if let Some(rahmen) = b.rahmen {
                     s.bounds = rahmen;
                 }
-                let (bild, ids) = raster(sz, &s, b.zoom, b.pan, px, moving);
+                self.hoehenrahmen = hoehen.then_some(s.bounds);
+                let (bild, ids) = raster(
+                    sz,
+                    &s,
+                    if hoehen {
+                        b.zoom * hoehen::FAKTOR
+                    } else {
+                        b.zoom
+                    },
+                    b.pan,
+                    px,
+                    moving,
+                );
                 self.ids = ids;
                 self.tex = Some(
                     res.ctx
@@ -905,7 +1024,11 @@ impl RaumBild {
                 }
             }
         }
-        if self.umgebung.aktiv() {
+        if let Some(rahmen) = self.hoehenrahmen.filter(|_| hoehen) {
+            hoehen::koten(p, r, m, b, rahmen, moving, solo);
+            return;
+        }
+        if umfeld {
             let meldung = &self.geodaten;
             let clip = p.with_clip_rect(r.shrink(5.));
             let at = r.left_top() + vec2(13., 10.);

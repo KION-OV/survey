@@ -1,9 +1,13 @@
 //! Gemeinsame Bedienlogik von Zeichenfläche, Projektbrowser und Agent.
+mod alternativen;
 mod ausbau;
 mod formen;
 mod gegenueber;
 mod karte;
+mod staffel;
 mod uebergabe;
+mod wandfugen;
+mod zuordnung;
 use super::*;
 use crate::atelier::{
     zeichnung::{Blatt, Sicht, Werkzeug},
@@ -25,6 +29,8 @@ pub(super) struct Platz {
     pub(super) agent: super::agent::Agent,
     pub(super) belege: super::belege::Vergleich,
     karte: karte::Karte,
+    staffel: staffel::Editor,
+    zuordnung: zuordnung::Editor,
     #[cfg(windows)]
     plan_programm: Option<std::path::PathBuf>,
     neben: Option<gegenueber::Vergleich>,
@@ -50,6 +56,8 @@ impl Platz {
             agent: Default::default(),
             belege: Default::default(),
             karte: Default::default(),
+            staffel: Default::default(),
+            zuordnung: Default::default(),
             #[cfg(windows)]
             plan_programm: std::env::var_os("SURVEY_PLAN_EXE")
                 .and_then(|v| uebergabe::programm(std::path::Path::new(&v)).ok()),
@@ -345,6 +353,7 @@ impl App {
             ("Grundriss", Sicht::Grundriss),
             ("3D", Sicht::Raum),
             ("Schnitt", Sicht::Schnitt),
+            ("Höhen · Geschossversatz", Sicht::Hoehen),
         ] {
             list.push((name.into(), Befehl::Bild(b)));
         }
@@ -435,8 +444,7 @@ impl App {
             }
             Befehl::Eigenschaften => self.platz.panel = Panel::Eigenschaften,
             Befehl::Bild(s) => {
-                self.platz.blatt.sicht = s;
-                self.platz.blatt.fit();
+                self.platz.blatt.ansicht(s);
             }
             Befehl::Lage => self.lage_zeigen(false, false),
             Befehl::Ebene(ix) => self.platz.blatt.ebene(ix),
@@ -691,6 +699,7 @@ impl App {
                         (Sicht::Grundriss, if mini { "Plan" } else { "Grundriss" }),
                         (Sicht::Raum, "3D"),
                         (Sicht::Schnitt, "Schnitt"),
+                        (Sicht::Hoehen,"Höhen"),
                     ] {
                         if taste(
                             ui,
@@ -699,8 +708,7 @@ impl App {
                         ) {
                             self.platz.karte.offen = false;
                             let b = &mut self.platz.blatt;
-                            b.sicht = s;
-                            b.fit();
+                            b.ansicht(s);
                             b.anker = None;
                             b.fenster = None;
                             b.werkzeug = Werkzeug::Auswahl;
@@ -722,6 +730,32 @@ impl App {
                             self.platz.agent.ort_fokus=true;
                             self.melden("Adresse eingeben und unter „Karten und Höhen“ die öffentlichen Daten abrufen.",false);
                         }
+                    }
+                    if self.platz.blatt.sicht == Sicht::Hoehen && !self.platz.karte.offen {
+                        let gruppen=self.sichtbar().staffeln.iter().map(|s|s.name.clone()).collect::<Vec<_>>();
+                        let b=&mut self.platz.blatt;
+                        ui.menu_button(if mini{"Blick"}else if b.teil.is_some(){"Teilansicht"}else{"Blickrichtung"},|ui|{
+                            if !gruppen.is_empty(){
+                                ui.label(bold("Gebäudeteil anzeigen",13.));
+                                for (wert,titel) in std::iter::once((None,"Gesamtes Gebäude"))
+                                    .chain(std::iter::once((Some(String::new()),"Hauptteil")))
+                                    .chain(gruppen.iter().map(|s|(Some(s.clone()),s.as_str()))){
+                                    if ui.selectable_label(b.teil==wert,titel).clicked(){
+                                        b.teil=wert;b.wahl(None,None);b.fit();ui.close_menu();
+                                    }
+                                }
+                                ui.separator();
+                            }
+                            for (t,a) in [("Vorne",0.),("Rechts",90.),("Hinten",180.),("Links",270.)]{
+                                if ui.button(t).clicked(){b.drehung=f32::to_radians(a);b.fit();ui.close_menu();}
+                            }
+                            if b.wand.is_some() && ui.button("Flucht der gewählten Wand").clicked(){
+                                if let Some(w)=b.objekt(self.stand.modell.as_ref().unwrap_or(&self.platz.basis)){
+                                    b.drehung=-((w.b[1]-w.a[1]).atan2(w.b[0]-w.a[0]) as f32);
+                                    b.fit();ui.close_menu();
+                                }
+                            }
+                        });
                     }
                     if self.platz.blatt.sicht == Sicht::Raum && !self.platz.karte.offen {
                         ui.menu_button(if mini { "Ansicht" } else { "Darstellung" }, |ui| {
@@ -900,8 +934,17 @@ impl App {
                         if !mini && ui.button("Bauteilliste").clicked() {
                             self.ansicht.liste = true;
                         }
-                    } else if !mini && ui.available_width() > 254. {
-                        self.plan_menue(ui);
+                    } else {
+                        if self.platz.blatt.sicht == Sicht::Hoehen
+                            && ui.available_width() > 200.
+                            && ui.button("Höhenversatz").clicked()
+                        {
+                            self.platz.blatt.wahl(None, None);
+                            self.platz.panel = Panel::Eigenschaften;
+                        }
+                        if !mini && ui.available_width() > 254. {
+                            self.plan_menue(ui);
+                        }
                     }
                     if self.platz.blatt.sicht == Sicht::Raum
                         && !self.platz.karte.offen
@@ -954,10 +997,22 @@ impl App {
         let b = &mut self.platz.blatt;
         let einheit = if m.einheit == "m" { "m" } else { "rel." };
         let level = b.ebene.min(m.ebenen.len() - 1);
+        if (b.wand.is_none() || self.platz.staffel.aktiv())
+            && self.platz.staffel.zeigen(ui, m, b, edit)
+        {
+            return;
+        }
         if b.wand.is_none() {
             gruppe(ui, "PROJEKT");
+            alternativen::ablage(ui, m, b, edit);
+            if b.wand.is_some() {
+                return;
+            }
             ui.add_enabled_ui(edit, |ui| {
                 namefeld(ui, "Projekt", &mut m.name);
+                if !m.staffeln.is_empty() || !m.hauptteil.is_empty() {
+                    namefeld(ui, "Name des Bezugsteils", &mut m.hauptteil);
+                }
                 let alt = m.adresse.clone();
                 namefeld(ui, "Straße Hausnummer, Ort", &mut m.adresse);
                 if !m.adresse.is_empty()
@@ -995,6 +1050,7 @@ impl App {
                 formen::eingabe(ui, m, level);
                 ausbau::inhalt(ui, m, b);
                 if m.ebenen.len() > 1
+                    && m.staffeln.is_empty()
                     && !m.waende.iter().any(|w| w.ebene == level)
                     && !m.bildbezuege.iter().any(|t| t.ebene == level)
                     && !m
@@ -1080,6 +1136,133 @@ impl App {
             return;
         }
         let k = b.wand.unwrap();
+        wandfugen::zeigen(ui, m, b, edit, Some(k));
+        if b.wand != Some(k) {
+            return;
+        }
+        if let Some(felder) = m.fortsetzungen().unwrap_or_default().get(&k) {
+            for f in felder {
+                let host = &m.waende[f.wand];
+                let o = &host.oeffnungen[f.loch];
+                if ui
+                    .button(format!("↓ {} · {} aus {}", o.id, o.art, host.id))
+                    .on_hover_text(
+                        "Die durchgehende Öffnung im darunterliegenden Geschoss bearbeiten.",
+                    )
+                    .clicked()
+                {
+                    b.ebene(host.ebene);
+                    b.wahl(Some(f.wand), Some(f.loch));
+                    return;
+                }
+            }
+        }
+        if let Some(w) = m.waende.get(k) {
+            if let Some(z) = m.wandfuss(w) {
+                ui.label(
+                    bold(
+                        format!(
+                            "{} · Fuß {z:+.3} {einheit}",
+                            if w.staffel.is_empty() {
+                                "Hauptebene"
+                            } else {
+                                &w.staffel
+                            }
+                        ),
+                        13.,
+                    )
+                    .color(TEAL),
+                );
+                if let Some((a, h)) = b
+                    .loch
+                    .and_then(|i| w.oeffnungen.get(i))
+                    .and_then(|o| o.bruestung.zip(o.hoehe))
+                {
+                    ui.label(txt(format!(
+                        "Unterkante {:+.3} · Sturz {:+.3} {einheit}",
+                        z + a,
+                        z + a + h
+                    )));
+                }
+            }
+        }
+        if let Some(o) = m.waende.get(k).and_then(|w| w.oeffnungen.get(b.loch?)) {
+            use crate::atelier::raum::{dachvergleich, relief};
+            if matches!(o.art.as_str(), "Tür" | "Tor" | "Öffnung") && relief::Umgebung::vorhanden(m)
+            {
+                ui.collapsing("Schwelle und Gelände", |ui| {
+                    let h = m
+                        .lage
+                        .as_ref()
+                        .and_then(|l| dachvergleich::berechnen(m, l).ok())
+                        .map(|r| r.versatz_m);
+                    let Some(v) = relief::zugang::berechnen(m, h, Some(&o.id))
+                        .filter(|g| !g.eintraege.is_empty())
+                    else {
+                        ui.label(txt(
+                            "Keine freien Geländepunkte. Schwelle, Höhenbezug und Raster prüfen.",
+                        ));
+                        return;
+                    };
+                    ui.label(txt(format!(
+                        "{} · Raster {:.2} m",
+                        v.stand, v.rasterweite_m
+                    )));
+                    if !v.fest {
+                        ui.label(
+                            txt(if v.abzug_m.is_some() {
+                                "Bezug über die Dachform. Kein Nivellement."
+                            } else {
+                                "Bezug zum Modell offen. Lage und Höhenbezug prüfen."
+                            })
+                            .color(WARNUNG),
+                        );
+                    }
+                    for a in v.eintraege {
+                        ui.label(txt(format!("Ab Wandachse · Seite {:+}", a.seite)));
+                        Grid::new(("profil", &o.id, a.seite))
+                            .spacing(vec2(9., 3.))
+                            .show(ui, |ui| {
+                                for l in [
+                                    "Abstand",
+                                    if v.abzug_m.is_some() {
+                                        "Gelände Z"
+                                    } else {
+                                        "DGM"
+                                    },
+                                    "Schwelle − Z",
+                                ] {
+                                    ui.label(txt(l));
+                                }
+                                ui.end_row();
+                                for p in a.punkte {
+                                    ui.label(txt(format!("{:.0} m", p.abstand_m)));
+                                    ui.label(txt(format!(
+                                        "{:+.2} m",
+                                        p.modell_z.unwrap_or(p.dgm_m)
+                                    )));
+                                    ui.label(txt(p
+                                        .differenz_m
+                                        .map_or("offen".into(), |z| format!("{z:+.2} m"))));
+                                    ui.end_row();
+                                }
+                            });
+                    }
+                    ui.label(txt(
+                        "Positiv heißt über dem Gelände. Stufen und Pflaster örtlich prüfen.",
+                    ))
+                    .on_hover_text(v.hinweis);
+                });
+            }
+        }
+        if let Some(j) = b.loch {
+            if self.platz.zuordnung.zeigen(ui, m, b, k, j, edit) {
+                return;
+            }
+            if edit && alternativen::vorschlag(ui, m, b, k, j) {
+                return;
+            }
+        }
         let Some(w) = m.waende.get_mut(k) else { return };
         ui.horizontal_wrapped(|ui| {
             if ui.button("Projekt").clicked() {
@@ -1105,10 +1288,14 @@ impl App {
                 let o = &mut w.oeffnungen[j];
                 gruppe(ui, &format!("{} · {einheit}", o.id));
                 ui.horizontal_wrapped(|ui| {
-                    for n in ["Fenster", "Tür", "Öffnung"] {
+                    for n in ["Fenster", "Tür", "Tor", "Öffnung"] {
                         ui.selectable_value(&mut o.art, n.to_string(), n);
                     }
                 });
+                if o.art=="Tor" {
+                    ui.checkbox(&mut o.plan_als_tuer,"In PLAN vereinfacht als Tür zeichnen")
+                        .on_hover_text("In SURVEY bleibt das Tor erhalten. In einer neuen PLAN-Zeichnung erscheint es als Tür mit symbolischem Anschlag.");
+                }else{o.plan_als_tuer=false;}
                 if o.art=="Tür" {
                     if let Some(a)=&mut o.anschlag {
                         ui.horizontal_wrapped(|ui|{
@@ -1248,7 +1435,11 @@ impl App {
     }
     pub(crate) fn vergleichen(&mut self, rechts: Modell) {
         if let Some(m) = &self.stand.modell {
-            self.platz.neben = Some(gegenueber::Vergleich::new(m, rechts));
+            self.platz.neben = Some(gegenueber::Vergleich::new(
+                m,
+                rechts,
+                self.platz.blatt.sicht == Sicht::Hoehen,
+            ));
             self.ansicht.liste = false;
             self.weg(Seite::Modell);
         }
@@ -1367,6 +1558,13 @@ impl App {
                 });
         }
         let mut ansicht = self.platz.agent.vorschau(self.modell()).cloned();
+        let hoehenmodus = ansicht.is_none()
+            && self.platz.panel == Panel::Eigenschaften
+            && self.platz.staffel.ausgang(&m);
+        self.platz.blatt.ecken = hoehenmodus;
+        if hoehenmodus {
+            ansicht = self.platz.staffel.vorschau.clone();
+        }
         let preview = ansicht.is_some();
         CentralPanel::default()
             .frame(Frame::new().fill(PAPER))
@@ -1384,7 +1582,7 @@ impl App {
                 }
                 if preview {
                     ui.label(
-                        txt("Astra · Vorschau · Änderungen noch nicht übernommen").color(TEAL),
+                        txt(if hoehenmodus{"Höhenversatz · Vorschau · In den Eigenschaften übernehmen oder abbrechen"}else{"Astra · Vorschau · Änderungen noch nicht übernommen"}).color(TEAL),
                     );
                 }
                 let b = &mut self.platz.blatt;
@@ -1418,7 +1616,7 @@ impl App {
                 }
             });
         if edit && self.stand == before && Some(&m) != before.modell.as_ref() {
-            if let Err(e) = m.pruefen() {
+            if let Err(e) = m.pruefen().and_then(|_| m.schutz_oben(self.modell())) {
                 self.melden(e, true);
             } else {
                 self.stand.modell = Some(m);
@@ -1449,6 +1647,23 @@ impl App {
     pub fn perspektive_zeigen(&mut self) {
         self.platz.blatt.perspektive();
     }
+    pub fn aufriss_zeigen(&mut self, teil: Option<String>, winkel: Option<f32>) {
+        let b = &mut self.platz.blatt;
+        b.teil = teil;
+        b.drehung = winkel.unwrap_or(0.).to_radians();
+        b.fit();
+    }
+    pub fn bauteil_zeigen(&mut self, index: usize, loch: Option<usize>, panel: bool) {
+        let Some(w) = self.stand.modell.as_ref().and_then(|m| m.waende.get(index)) else {
+            return;
+        };
+        self.platz.blatt.ebene(w.ebene);
+        self.platz.blatt.wahl(Some(index), loch);
+        if panel {
+            self.platz.panel = Panel::Eigenschaften;
+        }
+        self.synchronisieren();
+    }
     pub fn startansicht(
         &mut self,
         stand: Option<Stand>,
@@ -1466,6 +1681,9 @@ impl App {
                 self.platz.blatt.drehung = (a as f32).to_radians();
                 self.platz.blatt.blick = (e as f32).to_radians().clamp(0.03, 1.55);
             }
+        }
+        if sicht == Sicht::Hoehen {
+            self.platz.blatt.drehung = 0.;
         }
         if let Some(k) = ebene.or_else(|| {
             self.stand

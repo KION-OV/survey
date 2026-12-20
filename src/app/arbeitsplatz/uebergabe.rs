@@ -37,9 +37,47 @@ impl App {
                 return;
             }
             let Some(m)=self.stand.modell.as_ref()else{return};
+            if !m.staffeln.is_empty(){
+                ui.label(txt("Versetzte Wandfüße brauchen in PLAN getrennte Zeichnungen. Sie behalten denselben Ursprung und ihre Fußbodenhöhen. An der Teilung entstehen keine zusätzlichen Wände.").color(WARNUNG));
+                #[cfg(windows)]
+                let mut auftrag:Option<(String,bool)>=None;
+                let teile=std::iter::once("").chain(m.staffeln.iter().map(|s|s.name.as_str()));
+                ScrollArea::vertical().max_height((ui.ctx().screen_rect().height()-270.).max(96.)).show(ui,|ui|{
+                    for n in teile{
+                        let name=if n.is_empty(){"Hauptteil"}else{n};
+                        ui.separator();
+                        ui.label(bold(format!("{name} · ΔZ {:+.3} {}",m.dz(n),m.einheit),14.));
+                        match crate::atelier::planexport::teilmodell(m,n){
+                            Ok(t)=>{
+                                let offen=t.waende.iter().filter(|w|w.dicke.is_none()).count();
+                                ui.label(txt(format!("{} Ebenen · {} Wände · {} Dicken offen",t.ebenen.len(),t.waende.len(),offen)));
+                                match crate::atelier::planexport::zeichnung(&t){
+                                    Err(e)=>{ui.label(txt(e).color(WARNUNG));}
+                                    Ok(_)=>{
+                                        #[cfg(windows)]
+                                        ui.horizontal_wrapped(|ui|{
+                                            if ui.button("Teil speichern …").clicked(){auftrag=Some((n.to_owned(),false));}
+                                            if ui.button("In PLAN öffnen …").clicked(){auftrag=Some((n.to_owned(),true));}
+                                        });
+                                    }
+                                }
+                            }
+                            Err(e)=>{ui.label(txt(e).color(WARNUNG));}
+                        }
+                    }
+                });
+                #[cfg(windows)]
+                if let Some((teil,start))=auftrag{ui.close_menu();self.plan_export(start,Some(&teil));}
+                return
+            }
             let n=m.waende.iter().map(|w|w.oeffnungen.len()).sum::<usize>();
             let mit=m.waende.iter().filter(|w|w.dicke.is_some()).count();
             ui.label(txt(format!("{} Ebenen · {} Wände · {n} Öffnungen · {} Treppen",m.ebenen.len(),m.waende.len(),m.treppen.len())));
+            let tore=m.waende.iter().flat_map(|w|&w.oeffnungen).filter(|o|o.art=="Tor").collect::<Vec<_>>();
+            if !tore.is_empty(){
+                let vereinfacht=tore.iter().filter(|o|o.plan_als_tuer).count();
+                ui.label(txt(format!("Tore als Tür mit symbolischem Anschlag in PLAN zeichnen · {vereinfacht} von {} zugeordnet. Die Auswahl erfolgt je Tor unter Eigenschaften.",tore.len())).color(WARNUNG));
+            }
             match crate::atelier::planexport::zeichnung(m){
                 Ok(_)=>{
                     ui.label(txt("Neue Zeichnung als JSON. In PLAN als eigenes Projekt speichern. Maßkontrolle und Freigabe bleiben offen.").color(TEAL));
@@ -61,12 +99,12 @@ impl App {
                 ui.separator();
                 if ui.button("Zeichnung speichern …").clicked(){
                     ui.close_menu();
-                    self.plan_export(false);
+                    self.plan_export(false,None);
                 }
                 let prog=self.platz.plan_programm.clone();
                 if ui.button("Speichern und in PLAN öffnen …").clicked(){
                     ui.close_menu();
-                    self.plan_export(true);
+                    self.plan_export(true,None);
                 }
                 if let Some(app)=prog{
                     ui.label(txt(app.display().to_string()));
@@ -85,13 +123,24 @@ impl App {
         });
     }
     #[cfg(windows)]
-    fn plan_export(&mut self, oeffnen: bool) {
+    fn plan_export(&mut self, oeffnen: bool, teil: Option<&str>) {
         if self.platz.agent.vorschau(self.modell()).is_some() {
             return;
         }
         let Some(m) = self.stand.modell.as_ref() else {
             return;
         };
+        let teilmodell = match teil
+            .map(|n| crate::atelier::planexport::teilmodell(m, n))
+            .transpose()
+        {
+            Ok(v) => v,
+            Err(e) => {
+                self.melden(e, true);
+                return;
+            }
+        };
+        let m = teilmodell.as_ref().unwrap_or(m);
         let app = if oeffnen {
             let Some(p) = self.platz.plan_programm.clone().or_else(waehlen) else {
                 return;

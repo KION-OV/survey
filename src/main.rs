@@ -20,6 +20,9 @@ fn main() -> Result<(), String> {
     let mut args = std::env::args_os().skip(1);
     let mut pfad = None;
     let mut sicht = atelier::zeichnung::Sicht::Grundriss;
+    let mut teil = None;
+    let mut azimut = None;
+    let mut bauteil = None;
     let mut ebene = None;
     let mut lage = false;
     let mut dachvergleich = false;
@@ -56,6 +59,31 @@ fn main() -> Result<(), String> {
                 return atelier::astra::dateilauf(op, &src, &out, basis.as_deref());
             }
             Some("--3d") => sicht = atelier::zeichnung::Sicht::Raum,
+            Some("--hoehen") => sicht = atelier::zeichnung::Sicht::Hoehen,
+            Some("--schnitt") => sicht = atelier::zeichnung::Sicht::Schnitt,
+            Some("--objekt") => {
+                bauteil = Some(
+                    args.next()
+                        .and_then(|s| s.into_string().ok())
+                        .filter(|s| !s.trim().is_empty())
+                        .ok_or("Bauteilkennung angeben.")?,
+                );
+            }
+            Some("--teil") => {
+                teil = Some(
+                    args.next()
+                        .and_then(|v| v.into_string().ok())
+                        .ok_or("Name des Gebäudeteils fehlt.")?,
+                );
+            }
+            Some("--azimut") => {
+                azimut = Some(
+                    args.next()
+                        .and_then(|v| v.to_str()?.parse::<f32>().ok())
+                        .filter(|v| v.is_finite() && v.abs() <= 360.)
+                        .ok_or("Blickrichtung von −360 bis 360 Grad angeben.")?,
+                );
+            }
             Some("--perspektive") => perspektive = true,
             Some("--lage") => lage = true,
             Some("--dachvergleich") => dachvergleich = true,
@@ -132,7 +160,7 @@ fn main() -> Result<(), String> {
                 size = [w as f32, h as f32]
             }
             Some("--help" | "-h") => {
-                println!("{} [Projekt.kplan | Aufmaß.survey.json] [--3d | --perspektive] [--ebene 0] [--blatt] [--check] [--grat] [--size 1440x900] [--capture Ausgabe.png]\n[--lage] [--dachvergleich] [--osm] [--gelaende | --oberflaeche] [--original N] [--unterlage] [--gegen Zweites.survey.json] [--oeffnungsbericht Vergleich.json --paare 0/0,1/1 --radius 1.0]\n--astra Auftrag.json Vorschlag.json [Aufmaß.survey.json]\n--ort Auftrag.json Kartendaten.json\n--aufnahme Auftrag.json Registrierung.json\n--entwurf Vorschlag.json Aufmaß.survey.json\n--plan-entwurf Aufmaß.survey.json Zeichnung.json\n--bild Aufmaß.survey.json Bild.png\n--perspektivbild Aufmaß.survey.json Perspektive.png\n--glb Aufmaß.survey.json Modell.glb\n--bericht Aufmaß.survey.json Prüfung.json",profil::NAME);
+                println!("{} [Projekt.kplan | Aufmaß.survey.json] [--objekt Kennung] [--3d | --perspektive | --schnitt | --hoehen [--teil Name] [--azimut Grad]] [--ebene 0] [--blatt] [--check] [--grat] [--size 1440x900] [--capture Ausgabe.png]\n[--lage] [--dachvergleich] [--osm] [--gelaende | --oberflaeche] [--original N] [--unterlage] [--gegen Zweites.survey.json] [--oeffnungsbericht Vergleich.json --paare 0/0,1/1 --radius 1.0]\n--astra Auftrag.json Vorschlag.json [Aufmaß.survey.json]\n--ort Auftrag.json Kartendaten.json\n--aufnahme Auftrag.json Registrierung.json\n--entwurf Vorschlag.json Aufmaß.survey.json\n--plan-entwurf Aufmaß.survey.json Zeichnung.json\n--bild Aufmaß.survey.json Bild.png\n--perspektivbild Aufmaß.survey.json Perspektive.png\n--glb Aufmaß.survey.json Modell.glb\n--bericht Aufmaß.survey.json Prüfung.json",profil::NAME);
                 return Ok(());
             }
             _ if pfad.is_none()
@@ -171,6 +199,30 @@ fn main() -> Result<(), String> {
         stand = Some(s);
         p
     };
+    if teil.is_some() || azimut.is_some() {
+        if sicht != atelier::zeichnung::Sicht::Hoehen
+            || lage
+            || original.is_some()
+            || relief.is_some()
+            || perspektive
+            || zweite.is_some()
+            || dachvergleich
+        {
+            return Err("Teil und Azimut nur im einzelnen Aufriss mit --hoehen verwenden.".into());
+        }
+        if let Some(n) = &teil {
+            if !stand
+                .as_ref()
+                .and_then(|s| s.modell.as_ref())
+                .is_some_and(|m| {
+                    !m.staffeln.is_empty()
+                        && (n.is_empty() || m.staffeln.iter().any(|s| s.name == *n))
+                })
+            {
+                return Err("Der bezeichnete Teil ist in diesem Aufmaß nicht vorhanden.".into());
+            }
+        }
+    }
     if pruefen {
         if let Some(m) = stand.as_ref().and_then(|s| s.modell.as_ref()) {
             println!("{}", m.uebersicht());
@@ -212,6 +264,40 @@ fn main() -> Result<(), String> {
     if !paare.is_empty() || radius != 1. {
         return Err("Für einen Dateivergleich --oeffnungsbericht angeben.".into());
     }
+    let auswahl = if let Some(token) = bauteil {
+        if vergleich.is_some() || lage || dachvergleich || original.is_some() || osm {
+            return Err(
+                "Ein einzelnes Bauteil im Aufmaß mit Grundriss, Schnitt, Höhen oder 3D öffnen."
+                    .into(),
+            );
+        }
+        let m = stand
+            .as_ref()
+            .and_then(|s| s.modell.as_ref())
+            .ok_or("Bauteilauswahl erfordert ein SURVEY-Aufmaß.")?;
+        let (k, o) = m
+            .waende
+            .iter()
+            .enumerate()
+            .find_map(|(i, w)| {
+                if w.id == token {
+                    Some((i, None))
+                } else {
+                    w.oeffnungen
+                        .iter()
+                        .position(|o| o.id == token)
+                        .map(|j| (i, Some(j)))
+                }
+            })
+            .ok_or_else(|| format!("{token} · Keine passende Wand oder Öffnung."))?;
+        let w = &m.waende[k];
+        if teil.as_ref().is_some_and(|s| s != &w.staffel) || ebene.is_some_and(|i| i != w.ebene) {
+            return Err("Das Bauteil liegt außerhalb der gewählten Ansicht.".into());
+        }
+        Some((k, o))
+    } else {
+        None
+    };
     let capture = bild.is_some();
     let mut viewport = egui::ViewportBuilder::default()
         .with_inner_size(size)
@@ -243,6 +329,9 @@ fn main() -> Result<(), String> {
             let mut app = app::App::neu(&cc.egui_ctx, quelle, grat, bild);
             app.dateiname = dateiname;
             app.startansicht(stand, sicht, ebene, panel);
+            if teil.is_some() || azimut.is_some() {
+                app.aufriss_zeigen(teil, azimut);
+            }
             if perspektive {
                 app.perspektive_zeigen();
             }
@@ -257,6 +346,9 @@ fn main() -> Result<(), String> {
             }
             if let Some(m) = vergleich {
                 app.vergleichen(m);
+            }
+            if let Some((i, j)) = auswahl {
+                app.bauteil_zeigen(i, j, panel);
             }
             Ok(Box::new(app))
         }),

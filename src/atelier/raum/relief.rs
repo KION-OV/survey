@@ -3,6 +3,7 @@
 use super::*;
 use crate::atelier::lage::{umriss, Lage};
 use serde::Deserialize;
+pub(crate) mod zugang;
 
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub(crate) enum Umgebung {
@@ -222,7 +223,11 @@ pub(super) fn zeichnen(
         let mut kanten = 0;
         for g in m.gebaeude().iter().take(75) {
             let pfad = umriss(g);
-            let farbe = if g["id"] == l.id {
+            let farbe = if g["id"] == l.id
+                || m.staffeln
+                    .iter()
+                    .any(|s| !s.gebaeude.is_empty() && g["id"] == s.gebaeude)
+            {
                 TEAL
             } else {
                 Color32::from_rgb(116, 142, 137)

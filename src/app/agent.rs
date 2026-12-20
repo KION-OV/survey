@@ -48,6 +48,8 @@ pub(super) struct Agent {
     alle: bool,
     quellen: Vec<PathBuf>,
     anzahl: usize,
+    belegnummern: String,
+    zwischenbilder: bool,
     von: String,
     bis: String,
     job: Option<Job>,
@@ -100,8 +102,14 @@ impl Agent {
             return false;
         }
         if self.quellen.len() == 1 && astra::video(&self.quellen[0]) {
-            self.anzahl = crate::atelier::bildbezug::bildfolge(&m.quellen)
-                .len()
+            self.anzahl = m
+                .quellen
+                .iter()
+                .find_map(|q| {
+                    let folge = crate::atelier::bildbezug::bildfolge(std::slice::from_ref(q));
+                    folge.first()?.zeit.as_ref().map(|_| folge.len())
+                })
+                .unwrap_or(20)
                 .min(astra::MAX_BILDER);
         }
         true
@@ -157,7 +165,18 @@ impl Agent {
                 .map(Some)
                 .ok_or("Zeitpunkt in Sekunden angeben.".into())
         };
-        let (Ok(von), Ok(bis)) = (zeit(&self.von), zeit(&self.bis)) else {
+        let belegnummern = match astra::belegnummern(&self.belegnummern) {
+            Ok(n) => n,
+            Err(e) => {
+                self.fehler = e;
+                return;
+            }
+        };
+        let exakt = !belegnummern.is_empty();
+        let (Ok(von), Ok(bis)) = (
+            zeit(if exakt { "" } else { &self.von }),
+            zeit(if exakt { "" } else { &self.bis }),
+        ) else {
             self.fehler = "Zeit in Sekunden angeben.".into();
             return;
         };
@@ -189,6 +208,10 @@ impl Agent {
                 .cloned()
                 .collect(),
             einzelbilder: self.anzahl,
+            belegnummern,
+            zwischenbilder: !exakt
+                && self.zwischenbilder
+                && self.quellen.iter().any(|q| astra::video(q)),
             von: von.unwrap_or(0.),
             bis,
             korrektur: self.korrektur.clone(),
@@ -269,7 +292,7 @@ impl Agent {
         }
         fit
     }
-    fn dateien(&mut self, ui: &mut Ui) {
+    fn dateien(&mut self, ui: &mut Ui, m: &Modell) {
         ui.horizontal_wrapped(|ui| {
             #[cfg(windows)]
             if ui.button("+ Bilder / Video").clicked() {
@@ -289,6 +312,8 @@ impl Agent {
             }
             if !self.quellen.is_empty() && ui.button("Alle lösen").clicked() {
                 self.quellen.clear();
+                self.belegnummern.clear();
+                self.zwischenbilder = false;
             }
         });
         if !self.quellen.is_empty() {
@@ -312,6 +337,53 @@ impl Agent {
                     });
                 },
             );
+            if self.quellen.is_empty() {
+                self.belegnummern.clear();
+                return;
+            }
+            if !m.quellen.is_empty() || !self.belegnummern.is_empty() {
+                ui.horizontal(|ui|{
+                    ui.label(txt("Bildnummern"));
+                    ui.add(TextEdit::singleline(&mut self.belegnummern).hint_text("z. B. 1, 4–9").desired_width(110.).char_limit(450))
+                        .on_hover_text("Leer für eine neue Auswahl. Mit Nummern werden nur diese gespeicherten Originalbilder und Filmzeitpunkte verwendet. Bis 48 pro Auftrag.");
+                    if !self.belegnummern.is_empty()&&ui.small_button("×").clicked(){self.belegnummern.clear();}
+                });
+                if !self.belegnummern.trim().is_empty() {
+                    let alle = crate::atelier::bildbezug::bildfolge(&m.quellen);
+                    match astra::belegnummern(&self.belegnummern) {
+                        Ok(n) => {
+                            if let Some(k) = n.iter().find(|k| **k > alle.len()) {
+                                ui.label(
+                                    txt(format!("Bild #{k} fehlt im aktuellen Projekt."))
+                                        .color(WARNUNG),
+                                );
+                            } else {
+                                let hinweis = n
+                                    .iter()
+                                    .map(|k| {
+                                        let b = &alle[*k - 1];
+                                        format!(
+                                            "#{k} · {} {}",
+                                            b.name,
+                                            b.zeit.as_deref().unwrap_or("")
+                                        )
+                                    })
+                                    .collect::<Vec<_>>()
+                                    .join("\n");
+                                ui.label(
+                                    txt(format!("Nur {} gespeicherte Bilder an Astra", n.len()))
+                                        .color(TEAL),
+                                )
+                                .on_hover_text(hinweis);
+                            }
+                        }
+                        Err(e) => {
+                            ui.label(txt(e).color(WARNUNG));
+                        }
+                    }
+                    return;
+                }
+            }
             if self.quellen.iter().any(|q| astra::video(q)) {
                 if self.anzahl == 0 {
                     self.anzahl = 20;
@@ -319,6 +391,8 @@ impl Agent {
                 ui.add(
                     Slider::new(&mut self.anzahl, 1..=astra::MAX_BILDER).text("Bilder je Video"),
                 );
+                ui.checkbox(&mut self.zwischenbilder,"Ergänzende Videobilder suchen")
+                    .on_hover_text("Wählt im selben Video neue Zeitpunkte zwischen bereits verwendeten Bildern. Die bisherigen Bildnummern bleiben erhalten.");
                 ui.horizontal(|ui| {
                     ui.label(txt("Sekunden"));
                     ui.add(
@@ -394,10 +468,20 @@ fn entscheidung(ui: &mut Ui, v: &mut Vorschlag, m: &Modell, edit: bool) -> Optio
                     .map(|w| w.oeffnungen.len())
                     .sum::<usize>()
             )));
-            ui.label(txt(format!(
-                "{neu} neu · {anders} geändert · {entfernt} entfernt"
-            )));
-            if entfernt > 0 {
+            let neue=v.neu.alternativen.iter().skip(m.alternativen.len()).collect::<Vec<_>>();
+            let ruht=neue.iter().map(|a|a.objekte.len()).sum::<usize>();
+            let weg=entfernt.saturating_sub(ruht);
+            ui.label(txt(format!("{neu} neu · {anders} geändert · {weg} entfernt")));
+            if ruht>0{
+                ui.label(bold(format!("{ruht} Öffnungen zurückstellen"),13.).color(WARNUNG));
+                for a in neue{
+                    for x in &a.objekte{ui.label(txt(format!("{} ruht · {} bleibt",x.oeffnung.id,x.stattdessen)));}
+                    for d in &a.details{ui.label(txt(format!("Detail ausblenden · {}",d.name)));}
+                    ui.label(txt(&a.beleg));
+                }
+                ui.label(txt("Die früheren Ansätze bleiben unter Eigenschaften → Zurückgestellte Öffnungen verfügbar."));
+            }
+            if weg > 0 {
                 ui.label(txt("Enthält Löschungen").color(RED));
             }
             if v.alt != *m {
@@ -567,7 +651,7 @@ impl App {
                 let mut online=!a.ohne_web;
                 if ui.checkbox(&mut online,"Internet").on_hover_text("Erlaubt Websuche und den Abruf öffentlicher Kartendaten für die Adresse.").changed(){a.ohne_web=!online;}
                 let mut bilder=!a.ohne_bilder;
-                if ui.checkbox(&mut bilder,"3D prüfen").on_hover_text("Bezieht drei gerenderte Modellansichten und bis zu sechs Vergleiche der angehängten Aufnahmen mit der Zeichnung ein.").changed(){a.ohne_bilder=!bilder;}
+                if ui.checkbox(&mut bilder,"3D prüfen").on_hover_text("Drei Modellansichten und bis zu sechs Überlagerungen mit den Originalen. Bei versetzten Gebäudeteilen zusätzlich zwei frontale Ansichten.").changed(){a.ohne_bilder=!bilder;}
             });
             let mut adresse=a.adresse.clone().unwrap_or_else(||aktuell.adresse.clone());
             let feld=ui.add(TextEdit::singleline(&mut adresse).hint_text("Straße Hausnummer, Ort").desired_width(ui.available_width()).char_limit(240));
@@ -588,6 +672,9 @@ impl App {
                     if a.vorschlag.is_none() && ui.button("Karten abrufen · ohne ChatGPT").clicked(){kartenabruf=Some(adresse.clone());}
                     if let Some(ort)=aktuell.ort.as_ref().filter(|o|o["adresse"].as_str()==Some(adresse.as_str())){
                         ui.label(txt(format!("{} Gebäudeumrisse",ort["gebaeude"].as_array().map_or(0,Vec::len))));
+                        if let Some(q)=ort["weitere_adresspunkte"].as_array().filter(|v|!v.is_empty()){
+                            ui.label(txt(format!("Weitere Adresspunkte · {}",q.iter().filter_map(|p|p["nummer"].as_str()).collect::<Vec<_>>().join(", "))));
+                        }
                         if let Some(d)=ort["hoehen"]["datensatz"].as_str(){ui.label(txt(format!("Höhenraster · {d}")));}
                         ui.hyperlink_to("© OpenStreetMap-Mitwirkende","https://www.openstreetmap.org/copyright");
                         ui.hyperlink_to("Gemeindenverband und Land Südtirol","https://natur-raum.provinz.bz.it/de/geodienste-nutzen");
@@ -648,7 +735,7 @@ impl App {
                 if !m.quellen.is_empty() && a.quellen.is_empty() && ui.button("Originale wieder anhängen").clicked(){
                     a.originale(&self.platz.belege,m,self.dateiname.as_deref());
                 }
-                a.dateien(ui);
+                a.dateien(ui,m);
             }
             if a.text.starts_with('/'){
                 for cmd in ["Welche Maße fehlen?","Überprüfe die Öffnungen dieser Wand.","Ergänze die ausgewählte Ebene anhand der angehängten Bilder."]{

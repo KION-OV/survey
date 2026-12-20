@@ -12,6 +12,8 @@ pub struct Lauf {
     pub internet: bool,
     #[serde(default)]
     pub quellen: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bilder: Vec<usize>,
     #[serde(default)]
     pub ansichten: usize,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -24,6 +26,7 @@ pub struct Lauf {
 #[serde(default, deny_unknown_fields)]
 struct Umbau {
     name: Option<String>,
+    hauptteil: Option<String>,
     ebenen: Option<Vec<Ebene>>,
     umhaengen: Option<Vec<usize>>,
     treppen: Option<Vec<Treppe>>,
@@ -41,8 +44,132 @@ struct Umbau {
     lage: Option<lage::Lage>,
     einpassen: Option<einpassung::Einpassung>,
     aendern: Vec<Aenderung>,
+    oeffnungen_neu: Vec<Ergaenzung>,
+    gruppen_neu: Vec<ausbau::Gruppe>,
+    oeffnungsarten: Vec<Artvorschlag>,
+    zurueckstellen: Option<alternative::Vorschlag>,
+    staffeln: Vec<staffel::Auswahl>,
+    wandfugen: Vec<fuge::Fuge>,
+    anbau: Option<anbau::Anbau>,
+    umsetzen: Vec<zuordnung::Wechsel>,
     hinweise: Vec<String>,
     bildbezuege: Option<Vec<bildbezug::Bildbezug>>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Ergaenzung {
+    wand: String,
+    oeffnung: Oeffnung,
+}
+
+/// Nachaufnahme an bestehenden Wänden, ohne die restliche Liste zu
+/// ersetzen. Jede neue Öffnung erhält einen eigenen konkreten Bildbefund.
+fn ergaenzen(
+    m: &mut Modell,
+    neue: Vec<Ergaenzung>,
+    gruppen: Vec<ausbau::Gruppe>,
+) -> Result<(), String> {
+    if neue.is_empty() && gruppen.is_empty() {
+        return Ok(());
+    }
+    if neue.len() > 512 || gruppen.len() > 512 {
+        return Err("Die Nachaufnahme auf einen kleineren Abschnitt begrenzen.".into());
+    }
+    let mut neu = BTreeSet::new();
+    for mut n in neue {
+        let w = m
+            .waende
+            .iter_mut()
+            .find(|w| w.id == n.wand && !w.fixiert)
+            .ok_or_else(|| format!("{} · Die Wand fehlt oder ist fixiert.", n.wand))?;
+        let o = &mut n.oeffnung;
+        if o.quelle.trim().is_empty()
+            || o.quelle.len() > 4000
+            || o.plan_als_tuer
+            || o.id.starts_with('@')
+            || matches!(
+                o.id.as_str(),
+                "*" | "Fenster" | "Tür" | "Tor" | "Wand" | "Öffnung"
+            )
+        {
+            return Err(format!(
+                "{} · Eindeutige Kennung und Bildbefund ohne manuelle PLAN-Zuordnung angeben.",
+                o.id
+            ));
+        }
+        neu.insert(o.id.clone());
+        if o.offen.iter().all(|s| s.trim().is_empty()) {
+            o.offen
+                .push("Nachaufnahme · Lage, Typ und Öffnungsmaße vor Ort prüfen.".into());
+        }
+        w.oeffnungen.push(n.oeffnung);
+    }
+    if gruppen
+        .iter()
+        .any(|g| g.quelle.trim().is_empty() || g.ids.iter().any(|id| !neu.contains(id)))
+    {
+        return Err("Neue Gruppen der Nachaufnahme mit Beleg und ausschließlich für die neu ergänzten Öffnungen angeben.".into());
+    }
+    if !gruppen.is_empty() {
+        m.ausbau
+            .get_or_insert_with(Default::default)
+            .gruppen
+            .extend(gruppen);
+    }
+    Ok(())
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Artvorschlag {
+    id: String,
+    vorher: String,
+    art: String,
+    quelle: String,
+}
+
+/// Eine Klassifizierung lässt alle Geometriemaße und alte Belege stehen.
+/// Die Zuordnung gilt nur für den tatsächlich vorgelegten Ausgangsstand.
+fn arten(m: &mut Modell, liste: Vec<Artvorschlag>) -> Result<(), String> {
+    if liste.is_empty() {
+        return Ok(());
+    }
+    let mut neu = std::collections::BTreeMap::new();
+    for a in liste {
+        if a.quelle.trim().is_empty()
+            || a.quelle.len() > 4096
+            || a.vorher == a.art
+            || !matches!(a.art.as_str(), "Tor" | "Fenster" | "Tür" | "Öffnung")
+        {
+            return Err(format!(
+                "{} · Geänderte Öffnungsart und konkreten Bildbefund angeben.",
+                a.id
+            ));
+        }
+        if neu.insert(a.id.clone(), a).is_some() {
+            return Err("Öffnungsart mehrfach zugeordnet.".into());
+        }
+    }
+    for w in &mut m.waende {
+        for o in &mut w.oeffnungen {
+            let Some(a) = neu.remove(&o.id) else { continue };
+            if w.fixiert || a.vorher != o.art || o.anschlag.is_some() || o.plan_als_tuer {
+                return Err(format!(
+                    "{} · Bisherige Art, Fixierung, Anschlag oder manuelle PLAN-Zuordnung prüfen.",
+                    o.id
+                ));
+            }
+            if !o.quelle.is_empty() {
+                o.quelle.push_str(" · ");
+            }
+            o.quelle
+                .push_str(&format!("{} → {} · {}", o.art, a.art, a.quelle.trim()));
+            o.art = a.art;
+        }
+    }
+    if let Some(id) = neu.keys().next() {
+        return Err(format!("Öffnung {id} nicht gefunden."));
+    }
+    Ok(())
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -108,10 +235,146 @@ fn aendere<T: Serialize + serde::de::DeserializeOwned>(
 }
 pub(super) fn umbau(m: &mut Modell, v: &Value) -> Result<(), String> {
     let t: Umbau = serde_json::from_value(v.clone()).map_err(|e| format!("Umbau · {e}"))?;
+    if let Some(alt) = t.zurueckstellen {
+        if v.as_object()
+            .unwrap()
+            .keys()
+            .any(|k| !matches!(k.as_str(), "zurueckstellen" | "hinweise"))
+        {
+            return Err(
+                "Konkurrierende Öffnungen getrennt von anderen Änderungen zurückstellen.".into(),
+            );
+        }
+        m.zurueckstellen(alt)?;
+        m.hinweise.extend(t.hinweise);
+        return Ok(());
+    }
+    if !t.wandfugen.is_empty() {
+        if v.as_object()
+            .unwrap()
+            .keys()
+            .any(|k| !matches!(k.as_str(), "wandfugen" | "hinweise"))
+        {
+            return Err("Den Wandanschluss getrennt von anderen Umbauten belegen.".into());
+        }
+        m.verbinden(t.wandfugen)?;
+        m.hinweise.extend(t.hinweise);
+        return Ok(());
+    }
+    if let Some(name) = &t.hauptteil {
+        if name.trim().is_empty() || t.hinweise.iter().all(|s| s.trim().is_empty()) {
+            return Err(
+                "Die Bezeichnung des Bezugsteils mit einer nachvollziehbaren Zuordnung belegen."
+                    .into(),
+            );
+        }
+        m.hauptteil = name.trim().to_owned();
+    }
+    if !t.oeffnungen_neu.is_empty() || !t.gruppen_neu.is_empty() {
+        if v.as_object().unwrap().keys().any(|f| {
+            !matches!(
+                f.as_str(),
+                "oeffnungen_neu" | "gruppen_neu" | "details_neu" | "details_aendern" | "hinweise"
+            )
+        }) {
+            return Err("Neue Öffnungen getrennt von anderen Umbauten vorschlagen.".into());
+        }
+        ergaenzen(m, t.oeffnungen_neu, t.gruppen_neu)?;
+    }
+    if !t.umsetzen.is_empty() {
+        if v.as_object().unwrap().keys().any(|k| {
+            !matches!(
+                k.as_str(),
+                "umsetzen"
+                    | "aendern"
+                    | "details_aendern"
+                    | "details_neu"
+                    | "hinweise"
+                    | "dachdetails"
+            )
+        }) || t.aendern.iter().any(|a| {
+            a.wert
+                .keys()
+                .any(|k| !matches!(k.as_str(), "hoehe" | "ab" | "bruestung" | "breite"))
+                || a.ids.iter().any(|id| {
+                    t.umsetzen
+                        .iter()
+                        .any(|w| &w.id == id || w.doppelt_mit.as_ref() == Some(id))
+                        || m.waende.iter().any(|w| &w.id == id)
+                })
+        }) {
+            return Err("Beim Wechsel der Öffnungswand nur begleitende Detailkorrekturen und die Maße anderer Öffnungen ändern.".into());
+        }
+        zuordnung::vorbereiten(m, t.umsetzen)?;
+    }
+    if let Some(anbau) = t.anbau {
+        if v.as_object()
+            .unwrap()
+            .keys()
+            .any(|k| !matches!(k.as_str(), "anbau" | "hinweise"))
+        {
+            return Err(
+                "Einen weiteren Gebäudeumriss nur mit den zugehörigen Hinweisen hinzufügen.".into(),
+            );
+        }
+        anbau.ergaenzen(m)?;
+        m.hinweise.extend(t.hinweise);
+        return Ok(());
+    }
+    if !t.staffeln.is_empty() {
+        if v.as_object()
+            .unwrap()
+            .keys()
+            .any(|k| !matches!(k.as_str(), "staffeln" | "hinweise" | "oeffnungsarten"))
+        {
+            return Err("Für einen Höhenversatz zuerst nur Gebäudeteile und ihre Zuordnung angeben. Andere Formänderungen im nächsten Schritt ausführen.".into());
+        }
+        let mut gesehen = BTreeSet::new();
+        for g in &t.staffeln {
+            let n = &g.stufe.name;
+            if !gesehen.insert(n) {
+                return Err("Gebäudeteil mehrfach zugeordnet.".into());
+            }
+            if let Some(q) = m.staffeln.iter().find(|q| q.name == *n) {
+                if q.eigenstaendig()
+                    && (q.gebaeude != g.stufe.gebaeude || q.platten != g.stufe.platten)
+                {
+                    return Err("Beim Korrigieren einer Höhenstaffel den vollständigen Anbau mit seiner Kartenkennung beibehalten.".into());
+                }
+                staffel::Auswahl::loesen(m, n)?
+            } else if g.stufe.eigenstaendig() {
+                return Err("Eine neue Außenkontur im Werkzeug für den Anbau anlegen.".into());
+            }
+        }
+        for g in &t.staffeln {
+            g.binden(m)?
+        }
+        arten(m, t.oeffnungsarten)?;
+        m.hinweise.extend(t.hinweise);
+        return Ok(());
+    }
+    if !t.oeffnungsarten.is_empty() {
+        if v.as_object()
+            .unwrap()
+            .keys()
+            .any(|k| !matches!(k.as_str(), "oeffnungsarten" | "hinweise" | "hauptteil"))
+        {
+            return Err(
+                "Die Klassifizierung der Öffnungen separat von anderen Änderungen ausführen."
+                    .into(),
+            );
+        }
+        arten(m, t.oeffnungsarten)?;
+        m.hinweise.extend(t.hinweise);
+        return Ok(());
+    }
     if let Some(e) = t.einpassen {
         e.anwenden(m)?;
     }
     if let Some(ref index) = t.umhaengen {
+        if !m.staffeln.is_empty() {
+            return Err("Vor dem Umhängen der Geschosse die zugehörigen Höhenstaffeln im Aufmaß prüfen und lösen.".into());
+        }
         let ebenen = t
             .ebenen
             .as_ref()

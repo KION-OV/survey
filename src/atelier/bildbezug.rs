@@ -20,6 +20,10 @@ pub struct Bildbezug {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Fassade {
+    /// Bei einer im Teilmodell registrierten Fassade bleibt das lokale
+    /// Koordinatensystem der Pass- und Kontrollpunkte unverändert.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub staffel: String,
     pub a: Punkt,
     pub b: Punkt,
     pub bezug: String,

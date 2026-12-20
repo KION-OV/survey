@@ -6,6 +6,7 @@ use serde_json::Value;
 
 #[derive(Clone, Debug, Serialize)]
 pub(crate) struct Facette {
+    pub gebaeude: String,
     pub name: String,
     pub rasterzellen: usize,
     pub kontrolle: usize,
@@ -145,6 +146,7 @@ pub(super) fn pruefen(
     szene: &Szene,
     namen: &[String],
     versatz: f64,
+    gesehen: &mut std::collections::BTreeSet<(i32, i32)>,
 ) -> Vec<Facette> {
     let Some(rows) = g["raster_m"]["dom_zeilen"].as_array() else {
         return vec![];
@@ -163,7 +165,6 @@ pub(super) fn pruefen(
         return vec![];
     }
     let mut flaechen = namen.iter().map(|_| Vec::new()).collect::<Vec<_>>();
-    let mut gesehen = std::collections::BTreeSet::new();
     for row in rows {
         let (Some(x), Some(y), Some(zs)) = (row[0].as_f64(), row[1].as_f64(), row[2].as_array())
         else {
@@ -209,6 +210,7 @@ pub(super) fn pruefen(
         .zip(flaechen)
         .filter(|(_, punkte)| !punkte.is_empty())
         .map(|(name, punkte)| Facette {
+            gebaeude: g["id"].as_str().unwrap_or_default().into(),
             name: name.clone(),
             rasterzellen: punkte.len(),
             kontrolle: punkte.iter().filter(|p| p.kontrolle).count(),

@@ -95,7 +95,7 @@ pub fn kompakt(m: &Modell) -> Value {
     let ebenen=b["ebenen"].as_array().into_iter().flatten().map(|q|
         json!({"index":q["index"],"raeume":q["raumvergleich"],"nichtEindeutig":q["nichtEindeutig"],"kartenvergleich":q["kartenvergleich"]})).collect::<Vec<_>>();
     let mut kurz = json!({"planHinweis":b["zeichnungHinweis"],"treppen":b["treppenKonflikte"],
-        "bilder":bilder,"ebenen":ebenen,"detailOhneZiel":b["darstellungOhneZiel"]});
+        "bilder":bilder,"ebenen":ebenen,"detailOhneZiel":b["darstellungOhneZiel"],"staffeln":b["staffeln"],"richtungsprobe":b["richtungsprobe"]});
     if let Some(v) = b.get("dachvergleich").filter(|q| !q.is_null()) {
         let mut daten = v.clone();
         if let Some(obj) = daten.as_object_mut() {
@@ -119,7 +119,68 @@ pub fn kompakt(m: &Modell) -> Value {
         kurz["dachvergleich"] = daten;
     }
     if kurz.to_string().len() > 38000 {
-        kurz = json!({"planHinweis":b["zeichnungHinweis"],"hinweis":"Zu viele Einzelwerte. Den Prüfbericht für den jeweiligen Ausschnitt öffnen."});
+        // Zuordnungen und Plattenkonturen sind bereits im Modell enthalten.
+        // Die Richtungsprobe soll gerade bei mehreren Flügeln erhalten bleiben.
+        if let Some(ss) = kurz["staffeln"].as_array_mut() {
+            for s in ss {
+                if let Some(f) = s.as_object_mut() {
+                    f.remove("zuordnung");
+                }
+                for t in s["platten"].as_array_mut().into_iter().flatten() {
+                    if let Some(f) = t.as_object_mut() {
+                        f.remove("kontur");
+                    }
+                }
+            }
+        }
+    }
+    if kurz.to_string().len() > 38000 {
+        kurz = json!({"planHinweis":b["zeichnungHinweis"],"richtungsprobe":b["richtungsprobe"],"hinweis":"Zu viele Einzelwerte. Den Prüfbericht für den jeweiligen Ausschnitt öffnen."});
+    }
+    let fugen = b["wandanschluesse"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .take(16)
+        .cloned()
+        .collect::<Vec<_>>();
+    if !fugen.is_empty() {
+        kurz["wandanschluesse"] = json!(fugen);
+    }
+    // Für den Agenten auf erdnahe Öffnungen kürzen. Im Prüfbericht
+    // bleiben alle berechneten Profile mit Kartenbezug erhalten.
+    let g = &b["gelaendeAnOeffnungen"];
+    if g.is_object() {
+        let r = |q: &Value| q.as_f64().map(|z| (z * 100.).round() / 100.);
+        let mut proben = vec![];
+        let mut kurzprofil = g["gekuerzt"].as_bool().unwrap_or(false);
+        for a in g["eintraege"].as_array().into_iter().flatten() {
+            let p = a["punkte"].as_array().into_iter().flatten();
+            if !p
+                .clone()
+                .any(|t| t["differenz_m"].as_f64().is_some_and(|x| x.abs() < 4.5))
+            {
+                kurzprofil = true;
+                continue;
+            }
+            if proben.len() >= 60 {
+                kurzprofil = true;
+                break;
+            }
+            let z = p
+                .map(|q| json!([q["abstand_m"], r(&q["modell_z"]), r(&q["differenz_m"])]))
+                .collect::<Vec<_>>();
+            proben.push(json!([
+                a["id"],
+                a["wand"],
+                a["seite"],
+                r(&a["schwelle_z"]),
+                z
+            ]));
+        }
+        kurz["zugaenge"] = json!({"stand":g["stand"],"rasterweite_m":g["rasterweite_m"],"fest":g["fest"],"abzug_m":g["abzug_m"],"hinweis":g["hinweis"],
+            "felder":"[Öffnung,Wand,Seite,SchwelleZ,[[Abstand,GeländeZ,SchwelleMinusGelände],…]] in m. Nur erdnahe Schwellen mit Modellbezug.",
+            "gekuerzt":kurzprofil,"profile":proben});
     }
     kurz
 }
@@ -132,7 +193,8 @@ pub fn bericht(m: &Modell) -> Value {
     let mut refs = Vec::new();
     let plan = planexport::zeichnung(m);
     for w in &m.waende {
-        let h = w.hoehe.or(m.ebenen[w.ebene].hoehe);
+        let h = m.wandhoehe(w);
+        let z = m.wandfuss(w);
         let id = wandnummer;
         wandnummer += 1;
         if h.is_none() || w.dicke.is_none() {
@@ -141,10 +203,15 @@ pub fn bericht(m: &Modell) -> Value {
         let oeffnungen=w.oeffnungen.iter().map(|o|{
             let n=wandnummer;wandnummer+=1;
             if o.hoehe.zip(o.bruestung).is_none(){fehlend.push(o.id.clone());}
+            let unten=z.zip(o.bruestung).map(|(a,b)|a+b);
             json!({"kennung":o.id,"zeichnungsnummer":plan.is_ok().then_some(n),"art":o.art,"ab":o.ab,"breite":o.breite,
+                   "darstellungsart":super::abgleich::darstellung(m,w,o),"torInPlanAlsTuer":o.plan_als_tuer,
+                   "weiterIn":o.weiter_in,"deckenanschlussOffen":!o.weiter_in.is_empty(),
+                   "unterkanteZ":unten,"sturzZ":unten.zip(o.hoehe).map(|(a,b)|a+b),
                    "hoehe":o.hoehe,"bruestung":o.bruestung,"anschlag":o.anschlag,"quelle":o.quelle,"offen":o.offen})
         }).collect::<Vec<_>>();
         bauteile.push(json!({"kennung":w.id,"zeichnungsnummer":plan.is_ok().then_some(id),"ebene":w.ebene,"a":w.a,"b":w.b,
+            "staffel":w.staffel,"fussZ":z,"kopfZ":z.zip(h).map(|(a,b)|a+b),"eingabeHoehe":w.hoehe.or(m.ebenen[w.ebene].hoehe),"wandfuge":m.wandfuge(w),
             "laenge":w.laenge(),"dicke":w.dicke,"hoehe":h,"quelle":w.quelle,"offen":w.offen,"oeffnungen":oeffnungen}));
     }
     for (k, e) in m.ebenen.iter().enumerate() {
@@ -189,6 +256,7 @@ pub fn bericht(m: &Modell) -> Value {
     }
     for b in &m.bildbezuege {
         let mut s = json!({"bild":b.bild,"ebene":b.ebene,"fassade":b.fassade,"punkte":b.punkte,
+              "fassadenVersatz":b.fassade.as_ref().map(|f|m.dz(&f.staffel)),
               "passpunkte":b.punkte.iter().filter(|p|!p.kontrolle).count(),"kontrollpunkte":b.punkte.iter().filter(|p|p.kontrolle).count()});
         match b.berechnen() {
             Ok(g) => {
@@ -203,8 +271,11 @@ pub fn bericht(m: &Modell) -> Value {
     if let Some(a) = &m.ausbau {
         for g in &a.gruppen {
             for id in &g.ids {
-                if !matches!(id.as_str(), "*" | "Fenster" | "Tür" | "Wand" | "Öffnung")
-                    && !id.starts_with('@')
+                if !matches!(
+                    id.as_str(),
+                    "*" | "Fenster" | "Tür" | "Tor" | "Wand" | "Öffnung"
+                ) && !id.starts_with('@')
+                    && !m.reserviert(id)
                     && !m
                         .waende
                         .iter()
@@ -222,13 +293,28 @@ pub fn bericht(m: &Modell) -> Value {
                 Err(e) => json!({"offen":e}),
             },
         );
+    let gelaende = super::raum::relief::zugang::berechnen(
+        m,
+        dachvergleich.as_ref().and_then(|v| v["versatz_m"].as_f64()),
+        None,
+    );
+    let anschluesse = m.anschluesse();
     json!({"format":"kionov.survey/pruefbericht-1","projekt":m.id,"uebersicht":m.uebersicht(),"adresse":m.adresse,
-        "dachvergleich":dachvergleich,
+        "wandanschluesse":anschluesse,"anschlussLimitErreicht":anschluesse.len()>=1024,
+        "gelaendeAnOeffnungen":gelaende,
+        "dachvergleich":dachvergleich,"richtungsprobe":m.lage.as_ref().map(|l|super::raum::dachvergleich::richtungen(m,l)),
         "zeichnungMoeglich":plan.is_ok(),"zeichnungHinweis":plan.err(),"freigabe":false,
         "unvollstaendig":fehlend,"treppenKonflikte":treppen(m),"ebenen":ebenen,"bauteile":bauteile,"bilder":bilder,
-        "beschriftungen":m.raeume,"sonderhoehen":m.teilgeschosse,"dach":m.daecher,"darstellung":m.ausbau,"darstellungOhneZiel":refs,
+        "beschriftungen":m.raeume,"sonderhoehen":m.teilgeschosse,"staffeln":super::staffel::bericht(m),"dach":m.dachlagen(),
+        "platten":m.flaechen.iter().map(|f|json!({"name":f.name,"ebene":f.ebene,"staffel":f.staffel,"z":f.z+m.dz(&f.staffel),"dicke":f.dicke,"quelle":f.quelle})).collect::<Vec<_>>(),
+        "darstellung":m.ausbau,"darstellungOhneZiel":refs,
         "ort":m.ort,"lage":m.lage,"einpassungen":m.einpassungen,"hinweise":m.hinweise,"belege":m.quellen,"astra":m.protokoll,
+        "oeffnungszuordnungen":m.zuordnungen,
+        "zurueckgestellteAlternativen":m.alternativen,
+        "hauptteil":m.hauptteil,
         "grenzen":["Bildkontrollpunkte beschreiben die Übereinstimmung mit der Darstellung, keine örtliche Maßkontrolle.",
+        "Wandanschlüsse prüfen deckungsgleiche Achsen zwischen verschiedenen Höhenbereichen mit bekannten Nennhöhen. Die Überdeckung bezieht sich auf den Zustand vor der Bindung, ohne Dachverlängerung und Wandstärken. Ein Beleg bindet den unteren Kopf an den oberen Fuß. Kein Nachweis der Konstruktion.",
+        "Öffnungen mit weiterIn sind ein Bauteil über zwei Geschosse. Im Bild und GLB ist der Plattenrand nur in der Laibung ausgeblendet. Der tatsächliche Deckenanschluss und die Lage des Zwischenpodests bleiben zu prüfen.",
         "Der Dachvergleich erfasst Stichproben auf modellierten Dachflächen einschließlich der als Dach markierten Flächen und Platten. Vegetation, Dachaufbauten, Lagefehler und verschiedene Aufnahmedaten können abweichen.",
         "Dachneigungen aus dem ursprünglichen DOM sind robuste Vergleichsebenen. Jede fünfte Rasterzelle bleibt von der individuellen Anpassung getrennt. Das räumlich korrelierte Raster ist keine unabhängige Vermessung. Werte bezogen auf den Gesamtversatz bleiben bei fehlendem Festpunkt relativ.",
         "Zeichnungsnummern sind lokale Indizes der PLAN-Studie. Die dauerhaften Kennungen vergibt PLAN.",

@@ -66,14 +66,25 @@ impl Auswahl {
             if let Some(r)=&self.stand{
                 let median=r.median_horizontal_m.map_or("offen".into(),|v|format!("{v:.2} m"));
                 ui.label(bold(format!("{} mögliche Paare · Median {median}",r.paare.len()),13.).color(TEAL));
+                let anders=r.paare.iter().filter(|q|q.links.art!=q.rechts.art).count();
+                let gleich=r.paare.iter().filter(|q|q.links.art!=q.rechts.art && q.links.darstellung==q.rechts.darstellung).count();
+                ui.label(txt(format!("{anders} verschiedene Typangaben, davon {gleich} mit gleicher Darstellung.")));
                 ui.label(txt(format!("Ohne eindeutiges Gegenstück bleiben links {} und rechts {} Öffnungen.",r.links.len(),r.rechts.len())));
                 ui.label(txt("Nur horizontale Lage im ausgewählten Geschosspaar. Beide Seiten müssen genau einen Kandidaten haben. Keine Maßkontrolle."));
+                ui.label(txt("Δ UK und Sturz jeweils ab unversetzter Geschosshöhe, rechts minus links. Weitere Werte beim Überfahren."));
                 let mut auswahl=None;
                 ScrollArea::vertical().max_height((ui.ctx().screen_rect().height()-425.).clamp(86.,296.)).show(ui,|ui|{
                     for q in &r.paare{
                         let l=&q.links;let r=&q.rechts;
-                        let text=format!("{} {}   ↔   {} {}    ·    {:.2} m    ·    Breite {:+.2} m",l.art,l.id,r.art,r.id,q.horizontal_m,q.breitenunterschied_m);
-                        if ui.selectable_label(false,text).on_hover_text("Beide markieren · Abstand der Mitten und Breite rechts minus links").clicked(){
+                        let wert=|v:Option<f64>|v.map_or("offen".to_owned(),|h|format!("{h:+.2} m"));
+                        let text=format!("{} {} ↔ {} {} · {:.2} m · Δ UK {}",l.art,l.id,r.art,r.id,q.horizontal_m,wert(q.unterkante_ab_hauptebene_delta_m));
+                        let info=format!("{}\nLinks · {} · {}\n{}\nRechts · {} · {}\n{}\nAbstand der Mitten und Breite rechts minus links. Klick markiert beide.",q.befund,l.staffel,l.darstellung,l.beleg,r.staffel,r.darstellung,r.beleg);
+                        let info=format!("Δ Versatz {:+.3} m · Δ Unterkante {} · Δ Sturz {} · Δ Breite {:+.3} m\n{info}",q.versatzunterschied_m,wert(q.unterkante_ab_hauptebene_delta_m),wert(q.sturz_ab_hauptebene_delta_m),q.breitenunterschied_m);
+                        let info=if !l.weiter_in.is_empty()||!r.weiter_in.is_empty(){
+                            format!("Unterkante ab nächster Hauptebene · {} ↔ {} · Δ {}\n{info}",wert(l.unterkante_ab_naechster_hauptebene_m),wert(r.unterkante_ab_naechster_hauptebene_m),wert(q.unterkante_ab_naechster_hauptebene_delta_m))
+                        }else{info};
+                        let farbe=if l.art!=r.art || l.art=="Öffnung"{WARNUNG}else{INK};
+                        if ui.selectable_label(false,txt(text).color(farbe)).on_hover_text(info).clicked(){
                             auswahl=Some((Some(l),Some(r)));
                         }
                     }

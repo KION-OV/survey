@@ -4,20 +4,26 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
 pub(crate) mod abgleich;
+pub(crate) mod alternative;
+pub(crate) mod anbau;
 pub mod astra;
 pub mod ausbau;
 pub mod bericht;
 pub mod bildbezug;
+pub(crate) mod durchgang;
 pub mod einpassung;
+pub(crate) mod fuge;
 pub mod koerper;
 pub mod konturen;
 pub mod lage;
 pub mod planexport;
 pub(crate) mod raum;
+pub mod staffel;
 #[cfg(test)]
 mod tests;
 mod werkzeuge;
 pub mod zeichnung;
+pub(crate) mod zuordnung;
 pub use koerper::*;
 
 pub type Punkt = [f64; 2];
@@ -49,8 +55,15 @@ pub struct Oeffnung {
     pub breite: f64,
     pub bruestung: Option<f64>,
     pub hoehe: Option<f64>,
+    /// Für Zugänge auf Zwischenpodesten. Eine Kennung, eine durchgehende
+    /// Laibung und die ausdrücklich gewählte Wand direkt darüber.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub weiter_in: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub anschlag: Option<Anschlag>,
+    /// Nur für die neue PLAN-Zeichnung. Das Aufmaß bleibt ein Tor.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub plan_als_tuer: bool,
     pub quelle: String,
     pub offen: Vec<String>,
 }
@@ -66,6 +79,8 @@ pub struct Anschlag {
 #[serde(default, deny_unknown_fields)]
 pub struct Wand {
     pub id: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub staffel: String,
     pub ebene: usize,
     pub a: Punkt,
     pub b: Punkt,
@@ -120,6 +135,16 @@ pub struct Modell {
     pub einheit: String,
     pub herkunft: String,
     pub ebenen: Vec<Ebene>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub staffeln: Vec<staffel::Stufe>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub wandfugen: Vec<fuge::Fuge>,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub hauptteil: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub zuordnungen: Vec<zuordnung::Nachweis>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub alternativen: Vec<alternative::Alternative>,
     pub waende: Vec<Wand>,
     pub hinweise: Vec<String>,
     pub quellen: Vec<String>,
@@ -259,6 +284,8 @@ impl Modell {
                 .waende
                 .iter()
                 .any(|w| w.id == id || w.oeffnungen.iter().any(|o| o.id == id))
+                && !self.zuordnungen.iter().any(|v| v.vorher.id == id)
+                && !self.reserviert(&id)
             {
                 return id;
             }
@@ -266,6 +293,11 @@ impl Modell {
         }
     }
     pub fn pruefen(&self) -> Result<(), String> {
+        if self.hauptteil.chars().count() > 80 || self.hauptteil.chars().any(|c| c.is_control()) {
+            return Err(
+                "Für den Bezugsteil eine kurze Bezeichnung auf einer Zeile eingeben.".into(),
+            );
+        }
         let pos = |n: f64| n.is_finite() && n.abs() <= 100000.;
         let dim = |n: f64| pos(n) && n > 0.;
         let mut ids = BTreeSet::new();
@@ -306,7 +338,8 @@ impl Modell {
             for (j, o) in w.oeffnungen.iter().enumerate() {
                 if o.id.trim().is_empty()
                     || !ids.insert(&o.id)
-                    || !matches!(o.art.as_str(), "Tür" | "Fenster" | "Öffnung")
+                    || !matches!(o.art.as_str(), "Tür" | "Fenster" | "Tor" | "Öffnung")
+                    || o.art != "Tor" && o.plan_als_tuer
                     || o.art != "Tür" && o.anschlag.is_some()
                     || !dim(o.breite)
                     || !pos(o.ab)
@@ -314,10 +347,11 @@ impl Modell {
                     || o.ab + o.breite > w.laenge() + 1e-6
                     || !o.hoehe.is_none_or(dim)
                     || !o.bruestung.is_none_or(|v| pos(v) && v >= 0.)
-                    || o.bruestung
-                        .zip(o.hoehe)
-                        .zip(w.hoehe.or(self.ebenen[w.ebene].hoehe))
-                        .is_some_and(|((z, h), max)| z + h > max + 1e-6)
+                    || o.weiter_in.is_empty()
+                        && o.bruestung
+                            .zip(o.hoehe)
+                            .zip(w.hoehe.or(self.ebenen[w.ebene].hoehe))
+                            .is_some_and(|((z, h), max)| z + h > max + 1e-6)
                 {
                     return Err(format!("{} · Öffnungsmaße und Wandgrenzen prüfen.", o.id));
                 }
@@ -337,6 +371,16 @@ impl Modell {
                     }
                 }
             }
+        }
+        if self.zuordnungen.len() > 20000
+            || self.zuordnungen.iter().any(|v| {
+                v.beleg.trim().is_empty()
+                    || v.vorher.id.trim().is_empty()
+                    || v.nachher.trim().is_empty()
+                    || v.zusammengefasst && ids.contains(&v.vorher.id)
+            })
+        {
+            return Err("Historie der Öffnungszuordnung prüfen. Eine zusammengefasste Kennung ist für den Nachweis reserviert.".into());
         }
         if self.quellen.len() > 2048 || self.quellen.iter().any(|q| q.len() > 8192) {
             return Err("Zu viele Quellen oder zu langer Herkunftstext.".into());
@@ -359,7 +403,11 @@ impl Modell {
         if let Some(l) = &self.lage {
             l.pruefen(self)?;
         }
-        self.koerper_pruefen()
+        self.koerper_pruefen()?;
+        self.fortsetzungen()?;
+        self.staffeln_pruefen()?;
+        self.fugen_pruefen()?;
+        self.alternativen_pruefen()
     }
 }
 impl Modell {
@@ -386,6 +434,14 @@ impl Modell {
                 xy(p);
             }
         }
+        for s in &mut self.staffeln {
+            z(&mut s.versatz);
+            for p in &mut s.platten {
+                for k in p.weg.iter_mut().chain(&mut p.anbau) {
+                    xy(k)
+                }
+            }
+        }
         for w in &mut self.waende {
             xy(&mut w.a);
             xy(&mut w.b);
@@ -397,6 +453,14 @@ impl Modell {
                 z(&mut o.bruestung);
                 z(&mut o.hoehe);
             }
+        }
+        for p in self.alternativen.iter_mut().flat_map(|a| &mut a.objekte) {
+            xy(&mut p.a);
+            xy(&mut p.b);
+            p.oeffnung.ab *= f;
+            p.oeffnung.breite *= f;
+            z(&mut p.oeffnung.bruestung);
+            z(&mut p.oeffnung.hoehe);
         }
         for e in &mut self.ebenen {
             if let Some(a) = &mut e.aufbau {
@@ -458,11 +522,34 @@ impl Modell {
         ));
         self.einheit = "m".into();
     }
+    /// Mehrere Bildfolgen desselben Videos sind eine Quelle. Alteinträge
+    /// ohne vollständigen Prüfsummenbezug zählen weiterhin einzeln.
+    pub fn quellzahl(&self) -> usize {
+        let mut gesehen = BTreeSet::new();
+        self.quellen
+            .iter()
+            .filter(|q| {
+                let Some((_, rest)) = q.rsplit_once(" · SHA256 ") else {
+                    return true;
+                };
+                let sha = rest.split_once(" · ").map_or(rest, |(s, _)| s);
+                sha.len() != 64
+                    || !sha.bytes().all(|b| b.is_ascii_hexdigit())
+                    || gesehen.insert(sha.to_ascii_lowercase())
+            })
+            .count()
+    }
     pub fn uebersicht(&self) -> serde_json::Value {
         let mut ohne_hoehe = 0;
         let mut ohne_dicke = 0;
         let mut offen = 0;
+        let mut arten = std::collections::BTreeMap::new();
+        let mut als_tuer = 0usize;
         for w in &self.waende {
+            for o in &w.oeffnungen {
+                *arten.entry(o.art.as_str()).or_insert(0usize) += 1;
+                als_tuer += usize::from(o.plan_als_tuer);
+            }
             ohne_hoehe += usize::from(w.hoehe.or(self.ebenen[w.ebene].hoehe).is_none());
             ohne_dicke += usize::from(w.dicke.is_none());
             offen += w
@@ -474,6 +561,9 @@ impl Modell {
         serde_json::json!({"projekt":self.name,"adresse":self.adresse,"ort":self.ort.as_ref().and_then(|o|o["treffer"].as_object()),"einheit":self.einheit,"lauf":self.lauf,"geschosse":self.ebenen.len(),"waende":self.waende.len(),
             "astra":self.protokoll.len(),"details":self.ausbau.as_ref().map_or(0,|a|a.details.len()),
             "oeffnungen":self.waende.iter().map(|w|w.oeffnungen.len()).sum::<usize>(),
-            "ohneWandhoehe":ohne_hoehe,"ohneDicke":ohne_dicke,"ohneOeffnungshoehen":offen,"quellen":self.quellen.len(),"raeume":self.raeume.len(),"daecher":self.daecher.len(),"freigabe":false})
+            "zurueckgestellt":self.alternativen.iter().map(|a|a.objekte.len()).sum::<usize>(),
+            "geschossuebergreifend":self.waende.iter().flat_map(|w|&w.oeffnungen).filter(|o|!o.weiter_in.is_empty()).count(),"wandfugen":self.wandfugen.len(),
+            "oeffnungsarten":arten,"toreInPlanAlsTuer":als_tuer,"quellen":self.quellzahl(),"bildanzahl":bildbezug::bildfolge(&self.quellen).len(),
+            "ohneWandhoehe":ohne_hoehe,"ohneDicke":ohne_dicke,"ohneOeffnungshoehen":offen,"raeume":self.raeume.len(),"daecher":self.daecher.len(),"freigabe":false})
     }
 }

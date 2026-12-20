@@ -120,6 +120,11 @@ impl Karte {
             return;
         }
         let current = self.entwurf.as_ref().map_or("", |v| &v.id);
+        let anbau = |id: &str| {
+            m.staffeln
+                .iter()
+                .any(|s| !s.gebaeude.is_empty() && s.gebaeude == id)
+        };
         let mut auswahl = None;
         let mut uebernahme = None;
         ui.horizontal_wrapped(|ui| {
@@ -133,6 +138,7 @@ impl Karte {
                 .show_ui(ui, |ui| {
                     for (i, p) in obj.iter().enumerate() {
                         if let Some(id) = p["id"].as_str() {
+                            if anbau(id){ui.label(txt(format!("{} · Anbau · {id}",i+1)).color(TEAL));continue;}
                             if ui
                                 .selectable_label(
                                     current == id,
@@ -220,6 +226,34 @@ impl Karte {
                         }else{
                             format!("Für den Formvergleich ist der Medianversatz {:+.2} m abgezogen. Keine Höhenmessung. Punkt für Einzelwerte berühren.",d.versatz_m)
                         }));
+                        if d.umrisse.len() > 1 {
+                            ui.collapsing("Vergleich je Umriss", |ui| {
+                                for u in &d.umrisse {
+                                    let name = m
+                                        .staffeln
+                                        .iter()
+                                        .find(|s| s.gebaeude == u.id)
+                                        .map_or("Hauptumriss", |s| s.name.as_str());
+                                    ui.label(bold(
+                                        format!(
+                                            "{name} · {} von {} Punkten",
+                                            u.anzahl, u.vorhanden
+                                        ),
+                                        13.,
+                                    ));
+                                    if let (Some(r), Some(h)) = (u.rms_m, u.max_abs_m) {
+                                        ui.label(txt(format!(
+                                            "Gemeinsamer Bezug · RMS {r:.3} m · max. {h:.3} m"
+                                        )));
+                                    } else {
+                                        ui.label(
+                                            txt("Keine gültigen Dachpunkte für diesen Umriss.")
+                                                .color(WARNUNG),
+                                        );
+                                    }
+                                }
+                            });
+                        }
                         if !d.flaechen.is_empty() {
                             ui.collapsing("Neigung der einzelnen Dachflächen",|ui|{
                                 ui.label(txt("Robuste Ebenenanpassung an die Oberflächenzellen. Rund ein Fünftel bleibt zur Kontrolle außen vor. Keine automatische Maßänderung."));
@@ -286,10 +320,12 @@ impl Karte {
             }
         }
         let mut bounds = Rect::NOTHING;
-        for g in obj
-            .iter()
-            .filter(|o| self.umfeld || aktiv.is_none() || aktiv.is_some_and(|v| v["id"] == o["id"]))
-        {
+        for g in obj.iter().filter(|o| {
+            self.umfeld
+                || aktiv.is_none()
+                || aktiv.is_some_and(|v| v["id"] == o["id"])
+                || o["id"].as_str().is_some_and(anbau)
+        }) {
             for [x, y] in umriss(g) {
                 bounds.extend_with(pos2(x as f32, y as f32));
             }
@@ -313,7 +349,7 @@ impl Karte {
         let mut ziel = None;
         for (i, g) in obj.iter().enumerate() {
             let Some(id) = g["id"].as_str() else { continue };
-            let aktiv = self.entwurf.as_ref().is_some_and(|l| l.id == id);
+            let aktiv = self.entwurf.as_ref().is_some_and(|l| l.id == id) || anbau(id);
             let pts: Vec<_> = umriss(g).into_iter().map(at).collect();
             if pts.len() < 3 {
                 continue;
@@ -431,9 +467,30 @@ impl Karte {
                 }
             }
         }
+        let adresspunkte = ort["weitere_adresspunkte"].as_array().into_iter().flatten();
+        for q in adresspunkte {
+            let (Some(x), Some(y), Some(n)) = (
+                q["xy"][0].as_f64(),
+                q["xy"][1].as_f64(),
+                q["nummer"].as_str(),
+            ) else {
+                continue;
+            };
+            let pos = at([x, y]);
+            p.circle_filled(pos, 5.5, WHITE);
+            p.circle_stroke(pos, 4., Stroke::new(1.8f32, NAVY));
+            if self.teil.is_none() && !self.dach {
+                p.text(pos + vec2(7., -4.), Align2::LEFT_BOTTOM, n, sem(12.), NAVY);
+            }
+        }
         let a = at([0., 0.]);
         p.circle_filled(a, 7., WHITE);
         p.circle_filled(a, 4.8, RED);
+        if self.teil.is_none() && !self.dach {
+            if let Some(n) = adresse["nummer"].as_str() {
+                p.text(a + vec2(8., -5.), Align2::LEFT_BOTTOM, n, sem(13.), RED);
+            }
+        }
         p.text(
             r.right_top() + vec2(-20., 12.),
             Align2::CENTER_TOP,

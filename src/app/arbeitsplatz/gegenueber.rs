@@ -12,10 +12,58 @@ pub(super) struct Vergleich {
     gekoppelt: bool,
     rahmen: Option<[Huelle; 2]>,
     massstab: bool,
+    bezug_z: Option<[usize; 2]>,
     letzte: bool,
     nuancen: bool,
     auswahl: oeffnungen::Auswahl,
 }
+/// Für den direkten Bildvergleich dient die Ebene, von der aus die
+/// Höhenstaffel in beiden Projekten gerechnet wurde. Das ist keine
+/// Koordinatentransformation und ändert weder Bezug noch Modellkoten.
+fn bezugsebene(m: &Modell) -> Option<usize> {
+    let s = m.staffeln.first()?.bezug?;
+    if m.staffeln.iter().any(|f| f.bezug != Some(s)) {
+        return None;
+    }
+    let i = s[0];
+    m.ebenen.get(i)?.z?;
+    m.waende
+        .iter()
+        .any(|w| w.ebene == i && w.staffel.is_empty())
+        .then_some(i)
+}
+fn gemeinsam(a: &Modell, b: &Modell) -> Option<[usize; 2]> {
+    let (i, j) = (bezugsebene(a)?, bezugsebene(b)?);
+    let links = &a.ebenen[i];
+    let rechts = &b.ebenen[j];
+    (links.name.trim() == rechts.name.trim()).then_some([i, j])
+}
+fn waehlen(ui: &mut Ui, a: &Modell, b: &Modell, stand: &mut Option<[usize; 2]>) {
+    ui.menu_button("Bezugshöhe",|ui|{
+        ui.set_width(268.);
+        if ui.selectable_label(stand.is_none(),"Jeweiliger Modellnullpunkt").clicked(){*stand=None;}
+        if let Some(v)=gemeinsam(a,b){
+            if ui.selectable_label(*stand==Some(v),format!("{} · Basis der Staffel",a.ebenen[v[0]].name)).clicked(){*stand=Some(v);}
+        }
+        ui.separator();
+        let erste=|m:&Modell|m.ebenen.iter().position(|e|e.z.is_some());
+        let Some((i,j))=erste(a).zip(erste(b))else{return;};
+        let mut paar=stand.unwrap_or([i,j]);
+        for (ix,m) in [a,b].into_iter().enumerate(){
+            ui.label(txt(if ix==0{"Links ausrichten an"}else{"Rechts ausrichten an"}));
+            ComboBox::from_id_salt(("bezugZ",ix)).width(ui.available_width()-12.)
+                .selected_text(&m.ebenen[paar[ix]].name).show_ui(ui,|ui|{
+                    for(k,e) in m.ebenen.iter().enumerate(){
+                        if let Some(z)=e.z{
+                            if ui.selectable_value(&mut paar[ix],k,format!("{} · {z:+.3} m",e.name)).clicked(){*stand=Some(paar);}
+                        }
+                    }
+                });
+        }
+        ui.label(txt("Nur die Ansichten werden ausgerichtet. Die Zahlen bleiben die Koten der jeweiligen Zeichnung. Prüfe, ob die Ebenen einander entsprechen."));
+    });
+}
+
 fn huellen(a: &Modell, b: &Modell) -> Option<[Huelle; 2]> {
     bezug(a, b)?;
     let (_, _, p, _) = lage(a)?;
@@ -28,14 +76,11 @@ fn huellen(a: &Modell, b: &Modell) -> Option<[Huelle; 2]> {
 fn titel(ui: &mut Ui, m: &Modell) {
     ui.add(Label::new(bold(&m.name, 14.5).color(TEAL)).truncate())
         .on_hover_text(&m.name);
+    let zahl = m.quellzahl();
     let quelle = format!(
         "{} {} · {} Bilder",
-        m.quellen.len(),
-        if m.quellen.len() == 1 {
-            "Quelle"
-        } else {
-            "Quellen"
-        },
+        zahl,
+        if zahl == 1 { "Quelle" } else { "Quellen" },
         bildfolge(&m.quellen).len()
     );
     let t = format!(
@@ -88,9 +133,23 @@ fn wahl(m: &Modell, b: &Blatt) -> String {
                 e.name,
                 w.id,
                 f(Some(w.laenge())),
-                f(w.hoehe.or(e.hoehe)),
+                f(m.wandhoehe(w)),
                 f(w.dicke)
             );
+        }
+        if let Some(z) = m.wandfuss(w) {
+            s.push_str(&format!(" · Fuß {z:+.3} {}", m.einheit));
+            if let Some(o) = b.loch.and_then(|k| w.oeffnungen.get(k)) {
+                if let Some(h) = o.bruestung {
+                    s.push_str(&format!(" · UK {:+.3}", z + h));
+                    if let Some(v) = o.hoehe {
+                        s.push_str(&format!(" · Sturz {:+.3}", z + h + v));
+                    }
+                }
+            }
+            if !w.staffel.is_empty() {
+                s.push_str(&format!(" · {}", w.staffel));
+            }
         }
     } else if let Some(d) = b.detail.and_then(|j| m.ausbau.as_ref()?.details.get(j)) {
         s = format!("Darstellung · {}", d.name);
@@ -109,15 +168,21 @@ fn pin(m: &Modell, b: &Blatt) -> Option<(Punkt, bool)> {
     Some(([p[0] + x, p[1] + y], b.loch.is_some()))
 }
 impl Vergleich {
-    pub(super) fn new(m: &Modell, rechts: Modell) -> Self {
-        let links = neu(m);
+    pub(super) fn new(m: &Modell, rechts: Modell, aufriss: bool) -> Self {
+        let mut links = neu(m);
         let mut blick = neu(&rechts);
+        if aufriss {
+            links.ansicht(Sicht::Hoehen);
+            blick.ansicht(Sicht::Hoehen);
+        }
         let w = bezug(m, &rechts);
         if let Some(w) = w {
             uebertrage(&links, &mut blick, w);
         }
         let rahmen = huellen(m, &rechts);
+        let bezug_z = gemeinsam(m, &rechts);
         Self {
+            bezug_z,
             rahmen,
             massstab: w.is_some(),
             rechts,
@@ -134,7 +199,7 @@ impl Vergleich {
         let winkel = bezug(m, rechts);
         let mut zu = false;
         ui.horizontal_wrapped(|ui| {
-            ui.label(bold("3D-Vergleich", 16.));
+            ui.label(bold("Vergleich", 16.));
             if ui
                 .button("Schließen")
                 .on_hover_text("Zum bearbeitbaren Projekt links zurückkehren · Esc")
@@ -150,7 +215,21 @@ impl Vergleich {
             }
             if self.rahmen.is_some(){
                 ui.add_enabled(self.gekoppelt,Checkbox::new(&mut self.massstab,"Gleicher Maßstab"))
-                    .on_hover_text("Gemeinsamer Bezug in der Karte. Die Höhe beginnt bei jedem Modell an seinem eigenen Nullpunkt.");
+                    .on_hover_text("Gemeinsamer Bezug in der Karte. Im Aufriss kann eine Bezugshöhe gewählt werden.");
+            }
+            let aufriss=self.links.sicht==Sicht::Hoehen;
+            if ui.selectable_label(aufriss,"Höhen").on_hover_text("Beide Fassaden frontal mit Fußbodenhöhen vergleichen").clicked(){
+                let ansicht=if aufriss{Sicht::Raum}else{Sicht::Hoehen};
+                self.links.ansicht(ansicht);
+                self.blick.ansicht(ansicht);
+                self.letzte=false;
+            }
+            if aufriss && ui.button("Gegenseite").clicked(){
+                self.links.drehung+=std::f32::consts::PI;
+                self.blick.drehung+=std::f32::consts::PI;
+            }
+            if aufriss && self.gekoppelt && self.massstab && self.rahmen.is_some(){
+                waehlen(ui,m,rechts,&mut self.bezug_z);
             }
             if ui.button("Einpassen").clicked() {
                 self.links.fit();
@@ -161,11 +240,11 @@ impl Vergleich {
                 self.blick = neu(rechts);
                 self.gekoppelt = false;
             }
-            ui.menu_button("Darstellung", |ui| {
+            if !aufriss{ui.menu_button("Darstellung", |ui| {
                 self.links.raumoptionen(ui);
                 self.blick.ansicht_kopieren(&self.links);
                 self.letzte = false;
-            });
+            });}
             ui.checkbox(&mut self.nuancen, "Auswahl anzeigen");
             if winkel.is_some() && self.auswahl.menue(ui,m,rechts,&mut self.links,&mut self.blick){
                 self.nuancen=true;
@@ -186,10 +265,30 @@ impl Vergleich {
             _ => "Kein gemeinsamer bestätigter Kartenbezug · getrennte Modellkoordinaten",
         }
         .to_owned();
+        let mut bezug = [0_f32; 2];
+        if self.gekoppelt
+            && self.massstab
+            && self.links.sicht == Sicht::Hoehen
+            && self.rahmen.is_some()
+        {
+            if let Some([i, j]) = self.bezug_z {
+                if let Some((z, u)) = m.ebenen[i].z.zip(rechts.ebenen[j].z) {
+                    bezug = [z as f32, u as f32];
+                    info = format!(
+                        "Ausrichtung · {} {z:+.3} m ↔ {} {u:+.3} m · Modellkoten unverändert",
+                        m.ebenen[i].name, rechts.ebenen[j].name
+                    );
+                }
+            }
+        }
         if winkel.is_some() {
             if let (Some((a, q)), Some((b, t))) = (pin(m, &self.links), pin(rechts, &self.blick)) {
                 if q == t {
-                    info=format!("Gewählte {} · horizontaler Abstand ihrer Mittelpunkte {:.2} m · Zuordnung von Hand, kein Messbeleg",if q{"Öffnungen"}else{"Wände"},dist(a,b));
+                    info = format!(
+                        "Gewählte {} · Abstand im Grundriss {:.2} m · {info}",
+                        if q { "Öffnungen" } else { "Wände" },
+                        dist(a, b)
+                    );
                 }
             }
         }
@@ -213,7 +312,7 @@ impl Vergleich {
         self.blick.rahmen = None;
         if self.gekoppelt && self.massstab {
             if let Some(rahmen) = &self.rahmen {
-                Huelle::abgleichen(rahmen, &mut self.links, &mut self.blick);
+                Huelle::abgleichen(rahmen, &mut self.links, &mut self.blick, bezug);
             }
         }
         ui.columns(2, |cols| {
@@ -238,7 +337,7 @@ impl Vergleich {
                         .truncate(),
                     )
                     .on_hover_text(text);
-                    if b.modusschalter().0 {
+                    if b.modusschalter().0 && b.sicht != Sicht::Hoehen {
                         ComboBox::from_id_salt("geschoss")
                             .selected_text(
                                 m.ebenen

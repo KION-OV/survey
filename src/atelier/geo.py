@@ -80,12 +80,14 @@ def lookup(address):
     fields='UUID,MUNI_DE,MUNI_IT,STRT_DE,STRT_IT,HOUSENUMBER,GEOMETRY'
     feats=wfs('gvcc-Address:Addresses',CQL_FILTER=cql,propertyName=fields)
     real=[]
+    neben=[]
     skip={'via','della','del','delle','di','dei','strada','straße','piazza','da','viale','vicolo'}
     def road(t):
         return ''.join(sorted(norm(i) for i in re.findall(r'[^\W_]+',str(t)) if i.casefold() not in skip))
     for f in feats:
         p=f['properties']
-        if number(p['HOUSENUMBER'])!=n or norm(town) not in [norm(p['MUNI_DE']),norm(p['MUNI_IT'])]:
+        nr=number(p['HOUSENUMBER'])
+        if not nr or nr[0]!=n[0] or norm(town) not in [norm(p['MUNI_DE']),norm(p['MUNI_IT'])]:
             continue
         if not any(norm(street)==norm(t) or (road(t) and road(t)==road(street))
                    for t in (p['STRT_IT'],p['STRT_DE'])):
@@ -96,13 +98,34 @@ def lookup(address):
         if not coords or not isinstance(coords[0],(int,float)): continue
         x,y=coords[:2]
         if not (500000<x<800000 and 5e6<y<5.4e6):continue
-        real.append(dict(id=f.get('id'),uid=p['UUID'],ost=round(x,3),nord=round(y,3),
+        (real if nr==n else neben).append(dict(id=f.get('id'),uid=p['UUID'],ost=round(x,3),nord=round(y,3),
                          strasse=p['STRT_IT'],gemeinde=p['MUNI_IT'],nummer=p['HOUSENUMBER']))
     if len(real)!=1:
         if feats:
             WARN.append('Gefundene Namensvarianten: '+', '.join(sorted(set(str(a['properties'].get('STRT_IT')) for a in feats)))[:130])
         raise ValueError(f'{len(real)} eindeutige Hausnummern. Keine Lage angenommen.')
-    return real[0]
+    return real[0],neben
+
+def zugaenge(p,neben,geos):
+    """Gleiche Straße und Stammnummer. Die Ergänzung bleibt ein eigener Punkt."""
+    out=[]
+    for q in neben:
+        x,y=lf((q['ost'],q['nord']),p['ost'],p['nord'])
+        if math.hypot(x,y)>75: continue
+        kandidaten=[]
+        for g in geos:
+            innen=False
+            mind=float('inf')
+            for ring in [g['kontur']]+g['loecher']:
+                r=[[u-x,v-y] for u,v in ring]
+                for a,b in zip(r,r[1:]+r[:1]):
+                    mind=min(mind,distance(a,b))
+                    if (a[1]>0)!=(b[1]>0) and (a[0]*b[1]-b[0]*a[1])/(b[1]-a[1])>0:
+                        innen=not innen
+            if innen or mind<5:
+                kandidaten.append(dict(id=g['id'],im_umriss=innen,rand_m=round(mind,2)))
+        out.append(dict(id=q['id'],uid=q['uid'],nummer=q['nummer'],xy=[x,y],kandidaten=kandidaten))
+    return sorted(out,key=lambda a:(str(a['nummer']),str(a['id'])))[:40]
 def lf(p,x,y):
     return [round(p[0]-x,2),round(y-p[1],2)]
 def polyarea(r):
@@ -337,7 +360,7 @@ def relief(x,y,a,dem,step):
     return dict(ost_m=round(float(a[1][u[0]]-x),3),sued_m=round(float(y-a[2][v[0]]),3),
                 schritt_m=round(sprung*step,3),basis_m=basis,dgm_cm=rows(dem),dom_cm=rows(a[0]),
                 bezug='Zellmitten ab Hausnummer, X Ost, Y Süd. Zentimeterdifferenz zu basis_m, null bei Fehlstelle. Nur zur räumlichen Kontrolle.')
-def terrain(x,y,objects):
+def terrain(x,y,objects,addresses):
     import numpy as np
     import cv2
     cv2.setNumThreads(1)
@@ -356,7 +379,13 @@ def terrain(x,y,objects):
             valid=(rel>-1)&(rel<120)&np.isfinite(rel)&(a[0]>100)
             if valid.mean()<0.1: continue
             budget=190000
-            for obj in objects[:8]:
+            # Weitere Eingänge können auf einem eigenen Umriss desselben
+            # Baukörpers liegen. Aus demselben Ausschnitt lesen und die
+            # ursprüngliche Reihenfolge der Kartenobjekte beibehalten.
+            anschluss={k['id'] for p in addresses for k in p['kandidaten'] if k['im_umriss']}
+            def wichtig(obj):
+                return obj['distanz_m']<8 or obj['eingang_im_umriss'] or obj['id'] in anschluss
+            for obj in sorted(objects,key=lambda obj:not wichtig(obj))[:12]:
                 img=np.zeros(valid.shape,np.uint8)
                 for k,r in enumerate([obj['kontur']]+obj['loecher']):
                     pts=np.rint((np.array(r)+np.array([x-X[0,0],Y[0,0]-y]))/step).astype(np.int32)
@@ -369,7 +398,7 @@ def terrain(x,y,objects):
                                  'dgm_median':round(float(np.median(dem[q])),2),
                                  'dom_median':round(float(np.median(a[0][q])),2),
                                  'differenz_p10_p50_p90':[round(float(t),2) for t in np.percentile(rel[q],[10,50,90])]}
-                if obj['distanz_m']<8 or obj['eingang_im_umriss']:
+                if wichtig(obj):
                     # Grobraster für den Agenten. Keine pauschale Gleichsetzung mit Gebäudehöhen.
                     mid=[]
                     surface=[]
@@ -413,14 +442,15 @@ def terrain(x,y,objects):
             WARN.append('Raster '+product+' · '+str(err)[:160])
     raise ValueError('Keine überlappenden aktuellen Höhenraster')
 def main(address):
-    p=task('Hausnummer',lookup,address)
+    p,neben=task('Hausnummer',lookup,address) or (None,[])
     data={'adresse':address,'treffer':p,'quellen':SOURCES,'offen':WARN,
           'bezug':'ETRS89 / UTM 32N (EPSG:25832). Lokale X nach Osten, Y nach Süden, Ursprung am amtlichen Hausnummernpunkt. Umrisse sind Zuordnungskandidaten.'}
     if p:
         x,y=p['ost'],p['nord']
         geos=task('Gebäude',outlines,x,y) or []
         data['gebaeude']=geos
-        data['hoehen']=task('Höhen',terrain,x,y,geos)
+        data['weitere_adresspunkte']=zugaenge(p,neben,geos)
+        data['hoehen']=task('Höhen',terrain,x,y,geos,data['weitere_adresspunkte'])
         data['osm']=task('OpenStreetMap · Overpass',osm,p)
         if not data['osm'] and p.get('wgs84'):
             data['osm']=task('OpenStreetMap · OpenFreeMap',ersatz,p)

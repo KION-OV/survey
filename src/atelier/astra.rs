@@ -12,7 +12,9 @@ use std::{
 };
 pub const MODEL: &str = "gpt-6.3-astra";
 pub const MAX_BILDER: usize = 48;
+mod auswahl;
 mod projektion;
+pub(crate) use auswahl::nummern as belegnummern;
 
 #[derive(Default, Serialize, Deserialize, Clone)]
 #[serde(default, deny_unknown_fields)]
@@ -26,6 +28,8 @@ pub struct Auftrag {
     pub bezug: String,
     pub verlauf: Vec<[String; 2]>,
     pub einzelbilder: usize,
+    pub belegnummern: Vec<usize>,
+    pub zwischenbilder: bool,
     pub von: f64,
     pub bis: Option<f64>,
     pub korrektur: Option<Value>,
@@ -306,6 +310,7 @@ fn dekodieren(datei: &Path) -> Result<image::DynamicImage, String> {
 fn bilder(
     t: &Temp,
     a: &Auftrag,
+    basis: &Modell,
     stop: &AtomicBool,
 ) -> Result<(Vec<PathBuf>, Vec<String>, Vec<String>), String> {
     let mut dateien = Vec::new();
@@ -323,9 +328,25 @@ fn bilder(
         }
         let name = p.file_name().unwrap_or_default().to_string_lossy();
         let mut zeiten = Vec::new();
-        if video(&src) {
+        let vorher = if video(&src) {
+            Some(hash(&src, stop)?)
+        } else {
+            None
+        };
+        if let Some(sha) = vorher.as_ref() {
             let mut cmd = befehl(&crate::pilot::python(), &t.0);
-            let args = json!({"name":src,"nr":i,"von":a.von,"bis":a.bis,"n":if a.einzelbilder==0{20}else{a.einzelbilder.clamp(1,MAX_BILDER)}});
+            let mut bekannt = vec![];
+            if a.zwischenbilder {
+                bekannt = bildbezug::bildfolge(&basis.quellen)
+                    .into_iter()
+                    .filter(|b| b.sha.eq_ignore_ascii_case(sha))
+                    .filter_map(|b| b.zeit?.strip_suffix(" s")?.parse::<f64>().ok())
+                    .collect::<Vec<_>>();
+                if bekannt.is_empty() {
+                    return Err(format!("{name} · Ergänzende Bilder brauchen die erste Bildfolge desselben Videos. Die Option für die erste Auswertung ausschalten."));
+                }
+            }
+            let args = json!({"name":src,"nr":i,"von":a.von,"bis":a.bis,"bekannt":bekannt,"n":if a.einzelbilder==0{20}else{a.einzelbilder.clamp(1,MAX_BILDER)}});
             cmd.args(["-X", "utf8", "-I", "-c", include_str!("video.py")]);
             let (ok, data, err) = ausfuehren(cmd, args.to_string().as_bytes(), stop, 480)?;
             if !ok {
@@ -343,6 +364,9 @@ fn bilder(
             let times: Vec<(usize, f64)> = serde_json::from_str(&data)
                 .map_err(|e| format!("Zeitpunkte der Einzelbilder fehlen. {e}"))?;
             if times.is_empty() {
+                if a.zwischenbilder {
+                    return Err("Keine zusätzlichen Bilder im gewählten Zeitabschnitt. Größeren Abschnitt wählen.".into());
+                }
                 return Err("Keine lesbaren Einzelbilder im gewählten Zeitabschnitt.".into());
             }
             for (k, zeit) in times {
@@ -380,6 +404,9 @@ fn bilder(
             },
             stop,
         )?;
+        if vorher.is_some_and(|s| s != sum) {
+            return Err(format!("{name} · Video während der Bildauswahl verändert."));
+        }
         quellen.push(format!(
             "{name} · SHA256 {sum}{}",
             if zeiten.is_empty() {
@@ -396,7 +423,7 @@ Bei einer Frage oder fehlender eindeutiger Zuordnung: {"antwort":"Kurze konkrete
 Bei Korrekturen vorzugsweise nur {"antwort":"Was ändert sich?","waende":[vollständige geänderte oder neue Wandobjekte mit ID und ALLEN verbleibenden Öffnungen],"entfernen":["Id ausdrücklich zu löschender Wand"]}. Weitere Daten unverändert. Alternativ ein vollständiges "modell". Bei bestehenden Bauteilen IDs, Geschoss, Belege und nicht beauftragte Geometrie bewahren. Fixiertes bleibt unverändert. Eine ausdrückliche Korrektur eines Vorschlags bezieht sich auf seine letzte Fassung.
 Für Türen kannst du bei erkennbarem Türbogen "anschlag":{"band_b":false,"umgekehrt":false} ergänzen. band_b ist wahr für das Band an der zweiten Laibung entlang der Wandachse. Der normale Türflügel zeigt vom Band aus in Richtung [-dy,dx], mit (dx,dy) vom Band zur anderen Laibung. umgekehrt spiegelt den Flügel. Bei fehlendem Beleg kein Anschlag. Bestehende Anschläge erhalten.
 Modellschema, optionale Felder dürfen fehlen:
-{"name":"...","einheit":"m" oder "relativ","ebenen":[{"name":"...","z":Zahl oder null,"hoehe":lichte Höhe oder null,"kontur":[[x,y],...],"quelle":"..."}],"waende":[{"id":"W1","ebene":0,"a":[x,y],"b":[x,y],"dicke":Zahl oder null,"hoehe":Zahl oder null,"quelle":"Bildkennungen und Beleg","offen":["..."],"oeffnungen":[{"id":"F1","art":"Fenster" oder "Tür" oder "Öffnung","ab":Zahl,"breite":Zahl,"bruestung":Zahl oder null,"hoehe":Zahl oder null,"quelle":"...","offen":["..."]}]}],"raeume":[{"name":"...","mitte":[x,y],"ebene":0,"flaeche":Zahl oder null,"quelle":"..."}],"daecher":[{"art":"Walm" oder "Sattel X" oder "Sattel Y" oder "Flach","a":[xmin,ymin],"b":[xmax,ymax],"traufe":absolute Z an äußerster Traufe inkl Überstand,"prozent":Zahl,"dicke":Zahl oder null,"quelle":"..."}],"flaechen":[{"name":"Balkon","ebene":0,"z":absolute Z,"kontur":[[x,y],...],"dicke":Zahl oder null,"quelle":"..."}],"hinweise":["..."]}.
+{"name":"...","einheit":"m" oder "relativ","ebenen":[{"name":"...","z":Zahl oder null,"hoehe":lichte Höhe oder null,"kontur":[[x,y],...],"quelle":"..."}],"waende":[{"id":"W1","ebene":0,"a":[x,y],"b":[x,y],"dicke":Zahl oder null,"hoehe":Zahl oder null,"quelle":"Bildkennungen und Beleg","offen":["..."],"oeffnungen":[{"id":"F1","art":"Fenster" oder "Tür" oder "Tor" oder "Öffnung","ab":Zahl,"breite":Zahl,"bruestung":Zahl oder null,"hoehe":Zahl oder null,"quelle":"...","offen":["..."]}]}],"raeume":[{"name":"...","mitte":[x,y],"ebene":0,"flaeche":Zahl oder null,"quelle":"..."}],"daecher":[{"art":"Walm" oder "Sattel X" oder "Sattel Y" oder "Flach","a":[xmin,ymin],"b":[xmax,ymax],"traufe":absolute Z an äußerster Traufe inkl Überstand,"prozent":Zahl,"dicke":Zahl oder null,"quelle":"..."}],"flaechen":[{"name":"Balkon","ebene":0,"z":absolute Z,"kontur":[[x,y],...],"dicke":Zahl oder null,"quelle":"..."}],"hinweise":["..."]}.
 Reine Zahlen mit Dezimalpunkt. Grundrisskoordinaten X rechts, Y nach unten, Z nach oben. Ebenenindex ab 0, Ebenen von unten nach oben. Namen je Geschoss eindeutig. Keine letzte Wiederholung des ersten Polygonpunkts. Wand A und B sind Achsschnittpunkte, keine Außenkanten. Ecken schließen, Wände nicht doppeln. Öffnung ab = Abstand von A zur ersten Laibung entlang der Wandachse, positiv oder null. Ab + Breite <= Achslänge, keine Überlappungen, Brüstung + Höhe <= Wandhöhe. Fehlende Wandhöhe erbt die lichte Geschosshöhe. IDs aller Wände und Öffnungen projektweit einmalig. Löcher nicht als Wände zeichnen.
 Bei fotografierten Plänen Maßketten, Schnitt, Höhenkoten, lokale Maßtexte und Eigentumsgrenzen priorisieren, alle Blätter auf gemeinsamen Ursprung beziehen. Nur ausdrücklich ablesbare Raumflächen in m². Bei Aufnahmen verschiedene Ansichten geometrisch abgleichen, Wiederholungen und Verdeckungen erkennen, mehrere Bilder einer Ecke demselben Objekt zuordnen. Fehlender metrischer Bezug bedeutet zwingend "relativ" mit dokumentierter Normierung, z.B. eine geschosshohe Einheit. Nur sichtbare Geometrie oder klar als Annahme bezeichnete Ergänzungen. Kein geschätztes Maß als Messung darstellen. Unbelegte Wanddicken, unklare Maße offen lassen. Keine Materialaussage, Adresse ist kein Geodatenabruf. Unsichere Teile mit konkretem Prüfhinweis versehen. Quellen gemäß nummerierter Bildfolge angeben. Keine Freigabe."#;
 
@@ -419,6 +446,20 @@ pub fn anwenden(
     } else if delta {
         let mut neu = basis.clone();
         if let Some(v) = obj.get("umbau") {
+            if (v.get("oeffnungsarten").is_some()
+                || v.get("staffeln").is_some()
+                || v.get("anbau").is_some()
+                || v.get("wandfugen").is_some()
+                || v.get("zurueckstellen").is_some()
+                || v.get("oeffnungen_neu").is_some()
+                || v.get("gruppen_neu").is_some()
+                || v.get("umsetzen").is_some())
+                && (obj.get("waende").is_some() || obj.get("entfernen").is_some())
+            {
+                return Err(
+                    "Öffnungsart, Höhenstaffel oder Anbau getrennt von einem Wandersatz vorschlagen.".into(),
+                );
+            }
             super::werkzeuge::umbau(&mut neu, v)?;
         }
         let weg: Vec<String> =
@@ -468,14 +509,65 @@ pub fn anwenden(
         }
     }
     if voll.is_some() {
+        if !neu.hauptteil.is_empty() && neu.hauptteil != basis.hauptteil {
+            return Err(
+                "Bezeichnung des Bezugsteils über umbau.hauptteil mit Begründung ändern.".into(),
+            );
+        }
+        neu.hauptteil = basis.hauptteil.clone();
+        if !neu.wandfugen.is_empty() && neu.wandfugen != basis.wandfugen {
+            return Err("Für Anschlüsse das Werkzeug umbau.wandfugen mit Beleg verwenden.".into());
+        }
+        neu.wandfugen = basis.wandfugen.clone();
+        if !neu.alternativen.is_empty() && neu.alternativen != basis.alternativen {
+            return Err(
+                "Alternative Zuordnungen nur über umbau.zurueckstellen mit Beleg vorschlagen."
+                    .into(),
+            );
+        }
+        neu.alternativen = basis.alternativen.clone();
+        if neu.zuordnungen != basis.zuordnungen && !neu.zuordnungen.is_empty() {
+            return Err("Die belegte Geschichte der Öffnungen kann nicht ersetzt werden.".into());
+        }
+        neu.zuordnungen = basis.zuordnungen.clone();
         neu.vorschlagskonturen();
     }
     if !basis.waende.is_empty() && neu.einheit != basis.einheit {
         return Err("Maßstab im Messwerkzeug mit einer belegten Strecke ändern.".into());
     }
     for w in basis.waende.iter().filter(|w| w.fixiert) {
-        if !neu.waende.contains(w) || basis.ebenen.get(w.ebene) != neu.ebenen.get(w.ebene) {
+        if !neu.waende.contains(w)
+            || basis.ebenen.get(w.ebene) != neu.ebenen.get(w.ebene)
+            || basis.wandfuss(w) != neu.wandfuss(w)
+        {
             return Err(format!("Die fixierte Wand {} muss erhalten bleiben.", w.id));
+        }
+    }
+    fn torzuordnung(m: &Modell) -> BTreeSet<(&str, &str)> {
+        m.waende
+            .iter()
+            .flat_map(|w| {
+                w.oeffnungen
+                    .iter()
+                    .filter(|o| o.plan_als_tuer)
+                    .map(move |o| (w.id.as_str(), o.id.as_str()))
+            })
+            .collect()
+    }
+    if torzuordnung(&neu) != torzuordnung(basis) {
+        return Err("Tore nur manuell in den Eigenschaften einer PLAN-Tür zuordnen oder die Zuordnung dort lösen.".into());
+    }
+    if obj["umbau"].get("staffeln").is_none() && obj["umbau"].get("anbau").is_none() {
+        if neu.staffeln != basis.staffeln
+            || basis.waende.iter().any(|w| {
+                !w.staffel.is_empty()
+                    && !neu
+                        .waende
+                        .iter()
+                        .any(|n| n.id == w.id && n.staffel == w.staffel)
+            })
+        {
+            return Err("Höhenbezüge und zugehörige Wandkennungen nur im Werkzeug für die Höhenstaffel ändern.".into());
         }
     }
     neu.id = basis.id.clone();
@@ -528,6 +620,7 @@ pub fn anwenden(
     }
     neu.lauf = lauf.to_owned();
     neu.pruefen()?;
+    neu.schutz_oben(basis)?;
     Ok(Some(neu))
 }
 fn json_antwort(text: &str) -> Result<Value, String> {
@@ -607,15 +700,23 @@ fn kartenstand(grund: &mut Modell, ort: Value) {
             && (alt["treffer"] != ort["treffer"]
                 || alt["bezug"] != ort["bezug"]
                 || grund.lage.as_ref().is_some_and(|l| {
-                    let ziel = |v: &Value| {
+                    let ziel = |v: &Value, id: &str| {
                         v["gebaeude"]
                             .as_array()
                             .into_iter()
                             .flatten()
-                            .find(|g| g["id"] == l.id)
+                            .find(|g| g["id"] == id)
                             .map(|g| g["kontur"].clone())
                     };
-                    ziel(alt) != ziel(&ort)
+                    std::iter::once(&l.id)
+                        .chain(
+                            grund
+                                .staffeln
+                                .iter()
+                                .map(|s| &s.gebaeude)
+                                .filter(|id| !id.is_empty()),
+                        )
+                        .any(|id| ziel(alt, id) != ziel(&ort, id))
                 }))
         {
             grund.lage = None;
@@ -738,6 +839,7 @@ pub fn auswerten(
                     antwort: v.text.clone(),
                     internet: a.internet,
                     quellen: v.quellen,
+                    bilder: k.belegnummern.clone(),
                     ansichten: v.ansichten,
                     ueberlagerungen: v.ueberlagerungen,
                     suche: v.suche,
@@ -776,11 +878,24 @@ fn schritt(
     ));
     konto()?;
     let t = Temp::neu()?;
-    let (mut paths, qs, mut legend) = bilder(&t, a, stop)?;
+    if a.zwischenbilder {
+        melde(Phase::Text(
+            "Zusätzliche Bilder zwischen den bekannten Zeitpunkten suchen".into(),
+        ))
+    }
+    let exakt = !a.belegnummern.is_empty();
+    let (mut paths, qs, mut legend) = if exakt {
+        melde(Phase::Text(
+            "Nummerierte Originalbelege und Zeitstempel prüfen".into(),
+        ));
+        auswahl::genau(&t, a, basis, stop)?
+    } else {
+        bilder(&t, a, basis, stop)?
+    };
     let mut quellen = basis.quellen.clone();
-    let mut nummern = Vec::new();
-    let mut j = 0;
-    for q in &qs {
+    let mut nummern = a.belegnummern.clone();
+    let mut j = nummern.len();
+    for q in qs.iter().filter(|_| !exakt) {
         let ix = quellen.iter().position(|k| k == q).unwrap_or_else(|| {
             quellen.push(q.clone());
             quellen.len() - 1
@@ -869,7 +984,9 @@ fn schritt(
                 ueberlagerungen.push(name);
             }
         }
-        melde(Phase::Text("Modell aus drei Richtungen rendern".into()));
+        melde(Phase::Text(
+            "Modellansichten für die räumliche Kontrolle rendern".into(),
+        ));
         let liste = super::raum::kontrollbilder(&m, &t.0, stop)?;
         let n = liste.len();
         paths.extend(liste);
@@ -895,7 +1012,34 @@ fn schritt(
         // Der aktuelle Kartenstand ist in „stand“ schon enthalten.
         obj.remove("ort");
     }
-    let user = json!({"auftrag":a.frage,"bezug":a.bezug,"dialog":a.verlauf,"bisher":chronik,"bildfolge":legend,"internet":a.internet,"ueberlagerungen_nach_originalen":ueberlagerungen,"modellansichten_am_ende":ansichten,"stand":m,"pruefung":pruefung,"zu_korrigieren":korrektur});
+    let mut user = json!({"auftrag":a.frage,"bezug":a.bezug,"dialog":a.verlauf,"bisher":chronik,"bildfolge":legend,"internet":a.internet,"ueberlagerungen_nach_originalen":ueberlagerungen,"modellansichten_am_ende":ansichten,"stand":m,"pruefung":pruefung,"zu_korrigieren":korrektur});
+    if a.selbstpruefung && !m.waende.is_empty() {
+        // Eindeutige Indizes für tatsächlich existierende Kanten und lange
+        // Listen von Ausbaudetails. Keine Werte aus der Zeichnung raten.
+        let index = json!({
+            "konturecken":m.ebenen.iter().enumerate().map(|(i,e)|json!([i,e.kontur.iter().enumerate().map(|(k,p)|json!([k,p])).collect::<Vec<_>>()])).collect::<Vec<_>>(),
+            "flaechen":m.flaechen.iter().enumerate().map(|(i,f)|json!([i,f.name,f.ebene])).collect::<Vec<_>>(),
+            "details":m.ausbau.iter().flat_map(|a|&a.details).enumerate().map(|(i,d)|json!([i,d.name,d.versatz.len()+1])).collect::<Vec<_>>()});
+        if index.to_string().len() < 39000 {
+            user["werkzeugindex"] = index;
+        }
+        let anschluesse = super::anbau::nachbarn(&m);
+        if anschluesse.as_array().is_some_and(|a| !a.is_empty())
+            && anschluesse.to_string().len() < 23500
+        {
+            user["weitere_umrisse"] = anschluesse;
+        }
+    }
+    if a.zwischenbilder || exakt {
+        let vorher = bildbezug::bildfolge(&basis.quellen)
+            .into_iter()
+            .enumerate()
+            .filter(|(i, _)| !nummern.contains(&(i + 1)))
+            .filter_map(|(i, b)| Some(format!("#{} · {} · {}", i + 1, b.name, b.zeit?)))
+            .take(360)
+            .collect::<Vec<_>>();
+        user["zeitbezug_frueher_nicht_angehaengt"] = json!(vorher);
+    }
     let prompt = format!(
         "{ANWEISUNG}\n{}\nEingabe als JSON\n{user}",
         include_str!("werkzeuge.txt")
@@ -1012,7 +1156,9 @@ fn schritt(
     if stop.load(Ordering::Relaxed) {
         return Err("Abgebrochen.".into());
     }
-    let mut vorschlag = anwenden(&obj, &grund, &qs, &nachweis).map_err(|s| Fehler {
+    // Ausgewählte Bestandszeitpunkte stehen bereits im Quellenverzeichnis.
+    // Nur der Lauf erhält die Teilauswahl, keine zweite Bildnummer.
+    let mut vorschlag = anwenden(&obj, &grund, if exakt{&[]}else{&qs}, &nachweis).map_err(|s| Fehler {
         text: s.clone(),
         daten: Some(json!({"vorschlag":obj,"fehler":s,"lauf":nachweis,"quellen":qs,"adresse":grund.adresse,"ort":grund.ort,"internet":a.internet,"ansichten":ansichten,"ueberlagerungen":ueberlagerungen,"suche":suche})),
     })?;
@@ -1028,6 +1174,7 @@ fn schritt(
             antwort: text.clone(),
             internet: a.internet,
             quellen: qs.clone(),
+            bilder: nummern,
             ansichten,
             ueberlagerungen: ueberlagerungen.clone(),
             suche: suche.clone(),
@@ -1235,6 +1382,7 @@ pub fn dateilauf(op: &str, src: &Path, dest: &Path, basis: Option<&Path>) -> Res
                     antwort: antwort.as_str().unwrap_or_default().into(),
                     internet: c["internet"].as_bool().unwrap_or(false),
                     quellen: m.quellen.clone(),
+                    bilder: Vec::new(),
                     ansichten: c["ansichten"].as_u64().unwrap_or_default() as usize,
                     ueberlagerungen: serde_json::from_value(c["ueberlagerungen"].clone())
                         .unwrap_or_default(),

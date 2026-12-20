@@ -70,12 +70,13 @@ impl Lage {
         ]
     }
     pub fn vergleich(&self, m: &Modell, k: usize) -> Option<(f64, f64, usize)> {
-        let ziel = umriss(
-            m.gebaeude()
-                .iter()
-                .find(|g| g["id"].as_str() == Some(&self.id))?,
-        );
-        let ring = &m.ebenen.get(k)?.kontur;
+        self.ringvergleich(m, &self.id, &m.ebenen.get(k)?.kontur)
+    }
+    pub fn ringvergleich(&self, m: &Modell, id: &str, ring: &[Punkt]) -> Option<(f64, f64, usize)> {
+        if id.is_empty() {
+            return None;
+        }
+        let ziel = umriss(m.gebaeude().iter().find(|g| g["id"].as_str() == Some(id))?);
         if ring.len() < 3 || ziel.len() < 3 {
             return None;
         }

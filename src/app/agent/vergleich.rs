@@ -13,6 +13,7 @@ struct Daten {
 }
 struct Teil {
     id: String,
+    zurueck: bool,
     vorher: Option<Daten>,
     nachher: Option<Daten>,
 }
@@ -39,7 +40,7 @@ fn teile(m: &Modell) -> BTreeMap<String, Daten> {
         };
         let basis = |q: &str, h: &[String], mut werte: Werte| {
             werte.push(("Geschoss", e.name.clone()));
-            werte.push(("Fußboden", wert(e.z)));
+            werte.push(("Hauptebene", wert(e.z)));
             if !q.is_empty() {
                 werte.push(("Beleg", q.to_owned()));
             }
@@ -56,7 +57,13 @@ fn teile(m: &Modell) -> BTreeMap<String, Daten> {
                 ("Achse B", punkt(w.b)),
                 ("Länge", wert(Some(w.laenge()))),
                 ("Dicke", wert(w.dicke)),
-                ("Höhe", wert(w.hoehe.or(e.hoehe))),
+                ("Eingabehöhe", wert(w.hoehe.or(e.hoehe))),
+                ("Höhe", wert(m.wandhoehe(w))),
+                (
+                    "Kopf an Wandfuß",
+                    m.wandfuge(w)
+                        .map_or_else(String::new, |f| format!("{} · {}", f.oben, f.beleg)),
+                ),
                 (
                     "Höhenbezug",
                     if w.hoehe.is_some() {
@@ -67,6 +74,8 @@ fn teile(m: &Modell) -> BTreeMap<String, Daten> {
                     .to_owned(),
                 ),
                 ("Fixiert", if w.fixiert { "Ja" } else { "Nein" }.to_owned()),
+                ("Gebäudeteil", w.staffel.clone()),
+                ("Fußpunkt Z", wert(m.wandfuss(w))),
             ],
         );
         res.insert(
@@ -85,6 +94,20 @@ fn teile(m: &Modell) -> BTreeMap<String, Daten> {
                 ("Breite", wert(Some(o.breite))),
                 ("Höhe", wert(o.hoehe)),
                 ("Brüstung", wert(o.bruestung)),
+                (
+                    "Untere Kante Z",
+                    wert(m.wandfuss(w).zip(o.bruestung).map(|(z, s)| z + s)),
+                ),
+                (
+                    "Sturz Z",
+                    wert(
+                        m.wandfuss(w)
+                            .zip(o.bruestung)
+                            .zip(o.hoehe)
+                            .map(|((z, s), h)| z + s + h),
+                    ),
+                ),
+                ("Weiter in Wand", o.weiter_in.clone()),
             ];
             if let Some(band) = o.anschlag {
                 werte.push((
@@ -135,6 +158,7 @@ impl Vergleich {
             };
             v.zaehler[n] += 1;
             v.teile.push(Teil {
+                zurueck: neu.reserviert(&id),
                 id,
                 vorher,
                 nachher,
@@ -149,6 +173,7 @@ impl Vergleich {
             }
         };
         merkmal("Name", alt.name.clone(), neu.name.clone());
+        merkmal("Bezugsteil", alt.hauptteil.clone(), neu.hauptteil.clone());
         merkmal("Adresse", alt.adresse.clone(), neu.adresse.clone());
         merkmal("Einheit", alt.einheit.clone(), neu.einheit.clone());
         let karte = |m: &Modell| {
@@ -194,6 +219,10 @@ impl Vergleich {
             };
         }
         zaehl!("Geschosse", ebenen);
+        zaehl!("Höhenstaffeln", staffeln);
+        zaehl!("Gebundene Wandanschlüsse", wandfugen);
+        zaehl!("Öffnungszuordnungen", zuordnungen);
+        zaehl!("Zurückgestellte Gruppen", alternativen);
         zaehl!("Treppen", treppen);
         zaehl!("Dächer", daecher);
         zaehl!("Teilgeschosse", teilgeschosse);
@@ -240,7 +269,9 @@ impl Vergleich {
         for t in self.teile.iter().skip(self.seite * N).take(N) {
             let neu = t.nachher.is_some();
             let d = t.nachher.as_ref().or(t.vorher.as_ref()).unwrap();
-            let (zustand, farbe) = if !neu {
+            let (zustand, farbe) = if t.zurueck {
+                ("zurückgestellt", WARNUNG)
+            } else if !neu {
                 ("entfällt", RED)
             } else if t.vorher.is_none() {
                 ("neu", GUT)

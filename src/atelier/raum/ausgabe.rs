@@ -110,6 +110,27 @@ fn name(m: &Modell, id: usize) -> String {
     }
     format!("{} · Wand", m.waende[id].id)
 }
+fn merkmale(m: &Modell, id: usize) -> Value {
+    if id == DECKE {
+        return json!({"klasse":"Platten, Treppen und Dach"});
+    }
+    if id >= DETAIL {
+        let detail = m.ausbau.as_ref().and_then(|a| a.details.get(id - DETAIL));
+        return json!({"klasse":"Darstellungsdetail","index":id-DETAIL,
+            "staffel":detail.map(|d|&d.staffel),"kopienStaffeln":detail.map(|d|&d.kopien_staffeln)});
+    }
+    if id >= OEFFNUNG {
+        let w = &m.waende[(id - OEFFNUNG) / 1024];
+        let o = &w.oeffnungen[(id - OEFFNUNG) % 1024];
+        return json!({"kennung":o.id,"klasse":o.art,"wand":w.id,"ebene":w.ebene,"staffel":w.staffel,
+            "weiterIn":o.weiter_in,"deckenanschlussOffen":!o.weiter_in.is_empty(),
+            "wandfussM":m.wandfuss(w),"bruestungM":o.bruestung,"hoeheM":o.hoehe,"breiteM":o.breite,
+            "darstellungsart":super::super::abgleich::darstellung(m,w,o),"offeneHinweise":o.offen.len()});
+    }
+    let w = &m.waende[id];
+    json!({"kennung":w.id,"klasse":"Wand","ebene":w.ebene,"staffel":w.staffel,
+        "wandfussM":m.wandfuss(w),"dickeM":w.dicke,"hoeheM":m.wandhoehe(w),"eingabehoeheM":w.hoehe.or(m.ebenen[w.ebene].hoehe),"wandfuge":m.wandfuge(w),"offeneHinweise":w.offen.len()})
+}
 fn glb(m: &Modell, s: &Szene) -> Result<Vec<u8>, String> {
     let mut gruppen = BTreeMap::<usize, BTreeMap<(u8, [u8; 3]), Vec<&Dreieck>>>::new();
     for d in &s.dreiecke {
@@ -155,7 +176,7 @@ fn glb(m: &Modell, s: &Szene) -> Result<Vec<u8>, String> {
         }
         let n = name(m, id);
         meshes.push(json!({"name":n,"primitives":p}));
-        nodes.push(json!({"mesh":meshes.len()-1,"name":n}));
+        nodes.push(json!({"mesh":meshes.len()-1,"name":n,"extras":merkmale(m,id)}));
     }
     let mut head=serde_json::to_vec(&json!({"asset":{"version":"2.0","generator":"KIONOV.survey"},"extras":{"status":"Entwurf","freigabe":false,"einheit":m.einheit},
     "scene":0,"scenes":[{"name":m.name,"nodes":(0..nodes.len()).collect::<Vec<usize>>()}],"nodes":nodes,"meshes":meshes,

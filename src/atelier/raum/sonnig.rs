@@ -282,6 +282,10 @@ pub(super) fn zeichnen(
         seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
         let noise = (seed >> 16) as f32 / 65536. - 0.5;
         if j == NICHTS {
+            if s.e == 0. && s.linse.is_none() {
+                *c = Color32::from_rgb(247, 249, 250);
+                continue;
+            }
             let dy = y + 0.5 - cam.mitte[1];
             let z = if let Some(linse) = s.linse {
                 if let Some(t) = linse.boden(dy / sc, boden, s.e, s.b) {
