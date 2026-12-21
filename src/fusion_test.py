@@ -1,0 +1,193 @@
+"""Synthetic measurements for the same embedded Python entry point as the desktop app."""
+import json
+from pathlib import Path
+import tempfile
+import unittest
+
+import numpy as np
+
+
+def wall(left=120, sill=80, filled=False, depth=0.):
+    # Integer centimetre coordinates avoid testing rounding of a fixture.
+    x,z=np.meshgrid(np.arange(0,481,4),np.arange(0,321,4))
+    keep=np.ones(x.shape,dtype=bool) if filled else ~((x>left)&(x<260)&(z>sill)&(z<220))
+    return np.column_stack([x[keep]/100,np.full(keep.sum(),depth),z[keep]/100])
+
+
+class Fusion(unittest.TestCase):
+    geom=[0.,0.,0.,0.,4.8,3.2,0.]
+
+    @classmethod
+    def setUpClass(cls):
+        cls.worker={"__name__":"survey"}
+        for name in ("pilot.py","spatial.py"):
+            path=Path(__file__).with_name(name)
+            exec(compile(path.read_text(encoding="utf-8"),str(path),"exec"),cls.worker)
+
+    def setUp(self):
+        temp=tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.worker["cache"]=lambda:Path(temp.name)
+
+    def run_job(self,job):
+        before=json.dumps(job,allow_nan=False)
+        result=self.worker["spatial"](job)
+        self.assertEqual(json.dumps(job,allow_nan=False),before)
+        return json.loads(json.dumps(result,allow_nan=False))
+
+    def block(self,run,points,shift=0.,frames=None,scale=1.):
+        translation=np.array([shift,0.,0.])
+        raw=(points-translation)/scale
+        group=dict(key=self.worker["store_cloud"](raw),size=len(raw),metric=frames is None)
+        files=[]
+        if frames is None:
+            group.update(source=run,station=0)
+            files.append(dict(sha=run,file=f"{run}.xyz"))
+        else:
+            # One JPEG and/or multiple PTS from the same film. The same
+            # camera numbers and view names occur again on the next visit.
+            cameras={}
+            tracks=[]
+            for i,pts in enumerate(frames):
+                view=f"{i:06d}.jpg"
+                sha="still" if pts is None else "video"
+                file="probe/foto.jpg" if pts is None else r"probe\film.mp4"
+                obs=dict(view=view) if pts is None else dict(view=view,pts=pts,seconds=pts/20)
+                files.append(dict(sha=sha,file=file,observations=[obs]))
+                center=(np.array([.5+i*1.1,-3.,1.4])-translation)/scale
+                cameras[str(i+1)]=dict(view=view,sha=sha,center=center.tolist())
+                ray=raw-center
+                px=600+500*ray[:,0]/ray[:,1]
+                py=400-500*ray[:,2]/ray[:,1]
+                tracks.append(np.column_stack([np.arange(len(raw)),np.full(len(raw),i+1),px,py]))
+            group.update(index=7,cameras=cameras,
+                         tracks=self.worker["store_cloud_raw"](np.concatenate(tracks)))
+        matrix=np.eye(4)
+        matrix[:3,:3]*=scale
+        matrix[:3,3]=translation
+        return dict(run=run,groups=[group],files=files,
+                    registration=[dict(matrix=matrix.tolist(),maximum=.003,limitM=.01)])
+
+    def joint(self,base,new,geom=None):
+        return self.run_job(dict(action="joint",base="base",blocks=[base,new],
+                                 geom=geom or self.geom,resolution=.012))
+
+    def test_registered_mixed_sources_keep_model_point_and_crop(self):
+        points=wall()
+        extra=np.array([[1.8,.009,1.4],[2.,.009,1.6],[2.2,.009,1.8]])
+        blocks=[self.block("scan",points),
+                self.block("images",np.vstack([points,extra]),shift=1.,frames=[None,0,20],scale=2.)]
+        groups=[b["groups"][0] for b in blocks]
+        refs=[]
+        for group in range(2):
+            for label,idx in enumerate((0,120,len(points)-1,len(points)-121)):
+                refs.append(dict(label=f"P{label}",group=group,index=idx,
+                                 target=points[idx].tolist(),check=label==3))
+        job=dict(action="fit",groups=groups,refs=refs,limit=.01,resolution=.012,
+                 files=[rec for block in blocks for rec in block["files"]],
+                 bounds=[[-.01,-.003,-.01],[4.81,.003,3.21]])
+        result=self.run_job(job)
+        self.assertTrue(result["passed"])
+        item,=result["items"]
+        self.assertEqual(item["geom"][6],0.)
+        edge,=item["quality"]["edges"]
+        np.testing.assert_allclose(edge["rect"],[1.2,.8,1.4,1.4],atol=1.e-7)
+        self.assertEqual(item["quality"]["fusion"]["sources"][1]["model"],7)
+        self.assertEqual(item["quality"]["fusion"]["sources"][0]["file"],"scan.xyz")
+        views=item["quality"]["images"][0]["views"]
+        self.assertEqual({v["file"] for v in views},{"foto.jpg","film.mp4"})
+        self.assertEqual([(v["pts"],v["seconds"]) for v in views if "pts" in v],[(0,0.),(20,1.)])
+        self.assertEqual(edge["images"][0]["contrary"],0)
+        for rim in edge["rims"]:
+            self.assertEqual(rim["status"],"consistent")
+            self.assertGreater(rim["uncertaintyM"],.03)
+            vote=rim["sources"][1]
+            self.assertGreaterEqual(vote["minAngleDeg"],1.5)
+            self.assertEqual(len(vote["views"]),3)
+            source_point=self.run_job(dict(action="observe",group=groups[1],point=vote["index"],
+                                           paths=[],files=[]))
+            self.assertEqual(len(source_point["pixels"]),3)
+            self.assertAlmostEqual(points[vote["index"],[0,2][rim["side"]//2]],vote["positionM"])
+        del job["bounds"]
+        del job["files"]  # Older fit jobs only carried the model's view names.
+        item,=self.run_job(job)["items"]
+        self.assertFalse(item["holes"])
+        self.assertIn("infill",item["quality"]["unresolved"][0]["issues"])
+
+    def test_shifted_jamb_is_not_outvoted_by_density(self):
+        base=self.block("base",np.repeat(wall(),4,axis=0))
+        new=self.block("new",wall(left=128),shift=1.)
+        item=self.joint(base,new)
+        self.assertFalse(item["holes"])
+        gap,=item["quality"]["unresolved"]
+        self.assertEqual(gap["retake"]["side"],0)
+        self.assertIn(0,gap["openSides"])
+        self.assertIsNone(gap["rims"][0]["positionM"])
+        self.assertAlmostEqual(gap["rims"][0]["spreadM"],.08)
+        self.assertEqual(gap["rims"][0]["status"],"conflict")
+        # A continuous face in the second station must not erase the finding.
+        item=self.joint(base,self.block("new",wall(filled=True),shift=1.))
+        self.assertFalse(item["holes"])
+        self.assertIn("infill",item["quality"]["unresolved"][0]["issues"])
+
+    def test_missing_sill_follow_up_and_reversed_wall(self):
+        base=self.block("base",wall(sill=-1))
+        gap,=self.joint(base,self.block("new",wall(sill=-1),shift=1.))["quality"]["unresolved"]
+        self.assertEqual(gap["retake"]["side"],2)
+        self.assertIsNone(gap["rims"][2]["positionM"])
+        geom=[4.8,0.,0.,180.,4.8,3.2,.2]
+        item=self.joint(base,self.block("new",wall(),shift=1.),geom)
+        self.assertEqual(item["quality"]["frame"],geom)
+        self.assertEqual(item["geom"],geom[:6]+[0.])
+        rect,=item["holes"]
+        np.testing.assert_allclose(rect,[2.2,.8,1.4,1.4],atol=1.e-7)
+        self.assertEqual(item["quality"]["edges"][0]["rimGroups"][2],[1])
+        unrelated=wall()
+        item=self.joint(self.block("base",wall()),self.block("new",unrelated[unrelated[:,0]<.5]))
+        self.assertFalse(item["holes"])
+        self.assertIn("noCommonRim",item["quality"]["unresolved"][0]["issues"])
+
+    def test_parallel_edges_and_camera_sight(self):
+        base=self.block("base",wall())
+        z=np.linspace(.9,2.1,36)
+        bars=np.vstack([np.column_stack([z*0+station,z*0+offset,z])
+                        for station,offset in [(1.6,-.08),(2.2,.10)]])
+        new=self.block("new",np.vstack([wall(),bars]),shift=.5,frames=[None,0,1])
+        item=self.joint(base,new)
+        self.assertFalse(item["holes"])
+        gap,=item["quality"]["unresolved"]
+        self.assertIn("multipleEdges",gap["issues"])
+        self.assertEqual(sorted(round(v["positionM"],2) for v in gap["secondaryEdges"]),[1.6,2.2])
+        self.assertEqual(gap["images"][0]["sight"]["foreground"]["points"],len(z))
+        self.assertEqual(gap["images"][0]["sight"]["through"]["points"],len(z))
+        self.assertEqual(item["evidence"][1]["jointGroup"],1)
+        self.assertEqual(item["evidence"][1]["group"],0)
+        depth=self.joint(self.block("base",wall(depth=-.009)),self.block("new",wall(depth=.009)))
+        self.assertFalse(depth["holes"])
+        self.assertIn("planeConflict",depth["quality"]["unresolved"][0]["issues"])
+
+    def test_reused_points_frames_and_failed_control_do_not_supply_a_second_vote(self):
+        base=self.block("base",wall(),frames=[0,20])
+        with self.assertRaises(ValueError):
+            self.joint(base,dict(base,run="new"))
+        with self.assertRaises(ValueError):
+            self.joint(base,self.block("new",wall(),shift=.5,frames=[20,40]))
+        same_pose=self.block("new",wall(),shift=.5,frames=[20,40,60])
+        cameras=same_pose["groups"][0]["cameras"]
+        cameras["3"]["center"]=cameras["2"]["center"]
+        with self.assertRaises(ValueError):
+            self.joint(base,same_pose)
+        new=self.block("new",wall(),shift=.5,frames=[20,40,60])
+        item=self.joint(base,new)
+        edge,=item["quality"]["edges"]
+        self.assertEqual({v["view"] for v in edge["images"][1]["views"]},{"000001.jpg","000002.jpg"})
+        self.assertEqual({v["pts"] for v in edge["images"][1]["views"]},{40,60})
+        new_vote=edge["rims"][0]["sources"][1]
+        self.assertEqual((new_vote["run"],new_vote["sourceGroup"]),("new",0))
+        new["registration"][0]["maximum"]=.02
+        with self.assertRaises(ValueError):
+            self.joint(base,new)
+
+
+if __name__=="__main__":
+    unittest.main()

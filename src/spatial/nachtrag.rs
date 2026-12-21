@@ -10,6 +10,37 @@ pub(super) struct Form {
 }
 
 impl Form {
+    pub(super) fn kennung(&self) -> &str {
+        &self.reference
+    }
+    pub(super) fn lagewerte(&self) -> Resultat<([f64; 6], [f64; 6], &str, &str)> {
+        let [Some(x), Some(y), Some(z), Some(u), Some(v), _] = self.values else {
+            return Err("Lagebeleg unvollständig.".into());
+        };
+        let [Some(a), Some(b), Some(c), Some(d), Some(e), Some(f)] = self.check else {
+            return Err("Lagekontrolle fehlt.".into());
+        };
+        Ok((
+            [x, y, z, u, v, z],
+            [a, b, c, d, e, f],
+            &self.reference,
+            &self.control,
+        ))
+    }
+    pub(super) fn aus_zeichnung(
+        werte: [f64; 6],
+        kontrolle: [f64; 6],
+        beleg: &str,
+        pruefbeleg: &str,
+    ) -> Self {
+        Self {
+            slab: false,
+            values: werte.map(Some),
+            check: kontrolle.map(Some),
+            reference: beleg.to_owned(),
+            control: pruefbeleg.to_owned(),
+        }
+    }
     pub(super) fn detection(&self, s: &Survey) -> Resultat<Detection> {
         let [Some(x), Some(y), Some(z), Some(u), Some(v), Some(h)] = self.values else {
             return Err("Alle Messwerte eintragen, auch Null.".into());

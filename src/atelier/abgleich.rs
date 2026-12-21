@@ -1,8 +1,29 @@
-//! Getrennte Zeichnungen. Nur die horizontale Lage entscheidet über eine
-//! mögliche Paarung. Relative Höhen der Öffnungen geben Hinweise auf
-//! Geschossfehler, ohne einen gemeinsamen vermessenen Nullpunkt anzunehmen.
+//! Getrennte Zeichnungen. Der Kartenvergleich bleibt rein visuell. Ein
+//! eigener Punktnachweis erlaubt einen Vergleich im selben XYZ-Bezug.
+mod entscheidung;
+pub(crate) mod passpunkte;
+#[cfg(test)]
+mod tests;
+
 use super::{dist, Modell, Oeffnung, Punkt, Wand};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+
+pub(crate) use entscheidung::{berechnen, pruefen, ruecknahme, Aenderung, Mass, Pruefung};
+use entscheidung::{Korrektur, Stand};
+pub(crate) use passpunkte::{Eingabe, Marke, Messstrecke};
+
+/// Ein Eintrag gehört ausschließlich zum linken Entwurf. Die Prüfsummen
+/// beschreiben den Ausgangsstand. Ein alter Stand bleibt als Beleg lesbar.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Default)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Bezugspaar {
+    links: Stand,
+    rechts: Stand,
+    pub(crate) eingabe: Eingabe,
+    korrektur: Option<Korrektur>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    zurueckgenommen_in: Option<String>,
+}
 
 pub fn darstellung(m: &Modell, w: &Wand, o: &Oeffnung) -> String {
     m.ausbau
@@ -97,17 +118,20 @@ pub(crate) struct Abgleich {
     pub rechts: Vec<Offen>,
     pub median_horizontal_m: Option<f64>,
 }
-fn liste(m: &Modell, k: usize, null: Punkt) -> Vec<Objekt> {
-    let l = m.lage.as_ref().unwrap();
+fn liste(m: &Modell, k: usize, xy: impl Fn(Punkt) -> Punkt, faktor: f64, dz: f64) -> Vec<Objekt> {
     let mut aus = Vec::new();
     for (wand, w) in m.waende.iter().enumerate().filter(|(_, w)| w.ebene == k) {
-        let (a, b) = (l.punkt(w.a), l.punkt(w.b));
+        let (a, b) = (xy(w.a), xy(w.b));
         let d = dist(a, b);
         if d < 1e-8 {
             continue;
         }
         for (index, o) in w.oeffnungen.iter().enumerate() {
-            let p = l.punkt(w.punkt(o.ab + 0.5 * o.breite));
+            let p = xy(w.punkt(o.ab + 0.5 * o.breite));
+            let fuss = m.wandfuss(w).map(|z| z * faktor + dz);
+            let bruestung = o.bruestung.map(|v| v * faktor);
+            let hoehe = o.hoehe.map(|v| v * faktor);
+            let uk = fuss.zip(bruestung).map(|(z, h)| z + h);
             aus.push(Objekt {
                 wand,
                 index,
@@ -116,26 +140,25 @@ fn liste(m: &Modell, k: usize, null: Punkt) -> Vec<Objekt> {
                 darstellung: darstellung(m, w, o),
                 beleg: o.quelle.chars().take(500).collect(),
                 staffel: w.staffel.clone(),
-                lokaler_fuss_m: m.wandfuss(w),
-                versatz_m: m.dz(&w.staffel),
+                lokaler_fuss_m: fuss,
+                versatz_m: m.dz(&w.staffel) * faktor,
                 weiter_in: o.weiter_in.clone(),
                 unterkante_ab_naechster_hauptebene_m: m
                     .wandfuss(w)
                     .zip(o.bruestung)
                     .zip(m.ebenen.get(k + 1).and_then(|e| e.z))
                     .and_then(|((z, h), oben)| {
-                        m.ebenen[k].z.filter(|v| *v < oben).map(|_| z + h - oben)
+                        m.ebenen[k]
+                            .z
+                            .filter(|v| *v < oben)
+                            .map(|_| (z + h - oben) * faktor)
                     }),
-                lokale_unterkante_m: m.wandfuss(w).zip(o.bruestung).map(|(z, h)| z + h),
-                lokaler_sturz_m: m
-                    .wandfuss(w)
-                    .zip(o.bruestung)
-                    .zip(o.hoehe)
-                    .map(|((z, h), v)| z + h + v),
-                mitte: [p[0] + null[0], p[1] + null[1]],
-                breite: o.breite,
-                hoehe: o.hoehe,
-                bruestung: o.bruestung,
+                lokale_unterkante_m: uk,
+                lokaler_sturz_m: uk.zip(hoehe).map(|(z, h)| z + h),
+                mitte: p,
+                breite: o.breite * faktor,
+                hoehe,
+                bruestung,
                 richtung: [(b[0] - a[0]) / d, (b[1] - a[1]) / d],
             });
         }
@@ -164,8 +187,31 @@ pub(crate) fn vergleichen(
     }
     let pa = lage(a).unwrap().2;
     let pb = lage(b).unwrap().2;
-    let links = liste(a, i, [0., 0.]);
-    let rechts = liste(b, j, [pb[0] - pa[0], pb[1] - pa[1]]);
+    let links = liste(a, i, |p| a.lage.as_ref().unwrap().punkt(p), 1., 0.);
+    let rechts = liste(
+        b,
+        j,
+        |p| {
+            let p = b.lage.as_ref().unwrap().punkt(p);
+            [p[0] + (pb[0] - pa[0]), p[1] + (pb[1] - pa[1])]
+        },
+        1.,
+        0.,
+    );
+    zuordnen(
+        [a.ebenen[i].name.clone(), b.ebenen[j].name.clone()],
+        links,
+        rechts,
+        radius,
+    )
+}
+
+fn zuordnen(
+    ebenen: [String; 2],
+    links: Vec<Objekt>,
+    rechts: Vec<Objekt>,
+    radius: f64,
+) -> Result<Abgleich, &'static str> {
     if links.len().saturating_mul(rechts.len()) > 3_000_000 || links.len() + rechts.len() > 10000 {
         return Err("Zu viele Öffnungen für den interaktiven Geschossvergleich.");
     }
@@ -225,7 +271,7 @@ pub(crate) fn vergleichen(
     }
     paare.sort_by(|x, y| y.horizontal_m.total_cmp(&x.horizontal_m));
     Ok(Abgleich {
-        ebenen: [a.ebenen[i].name.clone(), b.ebenen[j].name.clone()],
+        ebenen,
         suchradius_m: radius,
         median_horizontal_m: median(&paare),
         paare,

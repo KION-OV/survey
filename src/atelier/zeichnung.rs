@@ -2,6 +2,9 @@ use super::raum::relief::Umgebung;
 use super::*;
 use crate::design::*;
 use eframe::egui::*;
+mod geometrie;
+pub(crate) use geometrie::massfolgen;
+mod griffe;
 mod wandfuge;
 mod zwischenpodest;
 
@@ -114,6 +117,7 @@ pub struct Blatt {
     pub ecken: bool,
     fest: Option<(Vec2, f32)>,
     bild: super::raum::RaumBild,
+    bearbeiten: griffe::Editor,
 }
 impl Default for Blatt {
     fn default() -> Self {
@@ -148,6 +152,7 @@ impl Default for Blatt {
             ecken: false,
             fest: None,
             bild: Default::default(),
+            bearbeiten: Default::default(),
         }
     }
 }
@@ -213,6 +218,7 @@ impl Blatt {
         (b.einzeln, b.dach_aus, b.schnitt, b.roh, b.keller)
     }
     pub fn fit(&mut self) {
+        self.bearbeiten.verwerfen();
         self.pruefblick = Default::default();
         self.zoom = 1.;
         self.pan = Vec2::ZERO;
@@ -245,6 +251,7 @@ impl Blatt {
         self.fit();
     }
     pub fn werkzeug(&mut self, w: Werkzeug) {
+        self.bearbeiten.verwerfen();
         self.werkzeug = w;
         self.anker = None;
         self.fenster = None;
@@ -255,6 +262,9 @@ impl Blatt {
         }
     }
     pub fn wahl(&mut self, w: Option<usize>, o: Option<usize>) {
+        if (w, o) != (self.wand, self.loch) {
+            self.bearbeiten.verwerfen();
+        }
         if (w, o) != (self.wand, self.loch) && self.pruefblick != super::raum::Blick::Modell {
             self.fit();
         }
@@ -265,6 +275,9 @@ impl Blatt {
     pub fn objekt<'a>(&self, m: &'a Modell) -> Option<&'a Wand> {
         self.wand.and_then(|k| m.waende.get(k))
     }
+    pub(crate) fn geometrie_abbrechen(&mut self, c: &Context) -> bool {
+        self.bearbeiten.abbrechen(c)
+    }
     pub fn show(&mut self, ui: &mut Ui, m: &mut Modell, edit: bool) {
         if self.ebene >= m.ebenen.len() {
             self.ebene(0);
@@ -272,21 +285,29 @@ impl Blatt {
         if self.wand.is_some_and(|k| k >= m.waende.len()) {
             self.wahl(None, None);
         }
+        let mut editor = std::mem::take(&mut self.bearbeiten);
+        editor.zeigen(self, ui, m, edit);
+        self.bearbeiten = editor;
+    }
+    fn zeichnen(&mut self, ui: &mut Ui, m: &mut Modell, edit: bool, griffe: &mut griffe::Griffe) {
         let (r, res) = ui.allocate_exact_size(
             ui.available_size().max(vec2(90., 100.)),
             Sense::click_and_drag(),
         );
+        griffe.blatt = r;
         let p = ui.painter_at(r);
         p.rect_filled(r, 0, PAPER);
         let mut left = r;
         if self.teilen && r.width() > 340. {
             left.max.x = r.center().x - 1.;
             let right = Rect::from_min_max(pos2(left.right() + 2., r.top()), r.max);
-            self.schnitt(&ui.painter_at(right), right, m);
+            self.schnitt(&ui.painter_at(right), right, m, griffe);
             strecke(&p, left.right_top(), left.right_bottom(), EDGE, 1.);
         }
         let pen = ui.painter_at(left);
-        let cursor = res.hover_pos().filter(|pos| left.contains(*pos));
+        let cursor = res
+            .hover_pos()
+            .filter(|pos| left.contains(*pos) && !griffe.vorschau);
         if let Some(q) = cursor {
             let scroll = ui.input(|i| i.smooth_scroll_delta.y);
             if scroll != 0. {
@@ -295,7 +316,7 @@ impl Blatt {
                 self.pan += (q - left.center() - self.pan) * (1. - self.zoom / z);
             }
         }
-        if res.dragged() {
+        if res.dragged() && !griffe.vorschau {
             let d = res.drag_delta();
             if self.sicht == Sicht::Hoehen && res.dragged_by(PointerButton::Primary) {
                 self.drehung += d.x * 0.009;
@@ -307,11 +328,14 @@ impl Blatt {
             }
         }
         if matches!(self.sicht, Sicht::Raum | Sicht::Hoehen) {
-            self.raum(&pen, left, m, &res);
+            self.raum(&pen, left, m, &res, griffe.vorschau);
+            griffe.raum(self, m, left);
+            griffe.auswahl(self, m, &res);
             return;
         }
         if self.sicht == Sicht::Schnitt {
-            self.schnitt(&pen, left, m);
+            self.schnitt(&pen, left, m, griffe);
+            griffe.auswahl(self, m, &res);
             return;
         }
         gitter(&pen, left);
@@ -487,6 +511,7 @@ impl Blatt {
                 for pt in [a, b] {
                     pen.circle(pt, 4.7, WHITE, Stroke::new(2_f32, TEAL));
                 }
+                griffe.grundriss(self, j, w, left, a, b, scale);
                 mass(&pen, a, b, w.laenge(), &m.einheit, -32.);
             }
         }
@@ -683,6 +708,7 @@ impl Blatt {
                 }
             }
         }
+        griffe.auswahl(self, m, &res);
         res.context_menu(|ui| {
             if ui.button("Agent fragen …    Strg+J").clicked() {
                 self.agent = true;
@@ -791,11 +817,11 @@ impl Blatt {
         }
     }
 
-    fn schnitt(&self, p: &Painter, r: Rect, m: &Modell) {
+    fn schnitt(&self, p: &Painter, r: Rect, m: &Modell, griffe: &mut griffe::Griffe) {
         if wandfuge::zeichnen(self, p, r, m) {
             return;
         }
-        if zwischenpodest::zeichnen(self, p, r, m) {
+        if zwischenpodest::zeichnen(self, p, r, m, griffe) {
             return;
         }
         let Some(w) = self.objekt(m) else {
@@ -818,21 +844,23 @@ impl Blatt {
             );
             return;
         };
-        let sichtbar = w
-            .oeffnungen
-            .iter()
-            .filter(|o| !o.weiter_in.is_empty())
-            .filter_map(|o| Some(o.bruestung? + o.hoehe?))
-            .fold(h, f64::max);
-        let scale = ((r.width() - 84.).max(40.) / w.laenge() as f32)
+        // Auch beim Ziehen des Wandkopfs bleiben Ursprung und Maßstab
+        // bis zum Loslassen auf dem Stand vor dem Eingriff.
+        let (breite, sichtbar) = griffe.rahmen.unwrap_or_else(|| griffe::schnittmass(w, h));
+        let scale = ((r.width() - 84.).max(40.) / breite as f32)
             .min((r.height() - 120.).max(40.) / sichtbar as f32)
             * if self.teilen { 1. } else { self.zoom };
         let a = r.center()
             + if self.teilen { Vec2::ZERO } else { self.pan }
-            + vec2(-w.laenge() as f32, sichtbar as f32) * scale * 0.5;
+            + vec2(-breite as f32, sichtbar as f32) * scale * 0.5;
         let at = |s: f64, z: f64| a + vec2(s as f32, -z as f32) * scale;
+        let wandfeld = Rect::from_two_pos(a, at(w.laenge(), h));
+        if let Some(k) = self.wand {
+            griffe.traeger(k, wandfeld.intersect(r));
+            griffe.wand(self, m, k, r, wandfeld.center_top(), scale);
+        }
         p.rect(
-            Rect::from_two_pos(a, at(w.laenge(), h)),
+            wandfeld,
             0,
             Color32::from_rgb(215, 228, 231),
             Stroke::new(1.7_f32, INK),
@@ -840,6 +868,19 @@ impl Blatt {
         );
         let mut open = 0;
         for (n, o) in w.oeffnungen.iter().enumerate() {
+            if let Some(k) = self.wand {
+                let lage = o.bruestung.zip(o.hoehe);
+                let (uk, ok) = lage.map_or((0., 0.), |(u, h)| (u, u + h));
+                griffe.schnitt(
+                    self,
+                    w,
+                    (k, n),
+                    r,
+                    at(o.ab, uk),
+                    at(o.ab + o.breite, ok),
+                    scale,
+                );
+            }
             if let Some((b, height)) = o.bruestung.zip(o.hoehe) {
                 let hole = Rect::from_two_pos(at(o.ab, b), at(o.ab + o.breite, b + height));
                 p.rect(
@@ -955,9 +996,9 @@ impl Blatt {
             );
         }
     }
-    fn raum(&mut self, p: &Painter, r: Rect, m: &Modell, res: &Response) {
+    fn raum(&mut self, p: &Painter, r: Rect, m: &Modell, res: &Response, vorschau: bool) {
         let mut scene = std::mem::take(&mut self.bild);
-        scene.zeigen(self, p, r, m, res);
+        scene.zeigen(self, p, r, m, res, vorschau);
         self.bild = scene;
     }
     pub fn mit_relief(&self) -> bool {

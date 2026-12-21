@@ -2,6 +2,8 @@
 
 SURVEY startet mit einem eigenen Aufmaß. Eine **Studie** ist ein bearbeitbarer Vorschlag. Das [räumliche Aufmaß](Aufmass.md) bleibt der Weg für registrierte Messläufe, unabhängige Kontrollen, IFC und die Rückgabe zu einem bestehenden PLAN-Auftrag.
 
+Klicke in der Zeichnung ein Bauteil an. Die [Griffe und die genaue Eingabe](Geometrie.md) bearbeiten die Geometrie, das [Messbuch](Messbuch.md) vergleicht sie mit Messung und Kontrolle. Bei zwei getrennten Aufmaßen kannst du [gemeinsame Punkte erfassen und einzelne Maße abgleichen](Modellabgleich.md). Vor der Übernahme eines [Agentenvorschlags](Agentenpruefung.md) siehst du die Änderungen an den betroffenen Bauteilen.
+
 ## Erste Zeichnung
 
 1. Öffne **Datei → Neues Aufmaß**. Unter **Eigenschaften** kannst du Projekt, Adresse, Geschosse und Höhen selbst eintragen. Im Grundriss wählst du mit V ein Bauteil. W setzt Wände, T Türen, F Fenster und M misst Strecken. Pos1 passt das Modell ein. Die rechte Maustaste am Bauteil übernimmt den Bezug für den KI-Agenten.

@@ -28,10 +28,15 @@ fn waehlen() -> Option<PathBuf> {
 impl App {
     /// Ein im Gespräch vorgeschlagener Zwischenstand darf erst nach der
     /// ausdrücklichen Annahme als neue Zeichnung übergeben werden.
-    pub(super) fn plan_menue(&mut self, ui: &mut Ui) {
+    pub(in crate::app) fn plan_menue(&mut self, ui: &mut Ui) {
         ui.menu_button("PLAN-Entwurf …",|ui|{
             ui.set_width(ui.ctx().screen_rect().width().min(410.)-42.);
             ui.label(title("In KIONOV.plan weiterarbeiten",16.));
+            if self.messplatz.offen(){
+                ui.label(txt("Die offene Messung zuerst prüfen oder verwerfen.").color(WARNUNG));
+                if ui.button("Zum Messbuch").clicked(){ui.close_menu();self.weg(Seite::Pruefung);}
+                return;
+            }
             if self.platz.agent.vorschau(self.modell()).is_some(){
                 ui.label(txt("Bitte zuerst den Vorschlag im Agenten übernehmen oder verwerfen.").color(WARNUNG));
                 return;

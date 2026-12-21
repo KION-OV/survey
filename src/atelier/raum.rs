@@ -11,6 +11,7 @@ pub(crate) mod dachvergleich;
 mod durchgang;
 pub(crate) mod fassade;
 pub(crate) mod fensterstand;
+mod griffbild;
 mod hoehen;
 mod perspektive;
 pub(crate) mod relief;
@@ -41,6 +42,7 @@ pub(super) struct RaumBild {
     leer: bool,
     hoehenrahmen: Option<Rect>,
     auswahl: Option<spur::Marke>,
+    pub(super) griffbild: Option<griffbild::Abbildung>,
 }
 type V = [f32; 3];
 /// Vermindert den Darstellungsunterschied zwischen zwei Aufnahmen. Beide Bilder
@@ -116,6 +118,7 @@ struct Dreieck {
     material: Material,
     id: usize,
     gruppe: u32,
+    griff: griffbild::Objekt,
 }
 struct Szene {
     linse: Option<perspektive::Perspektive>,
@@ -286,6 +289,7 @@ impl Szene {
             roh: c,
             welt: pts,
             material: self.material,
+            griff: griffbild::Objekt::Kein,
             gruppe: if id == DECKE {
                 self.bauteilnamen.len() as u32
             } else {
@@ -464,6 +468,11 @@ impl Szene {
                         let u = self.wandtiefen[f.wand].unwrap_or(0.) * 0.5;
                         let rand = o.breite.min(o.hoehe.unwrap_or(0.)) * 0.051;
                         self.laibung_freistellen(beginn, w, f.von, f.bis, t.max(u).max(rand));
+                    }
+                }
+                if platte.staffel.is_empty() {
+                    for t in &mut self.dreiecke[beginn..] {
+                        t.griff = griffbild::Objekt::Ebene(k as u16);
                     }
                 }
             }
@@ -739,6 +748,7 @@ impl Szene {
                 if !passt(&d.staffel) {
                     continue;
                 }
+                let beginn = self.dreiecke.len();
                 self.bauteilnamen
                     .push(format!("Dach {} · {}", i + 1, d.art));
                 for (j, s) in d.seiten().into_iter().enumerate() {
@@ -776,6 +786,9 @@ impl Szene {
                         );
                     }
                     self.material = Material::Dach;
+                }
+                for t in &mut self.dreiecke[beginn..] {
+                    t.griff = griffbild::Objekt::Dach(i as u16);
                 }
             }
         }
@@ -946,7 +959,15 @@ pub(super) fn kontrollbilder(
     Ok(bilder)
 }
 impl RaumBild {
-    pub fn zeigen(&mut self, b: &mut Blatt, p: &Painter, r: Rect, m: &Modell, res: &Response) {
+    pub fn zeigen(
+        &mut self,
+        b: &mut Blatt,
+        p: &Painter,
+        r: Rect,
+        m: &Modell,
+        res: &Response,
+        vorschau: bool,
+    ) {
         let hoehen = b.sicht == super::zeichnung::Sicht::Hoehen;
         let solo = self.einzeln && !hoehen || m.ebenen.iter().any(|e| e.z.is_none());
         let umfeld = self.umgebung.aktiv() && !hoehen;
@@ -982,7 +1003,7 @@ impl RaumBild {
             self.roh,
             self.keller,
             (
-                (b.detail, hoehen, b.hoehenfilter(m)),
+                (b.detail, hoehen, b.hoehenfilter(m), vorschau),
                 (
                     self.umgebung,
                     &self.studie,
@@ -1052,7 +1073,7 @@ impl RaumBild {
                 if pruefen {
                     fensterstand::sichtbar(m, &mut s, &mut self.geodaten, b);
                 }
-                if b.rahmen.is_none() {
+                if b.rahmen.is_none() && !(vorschau && self.griffbild.is_some()) {
                     s.perspektive(self.bildwinkel);
                 }
             }
@@ -1066,9 +1087,30 @@ impl RaumBild {
             };
             self.leer = s.dreiecke.is_empty();
             self.offen = s.offen;
+            if self.leer && !vorschau {
+                self.griffbild = None;
+            }
             if !self.leer {
                 if let Some(rahmen) = b.rahmen {
                     s.bounds = rahmen;
+                }
+                if !umfeld && !pruefen && b.rahmen.is_none() {
+                    if let Some(alt) = self.griffbild.as_ref().filter(|_| vorschau) {
+                        alt.festhalten(&mut s);
+                    }
+                    self.griffbild = Some(griffbild::Abbildung::neu(
+                        &mut s,
+                        sz,
+                        if hoehen {
+                            b.zoom * hoehen::FAKTOR
+                        } else {
+                            b.zoom
+                        },
+                        b.pan,
+                        px,
+                    ));
+                } else {
+                    self.griffbild = None;
                 }
                 self.hoehenrahmen = hoehen.then_some(s.bounds);
                 let (bild, ids) = raster(
@@ -1112,7 +1154,7 @@ impl RaumBild {
             );
             if let Some(q) = res
                 .interact_pointer_pos()
-                .filter(|q| res.clicked() && r.contains(*q))
+                .filter(|q| !vorschau && res.clicked() && r.contains(*q))
             {
                 let a = (q - r.min) / r.size();
                 let [x, y] = [(a.x * sz[0] as f32) as usize, (a.y * sz[1] as f32) as usize];

@@ -356,6 +356,9 @@ pub fn bericht(m: &Modell) -> Value {
         "Ohne Wandkörper berücksichtigt modellierte Wandstärken mit durchgehenden Schwellen. Die Differenz zum Aufdruck entfällt bei weiteren Teilzonen oder Treppentexten. Keine Normfläche.",
         "Ein möglicher Export bestätigt keine Maßhaltigkeit und ersetzt nicht das Einlesen und Prüfen in PLAN."]});
     daten["begehungen"] = super::begehung::bericht(m);
+    daten["messbuch"] = super::messbuch::bericht(m);
+    daten["messimporte"] = json!(m.messimporte);
+    daten["modellbezuege"] = json!(m.bezugspaare);
     daten["zeichnungGeltung"]=json!("Klassische Zeichnung mit einer Trägerwand je Öffnung. Das gemeinsame 3D-Paket prüft Profile, Geschossversätze und Durchgänge gesondert.");
     daten["planPaket"] = json!({"modus":"Neuer Entwurf · Prüfung beim Export","offeneWanddicken":m.waende.iter().filter(|w|w.dicke.is_none()).count(),
             "auchOhneDarstellungstiefe":m.waende.iter().filter(|w|w.dicke.is_none()&&m.ausbau.as_ref().and_then(|a|a.stil(&w.id,"Wand",w.ebene).tiefe).is_none()).count(),

@@ -107,7 +107,12 @@ pub(super) fn association(i: &Item, p: &Plan) -> Resultat<()> {
 
 pub(super) fn proof(i: &Item) -> Resultat<()> {
     let m = &i.proof;
-    if blank(&m.reference) || m.tolerance <= 0. || m.measured[..2].iter().any(|v| *v <= 0.) {
+    if blank(&m.reference)
+        || !m.tolerance.is_finite()
+        || m.tolerance <= 0.
+        || m.measured.iter().any(|n| !n.is_finite())
+        || m.measured[..2].iter().any(|v| *v <= 0.)
+    {
         return Err("Unabhängige Kontrolle für beide Flächenmaße und Toleranz ergänzen.".into());
     }
     if i.geom[6] > 0.
@@ -153,26 +158,32 @@ pub(super) fn target_ui(ui: &mut Ui, i: &mut Item, p: &Plan) {
         return;
     }
     let old = i.target.clone();
-    ComboBox::from_label("PLAN-Wand")
-        .selected_text(if old.is_empty() { "Neu anlegen" } else { &old })
-        .show_ui(ui, |ui| {
-            ui.selectable_value(&mut i.target, String::new(), "Neu anlegen");
-            for w in p
-                .teile
-                .iter()
-                .filter(|w| w.art == "Wand" && p.ebenen.get(w.geschoss) == Some(&i.level))
-            {
-                ui.selectable_value(
-                    &mut i.target,
-                    w.token.clone(),
-                    if p.formen.contains_key(&w.token) {
-                        format!("{} · BIM-10 · Form prüfen", w.token)
-                    } else {
-                        format!("{} · {:.3} m", w.token, w.laenge())
-                    },
-                );
-            }
-        });
+    let geschuetzt = i.holes.iter().any(|h| h.locked && !h.target.is_empty());
+    if geschuetzt {
+        ui.label("Die Wandzuordnung ist durch eine fixierte PLAN-Öffnung geschützt.");
+    }
+    ui.add_enabled_ui(!geschuetzt, |ui| {
+        ComboBox::from_label("PLAN-Wand")
+            .selected_text(if old.is_empty() { "Neu anlegen" } else { &old })
+            .show_ui(ui, |ui| {
+                ui.selectable_value(&mut i.target, String::new(), "Neu anlegen");
+                for w in p
+                    .teile
+                    .iter()
+                    .filter(|w| w.art == "Wand" && p.ebenen.get(w.geschoss) == Some(&i.level))
+                {
+                    ui.selectable_value(
+                        &mut i.target,
+                        w.token.clone(),
+                        if p.formen.contains_key(&w.token) {
+                            format!("{} · BIM-10 · Form prüfen", w.token)
+                        } else {
+                            format!("{} · {:.3} m", w.token, w.laenge())
+                        },
+                    );
+                }
+            });
+    });
     if i.target != old {
         for h in &mut i.holes {
             h.target.clear();
@@ -209,7 +220,7 @@ pub(super) fn target_ui(ui: &mut Ui, i: &mut Item, p: &Plan) {
     });
     if ui.add_enabled(can_turn(i),Button::new("Achse mit Gegenfläche wenden")).on_hover_text("Erhält die Wandmitte und spiegelt Öffnungen. Dicke erforderlich. Zuerst Sichtlücken klären, Grenzen prüfen und Sperren lösen.").clicked(){turn(i)}
 }
-pub(super) fn hole_ui(ui: &mut Ui, h: &mut Hole, parent: &str, p: &Plan) {
+pub(super) fn oeffnungsziel(ui: &mut Ui, h: &mut Hole, parent: &str, p: &Plan) {
     if !parent.is_empty() {
         let old = h.target.clone();
         ComboBox::from_label("PLAN-Öffnung")
@@ -224,6 +235,9 @@ pub(super) fn hole_ui(ui: &mut Ui, h: &mut Hole, parent: &str, p: &Plan) {
             h.confirmed = false
         }
     }
+}
+pub(super) fn hole_ui(ui: &mut Ui, h: &mut Hole, parent: &str, p: &Plan) {
+    oeffnungsziel(ui, h, parent, p);
     field(
         ui,
         "Beleg · Foto, Zeit oder Laibungsmessung",
@@ -288,56 +302,6 @@ pub(super) fn controls(ui: &mut Ui, i: &mut Item) {
     });
     if prev != i.proof {
         i.changed();
-    }
-}
-pub(super) fn preview(ui: &mut Ui, i: &Item, p: &Plan) {
-    ui.label(if i.target.is_empty() {
-        format!("{} neu anlegen", i.kind)
-    } else {
-        format!("{} ändern", i.target)
-    });
-    if i.kind == "Wand" {
-        let [x, y, _, angle, w, _, t] = i.geom;
-        let (s, c) = angle.to_radians().sin_cos();
-        let (u, v) = (x - t * s / 2., y + t * c / 2.);
-        if t > 0. {
-            ui.label(format!(
-                "Mittelachse ({u:.3}, {v:.3}) → ({:.3}, {:.3}) · {}",
-                u + w * c,
-                v + w * s,
-                if i.proof.reversed {
-                    "gewendet, Stationen gespiegelt"
-                } else {
-                    "Messrichtung"
-                }
-            ));
-        }
-    }
-    if i.geom[6] <= 0.
-        || i.kind != "Wand"
-        || i.holes
-            .iter()
-            .any(|h| !matches!(h.kind.as_str(), "Tür" | "Fenster"))
-    {
-        ui.colored_label(
-            crate::design::WARNUNG,
-            "PLAN kann nur Wände mit Dicke und typisierten Öffnungen ins Modell übernehmen.",
-        );
-    }
-    for h in &i.holes {
-        ui.label(format!(
-            "{} · {} · Station {:.3} m",
-            h.kind,
-            if h.target.is_empty() {
-                "neu"
-            } else {
-                &h.target
-            },
-            h.rect[0] + h.rect[2] / 2.
-        ));
-    }
-    for t in children(p, &i.target).filter(|t| !i.holes.iter().any(|h| h.target == t.token)) {
-        ui.label(format!("{} · vorhandene Station beibehalten", t.label()));
     }
 }
 pub(super) fn evidence_check(i: &Item, run: &Run) -> Resultat<()> {
@@ -674,6 +638,18 @@ pub(super) fn inspection(ui: &mut Ui, item: &mut Item) -> bool {
             why.push(format!("{} · abgesetzte Fläche mit {:+.0} mm Versatz zur Messebene in {} von 10 Streifen · Gruppe {} Punkt {}",
                 label,1000.*rim["offsetM"].as_f64().unwrap_or_default(),rim["bins"],rim["group"].as_u64().unwrap_or_default()+1,rim["index"]));
             action="Versetzten Rand von innen und außen schräg erfassen. Abstand zur Fassade und Höhe der tatsächlichen Öffnungskante über dem Wandfuß unabhängig messen.";
+        }
+        let retake = &obs["retake"];
+        if let Some(reason) = retake["reason"].as_str() {
+            why.push(reason.to_owned());
+        }
+        if let Some(hint) = retake["action"].as_str() {
+            action = hint;
+        }
+        if let Ok([u, v]) = serde_json::from_value::<[f64; 2]>(retake["aimM"].clone()) {
+            if (0.0..=width).contains(&u) && (0.0..=height).contains(&v) {
+                aim = [u, v];
+            }
         }
         if why.is_empty() {
             why.push(

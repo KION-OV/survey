@@ -215,6 +215,216 @@ def transform(points,m):
     return points@m[:3,:3].T+m[:3,3]
 
 
+def capture_metadata(files):
+    """Resolve generated view names only in their own capture. Never pass on paths."""
+    names,views={},{}
+    for rec in files:
+        sha=rec["sha"]
+        if rec.get("file"):
+            names[sha]=Path(rec["file"].replace("\\","/")).name
+        for obs in rec.get("observations",[]):
+            name=obs.get("view")
+            if not name:
+                continue
+            details={k:obs[k] for k in ("pts","seconds") if obs.get(k) is not None}
+            if sha in names:
+                details["file"]=names[sha]
+            require(views.setdefault(name,(sha,details))==(sha,details),
+                    "Bildname im Messlauf ist nicht eindeutig")
+    return names,views
+
+
+class ImageTracks:
+    """Local XYZ row -> usable image observations. Camera IDs belong to one model."""
+    def __init__(self, group, views, claimed, points, joint):
+        flat=read_cloud(group["tracks"]).ravel()
+        data=flat[:len(flat)//4*4].reshape(-1,4)
+        size=len(points)
+        require(np.all((data[:,0]>=0)&(data[:,0]<size)) and
+                np.all(data[:,:2]==np.floor(data[:,:2])), "Bildspur ohne gültigen Modellpunkt")
+        # An image reused in a later reconstruction supplies no second vote.
+        # Within a single capture the generated file names are unique. Across
+        # visits only the original file and video PTS identify a view.
+        cameras=group["cameras"]
+        keys=sorted(map(int,cameras))
+        keep=[]
+        centers=[]
+        self.names=[]
+        self.details=[]
+        for key in keys:
+            c=cameras[str(key)]
+            sha,meta=views.get(c["view"],(c["sha"],{}))
+            require(sha==c["sha"], "Bildspur und Aufnahme passen nicht zusammen")
+            token=("view",sha,meta.get("pts") if joint or c["view"] in views else c["view"])
+            keep.append(token not in claimed)
+            claimed.add(token)
+            centers.append(c["center"])
+            self.names.append(c["view"])
+            self.details.append(meta)
+        centers=np.asarray(centers,dtype=float)
+        require(centers.shape==(len(keys),3) and np.isfinite(centers).all(),
+                "Kamerastandpunkte fehlen oder sind ungültig")
+        self.centers=centers
+        camera=np.searchsorted(keys,data[:,1])
+        require(np.all(camera<len(keys)) and np.all(np.asarray(keys)[camera]==data[:,1]),
+                "Bildspur verweist auf eine andere Kameralösung")
+        take=np.asarray(keep,dtype=bool)[camera]
+        rows=data[take,0].astype(np.intp)
+        camera=camera[take]
+        # Older cached tracks need not be sorted by camera. A repeated pixel
+        # in one view is one observation of its point.
+        order=np.lexsort((camera,rows))
+        rows,camera=rows[order],camera[order]
+        if len(rows):
+            unique=np.r_[True,(np.diff(rows)!=0)|(np.diff(camera)!=0)]
+            rows,camera=rows[unique],camera[unique]
+        self.offset=np.r_[0,np.cumsum(np.bincount(rows,minlength=size))]
+        self.camera=camera
+        self.angle=np.zeros(size)
+        # Recheck the *remaining* rays. A fresh frame plus several old ones
+        # cannot establish independent parallax in a follow-up.
+        multi=np.flatnonzero(np.diff(self.offset)>=2)
+        for chunk in range(0,len(multi),8192):
+            idx=multi[chunk:chunk+8192]
+            row,cam=self.links(idx)
+            rays=points[row]-centers[cam]
+            lengths=np.linalg.norm(rays,axis=1)
+            rays/=np.maximum(lengths[:,None],1e-10)
+            counts=np.diff(self.offset)[idx]
+            start=np.r_[0,counts.cumsum()[:-1]]
+            first=np.repeat(rays[start],counts,axis=0)
+            cosine=np.minimum.reduceat(abs(np.einsum("ij,ij->i",first,rays)),start)
+            # The first camera may lie between two widely separated views.
+            for i in np.flatnonzero((cosine>np.cos(np.deg2rad(1.5)))&(counts>2)):
+                unit=rays[start[i]:start[i]+counts[i]]
+                cosine[i]=min(np.min(abs(unit[n:n+64]@unit[n:].T))
+                              for n in range(0,len(unit),64))
+            cosine[np.minimum.reduceat(lengths,start)<=1e-10]=1.
+            self.angle[idx]=np.degrees(np.arccos(np.clip(cosine,0,1)))
+        self.usable=self.angle>=1.5
+
+    def links(self, idx):
+        counts=self.offset[idx+1]-self.offset[idx]
+        start=self.offset[idx]-np.cumsum(counts)+counts
+        at=np.repeat(start,counts)+np.arange(counts.sum())
+        return np.repeat(idx,counts),self.camera[at]
+
+    def views(self, idx):
+        if not len(idx):
+            return []
+        # For a rim idx contains at most one point per occupied strip.
+        counts=np.zeros(len(self.names),dtype=np.int64)
+        for start in range(0,len(idx),8192):
+            _,cam=self.links(idx[start:start+8192])
+            counts+=np.bincount(cam,minlength=len(counts))
+        return self.view_counts(counts)
+
+    def view_counts(self,counts):
+        return [dict(view=self.names[i],observations=int(counts[i]),**self.details[i])
+                for i in np.argsort(-counts,kind="stable")[:8] if counts[i]]
+
+    def sight(self,centers,idx,local,rect,step):
+        """Only rays with an actual image observation can contribute here."""
+        l,r,s,t=rect
+        result={}
+        if not len(idx):
+            return result
+        # A camera and a return on the same side of the wall can mask it.
+        # A ray crossing the wall before its return is a different finding.
+        for start in range(0,len(idx),8192):
+            ids=idx[start:start+8192]
+            row,cam=self.links(ids)
+            origin=centers[cam]
+            target=np.repeat(local[start:start+len(ids)],self.offset[ids+1]-self.offset[ids],axis=0)
+            ray=target-origin
+            ratio=np.divide(-origin[:,2],ray[:,2],out=np.zeros(len(row)),where=abs(ray[:,2])>1.e-9)
+            hit=origin[:,:2]+ray[:,:2]*ratio[:,None]
+            u,v=hit.T
+            inside=(u>l+step/2)&(u<r-step/2)&(v>s+step/2)&(v<t-step/2)
+            for name,mask in (("foreground",ratio>1.),("through",(ratio>0.)&(ratio<1.))):
+                pick=np.flatnonzero(inside&mask)
+                if not len(pick):
+                    continue
+                entry=result.setdefault(name,dict(points=0,rays=0,counts=np.zeros(len(self.names),dtype=int)))
+                entry["points"]+=len(np.unique(row[pick]))
+                entry["rays"]+=len(pick)
+                entry["counts"]+=np.bincount(cam[pick],minlength=len(self.names))
+                dist=(u[pick]-(l+r)/2)**2+(v[pick]-(s+t)/2)**2
+                p=int(np.argmin(dist))
+                if dist[p]<entry.get("distance",np.inf):
+                    j=pick[p]
+                    entry.update(index=int(row[j]),view=self.names[cam[j]],aimM=hit[j].tolist(),
+                                 distance=dist[p])
+        for entry in result.values():
+            del entry["distance"]
+            entry["views"]=self.view_counts(entry.pop("counts"))
+        return result
+
+
+class Source:
+    """One registered station or image model, with the original point numbering."""
+    def __init__(self, group, report, number, claimed, points, metadata, run=None):
+        require(group.get("size",len(points))==len(points),
+                "Punktanzahl und gespeicherter Messbestand stimmen nicht überein")
+        self.group=group
+        self.report=report
+        self.number=number
+        self.run=run
+        self.files,views=metadata
+        self.images=None
+        self.mask=None
+        key=("cloud",group["key"])
+        if key in claimed:
+            self.mask=np.zeros(len(points),dtype=bool)
+            return
+        claimed.add(key)
+        if group.get("tracks"):
+            self.images=ImageTracks(group,views,claimed,points,run is not None)
+            self.mask=self.images.usable
+        elif group.get("planes"):
+            self.mask=np.zeros(len(points),dtype=bool)
+            for span in group["planes"]:
+                token=("plane",span["source"])
+                if token not in claimed:
+                    self.mask[span["first"]:span["end"]]=True
+                    claimed.add(token)
+        else:
+            require(group["metric"], "Bildverband ohne prüfbare Bildspuren. Erneut rekonstruieren.")
+
+    def describe(self, k):
+        g=self.group
+        info=dict(group=int(k),key=g["key"],kind="images" if self.images else "scan",
+                  residualM=self.report["maximum"])
+        if self.run is not None:
+            info.update(run=self.run,sourceGroup=self.number)
+        if self.images:
+            info.update(model=g.get("index"),tracks=g["tracks"])
+        elif g.get("planes"):
+            info["kind"]="planes"
+        else:
+            info.update(source=g.get("source"),station=g.get("station"))
+            if g.get("source") in self.files:
+                info["file"]=self.files[g["source"]]
+        return info
+
+
+def overlap_reports(clouds,reports,limit):
+    """Same nearest-neighbour test as before, building each station tree only once."""
+    samples=[cloud[::max(1,len(cloud)//5000)] for cloud in clouds]
+    covered=[np.zeros(len(s),dtype=bool) for s in samples]
+    for k,cloud in enumerate(clouds):
+        if k and len(samples[k]):
+            reports[k]["overlap"]=float(covered[k].mean())
+        if k+1==len(clouds) or not len(cloud):
+            continue
+        tree=cKDTree(cloud)
+        for j in range(k+1,len(samples)):
+            unseen=~covered[j]
+            if unseen.any():
+                nearest=tree.query(samples[j][unseen],distance_upper_bound=limit)[0]
+                covered[j][unseen]=nearest<limit
+
+
 def register(job):
     require(0<job["limit"] and .001<=job["resolution"]<=.15,"Grenzwerte prüfen")
     distances=job.get("distances",[])
@@ -253,6 +463,9 @@ def register(job):
                             (r.get("label") and r["label"].strip().casefold()==f.get("label","").strip().casefold())
                             for f in all_fit),"Kontrolle wurde auch als Passpunkt verwendet")
     clouds, ids, reports=[],[],[]
+    sources={}
+    claimed=set()
+    metadata=capture_metadata(job.get("files",[]))
     for number,group in enumerate(job["groups"]):
         points=read_cloud(group["key"])
         refs=[r for r in job["refs"] if r["group"]==number]
@@ -310,22 +523,25 @@ def register(job):
                         maxM=float(norms.max()),medianM=float(np.median(norms)))
         holdout=max(e["residual"] for e in errors if e["check"])
         fitting=max(e["residual"] for e in errors if not e["check"])
-        overlap=None
-        if clouds:
-            tree=cKDTree(np.concatenate(clouds))
-            dist=tree.query(aligned[::max(1,len(aligned)//5000)])[0]
-            overlap=float(np.mean(dist<max(.05,job["limit"])))
         reports.append(dict(matrix=mat.tolist(),scale=float(np.linalg.norm(mat[:3,0])),
-                            overlap=overlap,errors=errors,checkMax=holdout,fitMax=fitting,spreadM=spread.tolist(),
+                            overlap=None,errors=errors,checkMax=holdout,fitMax=fitting,spreadM=spread.tolist(),
                             fitSummary=summary(False),checkSummary=summary(True),distances=lines,
                             limitM=job["limit"],distanceMaxM=line_max if lines else None,
                             median=float(np.median([e["residual"] for e in errors])),
                             p95=float(np.percentile([e["residual"] for e in errors],95)) if len(errors)>=20 else None,
                             maximum=max(fitting,holdout,line_max)))
+        source=Source(group,reports[-1],number,claimed,points,metadata)
+        sources[number]=source
+        rows=np.arange(len(points))
+        if source.mask is not None:
+            rows=rows[source.mask]
+            aligned=aligned[rows]
         clouds.append(aligned)
-        ids.append(np.column_stack([np.full(len(points),number),np.arange(len(points))]))
+        ids.append(np.column_stack([np.full(len(rows),number),rows]))
+    overlap_reports(clouds,reports,max(.05,job["limit"]))
     points=np.concatenate(clouds)
     indices=np.concatenate(ids)
+    del clouds,ids
     if job.get("bounds"):
         low,high=np.asarray(job["bounds"])
         require(np.all(high>low),"Bereichsgrenzen prüfen")
@@ -354,11 +570,11 @@ def register(job):
             use=np.isin(indices[:,0],[k for k,g in enumerate(job["groups"]) if not g["metric"]])
             image_planes=segment(points[use],indices[use],job["resolution"])
             for obj in image_planes:
-                if not any(same_face(obj,other,job["resolution"]) for other in candidates):
+                if not any(same_face(obj,other,job["resolution"]/2) for other in candidates):
                     candidates.append(obj)
-        annotate_visibility(candidates,job["groups"],reports)
+        fuse_surfaces(candidates,points,indices,sources,job["resolution"])
         for obj in candidates:
-            obj["quality"]["controlMaxM"]=max(r["checkMax"] for r in reports)
+            obj["quality"]["controlMaxM"]=max(reports[e["group"]]["checkMax"] for e in obj["evidence"])
             obj["quality"]["alternatives"]=[j for j,other in enumerate(candidates)
                 if obj is not other and same_face(obj,other,job["resolution"])]
     return dict(registration=reports,passed=passed,items=candidates,preview=sample(points,3500))
@@ -379,7 +595,10 @@ def same_face(first,second,eps):
         return min(a,max(start,end))-max(0,min(start,end))>.45*min(a,b)
     if first["kind"]=="Decke":
         return abs(z-Z)<2*eps and overlap(w,W,d,d+W*np.cos(diff)) and overlap(h,H,offset,offset+H*np.cos(diff))
-    return (abs(offset)<2*eps and overlap(w,W,d,d+W*np.cos(diff)) and overlap(h,H,Z-z,Z-z+H))
+    end=d+W*np.cos(diff)
+    low,high=max(0.,min(d,end)),min(w,max(d,end))
+    return (overlap(w,W,d,end) and overlap(h,H,Z-z,Z-z+H) and
+            max(abs(offset+(u-d)*np.tan(diff)) for u in (low,high))<2*eps)
 
 
 def gaps(x,z,width,height,eps):
@@ -387,15 +606,22 @@ def gaps(x,z,width,height,eps):
     step=max(.04,eps*2,width/900,height/900)
     nx,nz=int(width/step)+1,int(height/step)+1
     grid=np.zeros((nz,nx),np.uint8)
-    grid[(z/step).astype(int),(x/step).astype(int)]=1
-    if grid.mean()<.12:
+    # A rigid rotation followed by registration can move a point a few ulps
+    # across a cell boundary. Keep raster seeding stable without moving points.
+    grid[np.clip(np.floor(z/step+1e-8).astype(int),0,nz-1),
+         np.clip(np.floor(x/step+1e-8).astype(int),0,nx-1)]=1
+    # A targeted visit can be small compared with the entire wall.
+    _,_,sx,sz=cv.boundingRect(grid)
+    if not sx or not sz or int(grid.sum())<.12*sx*sz:
         return []
     mask=1-cv.morphologyEx(grid,cv.MORPH_CLOSE,np.ones((3,3),np.uint8))
     _,_,stats,_=cv.connectedComponentsWithStats(mask)
     holes=[]
     for i,j,w,h,area in stats[1:]:
-        if i>0 and i+w<nx and j+h<nz and min(w,h)*step>.25 and area>.72*w*h:
-            holes.append([i*step,j*step,w*step,h*step])
+        # A patch ending at the observed floor or roof is a search region.
+        # Its missing boundary must not be interpreted as a zero sill.
+        if i>0 and i+w<nx and (j>0 or j+h<nz) and min(w,h)*step>.25 and area>.72*w*h:
+            holes.append([i*step,j*step,w*step,min(h*step,height-j*step)])
     return holes
 
 
@@ -422,7 +648,7 @@ def face_candidate(points,refs,eps,span,matrix):
     relative=points-base
     x,z=relative@horizontal,relative@vertical
     residual=relative@normal
-    analysis=inspect_face(x,z,residual,refs,eps,slab)
+    analysis=face_extent(x,z,eps,slab)
     if not analysis:
         return None
     (left,bottom,w,h),holes,quality=analysis
@@ -488,7 +714,7 @@ def segment(points,refs,eps):
                 continue
             residual=plane[part,2]-center[2] if slab else xy[part]@yaxis
             rows=refs[idx[part]]
-            analysis=inspect_face(u[part],v[part],residual,rows,eps,slab)
+            analysis=face_extent(u[part],v[part],eps,slab)
             if not analysis:
                 continue
             (left,bottom,w,h),holes,quality=analysis
@@ -637,8 +863,8 @@ def supported_interval(values, cross, tolerance):
                        deviationsM=[float(lo-raw[0]),float(raw[1]-hi)])
 
 
-def inspect_face(x,z,depth,refs,eps,slab=False):
-    """Measure facade support independently of the raster used to seed openings."""
+def face_extent(x,z,eps,slab=False):
+    """Keep perimeter estimation separate from evidence at opening edges."""
     (x0,x1),xe=supported_interval(x,z,eps)
     (z0,z1),ze=supported_interval(z,x,eps)
     # A sloping ground line or roof can reach its extreme at a single corner.
@@ -647,143 +873,359 @@ def inspect_face(x,z,depth,refs,eps,slab=False):
         z0,z1=ze["raw"]
     if min(x1-x0,z1-z0)<.35:
         return None
-    width,height=x1-x0,z1-z0
-    x=x-x0
-    z=z-z0
-    inside=(x>=0)&(x<=width)&(z>=0)&(z<=height)
-    holes=[]
-    visible=[]
-    doubtful=[]
-    stats=dict(x=xe,z=ze,unresolved=doubtful,edges=visible)
-    if slab or not inside.any():
-        return (x0,z0,width,height),holes,stats
-    # Compare each rim in strips along its length. The median resists single returns
-    # from hardware, vegetation and other foreground objects.
-    signed=depth-np.median(depth)
-    normal=np.abs(signed)
-    limit=max(eps,2.5*np.median(normal))
-    surface=inside&(normal<=limit)
-    step=max(.04,eps*2,width/900,height/900)
-    sparse=not surface.any()
-    if not sparse:
-        occupied=np.unique(np.floor(x[surface]/step)+np.floor(z[surface]/step)*(1+int(width/step)))
-        sparse=len(occupied)*step**2/(width*height)<.12
-    stats["sparse"]=bool(sparse)
-    # Endpoints describe observed bounds only. Even a well sampled edge may
-    # terminate at the crop boundary rather than at the physical roof line.
-    ends=[]
-    for sign,level in ((1,0.),(-1,height)):
-        band=surface&((z-level)*sign<=eps)
-        positions=np.flatnonzero(band)
-        end=dict(count=len(positions),bins=int(len(np.unique(np.floor(10*x[band]/width).clip(0,9)))))
-        if len(positions):
-            ix=positions[np.argmin(sign*z[positions])]
-            end.update(stationM=float(x[ix]),heightM=float(z[ix]),group=int(refs[ix,0]),index=int(refs[ix,1]))
-        ends.append(end)
-    stats["verticalEnds"]=ends
-    if sparse:
-        return (x0,z0,width,height),holes,stats
-    for rect in gaps(x[inside],z[inside],width,height,eps):
-        a,b,w,h=rect
-        def rim(q,t,border,start,length,sign):
-            delta=(q-border)*sign
-            ok=surface&(delta>=-step*.35)&(delta<=step*1.7)&(t>start)&(t<start+length)
-            bins=((t[ok]-start)*10/length).astype(int)
-            vals=np.full(10,np.inf)
-            np.minimum.at(vals,bins,delta[ok])
-            found=vals[np.isfinite(vals)]
-            if not len(found):
-                return border,0.,None
-            median=np.median(found)
-            return float(border+sign*median),len(found)/10,float(np.median(abs(found-median)))
-        edges=[rim(x,z,a,b,h,-1),rim(x,z,a+w,b,h,1),
-               rim(z,x,b,a,w,-1),rim(z,x,b+h,a,w,1)]
-        (l,r,s,t),support,spread=zip(*edges)
-        opening=[l,s,r-l,t-s]
-        inner=(x>l+step*.5)&(x<r-step*.5)&(z>s+step*.5)&(z<t-step*.5)
-        obstructed=int(np.sum(inner&~surface))
-        filled=int(np.sum(inner&surface))
-        nearby=(x>=l-2*step)&(x<=r+2*step)&(z>=s-2*step)&(z<=t+2*step)&~inner
-        observations=[]
-        for group in np.unique(refs[nearby,0]):
-            rows=refs[(refs[:,0]==group)&nearby,1]
-            observations.append(dict(group=int(group),count=len(rows),index=int(rows[len(rows)//2])))
-        # A few isolated returns or a narrow reveal do not occlude the whole aperture.
-        # Estimate support relative to the measured density on the surrounding face.
-        def coverage(mask):
-            ix=np.floor((x[mask]-l)/step)
-            iz=np.floor((z[mask]-s)/step)
-            return len(np.unique(ix+(2+int(width/step))*iz))
-        interior_area=max(step**2,(r-l-step)*(t-s-step))
-        rim_area=(r-l+4*step)*(t-s+4*step)-interior_area
-        density=coverage(nearby&surface)/max(rim_area,step**2)
-        expected=max(1.,density*interior_area)
-        occlusion=coverage(inner&~surface)/expected
-        infill=coverage(inner&surface)/expected
-        # Test missing rims separately. A coherent return at another depth
-        # can explain an apparent edge but cannot supply a sill measurement.
-        offsets=[]
-        for side,(q,along,border,start,length) in enumerate((
-                (x,z,l,s,t-s),(x,z,r,s,t-s),(z,x,s,l,r-l),(z,x,t,l,r-l))):
-            if support[side]>=.6 or length<=0:
+    return (x0,z0,x1-x0,z1-z0),[],dict(x=xe,z=ze,unresolved=[],edges=[])
+
+
+def opening_seeds(x,z,rows,surface,width,height,eps,groups):
+    """Keep holes seen by one source even when another one fills the raster."""
+    proposals=[]
+
+    def add(mask,group):
+        if np.count_nonzero(mask)<30:
+            return
+        for rect in gaps(x[mask],z[mask],width,height,eps):
+            x0,z0,w,h=rect
+            best=None
+            score=.45
+            for seed in proposals:
+                a,b,u,v=seed["rect"]
+                overlap=max(0.,min(x0+w,a+u)-max(x0,a))*max(0.,min(z0+h,b+v)-max(z0,b))
+                iou=overlap/(w*h+u*v-overlap)
+                if iou>score:
+                    best,score=seed,iou
+            if best is None:
+                best=dict(rect=rect,hints={})
+                proposals.append(best)
+            if group is not None:
+                best["hints"][group]=rect
+
+    scans=[k for k in groups if not groups[k].images]
+    if len(scans)>1:
+        add(surface&np.isin(rows[:,0],scans),None)
+    for k in sorted(groups,key=lambda g:bool(groups[g].images)):
+        add(surface&(rows[:,0]==k),k)
+    if len(groups)>1 and len(scans)!=len(groups):
+        add(surface,None)
+    return proposals
+
+
+def rim_vote(q,along,depth,rows,mask,border,start,length,sign,step,eps,source):
+    """One vote per source, one measured terminal point per longitudinal strip."""
+    delta=(q-border)*sign
+    margin=min(.5*step,length/32)
+    usable=mask&(delta>=-.60*step)&(delta<=2*step+1.e-8)
+    usable&=(along>start+margin)&(along<start+length-margin)
+    ix=np.flatnonzero(usable)
+    if not len(ix):
+        return None
+    bands=np.clip(np.floor((along[ix]-start)*10/length).astype(int),0,9)
+    # Point index resolves ties deterministically. Density cannot add votes.
+    order=np.lexsort((rows[ix,1],delta[ix],bands))
+    bins,first=np.unique(bands[order],return_index=True)
+    picks=ix[order[first]]
+    pos=q[picks]
+    center=float(np.median(pos))
+    mad=float(np.median(abs(pos-center)))
+    p90=float(np.quantile(abs(pos-center),.90))
+    nearest=picks[np.argmin(abs(pos-center))]
+    original=rows[picks,1]
+    result=dict(group=int(rows[nearest,0]),index=int(rows[nearest,1]),
+                bins=len(picks),positionM=center,scatterM=mad,deviation90M=p90,
+                offsetM=float(np.median(depth[picks])),
+                strips=bins.tolist(),indices=original.tolist(),
+                rangeM=[float(pos.min()),float(pos.max())])
+    if source.run is not None:
+        result.update(run=source.run,sourceGroup=source.number)
+    if source.images:
+        result.update(views=source.images.views(original),
+                      minAngleDeg=float(source.images.angle[original].min()))
+    # Estimate the local sampling distance from actual neighbours on the
+    # solid side of the rim. Parallel points on the same line do not count.
+    distances=[]
+    sample=np.flatnonzero(mask&(delta>=-.60*step)&(delta<=3*step+1.e-8)&
+                          (along>start)&(along<start+length))
+    for p in picks:
+        outward=(q[sample]-q[p])*sign
+        lateral=abs(along[sample]-along[p])
+        beyond=(outward>1.e-8)&(lateral<=outward)
+        if beyond.any():
+            distances.append(float(np.hypot(outward[beyond],lateral[beyond]).min()))
+    result["samplingM"]=float(np.median(distances)) if len(distances)*2>=len(picks) else None
+    result["residualM"]=source.report["maximum"]
+    result["stable"]=bool(len(picks)>=6 and mad<=eps and p90<=2*eps)
+    return result
+
+
+def compare_rim(side,x,z,depth,rows,surface,seed,groups,step,eps):
+    axis=side//2
+    q,along=(x,z) if axis==0 else (z,x)
+    votes=[]
+    # Compare like strips, even if the other two rims disagree about the
+    # length. Each source still has its own search position across the edge.
+    rectangles=[seed["rect"],*seed["hints"].values()]
+    start=max(rect[1-axis] for rect in rectangles)
+    length=min(rect[1-axis]+rect[3-axis] for rect in rectangles)-start
+    for k,source in groups.items():
+        rect=seed["hints"].get(k,seed["rect"])
+        border=rect[axis]+(rect[axis+2] if side%2 else 0.)
+        vote=rim_vote(q,along,depth,rows,surface&(rows[:,0]==k),border,start,
+                      length,1 if side%2 else -1,step,eps,source)
+        if vote:
+            votes.append(vote)
+    stable=[v for v in votes if v["stable"]]
+    # A shorter but repeatable edge can contradict a complete one. It
+    # cannot by itself turn an unobserved span into a measured span.
+    comparable=[v for v in votes if v["bins"]>=3 and v["scatterM"]<=eps and v["deviation90M"]<=2*eps]
+    differences=[v["positionM"] for v in comparable]
+    spread=float(np.ptp(differences)) if len(differences)>1 else None
+    depth_spread=float(np.ptp([v["offsetM"] for v in comparable])) if len(comparable)>1 else None
+    conflict=spread is not None and spread>eps+1.e-9
+    status="missing"
+    chosen=[]
+    if conflict:
+        status="conflict"
+    elif depth_spread is not None and depth_spread>eps+1.e-9:
+        status="planeConflict"
+    elif stable:
+        status="consistent" if len(stable)>1 else "single"
+        chosen=stable
+    elif votes:
+        status="scattered" if any(v["bins"]>=6 for v in votes) else "partial"
+        # Two partial observations can complete an edge only where their
+        # measured strips overlap. Never bridge two disconnected fragments.
+        for i,v in enumerate(comparable):
+            for other in comparable[:i]:
+                a,b=set(v["strips"]),set(other["strips"])
+                if len(a&b)>=2 and len(a|b)>=6:
+                    status="complementary"
+                    chosen=[other,v]
+                    break
+            if chosen:
+                break
+    position=float(np.median([v["positionM"] for v in chosen])) if chosen else None
+    uncertainty=None
+    if chosen and all(v["samplingM"] is not None for v in chosen):
+        # Empirical search radius, not a confidence interval. Uncertainty
+        # shared by all stations never decreases with the number of views.
+        uncertainty=max(abs(v["positionM"]-position)+v["deviation90M"]+
+                        v["samplingM"]+v["residualM"] for v in chosen)
+    bins=set().union(*(v["strips"] for v in chosen))
+    return dict(side=side,status=status,positionM=position,spreadM=spread,depthSpreadM=depth_spread,
+                uncertaintyM=uncertainty,sources=votes,
+                groups=[v["group"] for v in chosen],
+                coverage=len(bins)/10 if bins else max((v["bins"] for v in votes),default=0)/10)
+
+
+def secondary_lines(q,along,depth,rows,mask,axis,origin,start,span,length,step,eps):
+    """Find several parallel returns without collapsing their positions to a median."""
+    lines=[]
+    use=np.flatnonzero(mask&(along>start+step)&(along<start+length-step))
+    if len(use)<6:
+        return lines
+    # Two staggered grids avoid splitting a trace at a single cell edge.
+    for phase in (0.,.5):
+        cells=np.floor(np.column_stack([q[use],depth[use]])/eps+phase).astype(np.int64)
+        _,inv,counts=np.unique(cells,axis=0,return_inverse=True,return_counts=True)
+        inv=inv.ravel()
+        order=np.argsort(inv,kind="stable")
+        limits=np.r_[0,np.cumsum(counts)]
+        for label in np.flatnonzero(counts>=6):
+            ix=use[order[limits[label]:limits[label+1]]]
+            along_bin=np.floor((along[ix]-start)*10/length).astype(int)
+            bins=len(np.unique(along_bin))
+            if bins<6:
                 continue
-            mask=inside&~surface&(abs(q-border)<step)&(along>start)&(along<start+length)
-            if not mask.any():
+            pos=float(np.median(q[ix]))
+            offset=float(np.median(depth[ix]))
+            if any(abs(line["positionM"]-pos)<=eps and abs(line["offsetM"]-offset)<=eps
+                   for line in lines):
                 continue
-            shift=float(np.median(signed[mask]))
-            rows=np.flatnonzero(mask&(abs(signed-shift)<=eps))
-            bins=len(np.unique(np.floor((along[rows]-start)*10/length)))
-            if bins>=6 and abs(shift)>limit:
-                ix=rows[np.argmin(abs(signed[rows]-shift))]
-                offsets.append(dict(side=side,offsetM=shift,bins=bins,count=len(rows),
-                                    group=int(refs[ix,0]),index=int(refs[ix,1])))
-        # A thin, continuous secondary edge can occupy little area yet
-        # contradict the clear width. Check repeatability in both directions.
-        traces=[]
+            point=ix[np.argmin(abs(q[ix]-pos)+abs(depth[ix]-offset))]
+            lines.append(dict(axis=axis,positionM=pos,offsetM=offset,bins=bins,
+                              interior=bool(min(pos-origin,origin+span-pos)>step),
+                              group=int(rows[point,0]),index=int(rows[point,1])))
+            # A broad plane is described by depthCoverage, not by thousands
+            # of parallel frame elements in the saved project.
+            if len(lines)>=12:
+                return lines
+    return lines
+
+
+def search_instruction(record):
+    labels=["Linke Laibung","Rechte Laibung","Unterkante","Oberkante"]
+    actions=[
+        "Die linke Laibung schräg von rechts erfassen und ihren Abstand vom Wandanfang messen.",
+        "Die rechte Laibung schräg von links erfassen und ihren Abstand vom Wandanfang messen.",
+        "Die Unterkante von oben und seitlich erfassen. Brüstung ab Wandfuß unabhängig messen.",
+        "Die Oberkante von unten und seitlich erfassen. Sturzhöhe ab Wandfuß unabhängig messen."]
+    x,z,w,h=record["rect"]
+    aim=[x+w/2,z+h/2]
+    side=None
+    reasons=record["issues"]
+    problem=next((v for v in record["rims"] if v["status"] in ("conflict","planeConflict")),None)
+    if problem is None:
+        problem=next((v for v in record["rims"] if v["positionM"] is None),None)
+    if problem is None:
+        problem=next((v for v in record["rims"] if v["uncertaintyM"] is None),None)
+    if problem is not None:
+        side=problem["side"]
+        aim[side//2]=[x,x+w,z,z+h][side]
+        if problem["status"]=="conflict":
+            aim[side//2]=float(np.median([v["positionM"] for v in problem["sources"]]))
+            reason=f'{labels[side]} · Messlagen unterscheiden sich um {problem["spreadM"]*1000:.1f} mm.'
+        elif problem["status"]=="planeConflict":
+            reason=f'{labels[side]} · Tiefen unterscheiden sich um {problem["depthSpreadM"]*1000:.1f} mm.'
+        elif problem["positionM"] is not None:
+            reason=f'{labels[side]} · zu wenige benachbarte Messpunkte für den Abtastabstand.'
+        else:
+            reason=f'{labels[side]} · kein durchgehend belegter Rand.'
+        action=actions[side]
+        if problem["status"]=="planeConflict":
+            action="Flächenzuordnung und Einpassung prüfen. "+action
+        if "sampling" in reasons:
+            action+=" Auch die angrenzende Wandfläche aufnehmen."
+    elif "multipleEdges" in reasons:
+        line=next(v for v in record["secondaryEdges"] if v["interior"] or "competingIndex" in v)
+        aim[line["axis"]]=line["positionM"]
+        reason="Mehrere Kanten auf unterschiedlicher Tiefe."
+        action="Zwischenkante von links und rechts aufnehmen. Rahmen und freie Öffnung getrennt messen."
+    elif "ambiguous" in reasons:
+        reason="Mehrere Umrisse überlagern sich."
+        action="Gesamte Öffnungsgruppe mit Zwischenstegen aufnehmen und jede Laibung einzeln messen."
+    elif "infill" in reasons:
+        reason="Messpunkte in der Wandebene widersprechen der freien Öffnung."
+        action="Wand und vermutete Öffnung schräg von beiden Seiten erfassen. Durchgang und Füllung vor Ort prüfen."
+    elif "foreground" in reasons:
+        sight=max((v["sight"]["foreground"] for v in record["images"] if "foreground" in v["sight"]),
+                  key=lambda v:v["points"])
+        aim=sight["aimM"]
+        reason="Mehrere Bildpunkte liegen vor der Öffnung und können die Sicht verdecken."
+        action="Seitlich am Hindernis vorbei fotografieren. Die verdeckte Stelle mit den benachbarten Laibungen erfassen."
+    elif "depth" in reasons:
+        reason="Versetzte Messpunkte lassen die freie Sicht offen."
+        action="Den Bereich aus einem seitlich versetzten Standpunkt mit freier Sicht auf alle vier Ränder erfassen."
+    else:
+        reason="Bisherige Aufnahme und Nachaufnahme belegen keinen gemeinsamen Rand."
+        action="Mindestens eine bereits gemessene Laibung zusammen mit der fehlenden Kante aufnehmen."
+    return dict(side=side,aimM=aim,reason=reason,action=action)
+
+
+def opening_record(seed,x,z,depth,rows,surface,groups,eps,step,joint,centers):
+    rims=[compare_rim(i,x,z,depth,rows,surface,seed,groups,step,eps) for i in range(4)]
+    a,b,w,h=seed["rect"]
+    # A missing position remains null. The rectangle then denotes only the
+    # search region used by the existing review workflow.
+    l,r,s,t=[v["positionM"] if v["positionM"] is not None else fallback
+             for v,fallback in zip(rims,(a,a+w,b,b+h))]
+    issues=[]
+    if any(v["status"]=="conflict" for v in rims):
+        issues.append("conflict")
+    if any(v["status"]=="planeConflict" for v in rims):
+        issues.append("planeConflict")
+    if any(v["positionM"] is None for v in rims):
+        issues.append("openRim")
+    if any(v["positionM"] is not None and v["uncertaintyM"] is None for v in rims):
+        issues.append("sampling")
+    if min(r-l,t-s)<=step:
+        l,r,s,t=a,a+w,b,b+h
+        issues.append("ambiguous")
+    support=[v["groups"] for v in rims]
+    if joint and not any({groups[k].run=="new" for k in ks}=={True,False} for ks in support):
+        issues.append("noCommonRim")
+    inner=(x>l+.5*step)&(x<r-.5*step)&(z>s+.5*step)&(z<t-.5*step)
+    nearby=(x>=l-2*step)&(x<=r+2*step)&(z>=s-2*step)&(z<=t+2*step)&~inner
+    interior_area=max(step**2,(r-l-step)*(t-s-step))
+    rim_area=(r-l+4*step)*(t-s+4*step)-interior_area
+    cells=np.floor((x-l)/step+1e-8)+(8+int((r-l)/step))*np.floor((z-s)/step+1e-8)
+    def coverage(mask):
+        return len(np.unique(cells[mask]))
+
+    observations=[]
+    images=[]
+    infill=occlusion=0.
+    for k,source in groups.items():
+        local=rows[:,0]==k
+        near=local&nearby
+        inside=local&inner
+        if not (near.any() or inside.any()):
+            continue
+        face=inside&surface
+        behind=inside&~surface
+        rim=near&surface
+        expected=max(1.,coverage(rim)*interior_area/max(rim_area,step**2))
+        area=coverage(face)/expected
+        covered=coverage(behind)/expected
+        infill=max(infill,area)
+        occlusion=max(occlusion,covered)
+        selected=rows[near if near.any() else inside,1]
+        item=dict(group=k,count=int(near.sum()),index=int(selected[len(selected)//2]),
+                  faceCoverage=area,depthCoverage=covered,
+                  interior=int(face.sum()),obstructed=int(behind.sum()))
+        for name,mask in (("faceIndex",face),("depthIndex",behind)):
+            if mask.any():
+                item[name]=int(rows[np.flatnonzero(mask)[0],1])
+        observations.append(item)
+        if source.images:
+            off=local&~surface
+            sight=source.images.sight(centers[k],rows[off,1],
+                                       np.column_stack([x[off],z[off],depth[off]]),(l,r,s,t),step)
+            images.append(dict(group=k,views=source.images.views(rows[rim,1]),
+                               contrary=int(face.sum()),insideViews=source.images.views(rows[face,1]),
+                               sight=sight))
+    if infill>.05 or any(image["contrary"] for image in images):
+        issues.append("infill")
+    if occlusion>.25:
+        issues.append("depth")
+    if any(img["sight"].get("foreground",{}).get("points",0)>=3 for img in images):
+        issues.append("foreground")
+    offsets=[]
+    for side,(q,along,border,start,length) in enumerate((
+            (x,z,l,s,t-s),(x,z,r,s,t-s),(z,x,s,l,r-l),(z,x,t,l,r-l))):
+        if rims[side]["positionM"] is not None:
+            continue
+        mask=~surface&(abs(q-border)<step)&(along>start)&(along<start+length)
+        if not mask.any():
+            continue
+        for sign in (-1,1):
+            ix=np.flatnonzero(mask&(sign*depth>eps))
+            if len(ix)<6:
+                continue
+            shift=float(np.median(depth[ix]))
+            ix=ix[abs(depth[ix]-shift)<=eps]
+            bins=len(np.unique(np.floor((along[ix]-start)*10/length)))
+            if bins>=6:
+                p=ix[np.argmin(abs(depth[ix]-shift))]
+                offsets.append(dict(side=side,offsetM=shift,bins=bins,count=len(ix),
+                                    group=int(rows[p,0]),index=int(rows[p,1])))
+    traces=[]
+    if occlusion<=.25:
         for axis,(q,along,origin,start,span,length) in enumerate((
                 (x,z,l,s,r-l,t-s),(z,x,s,l,t-s,r-l))):
-            if min(span,length)<=2*step:
-                continue
-            mid=inner&~surface&(along>start+step)&(along<start+length-step)
-            indexes=np.flatnonzero(mid)
-            if len(indexes)<6:
-                continue
-            # The outermost half cell is already excluded by the interior mask.
-            # Group returns in lateral and depth space before counting strips.
-            for direction in (1,-1):
-                rows=indexes[direction*signed[indexes]>limit]
-                if len(rows)<6:
-                    continue
-                pos=np.median(q[rows])
-                shift=np.median(signed[rows])
-                rows=rows[(abs(q[rows]-pos)<=eps/2)&(abs(signed[rows]-shift)<=eps/2)]
-                bins=len(np.unique(np.floor((along[rows]-start)*10/length)))
-                if bins>=6:
-                    ix=rows[len(rows)//2]
-                    traces.append(dict(axis=axis,positionM=float(pos),offsetM=float(shift),bins=bins,
-                                       interior=bool(min(pos-origin,origin+span-pos)>step),
-                                       group=int(refs[ix,0]),index=int(refs[ix,1])))
-        record=dict(rect=opening,support=support,scatterM=spread,obstructed=obstructed,
-                    displacedRims=offsets,secondaryEdges=traces,
-                    depthCoverage=occlusion,faceCoverage=infill,
-                    interior=filled,observations=observations)
-        if any(line["interior"] for line in traces) or b==0 or min(support)<.6 or occlusion>.25 or infill>.05 or any(v is None or v>eps for v in spread):
-            doubtful.append(record)
-        else:
-            visible.append(record)
-    # Returns within a raster cell of a rim can be the frame itself. Flag
-    # only a competing line that continues at a separate, unsupported jamb
-    # or sill at the same depth. Do not cascade newly raised conflicts.
+            traces.extend(secondary_lines(q,along,depth,rows,inner&~surface,
+                                          axis,origin,start,span,length,step,eps))
+    if any(line["interior"] for line in traces):
+        issues.append("multipleEdges")
+    return dict(rect=[l,s,r-l,t-s],support=[v["coverage"] for v in rims],
+                scatterM=[max((a["scatterM"] for a in v["sources"]),default=None) for v in rims],
+                displacedRims=offsets,secondaryEdges=traces,
+                depthCoverage=occlusion,faceCoverage=infill,obstructed=int((inner&~surface).sum()),
+                interior=int((inner&surface).sum()),observations=observations,images=images,
+                rimGroups=support,rims=rims,issues=issues)
+
+
+def resolve_openings(records,stats,eps):
+    # A trace continuing at a separate, unsupported opening is competing
+    # evidence even when its offset from the first jamb is small.
     unsupported=[]
-    for gap in doubtful:
+    for gap in records:
         for line in gap["secondaryEdges"]:
             axis=line["axis"]
             low=gap["rect"][axis]
             high=low+gap["rect"][axis+2]
             side=2*axis+int(line["positionM"]>(low+high)/2)
-            if gap["support"][side]<.6:
+            if gap["rims"][side]["positionM"] is None:
                 unsupported.append((line,gap["rect"]))
-    for gap in visible[:]:
+    for i,gap in enumerate(records):
         for line in gap["secondaryEdges"]:
             k=1-line["axis"]
             start=gap["rect"][k]
@@ -792,153 +1234,232 @@ def inspect_face(x,z,depth,refs,eps,slab=False):
                 if (line["axis"]==other["axis"] and (rect[k]>end or rect[k]+rect[k+2]<start)
                         and abs(other["positionM"]-line["positionM"])<=eps
                         and abs(other["offsetM"]-line["offsetM"])<=eps):
-                    line["competingIndex"]=other["index"]
-                    line["competingGroup"]=other["group"]
+                    line.update(competingIndex=other["index"],competingGroup=other["group"])
+                    if "multipleEdges" not in gap["issues"]:
+                        gap["issues"].append("multipleEdges")
                     break
-        if any("competingIndex" in line for line in gap["secondaryEdges"]):
-            visible.remove(gap)
-            doubtful.append(gap)
-    holes=[gap["rect"] for gap in visible]
-    return (x0,z0,width,height),holes,stats
+        for other in records[:i]:
+            a,b=gap["rect"],other["rect"]
+            if all(min(a[j]+a[j+2],b[j]+b[j+2])-max(a[j],b[j])>1.e-8 for j in (0,1)):
+                for entry in (gap,other):
+                    if "ambiguous" not in entry["issues"]:
+                        entry["issues"].append("ambiguous")
+    for gap in records:
+        if gap["issues"]:
+            gap["retake"]=search_instruction(gap)
+            gap["openSides"]=[r["side"] for r in gap["rims"] if r["uncertaintyM"] is None]
+            for line in gap["secondaryEdges"]:
+                if line["interior"] or "competingIndex" in line:
+                    gap["openSides"].extend([2*line["axis"],2*line["axis"]+1])
+            if any(reason in gap["issues"] for reason in ("infill","depth","ambiguous","planeConflict",
+                                                         "noCommonRim","foreground")):
+                gap["openSides"]=list(range(4))
+            gap["openSides"]=sorted(set(gap["openSides"]))
+            stats["unresolved"].append(gap)
+        else:
+            stats["edges"].append(gap)
 
 
-def annotate_visibility(items,groups,reports):
-    """Only claim image support for reconstructed observations at measured edges."""
-    for k,group in enumerate(groups):
-        if not group.get("tracks"):
-            continue
-        tracks=read_cloud(group["tracks"]).ravel()
-        tracks=tracks[:len(tracks)//4*4].reshape(-1,4)
-        matrix=np.array(reports[k]["matrix"])
-        points=transform(read_cloud(group["key"]),matrix)
-        for obj in items:
-            if obj["kind"]!="Wand":
-                continue
-            x,y,z,angle,w,h,_=obj["geom"]
-            axis=np.array([np.cos(np.radians(angle)),np.sin(np.radians(angle))])
-            rel=points[:,:2]-[x,y]
-            u=rel@axis
-            v=points[:,2]-z
-            distance=rel@np.array([-axis[1],axis[0]])
-            band=max(.02,reports[k]["maximum"])
-            on=(abs(distance)<band)&(u>=0)&(u<=w)&(v>=0)&(v<=h)
-            if not on.any():
-                continue
-            def views(mask):
-                subset=tracks[mask[tracks[:,0].astype(int)]]
-                ids,counts=np.unique(subset[:,1],return_counts=True)
-                return [dict(view=group["cameras"][str(int(ids[i]))]["view"],observations=int(counts[i]))
-                        for i in np.argsort(-counts)[:8]]
-            obj["quality"].setdefault("images",[]).append(dict(group=k,views=views(on)))
-            for edge in obj["quality"]["edges"]+obj["quality"]["unresolved"]:
-                l,b,a,r=edge["rect"]
-                near=(u>=l-band)&(u<=l+a+band)&(v>=b-band)&(v<=b+r+band)
-                inner=(u>l+band)&(u<l+a-band)&(v>b+band)&(v<b+r-band)
-                edge.setdefault("images",[]).append(dict(group=k,views=views(near&~inner&on),
-                                                        contrary=int(np.sum(inner&on))))
+def inspect_face(coords,refs,geom,eps,stats,sources,joint=False,normal=None,slab=False):
+    """Use one measured face frame for all stations and all camera models."""
+    x,z,depth=coords.T
+    width,height=geom[4:6]
+    surface=abs(depth)<=eps+1.e-9
+    groups={int(k):sources[int(k)] for k in np.unique(refs[:,0])}
+    step=max(.04,eps*2,width/900,height/900)
+    stats["edges"]=[]
+    stats["unresolved"]=[]
+    summary=[]
+    centers={}
+    for k,source in groups.items():
+        use=refs[:,0]==k
+        on=use&surface
+        info=source.describe(k)
+        info.update(points=int(on.sum()),context=int((use&~surface).sum()))
+        if source.images and not slab:
+            world=transform(source.images.centers,np.asarray(source.report["matrix"]))
+            centers[k]=(world-geom[:3])@face_axes(geom,normal)
+        if on.any():
+            idx=refs[on,1]
+            info.update(index=int(idx[0]),offsetM=float(np.median(depth[on])),
+                        residual95M=float(np.percentile(abs(depth[on]),95)))
+            if source.images:
+                info.update(medianAngleDeg=float(np.median(source.images.angle[idx])))
+                stats.setdefault("images",[]).append(dict(group=k,views=source.images.views(idx)))
+            if source.group.get("planes"):
+                info["planes"]=[]
+                ordered=np.sort(idx)
+                for span in source.group["planes"]:
+                    lo,hi=np.searchsorted(ordered,[span["first"],span["end"]])
+                    if hi>lo:
+                        info["planes"].append(dict(source=span["source"],file=source.files.get(span["source"]),
+                                                   points=int(hi-lo),
+                                                   index=int(ordered[lo]),fileIndex=int(ordered[lo]-span["first"])))
+        summary.append(info)
+    stats["fusion"]=dict(sources=summary,toleranceM=eps,rasterM=step,
+                         depthWindowM=4*step,version=1)
+    occupied=np.unique(np.floor(x[surface]/step+1.e-8)+
+                       np.floor(z[surface]/step+1.e-8)*(1+int(width/step+1.e-8)))
+    stats["sparse"]=bool(len(occupied)*step**2/(width*height)<.12)
+    if slab:
+        return []
+    ends=[]
+    for sign,level in ((1,0.),(-1,height)):
+        band=surface&((z-level)*sign<=eps+1.e-9)
+        positions=np.flatnonzero(band)
+        end=dict(count=len(positions),bins=int(len(np.unique(np.floor(10*x[band]/width).clip(0,9)))))
+        if len(positions):
+            ix=positions[np.argmin(sign*z[positions])]
+            end.update(stationM=float(x[ix]),heightM=float(z[ix]),group=int(refs[ix,0]),index=int(refs[ix,1]))
+        ends.append(end)
+    stats["verticalEnds"]=ends
+    if stats["sparse"]:
+        stats["fusion"]["retake"]="Zu wenige verteilte Messpunkte. Wand mit seitlichem Versatz und sichtbaren Rändern erneut erfassen."
+    seeds=opening_seeds(x,z,refs,surface,width,height,eps,groups)
+    records=[]
+    # Restrict all strip and depth diagnostics to a local window, including
+    # displaced rims seen only in an individual station.
+    if seeds:
+        order=np.argsort(x)
+        sorted_x=x[order]
+    for seed in seeds:
+        boxes=np.array([seed["rect"],*seed["hints"].values()])
+        left,bottom=boxes[:,:2].min(0)-3*step-1.e-8
+        right,top=(boxes[:,:2]+boxes[:,2:]).max(0)+3*step+1.e-8
+        idx=order[np.searchsorted(sorted_x,left):np.searchsorted(sorted_x,right,side="right")]
+        idx=idx[(z[idx]>=bottom)&(z[idx]<=top)]
+        selected={int(k):groups[int(k)] for k in np.unique(refs[idx,0])}
+        record=opening_record(seed,x[idx],z[idx],depth[idx],refs[idx],surface[idx],selected,eps,step,joint,centers)
+        records.append(record)
+    resolve_openings(records,stats,eps)
+    return [edge["rect"] for edge in stats["edges"]]
+
+
+def face_axes(geom,normal):
+    a=np.deg2rad(geom[3])
+    axis=np.array([np.cos(a),np.sin(a),0.])
+    if normal is None:
+        normal=np.array([-axis[1],axis[0],0.])
+    up=np.cross(normal,axis)
+    if up[2]<0:
+        up*=-1
+    return np.column_stack([axis,up,normal])
+
+
+def face_window(points,geom,eps,normal=None):
+    """Project into the chosen plane, retaining nearby depth evidence."""
+    w,h=geom[4:6]
+    local=(points-geom[:3])@face_axes(geom,normal)
+    u,v,d=local.T
+    window=4*max(.04,eps*2,w/900,h/900)
+    keep=(u>=-1.e-8)&(u<=w+1.e-8)&(v>=-1.e-8)&(v<=h+1.e-8)&(abs(d)<=window)
+    return local[keep],keep
+
+
+def fuse_surfaces(items,points,refs,sources,eps):
+    """Re-use the cropped, registered cloud. Never reopen an uncropped image model."""
+    tree=cKDTree(points[:,:2]) if len(items)>2 else None
     for item in items:
-        quality=item["quality"]
-        kept=[]
-        for edge in quality["edges"]:
-            if any(view["contrary"] for view in edge.get("images",[])):
-                quality["unresolved"].append(edge)
-            else:
-                kept.append(edge)
-        quality["edges"]=kept
-        item["holes"]=[edge["rect"] for edge in kept]
+        geom=item["geom"]
+        w,h=geom[4:6]
+        slab=item["kind"]=="Decke"
+        normal=item["evidence"][0].get("normal",[0.,0.,1.] if slab else None)
+        if tree is None:
+            local,keep=face_window(points,geom,eps,normal)
+            rows=refs[keep]
+        else:
+            axes=face_axes(geom,normal)
+            center=np.asarray(geom[:2])+axes[:2,:2]@[w*.5,h*.5]
+            window=4*max(.04,eps*2,w/900,h/900)
+            radius=w*.5+h*.5*np.linalg.norm(axes[:2,1])+window
+            near=tree.query_ball_point(center,radius+1.e-8)
+            local,keep=face_window(points[near],geom,eps,normal)
+            rows=refs[np.asarray(near,dtype=np.intp)[keep]]
+        on=abs(local[:,2])<=eps+1.e-9
+        known={e["group"] for e in item["evidence"]}
+        for k in np.unique(rows[on,0]):
+            if k not in known:
+                ids=rows[on&(rows[:,0]==k),1]
+                item["evidence"].append(dict(group=int(k),count=len(ids),indices=ids[:32].tolist()))
+        item["holes"]=inspect_face(local,rows,geom,eps,item["quality"],sources,normal=normal,slab=slab)
 
 
 def joint(job):
     """Re-observe an explicit wall in its own frame, without changing its perimeter."""
-    x,y,z,angle,w,h,_=job["geom"]
+    geom=job["geom"]
+    w,h=geom[4:6]
     eps=job["resolution"]
-    require(.001<=eps<=.15 and min(w,h)>.35,"Wand und Ebenentoleranz prüfen")
-    axis=np.array([np.cos(np.radians(angle)),np.sin(np.radians(angle))])
-    normal=np.array([-axis[1],axis[0]])
-    groups=[]
-    reports=[]
+    require(len(geom)==7 and np.isfinite(geom).all() and .001<=eps<=.15 and min(w,h)>.35,
+            "Wand und Ebenentoleranz prüfen")
+    blocks=job["blocks"]
+    runs=[b["run"] for b in blocks]
+    require(job["base"]!="new" and job["base"] in runs and "new" in runs and len(set(runs))==len(runs),
+            "Bisherige Messung und Nachaufnahme müssen eindeutig zugeordnet sein")
+    sources={}
     samples=[]
     refs=[]
     evidence=[]
-    seen=set()
-    used_views=set()
-    used_planes=set()
-    for block in job["blocks"]:
-        # View names are local to each reconstruction. Re-identify observations
-        # by source content and presentation timestamp across repeated visits.
-        view_ids={o["view"]:(f["sha"],o.get("pts")) for f in block.get("files",[])
-                  for o in f.get("observations",[]) if o.get("view")}
+    claimed=set()
+    # Resolve duplicate captures in favour of the base even if a caller
+    # supplies the blocks in a different order.
+    for block in sorted(blocks,key=lambda b:(b["run"]=="new",b["run"]!=job["base"])):
+        require(len(block["groups"])==len(block["registration"]),
+                "Einpassung und Aufnahmegruppen passen nicht zusammen")
+        metadata=capture_metadata(block.get("files",[]))
         count=0
         for n,(g,r) in enumerate(zip(block["groups"],block["registration"])):
-            if g["key"] in seen:
+            matrix=np.asarray(r["matrix"],dtype=float)
+            require(matrix.shape==(4,4) and np.isfinite(matrix).all() and
+                    np.isfinite(r["maximum"]) and 0<=r["maximum"]<=r.get("limitM",np.inf),
+                    "Einpassung der Messung prüfen. Kontrollgrenze überschritten oder Bezug fehlt.")
+            rot=matrix[:3,:3]
+            scale=np.linalg.norm(rot[:,0])
+            require(scale>0 and np.linalg.det(rot)>0 and np.allclose(matrix[3],[0,0,0,1]) and
+                    np.allclose((rot/scale).T@(rot/scale),np.eye(3),atol=1.e-7) and
+                    (not g["metric"] or abs(scale-1.)<1.e-7) and
+                    ("scale" not in r or np.isclose(scale,r["scale"],rtol=1.e-7)),
+                    "Maßstab und Achsen der gespeicherten Einpassung prüfen")
+            original=read_cloud(g["key"])
+            source=Source(g,r,n,claimed,original,metadata,block["run"])
+            if source.mask is not None and not source.mask.any():
                 continue
-            seen.add(g["key"])
-            points=transform(read_cloud(g["key"]),np.array(r["matrix"]))
-            rel=points[:,:2]-[x,y]
-            u,v,d=rel@axis,points[:,2]-z,rel@normal
-            keep=(u>=-eps)&(u<=w+eps)&(v>=-eps)&(v<=h+eps)&(abs(d)<=eps)
-            if block.get("bounds"):
-                low,high=block["bounds"]
-                keep &= np.all((points>=low)&(points<=high),axis=1)
-            if g.get("tracks"):
-                cameras={int(k):view_ids.get(c["view"],(c["sha"],None)) for k,c in g["cameras"].items()}
-                fresh=[k for k,identity in cameras.items() if identity not in used_views]
-                used_views.update(cameras.values())
-                tracks=read_cloud(g["tracks"]).ravel()
-                tracks=tracks[:len(tracks)//4*4].reshape(-1,4)
-                fresh_rows=tracks[np.isin(tracks[:,1],fresh),0].astype(int)
-                mask=np.zeros(len(points),dtype=bool)
-                mask[fresh_rows]=True
-                keep &= mask
-            for span in g.get("planes",[]):
-                if span["source"] in used_planes:
-                    keep[span["first"]:span["end"]]=False
-                used_planes.add(span["source"])
+            points=transform(original,matrix)
+            q,keep=face_window(points,geom,eps)
             ids=np.flatnonzero(keep)
-            if len(ids)<3:
+            if source.mask is not None:
+                fresh=source.mask[ids]
+                q,ids=q[fresh],ids[fresh]
+            if block.get("bounds"):
+                low,high=np.asarray(block["bounds"])
+                require(np.all(high>low),"Bereichsgrenzen prüfen")
+                within=np.all((points[ids]>=low)&(points[ids]<=high),axis=1)
+                q,ids=q[within],ids[within]
+            if not len(ids):
                 continue
-            k=len(groups)
-            groups.append(g)
-            reports.append(r)
-            samples.append(np.column_stack([u[ids],v[ids],d[ids]]))
+            on=abs(q[:,2])<=eps+1.e-9
+            k=len(sources)
+            sources[k]=source
+            samples.append(q)
             refs.append(np.column_stack([np.full(len(ids),k),ids]))
-            count+=len(ids)
+            count+=int(on.sum())
             evidence.append(dict(run=block["run"],group=n,jointGroup=k,key=g["key"],
-                                 count=len(ids),indices=ids[:32].tolist(),
-                                 offsetM=float(np.median(d[ids]))))
+                                 count=int(on.sum()),indices=ids[on][:32].tolist(),
+                                 context=int((~on).sum()),
+                                 offsetM=float(np.median(q[on,2])) if on.any() else None))
         if block["run"] in ("new",job["base"]):
-            require(count>=3,"Zu wenige neue oder bisherige Punkte an der Wand. Zuordnung, Seite und Einpassung prüfen.")
+            require(count>=3,"Zu wenige eigenständige Punkte an der Wand. Zuordnung, Einpassung und neue Blickwinkel prüfen.")
     q=np.concatenate(samples)
     rows=np.concatenate(refs)
-    require(len(q)>=30,"Zu wenig gemeinsame Flächenbelege")
-    # Keep one representative per station and surface cell. Repeated dense
-    # returns should not outweigh several distinct stations along a rim.
-    grid=np.column_stack([rows[:,0],np.floor(q[:,:2]/max(.001,eps/2))])
-    ix=np.unique(grid,axis=0,return_index=True)[1]
-    q,rows=q[ix],rows[ix]
-    require(len(q)>=30,"Zu wenig verteilte Messpunkte")
-    analysis=inspect_face(*q.T,rows,eps)
+    on=abs(q[:,2])<=eps+1.e-9
+    require(on.sum()>=30,"Zu wenig gemeinsame Flächenbelege")
+    cells=np.floor(q[on,:2]/max(.001,eps/2)+1.e-8)
+    require(len(np.unique(cells,axis=0))>=30,"Zu wenig verteilte Messpunkte")
+    analysis=face_extent(q[on,0],q[on,1],eps)
     require(analysis,"Keine zusammenhängende Wandfläche im Messbereich")
-    (l,b,width,height),_,quality=analysis
-    base=np.array([x,y])+axis*l
+    _,_,quality=analysis
     quality["joint"]=True
-    quality["frame"]=job["geom"]
-    quality["controlMaxM"]=max(r["maximum"] for r in reports)
-    result=dict(kind="Wand",geom=[*base,z+b,angle,width,height,0.],quality=quality,
-                error=float(np.percentile(abs(q[:,2]),95)),evidence=evidence)
-    annotate_visibility([result],groups,reports)
-    for edge in quality["edges"][:]:
-        a,c,s,t=edge["rect"]
-        u,v=q[:,0]-l,q[:,1]-b
-        band=max(2*eps,.04)
-        masks=[(abs(u-p)<=band)&(v>c)&(v<c+t) for p in (a,a+s)]
-        masks.extend((abs(v-p)<=band)&(u>a)&(u<a+s) for p in (c,c+t))
-        support=[np.unique(rows[m,0]).tolist() for m in masks]
-        edge["rimGroups"]=support
-        # A second station must actually see a rim. A missing sill stays open.
-        roles={evidence[k]["run"]=="new" for k in sum(support,[])}
-        if not all(support) or len(roles)<2:
-            quality["edges"].remove(edge)
-            quality["unresolved"].append(edge)
-    result["holes"]=[e["rect"] for e in quality["edges"]]
-    return result
+    quality["frame"]=geom
+    quality["controlMaxM"]=max(source.report["maximum"] for source in sources.values())
+    holes=inspect_face(q,rows,geom,eps,quality,sources,joint=True)
+    return dict(kind="Wand",geom=[*geom[:6],0.],quality=quality,holes=holes,
+                error=float(np.percentile(abs(q[on,2]),95)),evidence=evidence)

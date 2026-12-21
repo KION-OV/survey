@@ -35,6 +35,8 @@ fn starten() -> Result<(), String> {
     let mut args = std::env::args_os().skip(1);
     let mut pfad = None;
     let mut einrichten = false;
+    let mut rechenwerkzeuge = false;
+    let mut bereich = None;
     let mut sicht = atelier::zeichnung::Sicht::Grundriss;
     let mut teil = None;
     let mut azimut = None;
@@ -241,6 +243,22 @@ fn starten() -> Result<(), String> {
             Some("--unterlage") => unterlage = true,
             Some("--begehung") => begehung = true,
             Some("--check") => pruefen = true,
+            Some("--werkzeuge-pruefen") => match app::App::rechenwerkzeuge_pruefen() {
+                Ok(bericht) => {
+                    println!("{bericht}");
+                    return Ok(());
+                }
+                Err(bericht) => {
+                    println!("{bericht}");
+                    return Err(
+                        "Rechenwerkzeuge unvollständig. Hinweise im Prüfbericht beachten.".into(),
+                    );
+                }
+            },
+            Some("--rechenwerkzeuge") => rechenwerkzeuge = true,
+            Some("--messbuch") => bereich = Some(app::Seite::Pruefung),
+            Some("--uebergabe") => bereich = Some(app::Seite::Uebergabe),
+            Some("--messlauf") => bereich = Some(app::Seite::Arbeit),
             Some("--beispiel") => beispiel = true,
             Some("--grat") => grat = true,
             Some("--capture") => {
@@ -262,7 +280,7 @@ fn starten() -> Result<(), String> {
                 size = [w as f32, h as f32]
             }
             Some("--help" | "-h") => {
-                println!("{} [Projekt.kplan | Aufmaß.survey.json] [--objekt Kennung [--auswahl-detail | --pruefstrahl]] [--3d | --fensterbefunde | --perspektive | --schnitt | --hoehen [--teil Name] [--azimut Grad]] [--ebene 0] [--blatt] [--check] [--ki-einrichten] [--grat] [--size 1440x900] [--capture Ausgabe.png]\n[--lage] [--dachvergleich] [--osm] [--gelaende | --oberflaeche] [--original N] [--unterlage] [--begehung [--3d]] [--gegen Zweites.survey.json [--kameradetail N]] [--oeffnungsbericht Vergleich.json --paare 0/0,1/1 --radius 1.0]\n[--schatten --zeit JJJJ-MM-TTTHH:MM] [--freistellen | --eigenverschattung | --umfeld-einpassen] [--aufnahmezustand | --sonnenschutz-offen] [--ohne-wandannahmen | --mit-wandannahmen] [--ohne-fernhorizont] [--weitere-oberflaechen] [--schattenbericht Datei.json [--tagesgang]] [--schattenmodell Umfeld.glb|Sonne.png]\n--agent Auftrag.json Vorschlag.json [Aufmaß.survey.json]\n--ort Auftrag.json Kartendaten.json\n--aufnahme Auftrag.json Registrierung.json\n--entwurf Vorschlag.json Aufmaß.survey.json\n--plan-entwurf Aufmaß.survey.json Zeichnung.json\n--plan-raum | --plan-ansicht | --plan-umgebung | --plan-ansicht-umgebung Aufmaß.survey.json Modell.json\n--bild Aufmaß.survey.json Bild.png\n--perspektivbild Aufmaß.survey.json Perspektive.png\n--glb Aufmaß.survey.json Modell.glb\n--bericht Aufmaß.survey.json Prüfung.json",profil::NAME);
+                println!("{} [Projekt.kplan | Aufmaß.survey.json] [--objekt Kennung [--auswahl-detail | --pruefstrahl]] [--3d | --fensterbefunde | --perspektive | --schnitt | --hoehen [--teil Name] [--azimut Grad]] [--ebene 0] [--blatt] [--check] [--messbuch | --uebergabe | --messlauf] [--ki-einrichten | --rechenwerkzeuge | --werkzeuge-pruefen] [--grat] [--size 1440x900] [--capture Ausgabe.png]\n[--lage] [--dachvergleich] [--osm] [--gelaende | --oberflaeche] [--original N] [--unterlage] [--begehung [--3d]] [--gegen Zweites.survey.json [--kameradetail N]] [--oeffnungsbericht Vergleich.json --paare 0/0,1/1 --radius 1.0]\n[--schatten --zeit JJJJ-MM-TTTHH:MM] [--freistellen | --eigenverschattung | --umfeld-einpassen] [--aufnahmezustand | --sonnenschutz-offen] [--ohne-wandannahmen | --mit-wandannahmen] [--ohne-fernhorizont] [--weitere-oberflaechen] [--schattenbericht Datei.json [--tagesgang]] [--schattenmodell Umfeld.glb|Sonne.png]\n--agent Auftrag.json Vorschlag.json [Aufmaß.survey.json]\n--ort Auftrag.json Kartendaten.json\n--aufnahme Auftrag.json Registrierung.json\n--entwurf Vorschlag.json Aufmaß.survey.json\n--plan-entwurf Aufmaß.survey.json Zeichnung.json\n--plan-raum | --plan-ansicht | --plan-umgebung | --plan-ansicht-umgebung Aufmaß.survey.json Modell.json\n--bild Aufmaß.survey.json Bild.png\n--perspektivbild Aufmaß.survey.json Perspektive.png\n--glb Aufmaß.survey.json Modell.glb\n--bericht Aufmaß.survey.json Prüfung.json",profil::NAME);
                 return Ok(());
             }
             _ if pfad.is_none()
@@ -594,7 +612,9 @@ fn starten() -> Result<(), String> {
                     app.pruefblick_zeigen(strahl)
                 }
             }
-            if einrichten {app.ki_einrichten();}
+            if let Some(z)=bereich{app.bereich_zeigen(z);}
+            if rechenwerkzeuge {app.rechenwerkzeuge_einrichten();}
+            else if einrichten {app.ki_einrichten();}
             Ok(Box::new(app))
         }),
     )

@@ -1,7 +1,11 @@
 //! Zwei getrennte Projekte im synchronisierten Modellfenster.
-//! Kein Zusammenführen von Ständen, Quellen, Dialogen oder Auftragshistorien.
+//! Links können einzelne belegte Vorschläge übernommen werden. Das zweite
+//! Aufmaß ist unveränderlich und liefert keine Schreib- oder Freigaberechte.
 use super::*;
+mod deckung;
 mod oeffnungen;
+mod pruefung;
+pub(crate) mod punkte;
 use crate::atelier::abgleich::{bezug, lage};
 use crate::atelier::{bildbezug::bildfolge, dist, raum::Huelle, Punkt};
 
@@ -17,6 +21,8 @@ pub(super) struct Vergleich {
     letzte: bool,
     nuancen: bool,
     auswahl: oeffnungen::Auswahl,
+    pruefung: pruefung::Editor,
+    punktbezug: bool,
 }
 /// Für den direkten Bildvergleich dient die Ebene, von der aus die
 /// Höhenstaffel in beiden Projekten gerechnet wurde. Das ist keine
@@ -194,11 +200,23 @@ impl Vergleich {
             letzte: false,
             nuancen: true,
             auswahl: Default::default(),
+            pruefung: Default::default(),
+            punktbezug: false,
         }
     }
+    pub(super) fn abbrechen(&mut self) -> bool {
+        self.pruefung.abbrechen()
+    }
+
     pub(super) fn zeigen(&mut self, ui: &mut Ui, m: &mut Modell, datei: Option<&Path>) -> bool {
-        let rechts = &mut self.rechts;
-        let winkel = bezug(m, rechts);
+        let rechts = &self.rechts;
+        if self.pruefung.offen || self.pruefung.verwerfen {
+            return self
+                .pruefung
+                .zeigen(ui, m, rechts, &mut self.links, &mut self.blick);
+        }
+        let kartenwinkel = bezug(m, rechts);
+        self.punktbezug &= self.pruefung.bezug.is_some();
         let mut zu = false;
         ui.horizontal_wrapped(|ui| {
             ui.label(bold("Vergleich", 16.));
@@ -207,36 +225,84 @@ impl Vergleich {
                 .on_hover_text("Zum bearbeitbaren Projekt links zurückkehren · Esc")
                 .clicked()
             {
-                zu = true;
+                zu = self.pruefung.schliessen();
             }
-            if let Some(b)=&mut self.bilder{
-                ui.selectable_value(&mut b.aktiv,true,"Bildabgleich");
-                ui.selectable_value(&mut b.aktiv,false,"Modellvergleich");
-                if b.aktiv{return;}
+            if let Some(b) = &mut self.bilder {
+                ui.selectable_value(&mut b.aktiv, true, "Bildabgleich");
+                ui.selectable_value(&mut b.aktiv, false, "Modellvergleich");
+                if b.aktiv {
+                    return;
+                }
             }
             if ui
-                .checkbox(&mut self.gekoppelt, "Gemeinsam drehen")
-                .changed()
+                .button("Modelle abgleichen")
+                .on_hover_text(
+                    "Punkte einpassen, Abweichungen prüfen und einzelne Fenstermaße vorschlagen",
+                )
+                .clicked()
+            {
+                self.pruefung.oeffnen(m, rechts, &self.links, &self.blick);
+                self.nuancen = true;
+            }
+            let grundriss = self.links.sicht == Sicht::Grundriss;
+            if !grundriss
+                && self.pruefung.bezug.is_some()
+                && ui
+                    .checkbox(&mut self.punktbezug, "Nach Punkten ausrichten")
+                    .changed()
+            {
+                self.letzte = false;
+                self.gekoppelt = self.punktbezug || kartenwinkel.is_some();
+                self.massstab = self.gekoppelt;
+                self.links.fit();
+                self.blick.fit();
+            }
+            if !grundriss
+                && ui
+                    .checkbox(&mut self.gekoppelt, "Gemeinsam drehen")
+                    .changed()
             {
                 self.letzte = false;
             }
-            if self.rahmen.is_some(){
-                ui.add_enabled(self.gekoppelt,Checkbox::new(&mut self.massstab,"Gleicher Maßstab"))
-                    .on_hover_text("Gemeinsamer Bezug in der Karte. Im Aufriss kann eine Bezugshöhe gewählt werden.");
+            if !grundriss && (self.rahmen.is_some() || self.punktbezug) {
+                ui.add_enabled(
+                    self.gekoppelt,
+                    Checkbox::new(&mut self.massstab, "Gleicher Maßstab"),
+                )
+                .on_hover_text("Gemeinsamer Bezug über die Karte oder die geprüften Punkte.");
             }
-            let aufriss=self.links.sicht==Sicht::Hoehen;
-            if ui.selectable_label(aufriss,"Höhen").on_hover_text("Beide Fassaden frontal mit Fußbodenhöhen vergleichen").clicked(){
-                let ansicht=if aufriss{Sicht::Raum}else{Sicht::Hoehen};
+            let aufriss = self.links.sicht == Sicht::Hoehen;
+            if ui.selectable_label(grundriss, "Grundriss").clicked() {
+                let ansicht = if grundriss {
+                    Sicht::Raum
+                } else {
+                    Sicht::Grundriss
+                };
                 self.links.ansicht(ansicht);
                 self.blick.ansicht(ansicht);
-                self.letzte=false;
+                self.letzte = false;
             }
-            if aufriss && ui.button("Gegenseite").clicked(){
-                self.links.drehung+=std::f32::consts::PI;
-                self.blick.drehung+=std::f32::consts::PI;
+            if ui
+                .selectable_label(aufriss, "Höhen")
+                .on_hover_text("Beide Fassaden frontal mit Fußbodenhöhen vergleichen")
+                .clicked()
+            {
+                let ansicht = if aufriss { Sicht::Raum } else { Sicht::Hoehen };
+                self.links.ansicht(ansicht);
+                self.blick.ansicht(ansicht);
+                self.letzte = false;
             }
-            if aufriss && self.gekoppelt && self.massstab && self.rahmen.is_some(){
-                waehlen(ui,m,rechts,&mut self.bezug_z);
+            if aufriss && ui.button("Gegenseite").clicked() {
+                self.links.drehung += std::f32::consts::PI;
+                self.blick.drehung += std::f32::consts::PI;
+            }
+            if aufriss
+                && !self.punktbezug
+                && self.gekoppelt
+                && self.massstab
+                && self.rahmen.is_some()
+            {
+                waehlen(ui, m, rechts, &mut self.bezug_z);
             }
             if ui.button("Einpassen").clicked() {
                 self.links.fit();
@@ -247,14 +313,21 @@ impl Vergleich {
                 self.blick = neu(rechts);
                 self.gekoppelt = false;
             }
-            if !aufriss{ui.menu_button("Darstellung", |ui| {
-                self.links.raumoptionen(ui);
-                self.blick.ansicht_kopieren(&self.links);
-                self.letzte = false;
-            });}
+            if !aufriss && !grundriss {
+                ui.menu_button("Darstellung", |ui| {
+                    self.links.raumoptionen(ui);
+                    self.blick.ansicht_kopieren(&self.links);
+                    self.letzte = false;
+                });
+            }
             ui.checkbox(&mut self.nuancen, "Auswahl anzeigen");
-            if winkel.is_some() && self.auswahl.menue(ui,m,rechts,&mut self.links,&mut self.blick){
-                self.nuancen=true;
+            if kartenwinkel.is_some()
+                && !self.punktbezug
+                && self
+                    .auswahl
+                    .menue(ui, m, rechts, &mut self.links, &mut self.blick)
+            {
+                self.nuancen = true;
             }
         });
         if let Some(b) = self.bilder.as_mut().filter(|v| v.aktiv) {
@@ -265,7 +338,22 @@ impl Vergleich {
             self.links.wahl(None, None);
             self.blick.wahl(None, None);
         }
+        let grundriss = self.links.sicht == Sicht::Grundriss;
+        let punktlage = self
+            .pruefung
+            .bezug
+            .as_ref()
+            .filter(|_| self.punktbezug && !grundriss);
+        let winkel = punktlage.map(|s| s.winkel).or(kartenwinkel);
         let mut info = match winkel {
+            _ if grundriss => "Grundrisse in lokalen Koordinaten · Ansicht und Maßstab je Modell",
+            _ if punktlage.is_some() && self.gekoppelt && self.massstab => {
+                "Gleiche Ausrichtung, Maßstab und Höhe nach Punktbezug · Modellkoten unverändert"
+            }
+            _ if punktlage.is_some() && self.gekoppelt => {
+                "Blickrichtung nach Passpunkten · Größe je Ansicht eingepasst"
+            }
+            _ if punktlage.is_some() => "Punktbezug · freie Blickrichtungen",
             Some(_) if self.gekoppelt && self.massstab => {
                 "Gleiche Karte, Blickrichtung und Größe je Meter · Z ab jeweiligem Modellnullpunkt"
             }
@@ -276,8 +364,9 @@ impl Vergleich {
             _ => "Kein gemeinsamer bestätigter Kartenbezug · getrennte Modellkoordinaten",
         }
         .to_owned();
-        let mut bezug = [0_f32; 2];
-        if self.gekoppelt
+        let mut bezug = punktlage.map_or([0_f32; 2], |p| p.hoehen);
+        if punktlage.is_none()
+            && self.gekoppelt
             && self.massstab
             && self.links.sicht == Sicht::Hoehen
             && self.rahmen.is_some()
@@ -292,7 +381,7 @@ impl Vergleich {
                 }
             }
         }
-        if winkel.is_some() {
+        if punktlage.is_none() && kartenwinkel.is_some() {
             if let (Some((a, q)), Some((b, t))) = (pin(m, &self.links), pin(rechts, &self.blick)) {
                 if q == t {
                     info = format!(
@@ -312,7 +401,8 @@ impl Vergleich {
             .map_or(self.letzte, |p| {
                 p.x > ui.available_rect_before_wrap().center().x
             });
-        if self.gekoppelt {
+        let koppeln = self.gekoppelt && !grundriss;
+        if koppeln {
             if self.letzte {
                 uebertrage(&self.blick, &mut self.links, -delta);
             } else {
@@ -321,8 +411,8 @@ impl Vergleich {
         }
         self.links.rahmen = None;
         self.blick.rahmen = None;
-        if self.gekoppelt && self.massstab {
-            if let Some(rahmen) = &self.rahmen {
+        if koppeln && self.massstab {
+            if let Some(rahmen) = punktlage.map(|p| &p.huellen).or(self.rahmen.as_ref()) {
                 Huelle::abgleichen(rahmen, &mut self.links, &mut self.blick, bezug);
             }
         }
@@ -348,7 +438,9 @@ impl Vergleich {
                         .truncate(),
                     )
                     .on_hover_text(text);
-                    if b.modusschalter().0 && b.sicht != Sicht::Hoehen {
+                    if b.sicht == Sicht::Grundriss
+                        || b.modusschalter().0 && b.sicht != Sicht::Hoehen
+                    {
                         ComboBox::from_id_salt("geschoss")
                             .selected_text(
                                 m.ebenen
@@ -370,21 +462,23 @@ impl Vergleich {
             let a = vorher(&self.links);
             let b = vorher(&self.blick);
             zeige(0, m, &mut self.links);
-            if self.gekoppelt && vorher(&self.links) != a {
+            if koppeln && vorher(&self.links) != a {
                 uebertrage(&self.links, &mut self.blick, delta);
             }
-            zeige(1, rechts, &mut self.blick);
+            // Blatt::show teilt seine Signatur mit dem Zeicheneditor.
+            // Auch dort erhält die rechte Seite nur eine Ansichtskopie.
+            zeige(1, &mut rechts.clone(), &mut self.blick);
             if vorher(&self.links) != a {
                 self.letzte = false;
-                if self.gekoppelt {
+                if koppeln {
                     cols[0].ctx().request_repaint();
                 }
             } else if vorher(&self.blick) != b {
                 self.letzte = true;
-                if self.gekoppelt {
+                if koppeln {
                     cols[0].ctx().request_repaint();
                 }
-            } else if !self.gekoppelt {
+            } else if !koppeln {
                 self.letzte = rechts_aktiv;
             }
         });

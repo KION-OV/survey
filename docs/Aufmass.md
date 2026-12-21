@@ -2,7 +2,11 @@
 
 ## Einrichten
 
-Die Rust-App liest PLAN, verwaltet Entwürfe und enthält den Quelltext der lokalen Fachwerkzeuge. Für die Verarbeitung werden zwei Python-Umgebungen benötigt. Die folgenden Befehle installieren die unter Windows verwendeten Pakete mit uv. Bereits eingerichtete Umgebungen weiterverwenden.
+Die Rust-App liest PLAN, verwaltet Entwürfe und enthält den Quelltext der lokalen Fachwerkzeuge. Für die Verarbeitung werden zwei Python-Umgebungen benötigt. Unter Windows reicht **Datei → [Rechenwerkzeuge](Werkzeuge.md)** für Prüfung, Einrichtung und Reparatur. Wenn beide Umgebungen einsatzbereit sind, kannst du sie direkt verwenden.
+
+### Manuell mit uv einrichten
+
+Die folgenden Befehle sind eine Alternative für die Entwicklung.
 
 ```powershell
 $base = Join-Path $env:LOCALAPPDATA KionovSurvey
@@ -15,6 +19,10 @@ uv pip install --python $env:SURVEY_SFM_PYTHON pycolmap==4.2.1 numpy==2.4.6
 ```
 
 Der Windows-Build findet diese Standardorte selbst. Bei abweichenden Orten die beiden Variablen auch beim Start setzen. Zum Starten der Beispielansicht braucht man die Pakete nicht.
+
+## Mit einem eigenen Aufmaß beginnen
+
+Für eine Neuaufnahme brauchst du kein PLAN-Projekt. Lege in der Zeichnung die Geschosse an und öffne **Aufnahmen**. Ordne im Messlauf die Quellen über Einpassung und getrennte Kontrollen zu. Die [gemeinsame Auswertung](Fusion.md) zeigt widersprüchliche Kanten und fehlende Sicht. Über **Übergabe** kannst du Messobjekte schrittweise in die Zeichnung übernehmen. Mit dem [Messbuch](Messbuch.md) stellst du die geprüften Maße für einen späteren PLAN-Auftrag zusammen.
 
 ## Vom PLAN-Stand zum Messlauf
 

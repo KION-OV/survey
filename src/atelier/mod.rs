@@ -20,6 +20,7 @@ pub(crate) mod kamerabild;
 pub mod koerper;
 pub mod konturen;
 pub mod lage;
+pub(crate) mod messbuch;
 pub mod planexport;
 pub(crate) mod raum;
 pub(crate) mod sichtluecken;
@@ -135,6 +136,12 @@ pub struct Modell {
     pub sonne: Option<sonne::Studie>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub einpassungen: Vec<einpassung::Nachweis>,
+    #[serde(skip_serializing_if = "messbuch::Buch::leer")]
+    pub(crate) messbuch: messbuch::Buch,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) messimporte: Vec<messbuch::Import>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) bezugspaare: Vec<abgleich::Bezugspaar>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub protokoll: Vec<werkzeuge::Lauf>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -304,6 +311,11 @@ impl Modell {
                 .any(|w| w.id == id || w.oeffnungen.iter().any(|o| o.id == id))
                 && !self.zuordnungen.iter().any(|v| v.vorher.id == id)
                 && !self.reserviert(&id)
+                && !self.messbuch.reserviert(&id)
+                && !self
+                    .messimporte
+                    .iter()
+                    .any(|e| e.wand == id || e.oeffnungen.values().any(|s| s == &id))
             {
                 return id;
             }
@@ -433,6 +445,8 @@ impl Modell {
         self.fensterbuch_pruefen()?;
         self.luecken_pruefen()?;
         self.ausladungen_pruefen()?;
+        messbuch::pruefen(self)?;
+        abgleich::pruefen(self)?;
         self.alternativen_pruefen()
     }
 }
@@ -589,6 +603,7 @@ impl Modell {
         }
         serde_json::json!({"projekt":self.name,"adresse":self.adresse,"ort":self.ort.as_ref().and_then(|o|o["treffer"].as_object()),"einheit":self.einheit,"lauf":self.lauf,"geschosse":self.ebenen.len(),"waende":self.waende.len(),
             "agent":self.protokoll.len(),"details":self.ausbau.as_ref().map_or(0,|a|a.details.len()),
+            "messstatus":messbuch::zahlen(self),"messimporte":self.messimporte.len(),"modellbezuege":self.bezugspaare.len(),
             "oeffnungen":self.waende.iter().map(|w|w.oeffnungen.len()).sum::<usize>(),
             "fensterbefunde":self.fensterbuch.len(),
             "waendeZurNachaufnahme":self.sichtauftraege(),

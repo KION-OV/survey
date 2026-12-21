@@ -6,6 +6,13 @@
 
 [KI einrichten](docs/KI.md) · [Arbeitsablauf](#ausprobieren) · [Produktziel](docs/Produkt.md) · [Websitetext](docs/Website.md) · [Arbeitspakete](docs/Arbeitspakete.md) · [Design](docs/Design.md) · [PLAN und KI-Agent](docs/Anbindung.md)
 
+## Vom ersten Aufmaß bis zur Bestandsänderung
+
+1. Öffne **Datei → Rechenwerkzeuge** und [prüfe die lokale Einrichtung](docs/Werkzeuge.md). Ein neuer Download erfordert deine Zustimmung.
+2. Beginne mit einem eigenen Aufmaß. Prüfe [Aufnahmen und Laserscans gemeinsam](docs/Fusion.md) oder [gleiche zwei vorhandene Aufmaße ab](docs/Modellabgleich.md). Der [KI-Agent](docs/Agentenpruefung.md) zeigt Änderungen vor der Übernahme.
+3. [Korrigiere Bauteile im Modell](docs/Geometrie.md). Erfasse im [Messbuch](docs/Messbuch.md) die Messung, die unabhängige Kontrolle und die jeweilige Unsicherheit. [Vergleiche Bildmaße](docs/Messbuch.md#ein-bildmaß-mit-dem-aufmaß-vergleichen) mit den Befunden aus dem Messlauf.
+4. Wähle unter **Übergabe** ein neues Projekt oder eine [Änderung im vorhandenen PLAN-Stand](docs/Planrueckgabe.md). Die Quelldatei bleibt schreibgeschützt.
+
 Unter **Fenster prüfen** siehst du die Bildbefunde direkt an den Öffnungen. [Verdeckte Wandabschnitte](docs/Atelier.md#verdeckte-wandabschnitte) lassen sich mit Blickrichtung für die Nachaufnahme markieren. Mit der **Bildlupe** kann der Agent Ausschnitte der ausgewählten Originale gezielt nachprüfen. Im Bildvergleich öffnest du dieselben Ausschnitte am Original. In den Eigenschaften kannst du [Fenster und Balkontüren mit unterschiedlichen Brüstungen](docs/Atelier.md#brüstungen-und-teilfelder) bearbeiten. Die [Balkontiefe](docs/Atelier.md#ausladung-der-balkone) lässt sich zusammen mit dem zugehörigen Geländer korrigieren. Die [Schattenstudie](docs/Atelier.md#sonne-und-schatten) verbindet das Aufmaß mit Gelände, Nachbarn und dem Berghorizont. Sie zeigt für jede beurteilbare Öffnung, welcher Anteil im Modell direkte Sonne erhält. Mit einem Prüfstrahl kannst du im Modell bis zum Hindernis zurückverfolgen, woher der Schatten kommt. Die Gegenprobe ohne angenommene Wanddicken zeigt, wie die Darstellungstiefe bei fehlendem Wandmaß die besonnte Fläche beeinflusst.
 
 ## Starten
@@ -68,7 +75,9 @@ cargo run --locked -- --grat
 
 `--check` gibt lokal eine JSON-Zusammenfassung aus. Bei echten Projekten kann sie Projektangaben enthalten. Für Screenshots einen freien Dateinamen wählen. `--grat` zeigt den App-Rahmen ohne zweite Wortmarke. Eine Integration in die Systemleiste wird dadurch nicht simuliert.
 
-Für die integrierten Python-Tests SURVEY_PYTHON wie in der [Einrichtung](docs/Aufmass.md) setzen. Das Auftragsregister ist für die PLAN-Rückgabe erforderlich. Ohne Auftrag bleiben lokale Aufmaße und IFC-Ausgaben möglich.
+Mit `--messbuch`, `--uebergabe` oder `--messlauf` öffnest du den jeweiligen Bereich. `--werkzeuge-pruefen` führt eine lokale Funktionsprüfung ohne Neuinstallation durch. `--rechenwerkzeuge` öffnet den Einrichtungsdialog.
+
+Für die integrierten Python-Tests `SURVEY_PYTHON` und `SURVEY_SFM_PYTHON` wie in der [Einrichtung](docs/Aufmass.md) setzen. Die synthetischen Fälle zum Quellenabgleich laufen unter Windows mit `& $env:SURVEY_PYTHON -I src/fusion_test.py`. Das Auftragsregister ist für die PLAN-Rückgabe erforderlich. Ohne Auftrag bleiben lokale Aufmaße und IFC-Ausgaben möglich.
 
 Die [Entwicklungsanleitung](docs/Entwicklung.md) beschreibt die Codebereiche, den optionalen Windows-Build und die Testdaten. [Design.html](docs/Design.html) nach dem Klonen direkt im Browser öffnen. Die Galerie enthält den laufenden Arbeitsplatz und 3 Entwurfsansichten. Die Anzeige auf GitHub funktioniert über [Design.md](docs/Design.md).
 

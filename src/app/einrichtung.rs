@@ -1,5 +1,10 @@
-//! Verbindung für dieses Benutzerkonto. Der Dialog arbeitet auf einer Kopie.
-//! Prüfen und Anmelden lassen sich abbrechen und ändern kein Projekt.
+//! Lokale Rechenwerkzeuge und optionale KI-Verbindung. Der Dialog arbeitet
+//! unabhängig vom Projekt. Die beiden Entscheidungen bleiben getrennt.
+mod diagnose;
+mod installation;
+mod prozess;
+mod wechsel;
+mod werkzeuge;
 use super::*;
 use crate::{
     atelier::agentenlauf::{self, client},
@@ -26,6 +31,8 @@ impl Drop for Pruefung {
 }
 pub(super) struct Einrichtung {
     start: bool,
+    werkzeuge: Option<werkzeuge::Dialog>,
+    sichtprobe: bool,
     anbieter: Anbieter,
     lokal: Ziel,
     server: Ziel,
@@ -71,6 +78,8 @@ impl Einrichtung {
         Self {
             anbieter: v.anbieter,
             start,
+            werkzeuge: None,
+            sichtprobe: false,
             lokal: ziel(Anbieter::Lokal)
                 .or(profile.lokal)
                 .unwrap_or_else(Ziel::lokal),
@@ -132,6 +141,10 @@ impl Einrichtung {
     }
     pub(super) fn wartet(&self) -> bool {
         self.pruefung.is_some()
+            || self
+                .werkzeuge
+                .as_ref()
+                .is_some_and(werkzeuge::Dialog::wartet)
     }
     fn aktualisieren(&mut self) {
         let Some(p) = &self.pruefung else {
@@ -419,17 +432,49 @@ impl Einrichtung {
             .inner_margin(Margin::symmetric(24, 22))
             .stroke(Stroke::new(1.0_f32, EDGE))
             .corner_radius(18);
+        if let Some(werkzeuge) = &mut self.werkzeuge {
+            let mut fertig = false;
+            let dialog = Modal::new(Id::new("rechenwerkzeuge"))
+                .frame(card)
+                .backdrop_color(Color32::from_rgba_unmultiplied(13, 28, 47, 146))
+                .show(ctx, |ui| {
+                    ui.set_width((ctx.screen_rect().width() - 86.).clamp(420., 560.));
+                    ui.label(bold(if grat { "Survey" } else { "KIONOV.survey" }, 13.).color(TEAL));
+                    ui.label(title("Rechenwerkzeuge", 23.));
+                    ui.label(txt(
+                        "Auf diesem Rechner · ohne Projektdateien und ohne KI-Agenten",
+                    ));
+                    ui.add_space(5.);
+                    fertig = werkzeuge.zeigen(ui);
+                });
+            if fertig || (dialog.should_close() && werkzeuge.zurueck()) {
+                self.schliessen = werkzeuge.direkt;
+                self.werkzeuge = None;
+                ctx.request_repaint();
+            }
+            return None;
+        }
         let dialog=Modal::new(Id::new("ki-einrichtung")).frame(card)
             .backdrop_color(Color32::from_rgba_unmultiplied(13,28,47,146))
             .show(ctx,|ui|{
             ui.set_width((ctx.screen_rect().width()-86.).clamp(420.,560.));
-            ui.label(bold(if grat{"Survey"}else{"KIONOV.survey"},13.).color(TEAL));
+            ui.horizontal(|ui|{
+                ui.label(bold(if grat{"Survey"}else{"KIONOV.survey"},13.).color(TEAL));
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if ui.add_enabled(self.pruefung.is_none(), Button::new("Rechenwerkzeuge …"))
+                        .on_hover_text("Lokale Werkzeuge unabhängig von der KI prüfen, einrichten oder wiederherstellen")
+                        .clicked() {
+                        self.werkzeuge = Some(werkzeuge::Dialog::neu(false, self.sichtprobe));
+                        ctx.request_repaint();
+                    }
+                });
+            });
             ui.label(title(if self.start{"Wie möchtest du arbeiten?"}else{"KI einrichten"},23.));
             ui.add_space(5.);
             self.auswahl(ui);
             ui.add_space(5.);
             ScrollArea::vertical().id_salt(("ki-inhalt",self.anbieter as u8))
-                .max_height((ctx.screen_rect().height()-300.).max(200.))
+                .max_height((ctx.screen_rect().height()-322.).max(180.))
                 .auto_shrink([false,true]).show(ui,|ui|self.inhalt(ui));
             ui.add_space(4.);
             let hinweis=match self.anbieter{
@@ -479,6 +524,40 @@ impl Einrichtung {
     }
 }
 impl App {
+    /// Für den Menüpunkt Datei → Rechenwerkzeuge. Kein Login und kein
+    /// Speichern der KI-Einstellungen, auch wenn noch kein Profil existiert.
+    pub(crate) fn rechenwerkzeuge_einrichten(&mut self) {
+        if self.einrichtung.is_some() {
+            return;
+        }
+        if self.platz.agent.beschaeftigt()
+            || self.dialog.beschaeftigt()
+            || self.platz.belege.wartet()
+            || self.platz.laedt_vergleich()
+            || self.auftrag.is_some()
+        {
+            self.melden(
+                "Den laufenden Auftrag zuerst abschließen oder abbrechen.",
+                true,
+            );
+            return;
+        }
+        let mut d = Einrichtung::neu(&Verbindung::default(), true, None);
+        d.werkzeuge = Some(werkzeuge::Dialog::neu(true, self.capture.is_some()));
+        self.einrichtung = Some(d);
+    }
+
+    /// Synchroner Prüfeinstieg ohne Projekt, Oberfläche, Installation oder
+    /// Netzabruf. Beide Varianten enthalten den lokalen, lesbaren Bericht.
+    pub(crate) fn rechenwerkzeuge_pruefen() -> Result<String, String> {
+        let bericht = diagnose::pruefen(&AtomicBool::new(false), None, &|_| {})?;
+        if bericht.bereit() {
+            Ok(bericht.text())
+        } else {
+            Err(bericht.text())
+        }
+    }
+
     pub(crate) fn ki_einrichten(&mut self) {
         if self.einrichtung.is_none() {
             if self.platz.agent.beschaeftigt() || self.dialog.beschaeftigt() {
@@ -490,7 +569,9 @@ impl App {
             }
             self.einrichtung = Some(if self.capture.is_some() {
                 // In der Sichtprobe keine benutzerspezifischen Serverangaben abbilden.
-                Einrichtung::neu(&Verbindung::chatgpt(), true, None)
+                let mut d = Einrichtung::neu(&Verbindung::chatgpt(), true, None);
+                d.sichtprobe = true;
+                d
             } else {
                 Einrichtung::neu(&self.ki, false, None)
             });
@@ -528,6 +609,16 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[ignore = "Lokale Nur-Prüfen-Diagnose beider Python-Umgebungen ohne Installation"]
+    fn lokale_rechenwerkzeuge() {
+        match App::rechenwerkzeuge_pruefen() {
+            Ok(bericht) => println!("{bericht}"),
+            Err(bericht) => panic!("{bericht}"),
+        }
+    }
+
     #[test]
     fn erste_auswahl_korrigieren_und_abbrechen() {
         let c = Context::default();
@@ -577,6 +668,10 @@ mod tests {
                 );
             }
         };
+        klick(&mut app, "Rechenwerkzeuge …");
+        assert!(app.einrichtung.as_ref().unwrap().werkzeuge.is_some());
+        klick(&mut app, "Zurück");
+        assert!(app.einrichtung.as_ref().unwrap().werkzeuge.is_none());
         klick(&mut app, "Modellserver");
         let d = app.einrichtung.as_mut().unwrap();
         assert!(d.anbieter == Anbieter::Server);
@@ -587,6 +682,19 @@ mod tests {
         assert_eq!(app.ki.modell(), "Synthetisch");
         assert!(!app.offen());
         app.stand.notiz = "Nicht gespeichert".into();
+        app.rechenwerkzeuge_einrichten();
+        assert!(
+            app.einrichtung
+                .as_ref()
+                .unwrap()
+                .werkzeuge
+                .as_ref()
+                .unwrap()
+                .direkt
+        );
+        klick(&mut app, "Schließen");
+        assert!(app.einrichtung.is_none() && app.offen());
+        assert_eq!(app.ki.modell(), "Synthetisch");
         app.ki_einrichten();
         klick(&mut app, "Dieser Rechner");
         frame(

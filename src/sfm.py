@@ -26,51 +26,80 @@ options.min_model_size = 3
 models = pc.incremental_mapping(db, images, out, options=options)
 if not models:
     raise ValueError("Keine räumliche Lösung. Überlappung und seitlichen Versatz erhöhen.")
+
+
+def baseline_angle(rays):
+    """Largest acute ray angle, with bounded scratch space for long video tracks."""
+    cosine = 1.
+    for start in range(0, len(rays), 64):
+        dots = rays[start:start+64] @ rays[start:].T
+        cosine = min(cosine, float(np.min(np.abs(dots))))
+    return float(np.degrees(np.arccos(np.clip(cosine, 0, 1))))
+
+
 summary = []
-for k, model in models.items():
+for k, model in sorted(models.items()):
     cameras = {}
-    for key, im in model.images.items():
+    poses = {}
+    for key, im in sorted(model.images.items()):
         camera = model.cameras[im.camera_id]
-        cameras[str(key)] = dict(view=im.name, worldToCamera=im.cam_from_world().matrix().tolist(),
-                                 center=im.projection_center().tolist(), camera=camera.model.name,
+        pose = im.cam_from_world()
+        center = im.projection_center()
+        if not (np.isfinite(center).all() and np.isfinite(pose.matrix()).all()
+                and np.isfinite(camera.params).all()):
+            continue
+        poses[key] = (im, camera, pose, center)
+        cameras[str(key)] = dict(view=im.name, worldToCamera=pose.matrix().tolist(),
+                                 center=center.tolist(), camera=camera.model.name,
                                  parameters=camera.params.tolist())
     points = []
     tracks = []
     angles = []
     weak = 0
     rejected = 0
-    for key, pt in model.points3D.items():
-        if pt.error > 3 or len(pt.track.elements)<2:
+    # Keep one stable row number per point in *this* model. Tracks never
+    # refer to a different model's image IDs or to discarded points.
+    model_points = model.points3D
+    for key in sorted(model_points.keys()):
+        pt = model_points[key]
+        if not pt.error <= 3 or not np.isfinite(pt.xyz).all() or len(pt.track.elements)<2:
             continue
         # A low average reprojection error can still hide a mismatched view.
-        valid=[]
-        used=set()
+        valid = {}
         for e in pt.track.elements:
-            im=model.images[e.image_id]
-            cam=model.cameras[im.camera_id]
-            local=im.cam_from_world()*pt.xyz
+            if e.image_id not in poses:
+                rejected += 1
+                continue
+            im, cam, pose, _ = poses[e.image_id]
+            local=pose*pt.xyz
             projected=cam.img_from_cam(local) if local[2]>0 else None
-            if (e.image_id in used or projected is None or
-                    not np.linalg.norm(projected-im.points2D[e.point2D_idx].xy)<=3):
+            pixel = im.points2D[e.point2D_idx].xy
+            error = np.linalg.norm(projected-pixel) if projected is not None else np.inf
+            if not error <= 3:
                 rejected+=1
                 continue
-            used.add(e.image_id)
-            valid.append(e)
+            if e.image_id in valid:
+                rejected += 1
+                if valid[e.image_id][0] <= error:
+                    continue
+            valid[e.image_id] = (error, pixel)
         if len(valid)<2:
             continue
-        centers=np.array([cameras[str(e.image_id)]["center"] for e in valid])
+        centers=np.array([poses[view][3] for view in valid])
         rays=pt.xyz-centers
-        rays/=np.maximum(np.linalg.norm(rays,axis=1,keepdims=True),1e-10)
-        angle=np.degrees(np.arccos(np.clip(np.abs(rays@rays.T).min(),0,1)))
-        if angle<1.5:
+        lengths=np.linalg.norm(rays,axis=1,keepdims=True)
+        if np.any(lengths<=1e-10):
+            weak+=1
+            continue
+        angle=baseline_angle(rays/lengths)
+        if not angle>=1.5:
             weak+=1
             continue
         angles.append(angle)
         row = len(points)
         points.append(pt.xyz)
-        for link in valid:
-            im = model.images[link.image_id]
-            tracks.append((row, link.image_id, *im.points2D[link.point2D_idx].xy))
+        for view in sorted(valid):
+            tracks.append((row, view, *valid[view][1]))
     if len(points)<12:
         continue
     np.save(root/f"{k}.npy", np.array(points))
@@ -78,4 +107,4 @@ for k, model in models.items():
     summary.append(dict(index=k, cameras=cameras, errorPx=model.compute_mean_reprojection_error(),weakParallax=weak,rejectedObservations=rejected,medianAngle=float(np.median(angles))))
 if not summary:
     raise ValueError("Zu wenige stabile 3D-Punkte")
-(root/"summary.json").write_text(json.dumps(summary))
+(root/"summary.json").write_text(json.dumps(summary, allow_nan=False))

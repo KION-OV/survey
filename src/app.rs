@@ -3,6 +3,8 @@ mod agent;
 mod arbeitsplatz;
 mod belege;
 mod einrichtung;
+mod pruefung;
+mod transfer;
 use crate::{
     ansicht::Ansicht,
     anzeige::*,
@@ -22,10 +24,28 @@ use std::{
         Arc,
     },
 };
+/// Primäre Aktion neben Messwerten oder weiteren Befehlen. In einer Zeile
+/// soll der Knopf nur den Platz für den eigenen Text beanspruchen.
+fn aktionstaste(name: &str) -> Button<'static> {
+    Button::new(bold(name, 14.).color(WHITE))
+        .fill(INK)
+        .min_size(vec2(0., 36.))
+}
+fn bauteilzahl(waende: usize, oeffnungen: usize) -> String {
+    let w = if waende == 1 { "Wand" } else { "Wände" };
+    let o = if oeffnungen == 1 {
+        "Öffnung"
+    } else {
+        "Öffnungen"
+    };
+    format!("{waende} {w} · {oeffnungen} {o}")
+}
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Seite {
     Arbeit,
     Modell,
+    Pruefung,
+    Uebergabe,
     Projekt,
     Verlauf,
     Hilfe,
@@ -35,6 +55,8 @@ impl Seite {
         match self {
             Self::Arbeit => TITEL,
             Self::Modell => "Modell aus KIONOV.plan",
+            Self::Pruefung => "Messbuch",
+            Self::Uebergabe => "Übergabe an PLAN",
             Self::Projekt => "Projektstand",
             Self::Verlauf => "Bearbeitungsverlauf",
             Self::Hilfe => "Hilfe und Grenzen",
@@ -58,6 +80,7 @@ enum Aktion {
 struct Arbeit {
     stop: Arc<AtomicBool>,
     result: Receiver<Result<Plan, String>>,
+    aufmass: Option<(PathBuf, String)>,
 }
 struct Schritt {
     vorher: Stand,
@@ -76,6 +99,8 @@ pub struct App {
     einrichtung: Option<einrichtung::Einrichtung>,
     ki_oeffnen: bool,
     platz: Platz,
+    messplatz: pruefung::Platz,
+    transfer: transfer::Platz,
     dialog: crate::spatial::dialog::Dialog,
     ui: Workspace,
     menu: Menu,
@@ -98,7 +123,7 @@ pub struct App {
     auftrag: Option<Arbeit>,
     bestaetigung: Option<Aktion>,
     exit_ok: bool,
-    pfad: Option<(Datei, String)>,
+    pfad: Option<(Datei, String, Option<Aktion>)>,
     pub capture: Option<PathBuf>,
     frame: u32,
 }
@@ -145,6 +170,8 @@ impl App {
             einrichtung,
             ki_oeffnen: false,
             platz,
+            messplatz: Default::default(),
+            transfer: Default::default(),
             dialog: Default::default(),
             ui: Workspace::new(c),
             menu,
@@ -173,7 +200,7 @@ impl App {
         }
     }
     fn offen(&self) -> bool {
-        self.stand != self.gesichert
+        self.stand != self.gesichert || self.messplatz.offen()
     }
     fn modellname(&self) -> &'static str {
         if self.platz.im_vergleich() {
@@ -189,11 +216,17 @@ impl App {
     }
     fn weg(&mut self, z: Seite) {
         if z != self.seite {
+            if z == Seite::Pruefung {
+                self.messauswahl();
+            }
             self.letzte = self.seite;
             self.seite = z
         }
         self.details = false;
         self.hinweis = None;
+    }
+    pub(crate) fn bereich_zeigen(&mut self, z: Seite) {
+        self.weg(z);
     }
     fn merke(&mut self, vorher: Stand, titel: &str) {
         if self.stand == vorher {
@@ -209,12 +242,18 @@ impl App {
         self.wieder.clear();
     }
     fn rueck(&mut self, redo: bool) {
+        if self.messplatz.offen() {
+            self.messung_abschliessen();
+            return;
+        }
         let s = if redo {
             self.wieder.pop()
         } else {
             self.historie.pop()
         };
         if let Some(s) = s {
+            self.messplatz.aktualisieren();
+            self.transfer.aktualisieren();
             let vorher = std::mem::replace(&mut self.stand, s.vorher);
             if vorher.modell.as_ref().map(|m| &m.adresse)
                 != self.stand.modell.as_ref().map(|m| &m.adresse)
@@ -269,6 +308,8 @@ impl App {
         let seite = Seite::Modell;
         self.wahl = startziel(&p);
         self.platz = Platz::new(&p);
+        self.messplatz = Default::default();
+        self.transfer = Default::default();
         self.platz.agent.verbindungswechsel(&self.ki);
         self.plan = p;
         self.dialog = Default::default();
@@ -287,6 +328,10 @@ impl App {
         self.letzte = seite;
     }
     fn anfordern(&mut self, aktion: Aktion, c: &Context) {
+        if self.messplatz.offen() && matches!(aktion, Aktion::Oeffnen(Datei::Speichern)) {
+            self.messung_abschliessen();
+            return;
+        }
         if self.auftrag.is_some() {
             self.melden("Bitte den laufenden Import beenden oder abbrechen.", true);
             return;
@@ -342,12 +387,16 @@ impl App {
                 }
                 #[cfg(not(windows))]
                 {
-                    self.pfad = Some((art, String::new()));
+                    self.pfad = Some((art, String::new(), None));
                 }
             }
         }
     }
     fn sichern(&mut self, c: &Context) {
+        if self.messplatz.offen() {
+            self.messung_abschliessen();
+            return;
+        }
         if self.auftrag.is_some() {
             self.melden("Zuerst den Import abschließen oder abbrechen.", true);
             return;
@@ -363,6 +412,17 @@ impl App {
             }
             Ok(None) => self.melden("Keine ungesicherten Änderungen.", false),
             Err(e) => self.melden(e, true),
+        }
+    }
+    fn sichern_und_weiter(&mut self, a: Aktion, c: &Context) {
+        self.bestaetigung = None;
+        self.sichern(c);
+        // Unter Windows kehrt der Dateidialog direkt zurück. Auf anderen
+        // Plattformen hat erst der nächste Dialog die Zielauswahl.
+        if let Some((Datei::Speichern, _, danach)) = &mut self.pfad {
+            *danach = Some(a);
+        } else if !self.offen() && self.auftrag.is_none() {
+            self.start(a, c);
         }
     }
     fn datei(&mut self, art: Datei, path: &Path, c: &Context) {
@@ -393,6 +453,8 @@ impl App {
             }) {
                 Ok(s) => {
                     self.dialog = Default::default();
+                    self.messplatz = Default::default();
+                    self.transfer = Default::default();
                     self.dateiname = Some(path.to_owned());
                     self.stand = s.clone();
                     self.gesichert = s;
@@ -431,7 +493,11 @@ impl App {
                     let _ = tx.send(Plan::oeffnen(&path, &flag));
                     ctx.request_repaint();
                 });
-                self.auftrag = Some(Arbeit { result, stop });
+                self.auftrag = Some(Arbeit {
+                    result,
+                    stop,
+                    aufmass: None,
+                });
                 self.hinweis = None;
             }
         }
@@ -444,6 +510,7 @@ impl App {
                 Err(mpsc::TryRecvError::Empty) => return,
                 Err(_) => Err("Import beendet.".to_owned()),
             };
+            let aufmass = arbeit.aufmass.clone();
             self.auftrag = None;
             if stop {
                 self.melden(
@@ -455,6 +522,10 @@ impl App {
             match r {
                 Ok(p) => {
                     self.neuer_stand(p);
+                    if let Some((datei, wand)) = aufmass {
+                        self.aufmass_zuordnen(datei, wand);
+                        return;
+                    }
                     self.melden("PLAN-Stand gelesen und Prüfsumme bestätigt.", false)
                 }
                 Err(e) => self.melden(e, true),
@@ -502,6 +573,8 @@ impl App {
             (BEREICH, Seite::Arbeit),
             ("Projektstand", Seite::Projekt),
             (self.modellname(), Seite::Modell),
+            ("Maße und Belege prüfen", Seite::Pruefung),
+            ("Messung und Bestand verbinden", Seite::Uebergabe),
             ("Verlauf", Seite::Verlauf),
             ("Hilfe", Seite::Hilfe),
         ] {
@@ -649,6 +722,10 @@ impl App {
                             self.sichern_nach_eingabe = true;
                         }
                         ui.menu_button("Datei", |ui| {
+                            if ui.button("Rechenwerkzeuge …").clicked() {
+                                self.rechenwerkzeuge_einrichten();
+                                ui.close_menu();
+                            }
                             if ui
                                 .button("KI einrichten …")
                                 .on_hover_text(self.ki.empfaenger())
@@ -712,7 +789,10 @@ impl App {
                             }
                         });
                         if self.schmal
-                            && self.seite != Seite::Modell
+                            && !matches!(
+                                self.seite,
+                                Seite::Modell | Seite::Pruefung | Seite::Uebergabe
+                            )
                             && ui
                                 .button(if self.details { "Zurück" } else { "Details" })
                                 .clicked()
@@ -817,6 +897,8 @@ impl App {
                                     ("Projektstand", Seite::Projekt),
                                     (self.modellname(), Seite::Modell),
                                     (BEREICH, Seite::Arbeit),
+                                    ("Messbuch", Seite::Pruefung),
+                                    ("Übergabe", Seite::Uebergabe),
                                     ("Verlauf", Seite::Verlauf),
                                     ("Hilfe", Seite::Hilfe),
                                 ] {
@@ -861,7 +943,14 @@ impl App {
                                 (Seite::Modell, "modell", self.modellname(), 4),
                             ],
                         ),
-                        (GRUPPE, &[(Seite::Arbeit, ID, BEREICH, SYMBOL)]),
+                        (
+                            GRUPPE,
+                            &[
+                                (Seite::Arbeit, ID, BEREICH, SYMBOL),
+                                (Seite::Pruefung, "messbuch", "Messbuch", 6),
+                                (Seite::Uebergabe, "uebergabe", "Übergabe", 7),
+                            ],
+                        ),
                         (
                             "ARBEIT",
                             &[
@@ -1116,6 +1205,14 @@ impl App {
     }
     fn inhalt(&mut self, ui: &mut Ui, c: &Context) {
         let seite = self.seite;
+        if seite == Seite::Pruefung {
+            self.messbuch(ui);
+            return;
+        }
+        if seite == Seite::Uebergabe {
+            self.uebergabeseite(ui, c);
+            return;
+        }
         ui.label(txt(format!(
             "{}    /    {}",
             self.plan.name,
@@ -1137,7 +1234,14 @@ impl App {
         card().show(ui,|ui|{
             ui.set_width(ui.available_width());
             match seite{
+                Seite::Pruefung|Seite::Uebergabe=>unreachable!(),
                 Seite::Arbeit=>{
+                    if !self.plan.bezug.beispiel{
+                        ui.horizontal_wrapped(|ui|{
+                            if ui.button(if self.stand.modell.is_some(){"Messflächen im Modell zuordnen"}else{"Übergabe und Verlauf"}).clicked(){self.weg(Seite::Uebergabe);}
+                            if ui.button("Rechenwerkzeuge …").clicked(){self.rechenwerkzeuge_einrichten();}
+                        });
+                    }
                     let alt=self.stand.clone();
                     self.stand.fach.zeigen(ui,&self.plan);
                     if self.stand!=alt{
@@ -1159,6 +1263,7 @@ impl App {
                         let u=m.uebersicht();
                         ui.label(format!("{} Ebenen · {} Wände · {} Öffnungen · {} Raumtexte",m.ebenen.len(),m.waende.len(),u["oeffnungen"],m.raeume.len()));
                         ui.label(txt(format!("{} Wandhöhen, {} Dicken und {} Öffnungsmaße fehlen.",u["ohneWandhoehe"],u["ohneDicke"],u["ohneOeffnungshoehen"])));
+                        ui.label(txt(crate::atelier::messbuch::kurz(m)));
                         for fehler in crate::atelier::bericht::treppen(m).iter().take(6){ui.label(txt(fehler).color(WARNUNG));}
                         #[cfg(windows)]
                         if ui.button("Prüfbericht als JSON speichern …").clicked(){
@@ -1208,6 +1313,7 @@ impl App {
                     for a in ["Strg+K findet Werkzeuge und Bauteile. Wähle mit den Pfeiltasten und bestätige mit Eingabe. Esc führt zurück.",
                     "Strg+O öffnet ein eigenes Aufmaß (.survey.json) oder eine PLAN-Datei (.kplan). Für einen gebundenen Fachentwurf zuerst denselben PLAN-Stand öffnen.",
                     "Strg+S speichert das Aufmaß. Beim Fortschreiben bleibt der letzte Stand im Ordner SURVEY-Verlauf erhalten. Strg+Z nimmt einen Schritt zurück, Strg+Y wiederholt ihn.",
+                    "Im Messbuch vergleichst du Zeichnung, Messung und unabhängige Kontrolle. Erst die Vorschau zeigt, was eine Änderung bewirkt. Unter Übergabe verbindest du Aufmaß und Messlauf oder bereitest den Entwurf für PLAN vor.",
                     "Ziehe Bilder oder Videos auf deine Zeichenfläche. Strg+J öffnet den KI-Agenten. Anhänge und Auftrag kannst du vor dem Senden prüfen.",
                     "Im Grundriss wählst du ein Geschoss. In 3D drehst du mit der linken Maustaste und zoomst mit dem Mausrad. Pos1 passt das Modell ein.",
                     "Unter Lage vergleichst du den Entwurf mit der Karte. Original zeigt das zugehörige Bild. Die Belege kannst du in einem Ordner Belege neben dem Aufmaß ablegen."]{ui.label(a);}
@@ -1311,7 +1417,7 @@ impl App {
         if self.seite == Seite::Modell && !self.ansicht.liste {
             self.cad(c);
         } else {
-            if !self.schmal {
+            if !self.schmal && !matches!(self.seite, Seite::Pruefung | Seite::Uebergabe) {
                 self.details = false;
                 SidePanel::right("auswahl")
                     .resizable(false)
@@ -1355,7 +1461,9 @@ impl App {
                         .id_salt(("arbeitsflaeche", self.seite as u8, self.details))
                         .auto_shrink([false, false])
                         .show(ui, |ui| {
-                            if self.details {
+                            if self.details
+                                && !matches!(self.seite, Seite::Pruefung | Seite::Uebergabe)
+                            {
                                 self.seitenleiste(ui)
                             } else {
                                 self.inhalt(ui, c)
@@ -1370,11 +1478,29 @@ impl App {
             self.suche(c)
         }
         if let Some(a) = self.bestaetigung.clone() {
-            let ask=Modal::new(Id::new("schutz")).show(c,|ui|{
-                ui.set_width(380.);ui.label(title("Ungesicherte Änderungen",20.));ui.label("Der aktuelle Entwurf enthält Änderungen. Wenn du fortfährst, gehen sie verloren.");
-                ui.horizontal(|ui|{
-                    if ui.button("Zurück").clicked(){self.bestaetigung=None;}
-                    if ui.button("Änderungen verwerfen").clicked(){self.bestaetigung=None;self.start(a,c)}
+            let ask = Modal::new(Id::new("schutz")).show(c, |ui| {
+                ui.set_width((c.screen_rect().width()-60.).clamp(245., 462.));
+                ui.label(title("Ungesicherte Änderungen", 20.));
+                let messung=self.messplatz.offen();
+                let text=if messung {
+                    "Im Messbuch gibt es eine offene Eingabe. Prüfe sie vor dem Speichern oder verwirf alle ungesicherten Änderungen."
+                } else if matches!(a,Aktion::Schliessen) {
+                    "Möchtest du den aktuellen Entwurf vor dem Schließen speichern?"
+                } else {
+                    "Möchtest du den aktuellen Entwurf vor dem Wechsel speichern?"
+                };
+                ui.label(text);
+                ui.add_space(6.);
+                ui.horizontal_wrapped(|ui|{
+                    let name=if messung{"Zum Messbuch"}else if matches!(a, Aktion::Schliessen){"Speichern und schließen"}else{"Speichern und weiter"};
+                    if primary(ui,name).clicked() {
+                        self.sichern_und_weiter(a.clone(),c);
+                    }
+                    if ui.button("Verwerfen").on_hover_text("Alle ungesicherten Änderungen verwerfen").clicked(){
+                        self.bestaetigung=None;
+                        self.start(a,c);
+                    }
+                    if ui.button("Zurück").clicked() { self.bestaetigung=None; }
                 });
             });
             if ask.should_close() {
@@ -1389,7 +1515,7 @@ impl App {
                 }
             });
         }
-        if let Some((art, pfad)) = &mut self.pfad {
+        if let Some((art, pfad, danach)) = &mut self.pfad {
             let art = *art;
             let response = Modal::new(Id::new("pfad")).show(c, |ui| {
                 ui.set_width(460.);
@@ -1410,9 +1536,13 @@ impl App {
             if response.should_close() {
                 self.pfad = None
             } else if let Some(path) = response.inner {
+                let aktion = danach.take();
                 self.pfad = None;
                 if let Some(p) = path {
-                    self.datei(art, &p, c)
+                    self.datei(art, &p, c);
+                    if let Some(a) = aktion.filter(|_| !self.offen() && self.auftrag.is_none()) {
+                        self.start(a, c);
+                    }
                 }
             }
         }
@@ -1507,6 +1637,8 @@ mod tests {
             let mut app = App::neu(&c, Plan::beispiel(), false, None);
             for z in [
                 Seite::Arbeit,
+                Seite::Pruefung,
+                Seite::Uebergabe,
                 Seite::Projekt,
                 Seite::Modell,
                 Seite::Verlauf,
@@ -1596,7 +1728,12 @@ mod tests {
         let mut app = App::neu(&c, m.plan(), false, None);
         app.lade_modell(m);
         for (w, h) in [(720., 620.), (1280., 720.), (1440., 900.)] {
+            app.bauteil_zeigen(0, Some(0), true);
             test_frame(&c, &mut app, w, h, vec![]);
+            for seite in [Seite::Pruefung, Seite::Uebergabe, Seite::Modell] {
+                app.weg(seite);
+                test_frame(&c, &mut app, w, h, vec![]);
+            }
         }
         assert!(app.bildablage(&[PathBuf::from("synthetisch.jpg")]));
         assert!(!app.bildablage(&[PathBuf::from("Wolke.e57")]));
@@ -1624,6 +1761,45 @@ mod tests {
         );
         assert!(!app.suche.offen);
         assert!(!app.offen());
+    }
+    #[test]
+    fn sichern_bevor_das_projekt_wechselt() {
+        let c = Context::default();
+        let m = crate::atelier::messbuch::tests::wand();
+        let mut a = App::neu(&c, m.plan(), false, None);
+        let ordner = std::env::temp_dir().join(format!("{}-wechsel", m.id));
+        std::fs::create_dir(&ordner).unwrap();
+        let ziel = ordner.join("Stand.survey.json");
+        a.lade_modell(m);
+        a.datei(Datei::Speichern, &ziel, &c);
+        let alt = a.gesichert.clone();
+        a.stand.notiz = "Teständerung".into();
+        a.anfordern(Aktion::Neu, &c);
+        assert!(a.bestaetigung.is_some());
+        test_frame(&c, &mut a, 720., 620., vec![]);
+        // Eine abweichende Datei darf den Wechsel nie freischalten.
+        a.dateiname = Some(ordner.join("unbekannt.json"));
+        a.sichern_und_weiter(Aktion::Neu, &c);
+        assert!(a.offen());
+        assert_eq!(a.stand.notiz, "Teständerung");
+        a.dateiname = Some(ziel.clone());
+        a.sichern_und_weiter(Aktion::Neu, &c);
+        assert!(!a.offen() && a.dateiname.is_none());
+        assert_eq!(
+            entwurf::eigen(&ziel).unwrap().unwrap().1.notiz,
+            "Teständerung"
+        );
+        let vorher = std::fs::read_dir(ordner.join("SURVEY-Verlauf"))
+            .unwrap()
+            .next()
+            .unwrap()
+            .unwrap()
+            .path();
+        assert_eq!(entwurf::eigen(&vorher).unwrap().unwrap().1, alt);
+        std::fs::remove_file(vorher).unwrap();
+        std::fs::remove_file(ziel).unwrap();
+        std::fs::remove_dir(ordner.join("SURVEY-Verlauf")).unwrap();
+        std::fs::remove_dir(ordner).unwrap();
     }
     #[test]
     fn pruefvorschlag_und_aufgabenschutz() {

@@ -4,7 +4,13 @@
 use super::*;
 use crate::atelier::{Modell, Wand};
 
-pub(super) fn zeichnen(b: &Blatt, p: &Painter, r: Rect, m: &Modell) -> bool {
+pub(super) fn zeichnen(
+    b: &Blatt,
+    p: &Painter,
+    r: Rect,
+    m: &Modell,
+    griffe: &mut griffe::Griffe,
+) -> bool {
     let Some(wahl) = b.wand else {
         return false;
     };
@@ -62,8 +68,9 @@ pub(super) fn zeichnen(b: &Blatt, p: &Painter, r: Rect, m: &Modell) -> bool {
         r.min + vec2(0., 51.),
         r.max - vec2(0., 40.),
     ));
-    for (w, z, h) in [(u, z0, h0), (o, z1, h1)] {
+    for (k, w, z, h) in [(unten, u, z0, h0), (oben, o, z1, h1)] {
         let rect = Rect::from_two_pos(at(u.station(w.a), z), at(u.station(w.b), z + h));
+        griffe.traeger(k, rect.intersect(feld.clip_rect()));
         feld.rect(
             rect,
             0,
@@ -120,6 +127,15 @@ pub(super) fn zeichnen(b: &Blatt, p: &Painter, r: Rect, m: &Modell) -> bool {
             };
             let s = u.station(w.punkt(oe.ab));
             let e = u.station(w.punkt(oe.ab + oe.breite));
+            griffe.schnitt(
+                b,
+                w,
+                (k, j),
+                feld.clip_rect(),
+                at(s, z + uk),
+                at(e, z + uk + h),
+                sc,
+            );
             let rect = Rect::from_two_pos(at(s, z + uk), at(e, z + uk + h));
             let aktiv =
                 (k == wahl && b.loch == Some(j)) || (b.loch.is_none() && k == unten && j == f.loch);

@@ -1,8 +1,14 @@
 //! Vorschau und Bestätigung in derselben Zeichnung. Projektwechsel beendet die laufende Anfrage.
+mod bedienung;
+mod karte;
 mod vergleich;
 use super::*;
 use crate::atelier::{
-    agentenlauf::{self, Antwort, Auftrag, Fehler},
+    agentenlauf::{
+        self,
+        kontrolle::{self, Art, Pruefung},
+        Antwort, Auftrag, Fehler,
+    },
     begehung::Videoweg,
     Modell,
 };
@@ -15,6 +21,7 @@ struct Job {
     stop: Arc<AtomicBool>,
     frage: String,
     basis: Modell,
+    zwischen: Option<Box<Modell>>,
     ort: bool,
     start: std::time::Instant,
 }
@@ -29,17 +36,73 @@ struct Vorschlag {
     zeigen: bool,
     frage: String,
     vergleich: Vergleich,
+    pruefung: Pruefung,
+    befund: usize,
+    bestaetigt: bool,
+    vorher: Option<Box<Vorschlag>>,
+    dialogstand: usize,
 }
 impl Vorschlag {
     fn neu(alt: &Modell, neu: Modell, frage: &str) -> Self {
         Self {
             vergleich: Vergleich::neu(alt, &neu),
+            pruefung: Pruefung::neu(alt, &neu),
+            befund: 0,
+            bestaetigt: false,
+            vorher: None,
+            dialogstand: 0,
             alt: alt.clone(),
             neu,
             zeigen: true,
             frage: frage.into(),
         }
     }
+    fn konflikt(&self) -> bool {
+        self.pruefung
+            .befunde
+            .iter()
+            .any(|b| b.art == Art::Widerspruch)
+    }
+    fn bereit(&self, m: &Modell) -> Result<(), String> {
+        if self.alt != *m {
+            return Err(
+                "Der Projektstand hat sich geändert. Bitte den Auftrag neu stellen.".into(),
+            );
+        }
+        if let Some(s) = &self.pruefung.sperre {
+            return Err(s.clone());
+        }
+        if self.konflikt() && !self.bestaetigt {
+            return Err("Zuerst die Widersprüche und mögliche Löschungen prüfen.".into());
+        }
+        Ok(())
+    }
+}
+#[derive(Default, Clone, Copy, PartialEq, Eq)]
+enum Bereich {
+    #[default]
+    Dialog,
+    Quellen,
+    Werkzeuge,
+    Ort,
+    Verlauf,
+}
+struct Folge {
+    id: String,
+    entwurf: String,
+    mit_quellen: bool,
+    quellen: Vec<PathBuf>,
+    nummern: String,
+    video: Videoweg,
+    bereich: [String; 2],
+    anzahl: usize,
+    zwischenbilder: bool,
+    ton_aus: bool,
+    begehung: bool,
+    ohne_bilder: bool,
+    bildabgleich: bool,
+    bildpunkte_behalten: bool,
+    bildlupe: bool,
 }
 #[derive(Default)]
 pub(super) struct Agent {
@@ -59,6 +122,9 @@ pub(super) struct Agent {
     bis: String,
     job: Option<Job>,
     vorschlag: Option<Vorschlag>,
+    bereich: Bereich,
+    folge: Option<Folge>,
+    quellseite: usize,
     nachrichten: Vec<[String; 2]>,
     korrektur: Option<serde_json::Value>,
     ohne_web: bool,
@@ -77,22 +143,22 @@ impl Agent {
         self.job.is_some()
     }
     pub(super) fn verbindungswechsel(&mut self, ki: &Verbindung) {
+        self.folge_beenden();
+        self.bereich = Bereich::Dialog;
         self.nachrichten.clear();
         self.korrektur = None;
         self.fehler.clear();
-        self.ohne_web = !ki.ist_chatgpt();
+        self.ohne_web = true;
         self.neu_abrufen = false;
-        self.ton_aus = !ki.ist_chatgpt();
-        self.ohne_bilder = !ki.bilder();
+        self.ton_aus = true;
+        self.ohne_bilder = true;
         if !ki.bilder() {
             self.bildabgleich = false;
             self.bildpunkte_behalten = false;
             self.bildlupe = false;
             self.begehung = false;
         }
-        if !ki.ist_chatgpt() {
-            self.video = Videoweg::Bildfolge;
-        }
+        self.video = Videoweg::Bildfolge;
     }
     pub(super) fn neu() -> Self {
         let denkstufe = einstellung()
@@ -106,6 +172,9 @@ impl Agent {
             .unwrap_or(agentenlauf::Denkstufe::SehrHoch);
         Self {
             denkstufe,
+            ohne_web: true,
+            ohne_bilder: true,
+            ton_aus: true,
             ..Default::default()
         }
     }
@@ -140,6 +209,7 @@ impl Agent {
             ));
         }
         self.quellen = neu;
+        self.bereich = Bereich::Quellen;
         self.fokus = true;
         self.fehler.clear();
         Ok(self.quellen.len())
@@ -182,8 +252,16 @@ impl Agent {
         self.begehung = false;
         self.bis.clear();
         self.von.clear();
+        self.ton_aus = true;
+        self.bildabgleich = false;
+        self.bildlupe = false;
+        if let Some(f) = &mut self.folge {
+            f.mit_quellen = false;
+        }
     }
     pub(super) fn zur_begehung(&mut self, lauf: String, frage: String) {
+        self.folge_beenden();
+        self.bereich = Bereich::Dialog;
         self.anhaenge_loesen();
         self.begehungsbezug = lauf;
         self.korrektur = None;
@@ -212,6 +290,7 @@ impl Agent {
             stop: stop.clone(),
             frage: format!("Karten für {adresse} abrufen"),
             basis: m.clone(),
+            zwischen: None,
             ort: true,
             start: std::time::Instant::now(),
         });
@@ -223,25 +302,201 @@ impl Agent {
         });
     }
     pub(super) fn vorschau(&self, m: &Modell) -> Option<&Modell> {
+        if let Some(zwischen) = self
+            .job
+            .as_ref()
+            .filter(|j| &j.basis == m)
+            .and_then(|j| j.zwischen.as_deref())
+        {
+            return Some(zwischen);
+        }
         self.vorschlag
             .as_ref()
             .filter(|v| v.zeigen && &v.alt == m)
             .map(|p| &p.neu)
     }
-    fn senden(&mut self, ctx: &Context, m: &Modell, bezug: String, ki: &Verbindung) {
-        if self.job.is_some() || self.text.trim().is_empty() {
+    fn folge_beenden(&mut self) {
+        if let Some(f) = self.folge.take() {
+            self.text = f.entwurf;
+            self.quellen = f.quellen;
+            self.belegnummern = f.nummern;
+            self.video = f.video;
+            [self.von, self.bis] = f.bereich;
+            self.anzahl = f.anzahl;
+            self.zwischenbilder = f.zwischenbilder;
+            self.ton_aus = f.ton_aus;
+            self.begehung = f.begehung;
+            self.ohne_bilder = f.ohne_bilder;
+            self.bildabgleich = f.bildabgleich;
+            self.bildpunkte_behalten = f.bildpunkte_behalten;
+            self.bildlupe = f.bildlupe;
+            self.korrektur = None;
+            self.fehler.clear();
+        }
+    }
+    fn nachpruefen(&mut self, id: String, mut frage: String) {
+        if self.job.is_some() || self.folge.is_some() || self.vorschlag.is_none() {
             return;
         }
-        if let Err(e) = ki.bereit() {
-            self.fehler = e;
-            return;
+        if let Some(v) = &self.vorschlag {
+            frage.push_str(&v.vergleich.unterschied(&id));
         }
-        if !ki.bilder() && (!self.quellen.is_empty() || !self.belegnummern.trim().is_empty()) {
-            self.fehler="Dieses Modell ist nur für Text eingerichtet. Anhänge lösen oder unter „KI einrichten“ ein Bildmodell wählen.".into();
-            return;
+        self.folge = Some(Folge {
+            id,
+            entwurf: std::mem::replace(&mut self.text, frage),
+            mit_quellen: false,
+            quellen: self.quellen.clone(),
+            nummern: self.belegnummern.clone(),
+            video: self.video,
+            bereich: [self.von.clone(), self.bis.clone()],
+            anzahl: self.anzahl,
+            zwischenbilder: self.zwischenbilder,
+            ton_aus: self.ton_aus,
+            begehung: self.begehung,
+            ohne_bilder: self.ohne_bilder,
+            bildabgleich: self.bildabgleich,
+            bildpunkte_behalten: self.bildpunkte_behalten,
+            bildlupe: self.bildlupe,
+        });
+        self.ohne_bilder = true;
+        self.video = Videoweg::Bildfolge;
+        self.ton_aus = true;
+        self.bereich = Bereich::Dialog;
+        self.korrektur = None;
+        self.fehler.clear();
+        self.fokus = true;
+        self.neu = true;
+    }
+    fn mit_quellen(&self) -> bool {
+        self.folge.as_ref().is_none_or(|f| f.mit_quellen)
+    }
+    fn uebernehmen(&mut self, m: &Modell) -> Result<Modell, String> {
+        if self.job.is_some() || self.folge.is_some() {
+            return Err("Erst die Nachprüfung abschließen oder abbrechen.".into());
+        }
+        let v = self.vorschlag.as_ref().ok_or("Kein Vorschlag vorhanden.")?;
+        v.bereit(m)?;
+        v.neu.pruefen()?;
+        self.korrektur = None;
+        self.fehler.clear();
+        self.adresse = None;
+        Ok(self.vorschlag.take().unwrap().neu)
+    }
+    fn vorige_fassung(&mut self) {
+        if let Some(v) = self.vorschlag.as_mut().and_then(|v| v.vorher.take()) {
+            self.nachrichten.truncate(v.dialogstand);
+            self.vorschlag = Some(*v);
+            self.korrektur = None;
+            self.fehler.clear();
+            self.neu = true;
+        }
+    }
+    fn mass_offen(&mut self, m: &Modell, id: &str, mass: kontrolle::Mass) -> Result<(), String> {
+        let v = self
+            .vorschlag
+            .as_ref()
+            .filter(|v| v.alt == *m && self.job.is_none() && self.folge.is_none())
+            .ok_or("Bitte die Vorschau am aktuellen Stand erneut öffnen.")?;
+        let neu = mass.offen_lassen(m, &v.neu, id)?;
+        let mut aktualisiert = Vorschlag::neu(m, neu, &v.frage);
+        aktualisiert.vergleich.seite = v.vergleich.seite;
+        aktualisiert.befund = aktualisiert
+            .pruefung
+            .befunde
+            .iter()
+            .position(|b| b.id == id)
+            .unwrap_or(0);
+        aktualisiert.dialogstand = self.nachrichten.len();
+        if let Some(mut alt) = self.vorschlag.take() {
+            alt.vorher = None;
+            aktualisiert.vorher = Some(Box::new(alt));
+        }
+        self.vorschlag = Some(aktualisiert);
+        self.korrektur = None;
+        self.fehler.clear();
+        self.neu = true;
+        Ok(())
+    }
+    /// Vorprüfung ohne Zugriff auf Dateien, Konto oder Modellserver.
+    fn vorbereiten<'a>(
+        &'a self,
+        m: &'a Modell,
+        bezug: String,
+        ki: &Verbindung,
+    ) -> Result<(Auftrag, &'a Modell), String> {
+        let basis = if let Some(v) = &self.vorschlag {
+            if m != &v.alt {
+                return Err(
+                    "Entwurf inzwischen geändert. Den alten Vorschlag zuerst verwerfen.".into(),
+                );
+            }
+            &v.neu
+        } else {
+            if self.folge.is_some() {
+                return Err("Für die Nachprüfung fehlt die Vorschau.".into());
+            }
+            m
+        };
+        let normal = self.folge.is_none();
+        let dateien = if self.mit_quellen() {
+            self.quellen.clone()
+        } else {
+            Vec::new()
+        };
+        let belegnummern = if self.mit_quellen() {
+            agentenlauf::belegnummern(&self.belegnummern)?
+        } else {
+            Vec::new()
+        };
+        let exakt = !belegnummern.is_empty();
+        let film = dateien.iter().any(|p| agentenlauf::video(p));
+        let begehung = normal && self.begehung;
+        let video = if normal && film {
+            self.video
+        } else {
+            Videoweg::Bildfolge
+        };
+        if !ki.bilder() && (!dateien.is_empty() || exakt) {
+            return Err(
+                "Dieses Modell verarbeitet Text. Anhänge lösen oder ein Bildmodell wählen.".into(),
+            );
+        }
+        if (exakt || begehung || (normal && (self.bildabgleich || self.bildlupe)))
+            && dateien.is_empty()
+        {
+            return Err("Unter Quellen die benötigten Originale auswählen.".into());
+        }
+        if exakt {
+            let folge = crate::atelier::bildbezug::bildfolge(&basis.quellen);
+            for &n in &belegnummern {
+                let b = folge
+                    .get(n - 1)
+                    .ok_or_else(|| format!("Bild #{n} fehlt in diesem Stand."))?;
+                if !dateien
+                    .iter()
+                    .any(|p| p.file_name().is_some_and(|s| s == b.name.as_str()))
+                {
+                    return Err(format!(
+                        "Bild #{n} · {} fehlt in der Auswahl. Bitte das Original anhängen.",
+                        b.name
+                    ));
+                }
+            }
+        }
+        if video == Videoweg::Original
+            && (exakt
+                || !self.von.trim().is_empty()
+                || !self.bis.trim().is_empty()
+                || self.zwischenbilder
+                || dateien.len() != 1)
+        {
+            return Err("Für das Originalvideo genau einen ganzen Film auswählen.".into());
+        }
+        if video == Videoweg::Leser && exakt {
+            return Err("Für gespeicherte Bildnummern die Bildfolge wählen.".into());
         }
         let zeit = |s: &str| -> Result<Option<f64>, String> {
-            if s.trim().is_empty() {
+            if !film || exakt || s.trim().is_empty() {
                 return Ok(None);
             }
             s.trim()
@@ -252,60 +507,47 @@ impl Agent {
                 .map(Some)
                 .ok_or("Zeitpunkt in Sekunden angeben.".into())
         };
-        let belegnummern = match agentenlauf::belegnummern(&self.belegnummern) {
-            Ok(n) => n,
-            Err(e) => {
-                self.fehler = e;
-                return;
-            }
-        };
-        let exakt = !belegnummern.is_empty();
-        let (Ok(von), Ok(bis)) = (
-            zeit(if exakt { "" } else { &self.von }),
-            zeit(if exakt { "" } else { &self.bis }),
-        ) else {
-            self.fehler = "Zeit in Sekunden angeben.".into();
-            return;
-        };
-        let basis = if let Some(v) = &self.vorschlag {
-            if m != &v.alt {
-                self.fehler =
-                    "Entwurf inzwischen geändert. Den alten Vorschlag zuerst verwerfen.".into();
-                return;
-            }
-            &v.neu
-        } else {
-            m
-        };
-        let film = self.quellen.iter().any(|p| agentenlauf::video(p));
-        if self.begehung && self.quellen.is_empty() {
-            self.fehler = "Für die Begehung Pläne, Fotos oder Video anhängen.".into();
-            return;
+        let von = zeit(&self.von)?.unwrap_or(0.);
+        let bis = zeit(&self.bis)?;
+        if bis.is_some_and(|b| b <= von) {
+            return Err("Das Ende des Ausschnitts muss nach dem Start liegen.".into());
         }
+        let bildabgleich = normal && self.bildabgleich && !begehung;
+        let internet = normal && !self.ohne_web && !begehung;
         let a = Auftrag {
             ki: ki.clone(),
-            video: if film {
-                self.video
+            nachpruefung: self.folge.as_ref().map(|f| f.id.clone()),
+            video,
+            ton: normal
+                && ki.ton()
+                && film
+                && !exakt
+                && (!self.ton_aus || video == Videoweg::Original),
+            begehung,
+            begehungsbezug: if normal {
+                self.begehungsbezug.clone()
             } else {
-                Videoweg::Bildfolge
+                String::new()
             },
-            ton: ki.ton() && film && !exakt && !self.ton_aus,
-            begehung: self.begehung,
-            begehungsbezug: self.begehungsbezug.clone(),
             denkstufe: self.denkstufe,
-            bildabgleich: self.bildabgleich && !self.begehung,
-            bildpunkte_behalten: self.bildabgleich && self.bildpunkte_behalten,
+            bildabgleich,
+            bildpunkte_behalten: bildabgleich && self.bildpunkte_behalten,
             frage: self.text.trim().to_owned(),
-            adresse: self
-                .adresse
-                .clone()
-                .unwrap_or_else(|| basis.adresse.clone()),
-            internet: !self.ohne_web && !self.begehung,
-            selbstpruefung: ki.bilder() && !self.ohne_bilder && !self.begehung,
-            bildlupe: self.bildlupe && !self.bildabgleich && !self.begehung,
-            neu_abrufen: self.neu_abrufen,
-            dateien: self.quellen.clone(),
-            bezug,
+            adresse: if normal {
+                self.adresse
+                    .clone()
+                    .unwrap_or_else(|| basis.adresse.clone())
+            } else {
+                basis.adresse.clone()
+            },
+            internet,
+            selbstpruefung: ki.bilder() && !self.ohne_bilder && !begehung,
+            bildlupe: normal && self.bildlupe && !bildabgleich && !begehung,
+            neu_abrufen: internet && self.neu_abrufen,
+            dateien,
+            bezug: self.folge.as_ref().map_or(bezug, |f| {
+                format!("Nachprüfung · {} · aktuelle Vorschau", f.id)
+            }),
             verlauf: self
                 .nachrichten
                 .iter()
@@ -314,12 +556,28 @@ impl Agent {
                 .collect(),
             einzelbilder: self.anzahl,
             belegnummern,
-            zwischenbilder: !exakt
-                && self.zwischenbilder
-                && self.quellen.iter().any(|q| agentenlauf::video(q)),
-            von: von.unwrap_or(0.),
+            zwischenbilder: !exakt && self.zwischenbilder && film,
+            von,
             bis,
             korrektur: self.korrektur.clone(),
+        };
+        Ok((a, basis))
+    }
+    fn senden(&mut self, ctx: &Context, m: &Modell, bezug: String, ki: &Verbindung) {
+        if self.job.is_some() || self.text.trim().is_empty() {
+            return;
+        }
+        if let Err(e) = ki.bereit() {
+            self.fehler = e;
+            return;
+        }
+        let (a, q) = match self.vorbereiten(m, bezug, ki) {
+            Ok((a, basis)) => (a, basis.clone()),
+            Err(e) => {
+                self.fehler = e;
+                self.neu = true;
+                return;
+            }
         };
         self.fehler.clear();
         self.neu_abrufen = false;
@@ -333,11 +591,13 @@ impl Agent {
             stop: stop.clone(),
             frage: a.frage.clone(),
             basis: m.clone(),
+            zwischen: None,
             ort: false,
             start: std::time::Instant::now(),
         });
         self.text.clear();
-        let q = basis.clone();
+        self.bereich = Bereich::Dialog;
+        self.neu = true;
         let ui = ctx.clone();
         std::thread::spawn(move || {
             let _ = tx.send(agentenlauf::auswerten(&a, &q, &stop, |p| {
@@ -353,8 +613,10 @@ impl Agent {
         while let Ok(ereignis) = j.fortschritt.try_recv() {
             match ereignis {
                 agentenlauf::Phase::Text(t) => j.phase = t,
-                agentenlauf::Phase::Pruefung(modell) if &j.basis == m => {
-                    self.vorschlag = Some(Vorschlag::neu(m, *modell, &j.frage));
+                agentenlauf::Phase::Pruefung(modell)
+                    if &j.basis == m && !j.stop.load(Ordering::Relaxed) =>
+                {
+                    j.zwischen = Some(modell);
                     neu = true;
                 }
                 _ => {}
@@ -369,6 +631,14 @@ impl Agent {
             }
         };
         let j = self.job.take().unwrap();
+        self.neu = true;
+        if j.stop.load(Ordering::Relaxed) {
+            self.fehler = "Abgebrochen. Der vorherige Stand bleibt erhalten.".into();
+            if !j.ort && self.text.is_empty() {
+                self.text = j.frage.clone();
+            }
+            return j.zwischen.is_some();
+        }
         if &j.basis != m {
             self.fehler="Während des Auftrags wurde weitergezeichnet. Bitte für den aktuellen Stand erneut senden.".into();
             if !j.ort && self.text.is_empty() {
@@ -376,9 +646,10 @@ impl Agent {
             }
             return false;
         }
-        let mut fit = false;
+        let mut fit = j.zwischen.is_some();
         match result {
             Ok(r) => {
+                self.folge_beenden();
                 if r.modell
                     .as_ref()
                     .is_some_and(|v| v.begehungen.len() > m.begehungen.len())
@@ -389,7 +660,14 @@ impl Agent {
                 self.nachrichten.push([j.frage.clone(), r.text]);
                 self.neu = true;
                 if let Some(neu) = r.modell {
-                    self.vorschlag = Some(Vorschlag::neu(m, neu, &j.frage));
+                    let mut v = Vorschlag::neu(m, neu, &j.frage);
+                    v.dialogstand = self.nachrichten.len();
+                    if let Some(mut alt) = self.vorschlag.take() {
+                        v.frage.clone_from(&alt.frage);
+                        alt.vorher = None;
+                        v.vorher = Some(Box::new(alt));
+                    }
+                    self.vorschlag = Some(v);
                     fit = true;
                 }
             }
@@ -406,7 +684,14 @@ impl Agent {
     fn dateien(&mut self, ui: &mut Ui, m: &Modell, ki: &Verbindung) {
         ui.horizontal_wrapped(|ui| {
             #[cfg(windows)]
-            if ki.bilder() && ui.button("+ Bilder / Video").clicked() {
+            if ki.bilder()
+                && (if self.quellen.is_empty() {
+                    primary(ui, "Aufnahmen auswählen")
+                } else {
+                    ui.button("Weitere anhängen")
+                })
+                .clicked()
+            {
                 if let Some(files) = rfd::FileDialog::new()
                     .add_filter(
                         "Pläne, Fotos oder Video",
@@ -426,9 +711,10 @@ impl Agent {
             }
         });
         if !self.quellen.is_empty() {
-            ui.collapsing(
-                format!("{} Anhänge · Auswahl prüfen", self.quellen.len()),
-                |ui| {
+            CollapsingHeader::new(format!("{} Anhänge · Auswahl prüfen", self.quellen.len()))
+                .id_salt("anhangliste")
+                .default_open(true)
+                .show(ui, |ui| {
                     self.quellen.retain(|p| {
                         ui.horizontal(|ui| {
                             let weg = ui.small_button("×").clicked();
@@ -444,8 +730,7 @@ impl Agent {
                         })
                         .inner
                     });
-                },
-            );
+                });
             if self.quellen.is_empty() {
                 self.anhaenge_loesen();
                 return;
@@ -455,9 +740,16 @@ impl Agent {
                 return;
             }
             let video = self.quellen.iter().any(|p| agentenlauf::video(p));
-            ui.checkbox(&mut self.begehung,"Nur Begehung und Stiegenhäuser")
+            if let Some(f) = &mut self.folge {
+                ui.checkbox(&mut f.mit_quellen, "Auswahl für die Nachprüfung verwenden");
+                if video {
+                    ui.label(txt("Nur Einzelbilder · kein Ton und kein Originalvideo."));
+                }
+            } else {
+                ui.checkbox(&mut self.begehung,"Nur Begehung und Stiegenhäuser")
                 .on_hover_text("Der KI-Agent untersucht die Aufnahmen und verortet mögliche Erschließungen an bestehenden Bauteilen. Die Geometrie bleibt unverändert.");
-            if video {
+            }
+            if video && self.folge.is_none() {
                 ComboBox::from_id_salt("agent-videoweg")
                     .width(ui.available_width() - 12.)
                     .selected_text(self.video.titel())
@@ -480,7 +772,6 @@ impl Agent {
                     });
                 match self.video {
                     Videoweg::Original => {
-                        self.ton_aus = false;
                         ui.label(txt("Senden überträgt das vollständige Original mit Ton an OpenAI Video Understanding. Eine MP4- oder WebM-Datei auswählen.").color(WARNUNG));
                         if !self.belegnummern.is_empty()
                             || !self.von.is_empty()
@@ -528,7 +819,7 @@ impl Agent {
                 }
             }
             if (!m.quellen.is_empty() || !self.belegnummern.is_empty())
-                && (!video || self.video == Videoweg::Bildfolge)
+                && (!video || self.video == Videoweg::Bildfolge || self.folge.is_some())
             {
                 ui.horizontal(|ui|{
                     ui.label(txt("Bildnummern"));
@@ -579,7 +870,7 @@ impl Agent {
                 if self.anzahl == 0 {
                     self.anzahl = 20;
                 }
-                if !self.begehung || self.video == Videoweg::Bildfolge {
+                if self.folge.is_some() || !self.begehung || self.video == Videoweg::Bildfolge {
                     let text = if self.video == Videoweg::Bildfolge {
                         "Bilder je Video"
                     } else {
@@ -587,16 +878,17 @@ impl Agent {
                     };
                     ui.add(Slider::new(&mut self.anzahl, 1..=agentenlauf::MAX_BILDER).text(text));
                 }
-                if self.video == Videoweg::Original {
+                if self.video == Videoweg::Original && self.folge.is_none() {
                     return;
                 }
-                if self.video == Videoweg::Leser
+                if self.folge.is_none()
+                    && self.video == Videoweg::Leser
                     && !self.belegnummern.trim().is_empty()
                     && ui.button("Bisherige Bildnummern lösen").clicked()
                 {
                     self.belegnummern.clear();
                 }
-                if self.begehung && self.video == Videoweg::Leser {
+                if self.folge.is_none() && self.begehung && self.video == Videoweg::Leser {
                     self.zwischenbilder = false;
                 } else {
                     ui.checkbox(&mut self.zwischenbilder,"Ergänzende Videobilder suchen")
@@ -619,13 +911,15 @@ impl Agent {
         }
     }
 }
-#[derive(Copy, Clone)]
 enum Entscheid {
     Ja,
     Nein,
     Ansicht,
     Korrektur,
     Auftrag,
+    Zurueck,
+    Nachpruefung(String, String),
+    MassOffen(String, kontrolle::Mass),
     Teil {
         neu: bool,
         ebene: usize,
@@ -633,174 +927,23 @@ enum Entscheid {
         oeffnung: Option<usize>,
     },
 }
-fn entscheidung(ui: &mut Ui, v: &mut Vorschlag, m: &Modell, edit: bool) -> Option<Entscheid> {
-    let mut aktion = None;
-    let [neu, anders, entfernt] = v.vergleich.zaehler;
-    Frame::new()
-        .fill(SOFT)
-        .inner_margin(9)
-        .corner_radius(8)
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.label(bold("Vorschlag für das Modell", 14.));
-            if v.neu.adresse != m.adresse || v.neu.ort != m.ort || v.neu.lage != m.lage {
-                ui.label(bold(&v.neu.adresse, 13.).color(TEAL));
-                if m.lage.is_some() && v.neu.lage.is_none() {
-                    ui.label(txt("Die bisherige Kartenzuordnung wird gelöst.").color(WARNUNG));
-                }
-                if let Some(o) = &v.neu.ort {
-                    ui.label(txt(format!(
-                        "{} amtliche Umrisse · {} OSM · Höhenraster {}",
-                        v.neu.gebaeude().len(),
-                        o["osm"].as_array().map_or(0, Vec::len),
-                        if o["hoehen"].is_object() {
-                            "geladen"
-                        } else {
-                            "offen"
-                        }
-                    )));
-                    if o["treffer"].is_null() {
-                        ui.label(
-                            txt(o["offen"][0].as_str().unwrap_or("Hausnummer offen"))
-                                .color(WARNUNG),
-                        );
-                    }
-                }
-            }
-            ui.label(txt(format!(
-                "{} Ebenen · {} Wände · {} Öffnungen",
-                v.neu.ebenen.len(),
-                v.neu.waende.len(),
-                v.neu
-                    .waende
-                    .iter()
-                    .map(|w| w.oeffnungen.len())
-                    .sum::<usize>()
-            )));
-            let neue=v.neu.alternativen.iter().skip(m.alternativen.len()).collect::<Vec<_>>();
-            let ruht=neue.iter().map(|a|a.objekte.len()).sum::<usize>();
-            let weg=entfernt.saturating_sub(ruht);
-            ui.label(txt(format!("{neu} neu · {anders} geändert · {weg} entfernt")));
-            if ruht>0{
-                ui.label(bold(format!("{ruht} Öffnungen zurückstellen"),13.).color(WARNUNG));
-                for a in neue{
-                    for x in &a.objekte{ui.label(txt(format!("{} ruht · {} bleibt",x.oeffnung.id,x.stattdessen)));}
-                    for d in &a.details{ui.label(txt(format!("Detail ausblenden · {}",d.name)));}
-                    ui.label(txt(&a.beleg));
-                }
-                ui.label(txt("Die früheren Ansätze bleiben unter Eigenschaften → Zurückgestellte Öffnungen verfügbar."));
-            }
-            for k in v.neu.ausladungen.iter().skip(m.ausladungen.len()){
-                let p=&k.auftrag;
-                ui.label(bold(format!("Balkontiefe {:.3} → {:.3} m",p.bisher_m,p.tiefe_m),13.).color(TEAL));
-                ui.label(txt(format!("Bildannahme ab Wandachse · {}",k.waende.join(", "))));
-                ui.label(txt(format!("{} Flächen · {} Darstellungsdetails",p.flaechen.len(),p.details.len())));
-                ui.label(txt(&p.beleg));
-            }
-            let auftraege=v.neu.sichtluecken.len().saturating_sub(m.sichtluecken.len());
-            if auftraege>0 {
-                ui.label(bold(format!("Nachaufnahme an {auftraege} Wänden"),13.).color(WARNUNG));
-                ui.label(txt("Die Markierung ergänzt keine Öffnungen. Unter Fenster prüfen siehst du die betroffenen Flächen."));
-            }
-            if weg > 0 {
-                ui.label(txt("Enthält Löschungen").color(RED));
-            }
-            if v.alt != *m {
-                ui.label(txt("Projektstand geändert. Der Vorschlag ist gesperrt.").color(RED));
-            }
-            if !edit {
-                ui.label(
-                    txt(
-                        "Für die Übernahme ein eigenes Aufmaß öffnen. Die Quelle bleibt geschützt.",
-                    )
-                    .color(WARNUNG),
-                );
-            }
-            CollapsingHeader::new("Änderungen je Bauteil")
-                .id_salt(("geometrie", &v.neu.lauf))
-                .default_open(neu + anders + entfernt <= 4)
-                .show(ui, |ui| {
-                    if let Some(o) = v.vergleich.zeigen(ui, v.alt == *m) {
-                        aktion = Some(o);
-                    }
-                });
-            if !v.neu.hinweise.is_empty() {
-                ui.collapsing("Belege und offene Punkte", |ui| {
-                    for s in &v.neu.hinweise {
-                        ui.label(txt(s));
-                    }
-                });
-            }
-            ui.horizontal_wrapped(|ui| {
-                if ui
-                    .selectable_value(&mut v.zeigen, false, "Vorher")
-                    .clicked()
-                    || ui
-                        .selectable_value(&mut v.zeigen, true, "Vorschau")
-                        .clicked()
-                {
-                    aktion = Some(Entscheid::Ansicht);
-                }
-                if ui
-                    .button("Korrigieren")
-                    .on_hover_text("Ergänzung für den sichtbaren Vorschlag schreiben")
-                    .clicked()
-                {
-                    aktion = Some(Entscheid::Korrektur);
-                }
-            });
-            ui.horizontal_wrapped(|ui| {
-                if ui
-                    .add_enabled(
-                        edit && v.alt == *m,
-                        Button::new(RichText::new("Übernehmen").color(WHITE)).fill(TEAL),
-                    )
-                    .clicked()
-                {
-                    aktion = Some(Entscheid::Ja);
-                }
-                if ui.button("Verwerfen").clicked() {
-                    aktion = Some(Entscheid::Nein);
-                }
-            });
-            if ui
-                .add(Button::new(txt("Auftrag ändern …").color(TEAL)).frame(false))
-                .on_hover_text(
-                    "Diese Vorschau schließen und den ursprünglichen Auftrag überarbeiten",
-                )
-                .clicked()
-            {
-                aktion = Some(Entscheid::Auftrag);
-            }
-        });
-    aktion
-}
+
 impl App {
     pub(super) fn agent_panel(&mut self, ui: &mut Ui, m: &Modell, c: &Context) {
         let edit = self.stand.modell.is_some();
         let ki = &self.ki;
-        let b = &self.platz.blatt;
         let a = &mut self.platz.agent;
-        let ziel = a.vorschau(m).unwrap_or(m);
-        let scope = if a.alle {
-            "Gesamtes Modell".to_owned()
+        let alte_wahl = if a.job.is_some() {
+            let alt = a.vorschau(m).unwrap_or(m);
+            let b = &self.platz.blatt;
+            b.objekt(alt).map(|w| {
+                b.loch
+                    .and_then(|k| w.oeffnungen.get(k))
+                    .map_or(&w.id, |o| &o.id)
+                    .clone()
+            })
         } else {
-            let ebene = ziel
-                .ebenen
-                .get(b.ebene)
-                .map_or("Projekt", |e| e.name.as_str());
-            if let Some(d) = b.detail.and_then(|k| ziel.ausbau.as_ref()?.details.get(k)) {
-                format!("Darstellungsdetail · {}", d.name)
-            } else if let Some(w) = b.objekt(ziel) {
-                format!(
-                    "{} · {ebene}",
-                    b.loch
-                        .and_then(|k| w.oeffnungen.get(k))
-                        .map_or_else(|| w.id.clone(), |o| o.id.clone())
-                )
-            } else {
-                ebene.into()
-            }
+            None
         };
         if a.pruefen(c, m) {
             self.platz.blatt.fit();
@@ -816,344 +959,215 @@ impl App {
                     self.platz.blatt.blick = (el as f32).to_radians().clamp(0.03, 1.55);
                 }
             }
+
+            let jetzt = a.vorschau(m).unwrap_or(m);
+            if let Some(Entscheid::Teil {
+                ebene,
+                wand,
+                oeffnung,
+                ..
+            }) = alte_wahl
+                .as_deref()
+                .and_then(|id| vergleich::sprung(jetzt, id, true))
+            {
+                self.platz.blatt.ebene(ebene);
+                self.platz.blatt.wahl(Some(wand), oeffnung);
+            } else {
+                self.platz.blatt.wahl(None, None);
+            }
         }
+        let busy = a.job.is_some();
+        if a.ort_fokus && edit && !busy && a.folge.is_none() {
+            a.bereich = Bereich::Ort;
+            a.fokus = false;
+        }
+        a.menue(ui, ki, &mut self.ki_oeffnen, edit);
+        let ziel = a.vorschau(m).unwrap_or(m);
+        let bezug = bedienung::Bezug::neu(
+            ziel,
+            &self.platz.blatt,
+            a.alle,
+            a.folge.as_ref().map(|f| f.id.as_str()),
+        );
         let mut neu = false;
         let mut action = None;
         let mut kartenabruf = None;
         let mut adresse_merken = None;
         let mut bildwahl = None;
         let mut rundgang = false;
-        let busy = a.job.is_some();
-        if ki.aktiv() || busy || a.vorschlag.is_some() {
-            ui.horizontal(|ui| {
-                ui.label(
-                    txt(if busy {
-                        "●  Arbeitet"
-                    } else if a.vorschlag.is_some() {
-                        "●  Vorschlag"
-                    } else if !ki.aktiv() {
-                        "Ohne KI"
-                    } else {
-                        "Modell"
-                    })
-                    .color(if busy {
-                        TEAL
-                    } else if a.vorschlag.is_some() {
-                        GUT
-                    } else {
-                        SUB
-                    }),
-                );
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    let beschriftung = if ki.ist_chatgpt() {
-                        format!("GPT-6.3 · {}", a.denkstufe.titel())
-                    } else if ki.aktiv() {
-                        let name = crate::ki::anzeigen(ki.modell());
-                        if name.chars().count() > 18 {
-                            format!("{}…", name.chars().take(17).collect::<String>())
-                        } else {
-                            name
-                        }
-                    } else {
-                        "KI einrichten".to_owned()
-                    };
-                    ComboBox::from_id_salt("agent-denkstufe")
-                        .width(ui.available_width().min(206.))
-                        .selected_text(beschriftung)
-                        .show_ui(ui, |ui| {
-                            ui.set_max_width(235.);
-                            if ki.ist_chatgpt() {
-                                ui.label(bold("Denkstufe", 13.));
-                                ui.add_enabled_ui(!busy, |ui| {
-                                    for stufe in agentenlauf::Denkstufe::ALLE {
-                                        if ui
-                                            .selectable_value(
-                                                &mut a.denkstufe,
-                                                stufe,
-                                                stufe.titel(),
-                                            )
-                                            .changed()
-                                        {
-                                            if let Err(e) = a.stufe_speichern() {
-                                                a.fehler = e;
-                                            }
-                                            ui.close_menu();
-                                        }
-                                    }
-                                });
-                                ui.label(txt(if busy {
-                                    "Der laufende Auftrag behält seine Stufe."
-                                } else {
-                                    "Höhere Stufen können mehr Zeit und Kontingent benötigen."
-                                }));
-                                ui.separator();
-                            } else if ki.aktiv() {
-                                ui.label(txt(ki.empfaenger()));
-                            }
-                            if ui
-                                .add_enabled(!busy, Button::new("KI einrichten …"))
-                                .clicked()
-                            {
-                                self.ki_oeffnen = true;
-                                ui.close_menu();
-                            }
-                            if ui
-                                .add_enabled(!busy, Button::new("Gespräch leeren"))
-                                .clicked()
-                            {
-                                *a = Agent {
-                                    denkstufe: a.denkstufe,
-                                    ohne_web: a.ohne_web,
-                                    ohne_bilder: a.ohne_bilder,
-                                    ton_aus: !ki.ist_chatgpt(),
-                                    ..Default::default()
-                                };
-                                ui.close_menu();
-                            }
-                        })
-                        .response
-                        .on_hover_text(format!(
-                            "{} · KI einrichten und Gespräch verwalten",
-                            ki.empfaenger()
-                        ));
-                });
-            });
-            ui.separator();
-        }
-        let h = (ui.available_height() - if ki.aktiv() { 138. } else { 0. }).max(63.);
-        let scroll = ScrollArea::vertical()
-            .id_salt("agent-projekt")
+        let platz = if !ki.aktiv() {
+            0.
+        } else if edit {
+            158.
+        } else {
+            125.
+        };
+        let h = (ui.available_height() - platz).max(64.);
+        let mut scroll = ScrollArea::vertical()
+            .id_salt(("agent-projekt", a.bereich as u8))
             .auto_shrink([false, false])
             .max_height(h);
-        scroll.show(ui,|ui|{
-        ui.set_width(ui.available_width());
-        if !ki.aktiv(){
-            ui.label(bold("Ohne KI arbeiten",15.));
-            ui.label("Du kannst zeichnen und messen. Für Fragen zum Aufmaß oder eine Auswertung von Aufnahmen wählst du zuerst ein Modell.");
-            ui.add_space(4.);
-            if primary(ui,"KI einrichten …").clicked(){self.ki_oeffnen=true;}
-            ui.add_space(4.);
-            if ui.button("Lokalen Messassistenten öffnen").on_hover_text("Messungen, Kontrollpunkte und lokale Prüfungen").clicked(){self.platz.lokal=true;}
-            if !edit&&ui.button("Neues Aufmaß").clicked(){neu=true;}
-            if !a.text.trim().is_empty(){ui.label(txt("Deine noch nicht gesendete Eingabe bleibt erhalten."));}
-            ui.separator();
-        }else if !ki.ist_chatgpt(){
-            ui.label(txt(ki.empfaenger()).color(TEAL));
-            if !ki.bilder(){ui.label(txt("Nur Text · für Aufnahmen ein Bildmodell wählen."));}
+        if std::mem::take(&mut a.neu) {
+            scroll = scroll.vertical_scroll_offset(0.);
         }
-        if !busy && edit{
+        scroll.show(ui,|ui|{
+            ui.set_width(ui.available_width());
+            if let Some(j)=&a.job{
+                ui.label(bold(&j.phase,13.).color(TEAL));
+                ui.horizontal(|ui|{
+                    ui.spinner();
+                    ui.label(txt(format!("{} s",j.start.elapsed().as_secs())));
+                    if j.stop.load(Ordering::Relaxed) {
+                        ui.label(txt("Wird abgebrochen …"));
+                    } else if ui.button("Abbrechen").clicked(){
+                        j.stop.store(true,Ordering::Relaxed);
+                    }
+                });
+                if j.zwischen.is_some(){ui.label(txt("Zwischenstand · Die Prüfung läuft noch.").color(WARNUNG));}
+                ui.label(txt(&j.frage));
+                return;
+            }
+            if !a.fehler.is_empty() {
+                ui.label(txt(crate::ki::anzeigen(&a.fehler)).color(RED));
+                if a.korrektur.is_some(){
+                    ui.label(txt("Beim nächsten Senden erhält der Agent den abgelehnten Entwurf und den Prüfhinweis."));
+                    if ui.button("Korrekturbezug lösen").clicked(){a.korrektur=None;}
+                }
+                ui.separator();
+            }
+            if a.bereich!=Bereich::Dialog {
+                let name=match a.bereich {
+                    Bereich::Quellen=>"Quellen und Video",
+                    Bereich::Werkzeuge=>"Bildprüfung und Begehung",
+                    Bereich::Ort=>"Adresse und Internet",
+                    Bereich::Verlauf=>"Gespräch",
+                    Bereich::Dialog=>unreachable!(),
+                };
+                if ui.link("‹ Zum Auftrag").clicked(){a.bereich=Bereich::Dialog;a.neu=true;return;}
+                ui.label(bold(name,15.));
+                match a.bereich {
+                    Bereich::Quellen | Bereich::Werkzeuge=>{
+                        // Die Quellen des noch nicht angenommenen Entwurfs sind
+                        // bereits nummeriert. Kein Klonen aller Medien je Frame.
+                        let v=a.vorschlag.take();
+                        let aktuell=v.as_ref().filter(|v|v.alt==*m).map_or(m,|v|&v.neu);
+                        if a.bereich==Bereich::Quellen {
+                            bildwahl=a.quellenwahl(ui,ki,aktuell,&bezug,&self.platz.belege,self.dateiname.as_deref());
+                        }else{
+                            rundgang=bedienung::werkzeuge(ui,a,aktuell,ki,&self.platz.belege,self.dateiname.as_deref());
+                        }
+                        a.vorschlag=v;
+                    }
+                    Bereich::Ort=>(adresse_merken,kartenabruf)=bedienung::ort(ui,a,m,ki),
+                    Bereich::Verlauf=>bedienung::verlauf(ui,a,m,&self.stand.notiz),
+                    Bereich::Dialog=>{}
+                }
+                return;
+            }
+            if a.text.starts_with('/') && ki.aktiv() {
+                for cmd in ["Welche Maße fehlen?","Welche Belege widersprechen sich?","Was muss ich von welchem Standpunkt nachaufnehmen?"]{
+                    if ui.add(Button::new(cmd).wrap()).clicked(){a.vorlage(cmd);}
+                }
+            }
+            if let Some(f)=&mut a.folge {
+                ui.label(bold(format!("Nachprüfung · {}",f.id),15.));
+                ui.label(txt("Prüfe die Frage unten. Der Auftrag ist auf dieses Bauteil beschränkt. Keine Kartenabfrage und kein Ton."));
+                if !a.quellen.is_empty() && ki.bilder() {
+                    ui.checkbox(&mut f.mit_quellen,"Ausgewählte Anhänge verwenden");
+                }
+                if ki.bilder(){
+                    let mut bilder=!a.ohne_bilder;
+                    if ui.checkbox(&mut bilder,"3D-Ansichten einbeziehen").changed(){a.ohne_bilder=!bilder;}
+                }
+                if ui.button("Zurück zur Vorschau").clicked(){a.folge_beenden();a.neu=true;}
+                if let Some(v)=a.vorschlag.as_ref(){
+                    if v.alt!=*m {ui.label(txt("Der Projektstand hat sich geändert.").color(RED));}
+                    bezug.kontext(ui,&v.neu);
+                }
+                return;
+            }
+            if let Some(v)=&mut a.vorschlag {
+                if a.nachrichten.len() > v.dialogstand {
+                    if let Some([_,antwort])=a.nachrichten.last(){
+                        ui.label(bold("Rückmeldung zum Vorschlag",13.));
+                        ui.label(crate::ki::anzeigen(antwort));
+                    }
+                }
+                action=karte::zeigen(ui,v,m,edit,ki.aktiv(),bezug.id.as_deref());
+                if !v.zeigen {ui.label(txt("Korrekturen beziehen sich auf die Nachher-Fassung.").color(WARNUNG));}
+                if let Some([frage,antwort])=a.nachrichten.last().filter(|_|a.nachrichten.len()==v.dialogstand){
+                    ui.label(bold(crate::ki::anzeigen(frage),13.));
+                    ui.label(crate::ki::anzeigen(antwort));
+                }
+                bildwahl=super::belege::kameraauswahl(ui,if v.zeigen && v.alt==*m{&v.neu}else{m});
+                if !a.begehungsbezug.is_empty() || v.neu.begehungen.len()>m.begehungen.len(){
+                    if ui.button("Begehung öffnen").clicked(){rundgang=true;}
+                }
+                return;
+            }
+            if !ki.aktiv() {
+                ui.label(bold("Ohne KI arbeiten",15.));
+                ui.label("Du kannst zeichnen und messen. Für eine Auswertung mit dem Agenten wählst du zuerst ein Modell.");
+                if primary(ui,"KI einrichten …").clicked(){self.ki_oeffnen=true;}
+                if ui.button("Lokalen Messassistenten öffnen").clicked(){self.platz.lokal=true;}
+                if !edit&&ui.button("Neues Aufmaß").clicked(){neu=true;}
+                if !a.text.trim().is_empty(){ui.label(txt("Deine noch nicht gesendete Eingabe bleibt erhalten."));}
+                return;
+            }
             if !a.begehungsbezug.is_empty(){
-                if let Some(n)=a.vorschau(m).unwrap_or(m).begehungen.iter().position(|v|v.lauf==a.begehungsbezug){
+                if let Some(n)=m.begehungen.iter().position(|v|v.lauf==a.begehungsbezug){
                     ui.horizontal_wrapped(|ui|{
                         ui.label(txt(format!("Rückfrage · Begehung {}",n+1)).color(TEAL));
                         if ui.small_button("Bezug lösen").clicked(){a.begehungsbezug.clear();}
                     });
                 }else{a.begehungsbezug.clear();}
             }
-            if let Some(b)=a.vorschau(m).unwrap_or(m).begehungen.last(){
-                if ui.button(bold("Begehung öffnen",14.).color(TEAL)).clicked(){rundgang=true;}
-                ui.label(txt(b.titel()));
-            }
-            if ki.bilder() && (!m.quellen.is_empty()||!a.quellen.is_empty()) && ui.button("Stiegenhäuser prüfen …").clicked()
-                && a.originale(&self.platz.belege,m,self.dateiname.as_deref()){
-                a.begehung=true;
-                a.bildabgleich=false;
-                a.bildlupe=false;
-                a.text="Wo liegen die Stiegenhäuser? Ordne die erkennbaren Zugänge den gezeichneten Treppen, Wänden und Öffnungen zu. Prüfe Podeste, Geschossversatz und Tonhinweise. Zeige Belege, Alternativen und notwendige Nachaufnahmen.".to_owned();
-                a.fokus=true;a.neu=true;
-            }
-            let aktuell = a.vorschlag.as_ref().map_or(m, |v| &v.neu);
-            ui.horizontal_wrapped(|ui|{
-                let mut online=!a.ohne_web;
-                if a.begehung {online=false;}
-                if ui.add_enabled(!a.begehung,Checkbox::new(&mut online,if ki.ist_chatgpt(){"Internet"}else{"Kartendienste"})).on_hover_text(if ki.ist_chatgpt(){"Erlaubt Websuche und den Abruf öffentlicher Kartendaten für die Adresse."}else{"Adress- und Kartenabruf bei öffentlichen Geodiensten. Das Modell hat keinen Webzugriff."}).changed(){a.ohne_web=!online;}
-                if ki.bilder(){
-                ui.add_enabled(!a.begehung,Checkbox::new(&mut a.bildabgleich,"Bildabgleich")).on_hover_text("Der KI-Agent sucht Passpunkte, berechnet den Kamerastand und prüft projizierte Kanten. Für Korrekturen sind mehrere Blickwinkel erforderlich.");
-                ui.add_enabled(!a.bildabgleich&&!a.begehung,Checkbox::new(&mut a.bildlupe,"Bildlupe")).on_hover_text("Ein zusätzlicher Prüfdurchgang wählt bis zu 16 Ausschnitte aus den angehängten Bildern. Danach prüft der Agent die Details in Farbe und mit verstärktem Kontrast.");
-                let mut bilder=!a.ohne_bilder;
-                if ui.add_enabled(!a.begehung,Checkbox::new(&mut bilder,"3D prüfen")).on_hover_text("Drei Modellansichten und bis zu sechs Überlagerungen mit den Originalen. Bei versetzten Gebäudeteilen zusätzlich zwei frontale Ansichten.").changed(){a.ohne_bilder=!bilder;}
+            if let Some((letzte,fruehere))=a.nachrichten.split_last(){
+                if !fruehere.is_empty() && ui.link(format!("Gespräch · {} Beiträge",a.nachrichten.len())).clicked(){
+                    a.bereich=Bereich::Verlauf;
                 }
-            });
-            if a.bildabgleich {
-                let wiederholbar=aktuell.kameralaeufe.last().is_some_and(|s|s.basis==s.stand &&
-                    agentenlauf::belegnummern(&a.belegnummern).is_ok_and(|nr|nr.iter().copied().eq(s.bilder.iter().map(|b|b.bild))));
-                if !wiederholbar{a.bildpunkte_behalten=false;}
-                if wiederholbar {
-                    ui.checkbox(&mut a.bildpunkte_behalten,"Gespeicherte Bildmarken verwenden")
-                        .on_hover_text("Kameras und Bildspuren neu berechnen. Der KI-Agent prüft Originale und Überlagerungen, ohne vorher die Bauteile neu zuzuordnen.");
-                }
-            }else{a.bildpunkte_behalten=false;}
-            let mut adresse=a.adresse.clone().unwrap_or_else(||aktuell.adresse.clone());
-            let feld=ui.add(TextEdit::singleline(&mut adresse).hint_text("Straße Hausnummer, Ort").desired_width(ui.available_width()).char_limit(240));
-            if std::mem::take(&mut a.ort_fokus){feld.request_focus();feld.scroll_to_me(Some(Align::Center));}
-            if feld.changed(){a.adresse=Some(adresse.clone());}
-            if a.vorschlag.is_none() && adresse.trim()!=aktuell.adresse && a.adresse.is_some(){
-                ui.horizontal_wrapped(|ui|{
-                    if ui.button(if adresse.trim().is_empty(){"Adresse lösen"}else{"Adresse übernehmen"}).on_hover_text("Ändert die Projektadresse lokal. Der bisherige Kartenbezug wird gelöst.").clicked(){
-                        adresse_merken=Some(adresse.trim().to_owned());
-                    }
-                    if ui.small_button("Zurück").clicked(){a.adresse=None;}
-                });
+                ui.label(bold(crate::ki::anzeigen(&letzte[0]),13.));
+                ui.label(crate::ki::anzeigen(&letzte[1]));
+                ui.separator();
             }
-            if !adresse.is_empty()&&!a.ohne_web && !a.begehung {
-                ui.collapsing("Karten und Höhen",|ui|{
-                    ui.label(txt("SURVEY fragt die Adresse beim Südtiroler Geodienst ab. Bei einem eindeutigen Treffer lädt es den Kartenausschnitt von OpenStreetMap oder OpenFreeMap. Für den Berghorizont gehen die geographischen Koordinaten an PVGIS. Gespeicherte Daten kannst du offline ansehen."));
-                    ui.checkbox(&mut a.neu_abrufen,"Beim Senden neu abrufen");
-                    if a.vorschlag.is_none() && ui.button("Karten abrufen · ohne KI").clicked(){kartenabruf=Some(adresse.clone());}
-                    if let Some(ort)=aktuell.ort.as_ref().filter(|o|o["adresse"].as_str()==Some(adresse.as_str())){
-                        ui.label(txt(format!("{} Gebäudeumrisse",ort["gebaeude"].as_array().map_or(0,Vec::len))));
-                        if let Some(q)=ort["weitere_adresspunkte"].as_array().filter(|v|!v.is_empty()){
-                            ui.label(txt(format!("Weitere Adresspunkte · {}",q.iter().filter_map(|p|p["nummer"].as_str()).collect::<Vec<_>>().join(", "))));
-                        }
-                        if let Some(d)=ort["hoehen"]["datensatz"].as_str(){ui.label(txt(format!("Höhenraster · {d}")));}
-                        ui.hyperlink_to("© OpenStreetMap-Mitwirkende","https://www.openstreetmap.org/copyright");
-                        ui.hyperlink_to("EU-Kommission · PVGIS","https://joint-research-centre.ec.europa.eu/photovoltaic-geographical-information-system-pvgis_en");
-                        ui.hyperlink_to("Gemeindenverband und Land Südtirol","https://natur-raum.provinz.bz.it/de/geodienste-nutzen");
-                    }
-                });
-            }
-        }
-        if a.nachrichten.is_empty() && !m.lauf.is_empty() {
-            ui.add_space(6.);
-            ui.label(bold("Letzter Entwurf",13.));
-            if let Some(l)=m.protokoll.last(){
-                if let Some(r)=l.aufrufe.last(){
-                    ui.label(txt(format!("{} · {} · {:.0} s",r.anzeige(),if l.aufrufe.len()==1{"1 Aufruf".to_string()}else{format!("{} Aufrufe",l.aufrufe.len())},l.aufrufe.iter().map(|q|q.dauer_ms as f64/1000.).sum::<f64>())))
-                     .on_hover_text(l.aufrufe.iter().map(|r|format!("{} · {} · {}",crate::ki::anzeigen(&r.schritt),r.anzeige(),crate::ki::anzeigen(&r.id))).collect::<Vec<_>>().join("\n"));
-                }
-            }
-            let inhalt=m.begehungen.last().filter(|b|b.lauf==m.lauf&&!b.ergebnis.offen.iter().any(|v|v.starts_with("Quelle oder Zeitabschnitt"))).map(|b|b.ergebnis.befund.as_str())
-                .unwrap_or_else(||m.protokoll.last().map_or(self.stand.notiz.as_str(),|p|p.antwort.as_str()));
-            ui.label(crate::ki::anzeigen(inhalt));
-            ui.label(txt(format!("{} Wände · {} Öffnungen",m.waende.len(),m.waende.iter().map(|w|w.oeffnungen.len()).sum::<usize>())));
-            if let Some((s,lauf))=m.kameralaeufe.last().and_then(|s|Some((s,m.protokoll.iter().rev().find(|l|l.id==s.lauf)?))){
-                if ki.bilder() && edit && !busy && !s.bilder.is_empty() && ui.button("Mit denselben Bildern vorbereiten")
-                    .on_hover_text("Wählt die Originale und Zeitpunkte des letzten Bildabgleichs. Die Denkstufe kannst du oben umstellen. Das aktuelle Modell bleibt die Grundlage.")
-                    .clicked() && a.originale(&self.platz.belege,m,self.dateiname.as_deref()){
-                    a.bildpunkte_behalten=false;
-                    a.belegnummern=s.bilder.iter().map(|q|q.bild.to_string()).collect::<Vec<_>>().join(", ");
-                    a.text=crate::ki::anzeigen(&lauf.auftrag);
-                    a.begehung=false;a.video=Videoweg::Bildfolge;
-                    a.bildabgleich=true;
-                    a.ohne_bilder=false;
-                    a.alle=true;
-                    a.neu=true;
-                    a.fokus=true;
-                }
-            }
-            if ki.bilder() && edit && !busy && !m.quellen.is_empty() && ui.button("Bildabgleich vorbereiten").clicked(){
-                if a.originale(&self.platz.belege,m,self.dateiname.as_deref()){
-                    a.begehung=false;a.video=Videoweg::Bildfolge;
-                    a.bildabgleich=true;
-                    a.ohne_bilder=false;
-                    a.text="Vergleiche das Modell räumlich mit den Aufnahmen. Prüfe besonders die Brüstungen und schlage nur durch mehrere Bilder gestützte Korrekturen vor.".into();
-                    a.neu=true;a.fokus=true;
-                }
-            }
-            if ki.bilder() && edit && !busy && ui.button("3D-Prüfung vorbereiten")
-                .on_hover_text("Hängt vorhandene Originale über ihre Prüfsumme an. Du kannst die Auswahl ändern und dann selbst senden.").clicked(){
-                if m.quellen.is_empty() || a.originale(&self.platz.belege,m,self.dateiname.as_deref()){
-                    a.ohne_bilder=false;
-                    a.begehung=false;
-                    a.bildabgleich=false;
-                    a.text="Vergleiche die aktuellen 3D-Ansichten mit den verfügbaren Belegen. Korrigiere erkennbare räumliche Fehler und zeige die verbleibenden Unsicherheiten.".into();a.fokus=true;
-                }
-                a.neu=true;
-            }
-        }else if ki.aktiv() && a.nachrichten.is_empty(){
-            if !edit{
-                ui.label("Ein eigenes Aufmaß beginnt mit deinen Plänen, Fotos oder einem Video. Du prüfst die Geometrie im Modell.");
+            if !edit {
+                ui.label(bold("Eigenes Aufmaß beginnen",15.));
+                ui.label(txt("Der PLAN-Stand ist schreibgeschützt. Für Änderungen brauchst du einen eigenen Entwurf."));
                 if primary(ui,"Neues Aufmaß").clicked(){neu=true;}
-            }else{
-                ui.label(if ki.bilder(){"Was soll ich aus deinen Aufnahmen zeichnen oder an der Auswahl ändern? Du siehst zuerst den Vorschlag."}else{"Was möchtest du am Entwurf prüfen oder ändern? Du siehst zuerst den Vorschlag."});
-            }
-            ui.add_space(5.);
-            ui.label(bold("Vorschläge für deine Frage",12.5));
-            for t in [if ki.bilder(){"Rekonstruiere das Gebäude aus den angehängten Unterlagen. Zeige mir die unsicheren Stellen."}else{"Welche Angaben sind im aktuellen Entwurf noch offen?"},"Welche Aufnahme fehlt für diese Wand?"]{
-                if ui.add(Button::new(RichText::new(t).color(TEAL)).wrap()).clicked(){a.text=t.into();a.fokus=true;}
-            }
-            ui.label(txt("„/“ zeigt Schnellbefehle. Mit Rechtsklick ein Bauteil als Bezug wählen."));
-        }
-        for [frage,antwort] in &a.nachrichten{
-            Frame::new().fill(PAPER).corner_radius(8).inner_margin(9).show(ui,|ui|{ui.set_width(ui.available_width());ui.label(bold(frage,13.));});
-            ui.label(crate::ki::anzeigen(antwort));
-            ui.add_space(6.);
-        }
-        if let Some(j)=&a.job{
-            ui.label(bold(&j.phase,13.).color(TEAL));
-            ui.label(txt(&j.frage));ui.horizontal(|ui|{
-                ui.spinner();ui.label(txt(format!("{} s",j.start.elapsed().as_secs())));
-                if ui.button("Abbrechen").clicked(){j.stop.store(true,Ordering::Relaxed);}
-            });
-        }
-        if !busy{
-            bildwahl=super::belege::kameraauswahl(ui,a.vorschau(m).unwrap_or(m));
-            if let Some(v)=&mut a.vorschlag{action=entscheidung(ui,v,m,edit);}
-            if !a.fehler.is_empty(){
-                ui.label(txt(&a.fehler).color(RED));
-                if a.korrektur.is_some(){
-                    ui.label(txt("Beim nächsten Senden erhält der Agent den abgelehnten Entwurf und den Prüfhinweis."));
-                    if ui.button("Korrekturbezug lösen").clicked(){a.korrektur=None;}
+            } else if m.waende.is_empty() && a.quellen.is_empty() && ki.bilder() {
+                ui.label(bold("Was möchtest du aufnehmen?",15.));
+                ui.label("Ziehe Pläne, Fotos oder ein Video auf die Zeichnung. Prüfe die Auswahl vor dem Senden.");
+                if m.quellen.is_empty(){a.dateien(ui,m,ki);}
+                else if primary(ui,"Aufnahmen auswählen").clicked(){a.bereich=Bereich::Quellen;}
+            } else {
+                bezug.kontext(ui,m);
+                if !ki.bilder(){ui.label(txt("Nur Text · für Aufnahmen ein Bildmodell wählen."));}
+                if !a.quellen.is_empty() {
+                    let namen=a.quellen.iter().take(3).filter_map(|p|p.file_name()).map(|n|n.to_string_lossy()).collect::<Vec<_>>().join(", ");
+                    let mehr=a.quellen.len().saturating_sub(3);
+                    ui.label(txt(if mehr>0{format!("{namen} · {mehr} weitere")}else{namen}));
+                }
+                ui.add_space(4.);
+                ui.label(bold("Nächste Frage",13.));
+                let frage=if a.begehung {"Welche Zugänge, Treppen und Podeste sind in den gewählten Aufnahmen erkennbar?"}
+                    else if m.waende.is_empty() && !ki.bilder() {"Welche Maße muss ich für die erste Wand vor Ort erfassen?"}
+                    else {&bezug.frage};
+                if ui.add(Button::new(RichText::new(frage).color(TEAL)).wrap().frame(false))
+                    .on_hover_text("In die Eingabe übernehmen und bearbeiten").clicked(){a.vorlage(frage);}
+                if !m.lauf.is_empty() && a.nachrichten.is_empty(){
+                    ui.collapsing("Letzter Entwurf",|ui|bedienung::verlauf(ui,a,m,&self.stand.notiz));
                 }
             }
-            if edit{
-                if ki.bilder() && !m.quellen.is_empty() && a.quellen.is_empty() && ui.button("Originale wieder anhängen").clicked(){
-                    a.originale(&self.platz.belege,m,self.dateiname.as_deref());
-                }
-                a.dateien(ui,m,ki);
-            }
-            if ki.aktiv()&&a.text.starts_with('/'){
-                for cmd in ["Welche Maße fehlen?","Überprüfe die Öffnungen dieser Wand.","Ergänze die ausgewählte Ebene anhand der angehängten Bilder."]{
-                    if ui.button(cmd).clicked(){a.text=cmd.into();a.fokus=true;}
-                }
-            }
-        }
-        if a.neu{ui.scroll_to_cursor(Some(Align::BOTTOM));a.neu=false;}
-    });
-        let mut senden = false;
-        if ki.aktiv() {
-            ui.separator();
-            ui.horizontal(|ui| {
-                ui.label(txt("Bezug"));
-                ui.add_sized(
-                    [ui.available_width() - 94., 22.],
-                    Label::new(bold(&scope, 12.5).color(TEAL)).truncate(),
-                )
-                .on_hover_text(&scope);
-                ui.toggle_value(&mut a.alle, "Alles");
-            });
-            let id = ui.id().with("frage");
-            if std::mem::take(&mut a.fokus) {
-                ui.memory_mut(|s| s.request_focus(id));
-            }
-            let enter = self.einrichtung.is_none()
-                && !self.suche.offen
-                && !busy
-                && ui.memory(|m| m.has_focus(id))
-                && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter));
-            ui.add_sized(
-                [ui.available_width(), 45.],
-                TextEdit::multiline(&mut a.text)
-                    .id(id)
-                    .char_limit(12000)
-                    .hint_text("Was soll sich ändern?   „/“ für Befehle")
-                    .desired_rows(2),
+            bildwahl=super::belege::kameraauswahl(ui,m);
+        });
+        let senden = ki.aktiv()
+            && a.eingabe(
+                ui,
+                ki,
+                &bezug,
+                edit,
+                self.einrichtung.is_none() && !self.suche.offen,
             );
-            senden = enter;
-            ui.horizontal(|ui|{
-        let ziel=ki.anbieter.titel();
-        let label=if a.quellen.iter().any(|p|agentenlauf::video(p)){
-            if a.video==Videoweg::Original{"ChatGPT · Original + Ton".to_owned()}else{
-                format!("{ziel} · {}{}",if a.video==Videoweg::Leser{"Leser"}else{"Bilder"},if ki.ton()&&!a.ton_aus&&a.belegnummern.trim().is_empty(){" + Ton"}else{""})
-            }
-        }else{
-            let zusatz=if ki.ist_chatgpt(){if a.ohne_web||a.begehung{" · ohne Web"}else{" · Web"}}else if !a.ohne_web && !a.begehung{" · Karten"}else{""};
-            format!("{ziel}{zusatz} · {} {}",a.quellen.len(),if a.quellen.len()==1{"Datei"}else{"Dateien"})
-        };
-        ui.add_sized([(ui.available_width()-96.).max(80.),26.],Label::new(txt(&label)).truncate()).on_hover_text(format!("{} erhält Modellkontext, Auftrag, Verlauf und ausgewählte Belege. Ein Direktvideo enthält die ganze Aufnahme mit Ton.",ki.empfaenger()));
-            senden|=ui.add_enabled(!busy&&!a.text.trim().is_empty(),Button::new(bold("Senden",13.).color(WHITE)).fill(TEAL).min_size(vec2(82.,30.))).clicked();
-    });
-        }
         if rundgang {
             self.platz.belege.merken(&a.quellen);
             self.begehung_zeigen();
@@ -1161,6 +1175,11 @@ impl App {
         }
         if let Some(n) = bildwahl {
             self.platz.belege.merken(&a.quellen);
+            if let Some(v) = a.vorschlag.as_mut().filter(|v| v.alt == *m) {
+                if n > crate::atelier::bildbezug::bildfolge(&m.quellen).len() {
+                    v.zeigen = true;
+                }
+            }
             self.platz
                 .belege
                 .start(&mut self.platz.blatt, a.vorschau(m).unwrap_or(m), n, true);
@@ -1183,23 +1202,22 @@ impl App {
             return;
         }
         if let Some(adresse) = kartenabruf {
+            a.bereich = Bereich::Dialog;
             a.kartenabruf(c, m, adresse);
         }
-        if senden {
-            a.senden(c, m, scope, ki);
+        if senden && action.is_none() {
+            if a.mit_quellen() {
+                self.platz.belege.merken(&a.quellen);
+            }
+            a.senden(c, m, bezug.titel, ki);
         }
         if let Some(op) = action {
             match op {
-                Entscheid::Ja => {
-                    if let Some(v) = a
-                        .vorschlag
-                        .take()
-                        .filter(|v| edit && v.alt == *m && v.neu.pruefen().is_ok())
-                    {
+                Entscheid::Ja if edit => match a.uebernehmen(m) {
+                    Ok(modell) => {
                         let alt = self.stand.clone();
                         self.platz.belege.merken(&a.quellen);
-                        self.stand.modell = Some(v.neu);
-                        a.adresse = None;
+                        self.stand.modell = Some(modell);
                         self.platz.blatt.ebene(self.platz.blatt.ebene);
                         self.merke(alt, "KI-Agent · Modellvorschlag");
                         self.melden(
@@ -1207,19 +1225,26 @@ impl App {
                             false,
                         );
                     }
-                }
+                    Err(e) => a.fehler = e,
+                },
+                Entscheid::Ja => {}
                 Entscheid::Nein | Entscheid::Auftrag => {
                     if let Some(v) = a.vorschlag.take() {
                         if matches!(op, Entscheid::Auftrag) {
-                            a.text = if a.text.trim().is_empty() {
-                                v.frage
-                            } else {
-                                format!("{}\n{}", v.frage, a.text)
-                            };
+                            let text = v
+                                .vorher
+                                .as_ref()
+                                .map_or_else(|| v.frage.clone(), |p| p.frage.clone());
+                            if a.text.trim().is_empty() {
+                                a.text = text;
+                            } else if a.text != text {
+                                a.text = format!("{text}\n{}", a.text);
+                            }
                             a.fokus = true;
                         }
                     }
                     a.korrektur = None;
+                    a.fehler.clear();
                     self.platz.blatt.wahl(None, None);
                     self.platz.blatt.fit();
                 }
@@ -1231,6 +1256,7 @@ impl App {
                 } => {
                     if let Some(v) = a.vorschlag.as_mut().filter(|v| v.alt == *m) {
                         v.zeigen = neu;
+                        a.alle = false;
                         self.platz.blatt.ebene(ebene);
                         self.platz.blatt.wahl(Some(wand), oeffnung);
                         self.platz.belege.zu(&mut self.platz.blatt);
@@ -1239,9 +1265,47 @@ impl App {
                 }
                 Entscheid::Ansicht => {
                     self.platz.blatt.wahl(None, None);
-                    self.platz.blatt.fit();
+                    self.platz.belege.zu(&mut self.platz.blatt);
                 }
                 Entscheid::Korrektur => a.fokus = true,
+                Entscheid::Zurueck => {
+                    a.vorige_fassung();
+                    self.platz.blatt.wahl(None, None);
+                    self.platz.belege.zu(&mut self.platz.blatt);
+                }
+                Entscheid::MassOffen(id, mass) => {
+                    if edit {
+                        match a.mass_offen(m, &id, mass) {
+                            Ok(()) => {
+                                self.platz.blatt.wahl(None, None);
+                                self.platz.belege.zu(&mut self.platz.blatt);
+                            }
+                            Err(e) => {
+                                a.fehler = e;
+                                a.neu = true;
+                            }
+                        }
+                    }
+                }
+                Entscheid::Nachpruefung(id, frage) => {
+                    if let Some(v) = a.vorschlag.as_mut().filter(|v| v.alt == *m) {
+                        let ziel = vergleich::sprung(&v.neu, &id, true)
+                            .or_else(|| vergleich::sprung(&v.alt, &id, false));
+                        if let Some(Entscheid::Teil {
+                            neu,
+                            ebene,
+                            wand,
+                            oeffnung,
+                        }) = ziel
+                        {
+                            v.zeigen = neu;
+                            self.platz.blatt.ebene(ebene);
+                            self.platz.blatt.wahl(Some(wand), oeffnung);
+                            self.platz.belege.zu(&mut self.platz.blatt);
+                        }
+                        a.nachpruefen(id, frage);
+                    }
+                }
             }
         }
         if neu {
@@ -1253,6 +1317,132 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::atelier::{zeichnung::Blatt, Oeffnung, Wand};
+
+    fn stand() -> Modell {
+        let mut m = Modell::neu();
+        m.waende.push(Wand {
+            id: "West".into(),
+            a: [1., 0.],
+            b: [7., 0.],
+            hoehe: Some(3.),
+            oeffnungen: vec![Oeffnung {
+                id: "F-9".into(),
+                art: "Fenster".into(),
+                ab: 1.,
+                breite: 1.2,
+                quelle: "Bild #1".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+        m.quellen.push(format!(
+            "Rundgang.mp4 · SHA256 {} · 4.500 s",
+            "a".repeat(64)
+        ));
+        m
+    }
+
+    #[test]
+    fn nachpruefung_startet_ohne_medien_und_erhaelt_den_entwurf() {
+        let m = stand();
+        let mut blatt = Blatt::default();
+        blatt.wahl(Some(0), Some(0));
+        let bezug = bedienung::Bezug::neu(&m, &blatt, false, None);
+        assert!(bezug.frage.contains("Brüstung"));
+        assert_eq!(bezug.bilder, vec![1]);
+        let mut v = m.clone();
+        v.waende[0].oeffnungen[0].hoehe = Some(1.3);
+        let mut a = Agent {
+            text: "Mein noch offener Auftrag".into(),
+            quellen: vec![PathBuf::from("Rundgang.mp4")],
+            video: Videoweg::Original,
+            vorschlag: Some(Vorschlag::neu(&m, v.clone(), "Erste Frage")),
+            ..Default::default()
+        };
+        let ki = Verbindung::chatgpt();
+        a.nachpruefen("F-9".into(), bezug.frage);
+        assert!(a.job.is_none());
+        assert!(a.uebernehmen(&m).is_err());
+        let (auftrag, basis) = a.vorbereiten(&m, "Alles".into(), &ki).unwrap();
+        assert!(auftrag.frage.contains("Höhe offen → 1.3 m"));
+        assert_eq!(basis, &v);
+        assert_eq!(auftrag.nachpruefung.as_deref(), Some("F-9"));
+        assert!(auftrag.dateien.is_empty() && !auftrag.internet && !auftrag.ton);
+        a.folge.as_mut().unwrap().mit_quellen = true;
+        a.belegnummern = "#1".into();
+        let (auftrag, _) = a.vorbereiten(&m, "Alles".into(), &ki).unwrap();
+        assert_eq!(auftrag.belegnummern, vec![1]);
+        assert_eq!(auftrag.video, Videoweg::Bildfolge);
+        assert!(!auftrag.ton);
+        a.belegnummern = "#2".into();
+        assert!(a.vorbereiten(&m, "Alles".into(), &ki).is_err());
+        a.folge_beenden();
+        assert_eq!(a.text, "Mein noch offener Auftrag");
+        assert_eq!(a.vorschau(&m), Some(&v));
+    }
+
+    #[test]
+    fn zwischenstand_abbrechen_mass_zuruecknehmen_und_revision_pruefen() {
+        let m = stand();
+        let mut v = m.clone();
+        v.waende[0].dicke = Some(0.27);
+        let mut a = Agent {
+            vorschlag: Some(Vorschlag::neu(&m, v.clone(), "Erster Auftrag")),
+            ..Default::default()
+        };
+        let (tx, rx) = mpsc::channel();
+        let (_, fortschritt) = mpsc::channel();
+        let mut zwischen = v.clone();
+        zwischen.waende[0].dicke = Some(0.39);
+        a.job = Some(Job {
+            rx,
+            fortschritt,
+            phase: String::new(),
+            frage: "Korrektur".into(),
+            basis: m.clone(),
+            zwischen: Some(Box::new(zwischen)),
+            stop: Arc::new(AtomicBool::new(true)),
+            ort: false,
+            start: std::time::Instant::now(),
+        });
+        tx.send(Err("Abgebrochen".into())).unwrap();
+        a.pruefen(&Context::default(), &m);
+        assert_eq!(a.vorschau(&m), Some(&v));
+        a.mass_offen(&m, "West", kontrolle::Mass::Dicke).unwrap();
+        assert_eq!(a.vorschau(&m).unwrap().waende[0].dicke, None);
+        a.vorige_fassung();
+        assert_eq!(a.vorschau(&m), Some(&v));
+        let mut bearbeitet = m.clone();
+        bearbeitet.name = "Neuere Revision".into();
+        assert!(a.uebernehmen(&bearbeitet).is_err());
+        assert!(a.vorschlag.is_some());
+        assert_eq!(a.uebernehmen(&m).unwrap(), v);
+        assert_eq!(m.waende[0].dicke, None);
+    }
+
+    #[test]
+    fn entfernung_nur_nach_pruefung_und_auswahl_nach_kennung() {
+        let m = stand();
+        let mut v = m.clone();
+        v.waende[0].oeffnungen.clear();
+        let mut a = Agent {
+            vorschlag: Some(Vorschlag::neu(&m, v.clone(), "Änderung")),
+            ..Default::default()
+        };
+        assert!(a.uebernehmen(&m).is_err());
+        assert!(matches!(
+            vergleich::sprung(&m, "F-9", false),
+            Some(Entscheid::Teil {
+                neu: false,
+                oeffnung: Some(0),
+                ..
+            })
+        ));
+        assert!(vergleich::sprung(&v, "F-9", true).is_none());
+        a.vorschlag.as_mut().unwrap().bestaetigt = true;
+        assert_eq!(a.uebernehmen(&m).unwrap(), v);
+    }
     /// Die Stufe wirklich im geöffneten Arbeitsfenster wechseln. Keine
     /// Konfigurationsdatei und kein Aufruf an ein Modell im Oberflächentest.
     #[test]
@@ -1301,12 +1491,9 @@ mod tests {
             agentenlauf::Denkstufe::SehrHoch,
         ] {
             let labels = frame(&mut app, vec![]);
-            let alt = app.platz.agent.denkstufe.titel();
-            let pos = labels
-                .iter()
-                .find(|(t, _)| t.contains("GPT-6.3 · ") && t.ends_with(alt))
-                .map(|(_, p)| *p)
-                .unwrap_or_else(|| panic!("Denkstufe fehlt in {:?}", labels.keys()));
+            let pos = *labels
+                .get("ChatGPT")
+                .unwrap_or_else(|| panic!("Modellmenü fehlt in {:?}", labels.keys()));
             click(&mut app, pos);
             let menue = frame(&mut app, vec![]);
             let ziel = *menue

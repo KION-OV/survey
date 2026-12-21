@@ -2,6 +2,7 @@
 //! Pfade stammen ausschließlich aus der aktuellen Dateiauswahl oder aus dem
 //! lokalen Begleitordner. Die Projektdatei enthält keine absoluten Pfade.
 use super::*;
+mod bildmass;
 mod kamera;
 mod lupe;
 use crate::atelier::{
@@ -37,6 +38,8 @@ pub(super) struct Vergleich {
     pub durchlicht: bool,
     opazitaet: f32,
     messen: bool,
+    ablesung: Option<bildmass::Ablesung>,
+    pub messziel: Option<crate::atelier::messbuch::Ziel>,
     uv: Option<Punkt>,
     x: String,
     y: String,
@@ -144,6 +147,7 @@ impl Vergleich {
     }
     fn wechsel(&mut self, n: usize) {
         self.nummer = n;
+        self.ablesung = None;
         self.lupe = None;
         self.kamera = Default::default();
         self.quelle = None;
@@ -202,6 +206,7 @@ impl Vergleich {
     }
     pub fn zu(&mut self, b: &mut Blatt) {
         self.aktiv = false;
+        self.ablesung = None;
         self.durchlicht = false;
         self.laden = None;
         self.quelle = None;
@@ -649,6 +654,22 @@ impl Vergleich {
             }
         }
         let at = |[x, y]: Punkt| area.min + vec2(x as f32, y as f32) * area.size();
+        if let Some(ab) = &mut self.ablesung {
+            if let Some(a) = res
+                .interact_pointer_pos()
+                .filter(|q| res.clicked() && area.contains(*q))
+            {
+                let v = (a - area.min) / area.size();
+                ab.punkt([v.x as f64, v.y as f64]);
+            }
+            ab.anzeigen(
+                &p.with_clip_rect(area.intersect(r)),
+                &at,
+                res.hover_pos().filter(|q| area.contains(*q)),
+            );
+            res.on_hover_cursor(CursorIcon::Crosshair);
+            return;
+        }
         if !darf_messen && (self.kamera.netz || self.kamera.punkte) {
             if let Some((_, bild)) = modell.kamerabild(self.nummer) {
                 let click = res
@@ -791,14 +812,21 @@ impl Vergleich {
             b.show(ui, m, edit);
             return;
         }
-        if !self.messen && !self.durchlicht && self.bild.is_some() && self.nummer == idx {
+        if self.ablesung.is_none()
+            && !self.messen
+            && !self.durchlicht
+            && self.bild.is_some()
+            && self.nummer == idx
+        {
             lupe::zeile(ui, m, b, &mut idx, &folge, &mut self.lupe);
         }
         if self.nummer != idx {
             self.wechsel(idx);
         }
-        self.kamera
-            .leiste(ui, m, idx, &mut self.messen, &mut self.durchlicht);
+        if self.ablesung.is_none() {
+            self.kamera
+                .leiste(ui, m, idx, &mut self.messen, &mut self.durchlicht);
+        }
         let orig = &folge[idx - 1];
         self.laden(orig, datei, ui.ctx());
         let name = orig
@@ -821,6 +849,9 @@ impl Vergleich {
         }
         let wert = ix(m).map(|k| m.bildbezuege[k].berechnen());
         let fit = wert.as_ref().and_then(|v| v.as_ref().ok());
+        if fit.is_none() || !edit {
+            self.ablesung = None;
+        }
         ui.horizontal_wrapped(|ui| {
             if self.bild.is_some() {
                 if edit && ix(m).is_none() {
@@ -853,14 +884,41 @@ impl Vergleich {
                     && (orig.zeit.is_none() || self.achse.is_some())
                     && ui.toggle_value(&mut self.messen, "Passpunkte").clicked()
                 {
+                    self.ablesung = None;
                     self.durchlicht = false;
                     self.kamera.netz = false;
+                }
+                if edit && fit.is_some() {
+                    let erlaubt = m.einheit == "m" && b.objekt(m).is_some();
+                    if ui
+                        .add_enabled(
+                            erlaubt || self.ablesung.is_some(),
+                            Button::new("Bildmaß").selected(self.ablesung.is_some()),
+                        )
+                        .on_disabled_hover_text(
+                            "In einem metrischen Entwurf zuerst die Wand oder Öffnung wählen.",
+                        )
+                        .on_hover_text(
+                            "Eine Strecke am Original ablesen und mit den Messungen vergleichen.",
+                        )
+                        .clicked()
+                    {
+                        if self.ablesung.is_some() {
+                            self.ablesung = None;
+                        } else {
+                            self.messen = false;
+                            self.durchlicht = false;
+                            self.kamera = Default::default();
+                            self.ablesung = Some(Default::default());
+                        }
+                    }
                 }
                 if fit.is_some()
                     && ui
                         .toggle_value(&mut self.durchlicht, "Überlagern")
                         .clicked()
                 {
+                    self.ablesung = None;
                     self.messen = false;
                     self.kamera.netz = false;
                     if self.achse.is_none() {
@@ -898,6 +956,12 @@ impl Vergleich {
         if let Some(f) = &self.achse {
             ui.label(txt(format!("Fassadenebene {} · Öffnungen in derselben Flucht. Bezug A ({:.2} / {:.2}) bis B ({:.2} / {:.2}).",f.bezug,f.a[0],f.a[1],f.b[0],f.b[1])));
         }
+        if let (Some(a), Some(k), Some(_)) = (&mut self.ablesung, ix(m), self.bild.as_ref()) {
+            let blatt = m.bildbezuege[k].clone();
+            if a.zeile(ui, m, b, &blatt, &mut self.messziel) {
+                self.ablesung = None;
+            }
+        }
         let darf = self.messen
             && edit
             && (orig.zeit.is_none() || self.achse.is_some())
@@ -928,7 +992,7 @@ impl Vergleich {
         }
         let bez = ix(m).map(|k| m.bildbezuege[k].clone());
         let breit = ui.available_width();
-        if breit < 520. || darf || self.kamera.gross() {
+        if breit < 520. || darf || self.ablesung.is_some() || self.kamera.gross() {
             self.original(ui, bez.as_ref(), darf, m, b);
         } else {
             let h = ui.available_height();

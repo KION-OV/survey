@@ -331,6 +331,9 @@ pub(super) fn item_text(i: &Item) -> String {
         i.id,
         i.proof.tolerance * 1000.
     );
+    if bruecke::zeichnungsbeleg(i) {
+        out.push_str(&bruecke::protokoll(i));
+    }
     let summary = object_report(i);
     for section in
         std::iter::once(&summary).chain(summary["openings"].as_array().into_iter().flatten())
