@@ -5,6 +5,7 @@ use super::{zeichnung::Blatt, Modell, Punkt};
 use crate::design::{sem, PAPER, SUB, TEAL, WARNUNG};
 use eframe::egui::*;
 pub(crate) mod ausgabe;
+pub(crate) mod begehung;
 pub(crate) mod bildnetz;
 pub(crate) mod dachvergleich;
 mod durchgang;
@@ -128,6 +129,9 @@ struct Szene {
     licht: [f32; 3],
     dreiecke: Vec<Dreieck>,
     bauteilnamen: Vec<String>,
+    /// Im Körpernetz tragen Geschossplatten und Treppen dieselbe Flächenkennung.
+    /// Die Gruppennummer trennt sie auch ohne Auswertung der Beschriftung.
+    treppengruppen: Vec<(usize, u32)>,
     bounds: Rect,
     offen: usize,
     material: Material,
@@ -487,6 +491,8 @@ impl Szene {
             };
             self.bauteilnamen
                 .push(format!("Treppe {} · {}", i + 1, m.ebenen[t.ebene].name));
+            self.treppengruppen
+                .push((i, self.bauteilnamen.len() as u32));
             let st = (z - a) / t.steigungen as f64;
             let a = a + m.dz(&t.staffel);
             for (j, p) in t.stufen().into_iter().enumerate() {

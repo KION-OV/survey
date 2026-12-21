@@ -119,6 +119,20 @@ for(const b of karte?.bauten||[]){
  if(b.modell_z_spannweite)w.push(["Z im Modell",b.modell_z_spannweite.map(fmt).join(" bis ")]);
  eintrag("Umgebung",b.id,(b.modelliert?"3D-Referenz":"Höhe offen")+" · "+fmt(b.abstand_m),w,m.hinweis,b.modelliert?"Gemeinsames Referenznetz":"Umriss im Lagebezug");
 }
+for(const [i,lauf] of (d.begehungen||[]).entries()){
+ const b=lauf.begehung, r=b.ergebnis;
+ const quelle=n=>{const s=r.stellen[n-1],q=b.quellen[s.medium-1];return [s.art+" · "+(s.von==null?"Foto "+s.medium:s.von+"–"+s.bis+" s"),q.name+" · "+s.text]};
+ const status="Hinweis in SURVEY, kein Stiegenkörper";
+ eintrag("Begehung","Begehung "+(i+1),b.quellen.length+" Medien",r.stellen.map((s,k)=>quelle(k+1)),[r.befund,...r.offen].join(" "),status);
+ for(const l of lauf.lage){
+  const z=r.stiegen[l.nr-1], v=l.verworfen?"Verworfen":!l.aktuell?"Modell geändert":(l.bezug.length||l.treppenImModell?.length)?"Vermutung":"Ohne Zuordnung";
+  const werte=[["Bauteile",l.bezug.map(o=>o.id+" · "+o.geschoss).join(", ")||"offen"]];
+  if(l.treppenImModell?.length)werte.push(["Gezeichnete Treppen",l.treppenImModell.map(t=>"Treppe "+t.nr+" · "+t.von+" → "+t.bis).join(", ")]);
+  if(l.zuordnung)werte.push(["Korrektur",l.zuordnung.notiz]);
+  werte.push(["Dafür spricht",z.indizien],["Andere Erklärung",z.alternative],["Nachaufnahme",z.nachaufnahme],...z.stellen.map(quelle));
+  eintrag("Stiegenhäuser",z.name,"Begehung "+(i+1)+" · "+v,werte,z.ort+" "+lauf.hinweis,status,l.bezug[0]);
+ }
+}
 const gruppenknopf=[],svg=(p,k,a)=>{
  const e=document.createElementNS("http://www.w3.org/2000/svg",k);
  for(const [x,y] of Object.entries(a))e.setAttribute(x,y);
@@ -149,8 +163,8 @@ function oeffnen(e,button){
  const werte=add(box,"dl");
  function einheit(label,val){add(werte,"dt",label);add(werte,"dd",val,val==="offen"?"offen":"")}
  for(const [k,v] of e.werte)einheit(k,v);
- einheit("3D-Modell",refs(e.plan)||"Nur Umriss");
- if(e.g){
+ einheit("3D-Modell",refs(e.plan)||(["Stiegenhäuser","Begehung"].includes(e.art)?"Hinweis ohne eigenen Körper":"Nur Umriss"));
+ if(e.g && e.art!=="Stiegenhäuser"){
   einheit("Grundriss",e.eb.datei);
   einheit("Im Grundriss",nummer(e.g.a.plan)||"Nur Umriss");
   if(e.g.a.hinweis)add(box,"p",e.g.a.hinweis,"offen");

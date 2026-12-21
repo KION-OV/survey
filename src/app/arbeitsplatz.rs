@@ -2,6 +2,7 @@
 mod alternativen;
 mod ausbau;
 mod balkon;
+mod begehung;
 mod fenster;
 mod formen;
 mod gegenueber;
@@ -47,6 +48,9 @@ pub(super) struct Platz {
     #[cfg(windows)]
     plan_ohne_umgebung: bool,
     neben: Option<gegenueber::Vergleich>,
+    rundgang: Option<begehung::Ansicht>,
+    letzte_stiege: Option<(String, usize)>,
+    zeige_treppe: Option<usize>,
     messwert: Option<f64>,
     beleg: String,
 }
@@ -90,6 +94,9 @@ impl Platz {
             plan_programm: std::env::var_os("SURVEY_PLAN_EXE")
                 .and_then(|v| uebergabe::programm(std::path::Path::new(&v)).ok()),
             neben: None,
+            rundgang: None,
+            letzte_stiege: None,
+            zeige_treppe: None,
             messwert: None,
             beleg: String::new(),
         }
@@ -258,6 +265,7 @@ enum Befehl {
     Ebene(usize),
     Lage,
     Sonne,
+    Begehung(usize, usize),
     Eigenschaften,
 }
 impl App {
@@ -280,6 +288,7 @@ impl App {
     }
     pub(super) fn agent_oeffnen(&mut self) {
         self.platz.neben = None;
+        self.platz.rundgang = None;
         if self.seite == Seite::Modell {
             self.ansicht.liste = false;
             self.umschalten(Panel::Agent);
@@ -302,6 +311,7 @@ impl App {
             return false;
         }
         self.platz.neben = None;
+        self.platz.rundgang = None;
         self.platz.panel = Panel::Agent;
         self.platz.lokal = false;
         self.ansicht.liste = false;
@@ -322,6 +332,9 @@ impl App {
             return true;
         }
         if self.platz.fenster.abbrechen() {
+            return true;
+        }
+        if self.platz.rundgang.take().is_some() {
             return true;
         }
         if self.platz.neben.take().is_some() {
@@ -362,6 +375,7 @@ impl App {
     }
     fn werkzeug(&mut self, w: Werkzeug) {
         self.platz.neben = None;
+        self.platz.rundgang = None;
         self.platz.karte.offen = false;
         self.weg(Seite::Modell);
         self.ansicht.liste = false;
@@ -403,6 +417,14 @@ impl App {
             {
                 list.push((format!("Lage · {}", m.adresse), Befehl::Lage));
             }
+            if let Some(letzte) = m.begehungen.len().checked_sub(1) {
+                let name = "Begehung · Stiegenhäuser · Bild und Ton";
+                if name.to_lowercase().contains(&q)
+                    || matches!(q.as_str(), "audio" | "treppe" | "video" | "sprache")
+                {
+                    list.push((name.into(), Befehl::Begehung(letzte, 0)));
+                }
+            }
             let mut elemente = Vec::new();
             let mut direkt = None;
             let mut test = |id: &str, s: String, op: Befehl| {
@@ -412,6 +434,17 @@ impl App {
                     elemente.push((s, op));
                 }
             };
+            if !q.is_empty() {
+                for (i, b) in m.begehungen.iter().enumerate().rev() {
+                    for (n, s) in b.ergebnis.stiegen.iter().enumerate() {
+                        test(
+                            &s.name,
+                            format!("Stiegenhaus · {} · Durchgang {}", s.name, i + 1),
+                            Befehl::Begehung(i, n),
+                        );
+                    }
+                }
+            }
             for (k, e) in m.ebenen.iter().enumerate() {
                 test(&e.name, format!("Geschoss · {}", e.name), Befehl::Ebene(k))
             }
@@ -468,6 +501,7 @@ impl App {
         self.weg(Seite::Modell);
         self.ansicht.liste = false;
         self.platz.neben = None;
+        self.platz.rundgang = None;
         self.platz.karte_schliessen();
         match op {
             Befehl::Werkzeug(w) => self.werkzeug(w),
@@ -484,6 +518,7 @@ impl App {
             }
             Befehl::Lage => self.lage_zeigen(false, false),
             Befehl::Sonne => self.schatten_zeigen(None, false, true),
+            Befehl::Begehung(i, n) => self.stiege_zeigen(i, n),
             Befehl::Ebene(ix) => self.platz.blatt.ebene(ix),
             Befehl::Element(ix, loch) => {
                 let eb = self.sichtbar().waende[ix].ebene;
@@ -496,6 +531,10 @@ impl App {
     }
     pub(super) fn blatt_status(&mut self, ui: &mut Ui) {
         kompakt(ui);
+        if self.platz.rundgang.is_some() {
+            ui.label(txt("Begehung · Esc zum Modell"));
+            return;
+        }
         if self.platz.neben.is_some() {
             ui.label(txt("Esc beendet den Vergleich"));
             return;
@@ -1118,7 +1157,7 @@ impl App {
                         ui.label(txt(&e.quelle));
                     }
                 });
-                formen::eingabe(ui, m, level);
+                formen::eingabe(ui, m, level, self.platz.zeige_treppe.take());
                 ausbau::inhalt(ui, m, b);
                 if m.ebenen.len() > 1
                     && m.staffeln.is_empty()
@@ -1541,6 +1580,7 @@ impl App {
     }
     pub(crate) fn vergleichen(&mut self, rechts: Modell) {
         if let Some(m) = &self.stand.modell {
+            self.platz.rundgang = None;
             self.platz.neben = Some(gegenueber::Vergleich::new(
                 m,
                 rechts,
@@ -1561,6 +1601,9 @@ impl App {
     }
     pub(super) fn cad(&mut self, c: &Context) {
         self.synchronisieren();
+        if self.begehung_flaeche(c) {
+            return;
+        }
         if let (Some(v), Some(m)) = (&mut self.platz.neben, &self.stand.modell) {
             let zu = CentralPanel::default()
                 .frame(Frame::new().fill(WHITE).inner_margin(10))
@@ -1570,6 +1613,7 @@ impl App {
                 .inner;
             if zu {
                 self.platz.neben = None;
+                self.platz.rundgang = None;
             }
             return;
         }

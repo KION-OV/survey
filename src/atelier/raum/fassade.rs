@@ -70,6 +70,7 @@ impl Szene {
             licht: [-0.44, 0.58, 0.685],
             dreiecke: Vec::new(),
             bauteilnamen: Vec::new(),
+            treppengruppen: Vec::new(),
             bounds: Rect::NOTHING,
             offen: 0,
             material: Material::Putz,

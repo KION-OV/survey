@@ -442,7 +442,7 @@ fn bauen(m: &Modell, ansicht: bool, umgebung: bool, geo_name: &str) -> R<Ausgabe
     let modell = json!({"items":items,"cad_ng":book});
     let bytes = serde_json::to_vec_pretty(&modell).map_err(|e| e.to_string())?;
     let hash = format!("{:x}", Sha256::digest(&bytes));
-    let nachweis = json!({"format":"kionov.survey/plan-raum-1","projekt":m.id,"name":m.name,"adresse":m.adresse,
+    let mut nachweis = json!({"format":"kionov.survey/plan-raum-1","projekt":m.id,"name":m.name,"adresse":m.adresse,
     "modellstand":kamerabild::stand(m),"sha256Zeichnung":hash,"herkunft":m.herkunft,"lauf":m.lauf,"belege":m.quellen,"einheit":m.einheit,
     "freigabe":false,"masskontrolle":false,"modus":titel,"wanddickenOffen":z.tiefe_offen,
     "bauteile":z.zuordnung,"teilgeschosse":z.rahmen,"ausbau":z.details,
@@ -462,6 +462,7 @@ fn bauen(m: &Modell, ansicht: bool, umgebung: bool, geo_name: &str) -> R<Ausgabe
         "Darstellungsdetails sind vereinfachte Profile. Geländer mit Öffnungen, Rohre angenähert. Flächen ohne Dicke bleiben Referenzgeometrie. Sichtstand beim Export, keine Bewegungssteuerung in PLAN.",
         "Grafische Wandtiefen und im Bestand nicht bestätigte Maße bleiben unbestätigt. Keine Ableitung von Mengen oder Freigabe. Die Originalaufnahme bleibt unverändert."
     ]});
+    nachweis["begehungen"] = crate::atelier::begehung::bericht(m);
     Ok(Ausgabe {
         modell,
         nachweis,
@@ -491,6 +492,7 @@ fn bauteile(p: &Path, nachweis: &Value) -> R<String> {
         "geschosse",
         "bauteile",
         "teilgeschosse",
+        "begehungen",
         "ausbau",
         "offen",
         "bearbeitung",

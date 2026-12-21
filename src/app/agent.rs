@@ -3,6 +3,7 @@ mod vergleich;
 use super::*;
 use crate::atelier::{
     astra::{self, Antwort, Auftrag, Fehler},
+    begehung::Videoweg,
     Modell,
 };
 use vergleich::Vergleich;
@@ -50,6 +51,10 @@ pub(super) struct Agent {
     anzahl: usize,
     belegnummern: String,
     zwischenbilder: bool,
+    video: Videoweg,
+    ton_aus: bool,
+    begehung: bool,
+    begehungsbezug: String,
     von: String,
     bis: String,
     job: Option<Job>,
@@ -143,6 +148,26 @@ impl Agent {
         }
         true
     }
+    fn anhaenge_loesen(&mut self) {
+        self.quellen.clear();
+        self.bildpunkte_behalten = false;
+        self.belegnummern.clear();
+        self.zwischenbilder = false;
+        self.video = Videoweg::Bildfolge;
+        self.begehung = false;
+        self.bis.clear();
+        self.von.clear();
+    }
+    pub(super) fn zur_begehung(&mut self, lauf: String, frage: String) {
+        self.anhaenge_loesen();
+        self.begehungsbezug = lauf;
+        self.korrektur = None;
+        self.bildabgleich = false;
+        self.bildlupe = false;
+        self.text = frage;
+        self.fokus = true;
+        self.neu = true;
+    }
     pub(super) fn adresse_zuruecksetzen(&mut self) {
         self.adresse = None;
         self.neu_abrufen = false;
@@ -219,18 +244,31 @@ impl Agent {
         } else {
             m
         };
+        let film = self.quellen.iter().any(|p| astra::video(p));
+        if self.begehung && self.quellen.is_empty() {
+            self.fehler = "Für die Begehung Pläne, Fotos oder Video anhängen.".into();
+            return;
+        }
         let a = Auftrag {
+            video: if film {
+                self.video
+            } else {
+                Videoweg::Bildfolge
+            },
+            ton: film && !exakt && !self.ton_aus,
+            begehung: self.begehung,
+            begehungsbezug: self.begehungsbezug.clone(),
             denkstufe: self.denkstufe,
-            bildabgleich: self.bildabgleich,
+            bildabgleich: self.bildabgleich && !self.begehung,
             bildpunkte_behalten: self.bildabgleich && self.bildpunkte_behalten,
             frage: self.text.trim().to_owned(),
             adresse: self
                 .adresse
                 .clone()
                 .unwrap_or_else(|| basis.adresse.clone()),
-            internet: !self.ohne_web,
-            selbstpruefung: !self.ohne_bilder,
-            bildlupe: self.bildlupe && !self.bildabgleich,
+            internet: !self.ohne_web && !self.begehung,
+            selbstpruefung: !self.ohne_bilder && !self.begehung,
+            bildlupe: self.bildlupe && !self.bildabgleich && !self.begehung,
             neu_abrufen: self.neu_abrufen,
             dateien: self.quellen.clone(),
             bezug,
@@ -307,6 +345,12 @@ impl Agent {
         let mut fit = false;
         match result {
             Ok(r) => {
+                if r.modell
+                    .as_ref()
+                    .is_some_and(|v| v.begehungen.len() > m.begehungen.len())
+                {
+                    self.begehungsbezug.clear();
+                }
                 self.korrektur = None;
                 self.nachrichten.push([j.frage.clone(), r.text]);
                 self.neu = true;
@@ -344,10 +388,7 @@ impl Agent {
                 }
             }
             if !self.quellen.is_empty() && ui.button("Alle lösen").clicked() {
-                self.quellen.clear();
-                self.bildpunkte_behalten = false;
-                self.belegnummern.clear();
-                self.zwischenbilder = false;
+                self.anhaenge_loesen();
             }
         });
         if !self.quellen.is_empty() {
@@ -372,10 +413,77 @@ impl Agent {
                 },
             );
             if self.quellen.is_empty() {
-                self.belegnummern.clear();
+                self.anhaenge_loesen();
                 return;
             }
-            if !m.quellen.is_empty() || !self.belegnummern.is_empty() {
+            let video = self.quellen.iter().any(|p| astra::video(p));
+            ui.checkbox(&mut self.begehung,"Nur Begehung und Stiegenhäuser")
+                .on_hover_text("Astra untersucht die Aufnahmen und verortet mögliche Erschließungen an bestehenden Bauteilen. Die Geometrie bleibt unverändert.");
+            if video {
+                ComboBox::from_id_salt("astra-videoweg")
+                    .width(ui.available_width() - 12.)
+                    .selected_text(self.video.titel())
+                    .show_ui(ui, |ui| {
+                        ui.selectable_value(&mut self.video, Videoweg::Bildfolge, "Bildfolge");
+                        ui.selectable_value(&mut self.video, Videoweg::Leser, "Lokaler Videoleser");
+                        ui.selectable_value(
+                            &mut self.video,
+                            Videoweg::Original,
+                            "Video direkt an Astra",
+                        );
+                    });
+                match self.video {
+                    Videoweg::Original => {
+                        self.ton_aus = false;
+                        ui.label(txt("Senden überträgt das vollständige Original mit Ton an OpenAI Video Understanding. Eine MP4- oder WebM-Datei auswählen.").color(WARNUNG));
+                        if !self.belegnummern.is_empty()
+                            || !self.von.is_empty()
+                            || !self.bis.is_empty()
+                            || self.zwischenbilder
+                        {
+                            if ui
+                                .button("Bildauswahl lösen und ganzen Film verwenden")
+                                .clicked()
+                            {
+                                self.belegnummern.clear();
+                                self.von.clear();
+                                self.bis.clear();
+                                self.zwischenbilder = false;
+                            } else {
+                                ui.label(
+                                    txt("Direktvideo benötigt den ganzen Film.").color(WARNUNG),
+                                );
+                            }
+                        }
+                        if self.begehung {
+                            return;
+                        }
+                    }
+                    weg => {
+                        if !self.belegnummern.trim().is_empty() {
+                            ui.label(txt("Bei gespeicherten Bildnummern bleibt der Ton aus."));
+                        } else {
+                            let mut ton = !self.ton_aus;
+                            if ui.checkbox(&mut ton, "Tonspur mit Astra prüfen").changed() {
+                                self.ton_aus = !ton;
+                            }
+                        }
+                        if weg == Videoweg::Leser {
+                            ui.label(txt("Die Datei bleibt hier. Astra erhält den Überblick und kann weitere Abschnitte im gewählten Zeitraum abrufen. Bild und gewählter Ton gehen an OpenAI."));
+                        } else if !self.ton_aus && self.belegnummern.trim().is_empty() {
+                            ui.label(txt("Einzelbilder und der Ton des gewählten Zeitabschnitts gehen an OpenAI."));
+                        }
+                    }
+                }
+                if !self.begehung && (self.video != Videoweg::Bildfolge || !self.ton_aus) {
+                    ui.label(txt(
+                        "Danach nutzt Astra die Belege und Einzelbilder für die Modellbearbeitung.",
+                    ));
+                }
+            }
+            if (!m.quellen.is_empty() || !self.belegnummern.is_empty())
+                && (!video || self.video == Videoweg::Bildfolge)
+            {
                 ui.horizontal(|ui|{
                     ui.label(txt("Bildnummern"));
                     ui.add(TextEdit::singleline(&mut self.belegnummern).hint_text("z. B. 1, 4–9").desired_width(110.).char_limit(450))
@@ -418,15 +526,33 @@ impl Agent {
                     return;
                 }
             }
-            if self.quellen.iter().any(|q| astra::video(q)) {
+            if video {
                 if self.anzahl == 0 {
                     self.anzahl = 20;
                 }
-                ui.add(
-                    Slider::new(&mut self.anzahl, 1..=astra::MAX_BILDER).text("Bilder je Video"),
-                );
-                ui.checkbox(&mut self.zwischenbilder,"Ergänzende Videobilder suchen")
-                    .on_hover_text("Wählt im selben Video neue Zeitpunkte zwischen bereits verwendeten Bildern. Die bisherigen Bildnummern bleiben erhalten.");
+                if !self.begehung || self.video == Videoweg::Bildfolge {
+                    let text = if self.video == Videoweg::Bildfolge {
+                        "Bilder je Video"
+                    } else {
+                        "Für Geometrie"
+                    };
+                    ui.add(Slider::new(&mut self.anzahl, 1..=astra::MAX_BILDER).text(text));
+                }
+                if self.video == Videoweg::Original {
+                    return;
+                }
+                if self.video == Videoweg::Leser
+                    && !self.belegnummern.trim().is_empty()
+                    && ui.button("Bisherige Bildnummern lösen").clicked()
+                {
+                    self.belegnummern.clear();
+                }
+                if self.begehung && self.video == Videoweg::Leser {
+                    self.zwischenbilder = false;
+                } else {
+                    ui.checkbox(&mut self.zwischenbilder,"Ergänzende Videobilder suchen")
+                        .on_hover_text("Wählt im selben Video neue Zeitpunkte zwischen bereits verwendeten Bildern. Die bisherigen Bildnummern bleiben erhalten.");
+                }
                 ui.horizontal(|ui| {
                     ui.label(txt("Sekunden"));
                     ui.add(
@@ -646,6 +772,7 @@ impl App {
         let mut kartenabruf = None;
         let mut adresse_merken = None;
         let mut bildwahl = None;
+        let mut rundgang = false;
         let busy = a.job.is_some();
         ui.horizontal(|ui| {
             ui.label(
@@ -721,14 +848,35 @@ impl App {
         ui.set_width(ui.available_width());
         if let Some(status)=&a.konto{match status{Ok(())=>ui.label(txt("Mit ChatGPT angemeldet").color(GUT)),Err(e)=>ui.label(txt(e).color(RED)),};}
         if !busy && edit{
+            if !a.begehungsbezug.is_empty(){
+                if let Some(n)=a.vorschau(m).unwrap_or(m).begehungen.iter().position(|v|v.lauf==a.begehungsbezug){
+                    ui.horizontal_wrapped(|ui|{
+                        ui.label(txt(format!("Rückfrage · Begehung {}",n+1)).color(TEAL));
+                        if ui.small_button("Bezug lösen").clicked(){a.begehungsbezug.clear();}
+                    });
+                }else{a.begehungsbezug.clear();}
+            }
+            if let Some(b)=a.vorschau(m).unwrap_or(m).begehungen.last(){
+                if ui.button(bold("Begehung öffnen",14.).color(TEAL)).clicked(){rundgang=true;}
+                ui.label(txt(b.titel()));
+            }
+            if (!m.quellen.is_empty()||!a.quellen.is_empty()) && ui.button("Stiegenhäuser prüfen …").clicked()
+                && a.originale(&self.platz.belege,m,self.dateiname.as_deref()){
+                a.begehung=true;
+                a.bildabgleich=false;
+                a.bildlupe=false;
+                a.text="Wo liegen die Stiegenhäuser? Ordne die erkennbaren Zugänge den gezeichneten Treppen, Wänden und Öffnungen zu. Prüfe Podeste, Geschossversatz und Tonhinweise. Zeige Belege, Alternativen und notwendige Nachaufnahmen.".to_owned();
+                a.fokus=true;a.neu=true;
+            }
             let aktuell = a.vorschlag.as_ref().map_or(m, |v| &v.neu);
             ui.horizontal_wrapped(|ui|{
                 let mut online=!a.ohne_web;
-                if ui.checkbox(&mut online,"Internet").on_hover_text("Erlaubt Websuche und den Abruf öffentlicher Kartendaten für die Adresse.").changed(){a.ohne_web=!online;}
-                ui.checkbox(&mut a.bildabgleich,"Bildabgleich").on_hover_text("Astra sucht Passpunkte, berechnet den Kamerastand und prüft projizierte Kanten. Für Korrekturen sind mehrere Blickwinkel erforderlich.");
-                ui.add_enabled(!a.bildabgleich,Checkbox::new(&mut a.bildlupe,"Bildlupe")).on_hover_text("Ein zusätzlicher Astra-Durchgang wählt bis zu 16 Ausschnitte aus den angehängten Bildern. Danach prüft Astra die Details in Farbe und mit verstärktem Kontrast.");
+                if a.begehung {online=false;}
+                if ui.add_enabled(!a.begehung,Checkbox::new(&mut online,"Internet")).on_hover_text("Erlaubt Websuche und den Abruf öffentlicher Kartendaten für die Adresse.").changed(){a.ohne_web=!online;}
+                ui.add_enabled(!a.begehung,Checkbox::new(&mut a.bildabgleich,"Bildabgleich")).on_hover_text("Astra sucht Passpunkte, berechnet den Kamerastand und prüft projizierte Kanten. Für Korrekturen sind mehrere Blickwinkel erforderlich.");
+                ui.add_enabled(!a.bildabgleich&&!a.begehung,Checkbox::new(&mut a.bildlupe,"Bildlupe")).on_hover_text("Ein zusätzlicher Astra-Durchgang wählt bis zu 16 Ausschnitte aus den angehängten Bildern. Danach prüft Astra die Details in Farbe und mit verstärktem Kontrast.");
                 let mut bilder=!a.ohne_bilder;
-                if ui.checkbox(&mut bilder,"3D prüfen").on_hover_text("Drei Modellansichten und bis zu sechs Überlagerungen mit den Originalen. Bei versetzten Gebäudeteilen zusätzlich zwei frontale Ansichten.").changed(){a.ohne_bilder=!bilder;}
+                if ui.add_enabled(!a.begehung,Checkbox::new(&mut bilder,"3D prüfen")).on_hover_text("Drei Modellansichten und bis zu sechs Überlagerungen mit den Originalen. Bei versetzten Gebäudeteilen zusätzlich zwei frontale Ansichten.").changed(){a.ohne_bilder=!bilder;}
             });
             if a.bildabgleich {
                 let wiederholbar=aktuell.kameralaeufe.last().is_some_and(|s|s.basis==s.stand &&
@@ -751,7 +899,7 @@ impl App {
                     if ui.small_button("Zurück").clicked(){a.adresse=None;}
                 });
             }
-            if !adresse.is_empty()&&!a.ohne_web {
+            if !adresse.is_empty()&&!a.ohne_web && !a.begehung {
                 ui.collapsing("Karten und Höhen",|ui|{
                     ui.label(txt("SURVEY fragt die Adresse beim Südtiroler Geodienst ab. Bei einem eindeutigen Treffer lädt es den Kartenausschnitt von OpenStreetMap oder OpenFreeMap. Für den Berghorizont gehen die geographischen Koordinaten an PVGIS. Gespeicherte Daten kannst du offline ansehen."));
                     ui.checkbox(&mut a.neu_abrufen,"Beim Senden neu abrufen");
@@ -778,7 +926,8 @@ impl App {
                      .on_hover_text(l.aufrufe.iter().map(|r|format!("{} · {} · {}",r.schritt,r.stufe.titel(),r.id)).collect::<Vec<_>>().join("\n"));
                 }
             }
-            let inhalt=m.protokoll.last().map_or(self.stand.notiz.as_str(),|p|p.antwort.as_str());
+            let inhalt=m.begehungen.last().filter(|b|b.lauf==m.lauf&&!b.ergebnis.offen.iter().any(|v|v.starts_with("Quelle oder Zeitabschnitt"))).map(|b|b.ergebnis.befund.as_str())
+                .unwrap_or_else(||m.protokoll.last().map_or(self.stand.notiz.as_str(),|p|p.antwort.as_str()));
             ui.label(inhalt);
             ui.label(txt(format!("{} Wände · {} Öffnungen",m.waende.len(),m.waende.iter().map(|w|w.oeffnungen.len()).sum::<usize>())));
             if let Some((s,lauf))=m.kameralaeufe.last().and_then(|s|Some((s,m.protokoll.iter().rev().find(|l|l.id==s.lauf)?))){
@@ -788,6 +937,7 @@ impl App {
                     a.bildpunkte_behalten=false;
                     a.belegnummern=s.bilder.iter().map(|q|q.bild.to_string()).collect::<Vec<_>>().join(", ");
                     a.text=lauf.auftrag.clone();
+                    a.begehung=false;a.video=Videoweg::Bildfolge;
                     a.bildabgleich=true;
                     a.ohne_bilder=false;
                     a.alle=true;
@@ -797,6 +947,7 @@ impl App {
             }
             if edit && !busy && !m.quellen.is_empty() && ui.button("Bildabgleich vorbereiten").clicked(){
                 if a.originale(&self.platz.belege,m,self.dateiname.as_deref()){
+                    a.begehung=false;a.video=Videoweg::Bildfolge;
                     a.bildabgleich=true;
                     a.ohne_bilder=false;
                     a.text="Vergleiche das Modell räumlich mit den Aufnahmen. Prüfe besonders die Brüstungen und schlage nur durch mehrere Bilder gestützte Korrekturen vor.".into();
@@ -807,6 +958,7 @@ impl App {
                 .on_hover_text("Hängt vorhandene Originale über ihre Prüfsumme an. Du kannst die Auswahl ändern und dann selbst senden.").clicked(){
                 if m.quellen.is_empty() || a.originale(&self.platz.belege,m,self.dateiname.as_deref()){
                     a.ohne_bilder=false;
+                    a.begehung=false;
                     a.bildabgleich=false;
                     a.text="Vergleiche die aktuellen 3D-Ansichten mit den verfügbaren Belegen. Korrigiere erkennbare räumliche Fehler und zeige die verbleibenden Unsicherheiten.".into();a.fokus=true;
                 }
@@ -890,10 +1042,19 @@ impl App {
         );
         let mut senden = enter;
         ui.horizontal(|ui|{
-        let label=format!("ChatGPT · {} · {} Dateien",if a.ohne_web{"ohne Web"}else{"Web"},a.quellen.len());
-        ui.add_sized([(ui.available_width()-91.).max(80.),26.],Label::new(txt(&label)).truncate()).on_hover_text("Senden übermittelt das geöffnete Modell, den Auftrag, den Verlauf und ausgewählte Bilder an OpenAI. Videos werden lokal in Einzelbilder zerlegt.");
+        let label=if a.quellen.iter().any(|p|astra::video(p)){
+            if a.video==Videoweg::Original{"ChatGPT · Original + Ton".to_owned()}else{
+                format!("ChatGPT · {}{}",if a.video==Videoweg::Leser{"Leser"}else{"Bilder"},if !a.ton_aus&&a.belegnummern.trim().is_empty(){" + Ton"}else{""})
+            }
+        }else{format!("ChatGPT · {} · {} Dateien",if a.ohne_web||a.begehung{"ohne Web"}else{"Web"},a.quellen.len())};
+        ui.add_sized([(ui.available_width()-91.).max(80.),26.],Label::new(txt(&label)).truncate()).on_hover_text("Senden übermittelt den Modellbezug, den Auftrag, den Verlauf und die ausgewählten Belege an OpenAI. Bei Direktvideo wird das ganze Original einschließlich Ton übertragen.");
         senden|=ui.add_enabled(!busy&&!a.text.trim().is_empty(),Button::new(bold("Senden",13.).color(WHITE)).fill(TEAL).min_size(vec2(82.,30.))).clicked();
     });
+        if rundgang {
+            self.platz.belege.merken(&a.quellen);
+            self.begehung_zeigen();
+            return;
+        }
         if let Some(n) = bildwahl {
             self.platz.belege.merken(&a.quellen);
             self.platz

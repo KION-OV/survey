@@ -235,6 +235,7 @@ impl Vergleich {
         zaehl!("Raumstempel", raeume);
         zaehl!("Bildeinpassungen", bildbezuege);
         zaehl!("Kameraprüfungen", kameralaeufe);
+        zaehl!("Begehungen", begehungen);
         if alt.ausbau != neu.ausbau {
             let n = |m: &Modell| m.ausbau.as_ref().map_or(0, |a| a.details.len());
             liste("Darstellungsdetails", n(alt), n(neu));

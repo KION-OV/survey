@@ -5,11 +5,60 @@ SURVEY startet mit einem eigenen Aufmaß. Eine **Studie** ist ein bearbeitbarer 
 ## Erste Zeichnung
 
 1. Öffne **Datei → Neues Aufmaß**. Unter **Eigenschaften** kannst du Projekt, Adresse, Geschosse und Höhen selbst eintragen. Im Grundriss wählst du mit V ein Bauteil. W setzt Wände, T Türen, F Fenster und M misst Strecken. Pos1 passt das Modell ein. Die rechte Maustaste am Bauteil übernimmt den Bezug für Astra.
-2. Ziehe JPEG, PNG oder Videos auf die Zeichenfläche oder wähle unter **Agent** die Anhänge. Bei einem Video kannst du Anfang, Ende und Bildzahl bestimmen. Die Anwendung sucht über den gewählten Zeitraum scharfe Einzelbilder. Sie sendet keine Tonspur. Pro Auftrag sind insgesamt bis zu 48 Quellbilder möglich. Halte unabhängige Varianten in eigenen Aufmaßen.
+2. Ziehe JPEG, PNG oder Videos auf die Zeichenfläche oder wähle unter **Agent** die Anhänge. Bei einem Video kannst du [Bildfolge, Videoleser oder Direktvideo](#begehung-mit-bild-und-ton) wählen. Bei Bildfolgen sucht die Anwendung bis zu 48 scharfe Einzelbilder über den gewählten Zeitraum. Prüfe vor dem Senden die Auswahl der Tonspur. Halte unabhängige Varianten in eigenen Aufmaßen.
 3. Beschreibe dein Ziel. Beispielsweise „Zeichne die Ebenen der Grundrisse übereinander. Prüfe die Treppe anhand des Schnitts und markiere fehlende Maße.“ Unter **Bezug** siehst du die Auswahl. **Alles** bezieht den Auftrag auf das gesamte Modell. Erst **Senden** startet die Auswertung.
 4. Mit **3D prüfen** erhält Astra bei einem vorhandenen Modell zusätzlich drei aus der Zeichnung berechnete Ansichten. Bei versetzten Gebäudeteilen kommen zwei frontale Ansichten ohne Geländeschnitt hinzu. Bei weiteren Außenumrissen erhält Astra auch beide Seitenansichten. Bei registrierten Originalen zeichnet SURVEY die Modellkanten auf bis zu sechs Kontrollkopien der im Auftrag enthaltenen Bilder. Tür- und Fensterkanten sind pink, Wände türkis und Treppenläufe violett. Orange zeigt die Abweichung von Kontrollpunkten. Die Originale bleiben unverändert. Eine einzelne Projektion belegt nur die gewählte Ebene. Bei der ersten Rekonstruktion aus Anhängen kann nach dem ersten Vorschlag eine zweite Prüfung folgen. Die Voransicht bleibt vom gespeicherten Stand getrennt. Du kannst abbrechen, einzelne Änderungen aufsuchen, einen Folgeauftrag stellen, den Entwurf übernehmen oder verwerfen.
 5. Mit **Strg+S** als `.survey.json` speichern. Beim nächsten Speichern prüft SURVEY die vorhandene Datei. Bei einer zwischenzeitlichen Änderung bleibt nur das Speichern als Kopie möglich. Vorherige Stände liegen neben dem Projekt unter `SURVEY-Verlauf`. Strg+Z und Strg+Y bearbeiten den lokalen Verlauf der Sitzung.
 6. Zum Weiterarbeiten das Aufmaß mit **Strg+O** öffnen. **3D-Prüfung vorbereiten** sucht die früheren Originale anhand ihrer Prüfsummen und füllt den Auftrag vor. Du kannst die Auswahl ändern. Für ein neues Projekt beginnt ein eigenes Gespräch.
+
+### Begehung mit Bild und Ton
+
+Mit **Stiegenhäuser prüfen …** bereitest du einen Auftrag aus den vorhandenen Originalen vor. Alternativ hängst du die gewünschten Dateien an und wählst **Nur Begehung und Stiegenhäuser**. Beschreibe, was Astra prüfen soll. Bei dieser Einstellung bleiben die gezeichneten Bauteile unverändert. Die Begehung nutzt die angehängten Unterlagen, den Auftrag und das vorhandene Modell. Sie führt keine Websuche aus.
+
+| Auswahl | Was Astra über ChatGPT erhält |
+| --- | --- |
+| **Bildfolge** | Ausgewählte Einzelbilder und auf Wunsch den Ton im gewählten Zeitraum. Bei gespeicherten Bildnummern erhält Astra ausschließlich die gewählten Bilder. |
+| **Lokaler Videoleser** | Zunächst einen Überblick über den gewählten Abschnitt und auf Wunsch den zugehörigen Ton. Astra kann bis zu zwölfmal gezielt nachsehen, pro Abruf höchstens 30 Sekunden und zwölf Bilder. Die Originaldatei bleibt auf dem Gerät. |
+| **Video direkt an Astra** | Ein vollständiges MP4- oder WebM-Original einschließlich vorhandener Tonspur über das OpenAI-Videowerkzeug. Dieser Weg erfordert Zugriff auf Video Understanding im eigenen Konto. Nach dem Öffnen des Originals fragt SURVEY die Seiten des Videowerkzeugs über die gesamte Laufzeit ab. Astra erhält die abgerufenen Bilder und Tonabschnitte und kann am selben Film gezielt nachsehen. Die Anzeige nennt die abgerufenen Bilder und die von Ton abgedeckte Zeit. |
+
+Bei einer neuen Videoauswahl ist **Tonspur mit Astra prüfen** zunächst aktiv. Für eine stille Prüfung wählst du Bildfolge oder Videoleser und schaltest die Tonspur aus. Für den Direktweg musst du Zeitgrenzen und feste Bildnummern lösen. Die App wechselt bei einem Fehler nicht selbst zu einem anderen Übertragungsweg. Die lokale Aufbereitung unterstützt die erste Bild- und Tonspur. Für längere Begehungen mit Ton wähle Abschnitte bis 20 Minuten. Verringere den Zeitraum bei sehr großen Anhängen.
+
+Wenn du bei einem Video **Nur Begehung und Stiegenhäuser** ausschaltest, erhält Astra für die anschließende Modellbearbeitung die Begehung und die ausgewählten Einzelbilder. Für die herkömmliche Bildfolge ohne Ton entfällt die vorherige Begehung. Du kannst einen Zwischenstand prüfen und den Vorschlag ändern, übernehmen oder verwerfen. Ein Abbruch stoppt die lokale Arbeit. Eine schon erfolgte Übermittlung lässt sich nicht zurückholen.
+
+### Stiegenhäuser prüfen
+
+**Begehung öffnen** führt zur Karte. Mit Strg+K findest du die Begehung oder die Bezeichnung einer Treppe. Wähle die Nummer des vermuteten Zugangs. Die Karte hebt zugeordnete Wände und Öffnungen aller Geschosse hervor. Gezeichnete Treppen erscheinen in Ocker.
+
+Ein Hinweis kann mehrere übereinanderliegende Treppen verbinden, eine interne Wohnstiege betreffen oder auf einzelne Außenstufen verweisen. Die Zahl der Hinweise ist daher keine Zählung der Stiegenhäuser. Über die Kennung öffnest du das Bauteil im Grundriss. Bei Treppen führt der Knopf zum Ausgangsgeschoss und seinen Eigenschaften.
+
+Unter **Bild und Ton** wechselst du zwischen Belegen zur Auswahl, allen Belegen und Sprachhinweisen. **Abspielen** öffnet die Stelle lokal. Die türkisen Striche der Zeitleiste führen zum zugehörigen Einzelbild im Original. Klicke in die Tonspur für die Wiedergabe ab dieser Stelle.
+
+**Quellen und Zeitbereiche** zeigt die Originaldauer, die gelieferten Bildzeiten und die Tonabschnitte. Überlappender Ton zählt für die Dauer nur einmal. Beim Direktweg fragt SURVEY bis zu zwölf Lücken am selben Original nach. Bei einer Lücke von mehr als 0,05 Sekunden zeigt SURVEY den fehlenden Zeitbereich im Fenster und im Prüfbericht. Die Zuordnung zum lokalen Einzelbild berücksichtigt Rundungen der gelieferten Zeiten.
+
+Über **Bezüge in 3D** siehst du die zugeordneten Wände, Öffnungen und Treppen. Ziehen dreht das Haus. **Gegenseite** dreht es um 180°. **Ausrichten** sucht bei Fassadenöffnungen anhand der Modellflächen eine Blickrichtung mit gut sichtbaren Bezügen. Bei vorhandenen Treppen zeigt die Ansicht schräg auf den Eingangsbereich.
+
+**Näher** zeigt die Auswahl im Detail. **Nur Treppen** stellt die zugeordneten Modellläufe frei. **Verdeckte zeigen** schraffiert Bauteile, die hinter anderen liegen. Damit du innenliegende Treppen erkennen kannst, zeichnet die Ansicht die schraffierten Läufe über den Öffnungen und diese über den Wänden. Eine gestrichelte Kontur markiert eine freie Aussparung an der Wandachse. Separat gezeichnete Ausbaudetails können davon abweichen.
+
+Schalte die Anzeige verdeckter Bauteile aus, um die Sicht aus dieser Richtung zu prüfen. Halte den Mauszeiger über die Anzahl unter dem Bild, um die Liste der sichtbaren und verdeckten Bauteile zu lesen. Diese Prüfung beruht auf dem Modell einschließlich seiner Annahmen. Eine Markierung fügt keinen Treppenkörper hinzu. Durch Klick auf ein markiertes Bauteil öffnest du den zugehörigen Grundriss.
+
+Eine Haustür, versetzte Fenster oder ein gesprochener Hinweis allein belegen keinen Treppenlauf und keine Maße. Lies auch die andere mögliche Erklärung und die vorgeschlagene Nachaufnahme. Wo ein Bezug fehlt, bleibt die Lage offen. **Astra dazu fragen** bezieht sich auf den gewählten Durchgang. Für eine neue Sichtung die Originale bewusst wieder anhängen.
+
+Nach der Übernahme kannst du über **Zuordnung bearbeiten** vorhandene Treppen über die Geschossnamen wählen, Türen, Fenster und Wände verbinden, den Bezug leeren oder die Vermutung verwerfen. Gib einen Grund an. **Letzte Zuordnung zurücknehmen** gilt für genau diesen Zugang. Die ursprüngliche Auswertung bleibt erhalten. Bei einer Änderung der Geometrie werden alte Markierungen ausgeblendet, bis du sie neu zuordnest. Speichere mit **Strg+S**. Bericht und Bauteilverzeichnis des PLAN-Pakets dokumentieren die Hinweise getrennt von den gezeichneten Treppen.
+
+Die Dateischnittstelle `--astra` verwendet dieselben Wege. Für den Direktweg etwa
+
+```json
+{
+  "frage": "Welche Zugänge und Zwischenpodeste lassen sich belegen?",
+  "dateien": ["Belege/Rundgang.mp4"],
+  "denkstufe": "xhigh",
+  "video": "original",
+  "ton": true,
+  "begehung": true
+}
+```
+
+Alternativen für `video` sind `leser` und `bildfolge`. Bestehende Auftragsdateien ohne diese Angaben behalten die Bildfolge ohne Ton. Öffne eine gespeicherte Sichtung mit `kionov-survey Aufmass.survey.json --begehung`. Ergänze `--3d`, um die zugeordneten Bauteile räumlich zu prüfen. `--bericht` enthält die Begehungen mit Quellen, Projektstand, Korrekturen und offenen Fragen.
 
 ### Quellen wiederfinden
 
@@ -25,9 +74,11 @@ Für ein fotografiertes Blatt mindestens vier gut verteilte Passpunkte setzen. D
 
 Der Agent rechts verwendet die installierte Codex CLI mit **ChatGPT-Anmeldung** und `gpt-6.3-astra`. Im Aufklappfeld oben rechts wählst du **High**, **Very High** oder **Max**, prüfst den Login oder startest die Anmeldung. Beim ersten Start ist **Very High** ausgewählt. Die App merkt sich die Einstellung auf dem Gerät. Alle Schritte eines Auftrags bleiben auf derselben Stufe. Höhere Stufen können mehr Zeit und Kontingent benötigen. Erforderlich sind die CLI, ein für das Modell freigeschaltetes Konto und eine Verbindung zu OpenAI. Die App sucht die native Codex-Datei im üblichen npm-Verzeichnis unter Windows und im Suchpfad. `SURVEY_CODEX_EXE` kann direkt auf die ausführbare Datei zeigen. Keine Zugangsdaten in Aufträge oder Entwürfe schreiben.
 
-**Senden** übermittelt den Auftrag, Modell, Gesprächskontext, ausgewählte Originalbilder bzw. Videoframes und gegebenenfalls Renderings über das eigene Konto an OpenAI. Prüfe deine Berechtigung vor dem Senden. Das Abschalten von **Internet** deaktiviert Websuche und neue Kartenabfragen. Der ChatGPT-Aufruf selbst benötigt weiterhin das Netz. Rein manuelles Zeichnen, die Anzeige bereits gespeicherter Karten und die Dateiprüfung funktionieren offline. Die lokale Modellanbindung in **Aufnahmen** bleibt separat.
+**Senden** übermittelt den Auftrag, Modell, Gesprächskontext, je nach Auswahl Bilder, Ton oder einen vollständigen Film und gegebenenfalls Renderings über das eigene Konto an OpenAI. Prüfe deine Berechtigung vor dem Senden. Das Abschalten von **Internet** deaktiviert Websuche und neue Kartenabfragen. Der ChatGPT-Aufruf selbst benötigt weiterhin das Netz. Rein manuelles Zeichnen, die Anzeige bereits gespeicherter Karten und die Dateiprüfung funktionieren offline. Die lokale Modellanbindung in **Aufnahmen** bleibt separat.
 
-Für Video und die Höhenraster braucht SURVEY eine lokale Python-Umgebung mit NumPy, OpenCV und Pillow. Der Bildabgleich benötigt zusätzlich SciPy. Setze bei Bedarf `SURVEY_PYTHON` auf deren Python-Programm. Die [Einrichtung für Punktwolken](Aufmass.md) nennt die zusätzlichen Bibliotheken für das räumliche Aufmaß.
+Für Video und die Höhenraster braucht SURVEY eine lokale Python-Umgebung mit NumPy, OpenCV und Pillow. Für Filmbegehungen mit Ton, Videoleser oder Direktvideo ist zusätzlich PyAV (Paket `av`) erforderlich. Für **Abspielen** muss `ffplay` im Suchpfad verfügbar sein. Der Bildabgleich benötigt zusätzlich SciPy. Setze bei Bedarf `SURVEY_PYTHON` auf deren Python-Programm. Die [Einrichtung für Punktwolken](Aufmass.md) nennt die zusätzlichen Bibliotheken für das räumliche Aufmaß.
+
+Die lokale Prüfung `python -B src/atelier/astra/medium_test.py` simuliert aus mehreren Seiten gelieferte Tonabschnitte. Sie kontrolliert das Nachfordern einer Lücke, eine fehlende Anfangszeit und das Verwerfen eines fehlerhaften Abrufs. Sie benötigt weder Konto noch Netzwerk.
 
 ## Bildabgleich
 

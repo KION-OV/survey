@@ -274,7 +274,7 @@ fn formular<T: Clone + Send + Sync + 'static>(
         }
     });
 }
-pub(super) fn eingabe(ui: &mut Ui, m: &mut Modell, level: usize) {
+pub(super) fn eingabe(ui: &mut Ui, m: &mut Modell, level: usize, zeig: Option<usize>) {
     ui.collapsing("Raumflächen abgleichen", |ui| {
         let treffer = crate::atelier::konturen::analyse(m, level);
         if treffer.is_empty() {
@@ -384,35 +384,52 @@ pub(super) fn eingabe(ui: &mut Ui, m: &mut Modell, level: usize) {
             },
         );
         if level + 1 < m.ebenen.len() {
-            ui.collapsing("Treppen nach oben", |ui| {
-                let mut del = None;
-                for (ix, t) in m
-                    .treppen
-                    .iter_mut()
-                    .enumerate()
-                    .filter(|(_, r)| r.ebene == level)
-                {
-                    ui.push_id(ix, |ui| {
-                        treppe(ui, t);
-                        if ui.button("Treppe entfernen").clicked() {
-                            del = Some(ix);
-                        }
-                    });
-                }
-                if let Some(ix) = del {
-                    m.treppen.remove(ix);
-                }
-                formular(
-                    ui,
-                    "+ Treppe",
-                    Treppe {
-                        ebene: level,
-                        ..Default::default()
-                    },
-                    treppe,
-                    &mut m.treppen,
-                );
-            });
+            CollapsingHeader::new("Treppen nach oben")
+                .open(zeig.map(|_| true))
+                .show(ui, |ui| {
+                    let mut del = None;
+                    for (ix, t) in m
+                        .treppen
+                        .iter_mut()
+                        .enumerate()
+                        .filter(|(_, r)| r.ebene == level)
+                    {
+                        ui.push_id(ix, |ui| {
+                            let kopf = ui.label(
+                                bold(
+                                    format!(
+                                        "Treppe {} · {} → {}",
+                                        ix + 1,
+                                        m.ebenen[level].name,
+                                        m.ebenen[level + 1].name
+                                    ),
+                                    14.,
+                                )
+                                .color(TEAL),
+                            );
+                            if Some(ix) == zeig {
+                                kopf.scroll_to_me(Some(Align::Min));
+                            }
+                            treppe(ui, t);
+                            if ui.button("Treppe entfernen").clicked() {
+                                del = Some(ix);
+                            }
+                        });
+                    }
+                    if let Some(ix) = del {
+                        m.treppen.remove(ix);
+                    }
+                    formular(
+                        ui,
+                        "+ Treppe",
+                        Treppe {
+                            ebene: level,
+                            ..Default::default()
+                        },
+                        treppe,
+                        &mut m.treppen,
+                    );
+                });
         }
         ui.collapsing("Teilgeschosse und Versätze", |ui| {
             let mut del = None;

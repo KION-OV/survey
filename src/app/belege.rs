@@ -216,6 +216,84 @@ impl Vergleich {
             }
         }
     }
+    pub(super) fn film(
+        &self,
+        q: &crate::atelier::begehung::Quelle,
+        stand: Option<&Path>,
+        a: f64,
+        b: f64,
+    ) -> Result<(), String> {
+        if q.weg == "foto"
+            || !a.is_finite()
+            || !b.is_finite()
+            || a < 0.
+            || b < a
+            || a < q.von - 0.05
+            || b > q.bis + 0.05
+        {
+            return Err("Zeitmarke nicht verfügbar.".into());
+        }
+        let mut orte = self.pfade.clone();
+        if let Some(root) = &self.ordner {
+            orte.push(root.join(&q.name));
+        }
+        if let Some(root) = stand.and_then(Path::parent) {
+            orte.push(root.join("Belege").join(&q.name));
+        }
+        let p = orte
+            .into_iter()
+            .find(|p| {
+                p.file_name().is_some_and(|s| s == q.name.as_str())
+                    && astra::video(p)
+                    && std::fs::symlink_metadata(p).is_ok_and(|s| s.is_file())
+                    && astra::hash(p, &AtomicBool::new(false)).is_ok_and(|h| h == q.sha)
+            })
+            .ok_or_else(|| {
+                format!(
+                    "{} fehlt oder wurde geändert. Über Original den Belegordner neu zuordnen.",
+                    q.name
+                )
+            })?;
+        let p = p.canonicalize().map_err(|e| e.to_string())?;
+        let t = (a - 0.45).max(q.von);
+        let dauer = (b + 0.55).min(q.bis) - t;
+        let mut cmd = std::process::Command::new("ffplay");
+        cmd.args([
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-autoexit",
+            "-protocol_whitelist",
+            "file",
+            "-window_title",
+            "KIONOV.survey · Beleg",
+            "-x",
+            "768",
+            "-y",
+            "600",
+            "-ss",
+        ])
+        .arg(format!("{t:.4}"))
+        .arg("-t")
+        .arg(format!("{:.4}", dauer.max(0.1)))
+        .arg("-i")
+        .arg(&p)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x08000000);
+        }
+        let mut player = cmd
+            .spawn()
+            .map_err(|e| format!("Für die Wiedergabe ffplay im Suchpfad bereitstellen. {e}"))?;
+        std::thread::spawn(move || {
+            let _ = player.wait();
+        });
+        Ok(())
+    }
     pub fn anhaenge(&self, m: &Modell, stand: Option<&Path>) -> Result<Vec<PathBuf>, String> {
         let mut pfade = Vec::new();
         let mut gesehen = std::collections::BTreeSet::new();

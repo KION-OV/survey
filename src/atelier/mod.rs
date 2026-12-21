@@ -9,6 +9,7 @@ pub(crate) mod anbau;
 pub mod astra;
 pub mod ausbau;
 pub(crate) mod balkon;
+pub mod begehung;
 pub mod bericht;
 pub mod bildbezug;
 pub(crate) mod durchgang;
@@ -165,6 +166,8 @@ pub struct Modell {
     pub bildbezuege: Vec<bildbezug::Bildbezug>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub kameralaeufe: Vec<kamerabild::Serie>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub begehungen: Vec<begehung::Begehung>,
     pub lauf: String,
     pub decke: Option<f64>,
     pub daecher: Vec<Dach>,
@@ -422,6 +425,7 @@ impl Modell {
             s.pruefen()?;
         }
         self.kameras_pruefen()?;
+        self.begehungen_pruefen()?;
         self.koerper_pruefen()?;
         self.fortsetzungen()?;
         self.staffeln_pruefen()?;

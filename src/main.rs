@@ -52,6 +52,7 @@ fn main() -> Result<(), String> {
     let mut panel = true;
     let mut original = None;
     let mut kartendetail = false;
+    let mut begehung = false;
     let mut unterlage = false;
     let mut pruefen = false;
     let mut beispiel = false;
@@ -217,6 +218,7 @@ fn main() -> Result<(), String> {
                 )
             }
             Some("--unterlage") => unterlage = true,
+            Some("--begehung") => begehung = true,
             Some("--check") => pruefen = true,
             Some("--beispiel") => beispiel = true,
             Some("--grat") => grat = true,
@@ -239,7 +241,7 @@ fn main() -> Result<(), String> {
                 size = [w as f32, h as f32]
             }
             Some("--help" | "-h") => {
-                println!("{} [Projekt.kplan | Aufmaß.survey.json] [--objekt Kennung [--auswahl-detail | --pruefstrahl]] [--3d | --fensterbefunde | --perspektive | --schnitt | --hoehen [--teil Name] [--azimut Grad]] [--ebene 0] [--blatt] [--check] [--grat] [--size 1440x900] [--capture Ausgabe.png]\n[--lage] [--dachvergleich] [--osm] [--gelaende | --oberflaeche] [--original N] [--unterlage] [--gegen Zweites.survey.json [--kameradetail N]] [--oeffnungsbericht Vergleich.json --paare 0/0,1/1 --radius 1.0]\n[--schatten --zeit JJJJ-MM-TTTHH:MM] [--freistellen | --eigenverschattung | --umfeld-einpassen] [--aufnahmezustand | --sonnenschutz-offen] [--ohne-wandannahmen | --mit-wandannahmen] [--ohne-fernhorizont] [--weitere-oberflaechen] [--schattenbericht Datei.json [--tagesgang]] [--schattenmodell Umfeld.glb|Sonne.png]\n--astra Auftrag.json Vorschlag.json [Aufmaß.survey.json]\n--ort Auftrag.json Kartendaten.json\n--aufnahme Auftrag.json Registrierung.json\n--entwurf Vorschlag.json Aufmaß.survey.json\n--plan-entwurf Aufmaß.survey.json Zeichnung.json\n--plan-raum | --plan-ansicht | --plan-umgebung | --plan-ansicht-umgebung Aufmaß.survey.json Modell.json\n--bild Aufmaß.survey.json Bild.png\n--perspektivbild Aufmaß.survey.json Perspektive.png\n--glb Aufmaß.survey.json Modell.glb\n--bericht Aufmaß.survey.json Prüfung.json",profil::NAME);
+                println!("{} [Projekt.kplan | Aufmaß.survey.json] [--objekt Kennung [--auswahl-detail | --pruefstrahl]] [--3d | --fensterbefunde | --perspektive | --schnitt | --hoehen [--teil Name] [--azimut Grad]] [--ebene 0] [--blatt] [--check] [--grat] [--size 1440x900] [--capture Ausgabe.png]\n[--lage] [--dachvergleich] [--osm] [--gelaende | --oberflaeche] [--original N] [--unterlage] [--begehung [--3d]] [--gegen Zweites.survey.json [--kameradetail N]] [--oeffnungsbericht Vergleich.json --paare 0/0,1/1 --radius 1.0]\n[--schatten --zeit JJJJ-MM-TTTHH:MM] [--freistellen | --eigenverschattung | --umfeld-einpassen] [--aufnahmezustand | --sonnenschutz-offen] [--ohne-wandannahmen | --mit-wandannahmen] [--ohne-fernhorizont] [--weitere-oberflaechen] [--schattenbericht Datei.json [--tagesgang]] [--schattenmodell Umfeld.glb|Sonne.png]\n--astra Auftrag.json Vorschlag.json [Aufmaß.survey.json]\n--ort Auftrag.json Kartendaten.json\n--aufnahme Auftrag.json Registrierung.json\n--entwurf Vorschlag.json Aufmaß.survey.json\n--plan-entwurf Aufmaß.survey.json Zeichnung.json\n--plan-raum | --plan-ansicht | --plan-umgebung | --plan-ansicht-umgebung Aufmaß.survey.json Modell.json\n--bild Aufmaß.survey.json Bild.png\n--perspektivbild Aufmaß.survey.json Perspektive.png\n--glb Aufmaß.survey.json Modell.glb\n--bericht Aufmaß.survey.json Prüfung.json",profil::NAME);
                 return Ok(());
             }
             _ if pfad.is_none()
@@ -448,6 +450,20 @@ fn main() -> Result<(), String> {
     if !paare.is_empty() || radius != 1. {
         return Err("Für einen Dateivergleich --oeffnungsbericht angeben.".into());
     }
+    if begehung
+        && (stand
+            .as_ref()
+            .and_then(|s| s.modell.as_ref())
+            .is_none_or(|m| m.begehungen.is_empty())
+            || original.is_some()
+            || vergleich.is_some()
+            || bauteil.is_some()
+            || lage
+            || dachvergleich
+            || osm)
+    {
+        return Err("Für --begehung ein Aufmaß mit gespeicherter Begehung einzeln öffnen.".into());
+    }
     let auswahl = if let Some(token) = bauteil {
         if vergleich.is_some() || lage || dachvergleich || original.is_some() || osm {
             return Err(
@@ -540,6 +556,7 @@ fn main() -> Result<(), String> {
                     app.umfeld_einpassen();
                 }
             }
+            if begehung{app.begehung_starten(sicht==atelier::zeichnung::Sicht::Raum);}
             if let Some(m) = vergleich {
                 app.vergleichen(m);
                 if let Some(n) = original {
