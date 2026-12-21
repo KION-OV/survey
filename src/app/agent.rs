@@ -2,14 +2,15 @@
 mod vergleich;
 use super::*;
 use crate::atelier::{
-    astra::{self, Antwort, Auftrag, Fehler},
+    agentenlauf::{self, Antwort, Auftrag, Fehler},
     begehung::Videoweg,
     Modell,
 };
+use crate::ki::Verbindung;
 use vergleich::Vergleich;
 struct Job {
     rx: Receiver<Result<Antwort, Fehler>>,
-    fortschritt: Receiver<astra::Phase>,
+    fortschritt: Receiver<agentenlauf::Phase>,
     phase: String,
     stop: Arc<AtomicBool>,
     frage: String,
@@ -45,7 +46,6 @@ pub(super) struct Agent {
     pub(super) text: String,
     pub(super) fokus: bool,
     pub(super) ort_fokus: bool,
-    konto: Option<Result<(), String>>,
     alle: bool,
     quellen: Vec<PathBuf>,
     anzahl: usize,
@@ -66,19 +66,44 @@ pub(super) struct Agent {
     bildlupe: bool,
     bildabgleich: bool,
     bildpunkte_behalten: bool,
-    denkstufe: astra::Denkstufe,
+    pub(super) denkstufe: agentenlauf::Denkstufe,
     neu_abrufen: bool,
     adresse: Option<String>,
     fehler: String,
     neu: bool,
 }
 impl Agent {
+    pub(super) fn beschaeftigt(&self) -> bool {
+        self.job.is_some()
+    }
+    pub(super) fn verbindungswechsel(&mut self, ki: &Verbindung) {
+        self.nachrichten.clear();
+        self.korrektur = None;
+        self.fehler.clear();
+        self.ohne_web = !ki.ist_chatgpt();
+        self.neu_abrufen = false;
+        self.ton_aus = !ki.ist_chatgpt();
+        self.ohne_bilder = !ki.bilder();
+        if !ki.bilder() {
+            self.bildabgleich = false;
+            self.bildpunkte_behalten = false;
+            self.bildlupe = false;
+            self.begehung = false;
+        }
+        if !ki.ist_chatgpt() {
+            self.video = Videoweg::Bildfolge;
+        }
+    }
     pub(super) fn neu() -> Self {
         let denkstufe = einstellung()
             .filter(|_| !cfg!(test))
-            .and_then(|p| std::fs::read(p.with_file_name("astra-stufe.json")).ok())
+            .and_then(|p| {
+                std::fs::read(p.with_file_name("agent-stufe.json"))
+                    .or_else(|_| std::fs::read(p.with_file_name("astra-stufe.json")))
+                    .ok()
+            })
             .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or(astra::Denkstufe::SehrHoch);
+            .unwrap_or(agentenlauf::Denkstufe::SehrHoch);
         Self {
             denkstufe,
             ..Default::default()
@@ -90,7 +115,7 @@ impl Agent {
         }
         let datei = einstellung()
             .ok_or("Kein Ordner für die Einstellung verfügbar.")?
-            .with_file_name("astra-stufe.json");
+            .with_file_name("agent-stufe.json");
         let text = serde_json::to_string(&self.denkstufe).map_err(|e| e.to_string())?;
         std::fs::create_dir_all(datei.parent().ok_or("Ordner fehlt.")?)
             .and_then(|_| std::fs::write(&datei, text))
@@ -108,10 +133,10 @@ impl Agent {
                 neu.push(p.clone());
             }
         }
-        if neu.len() > astra::MAX_BILDER {
+        if neu.len() > agentenlauf::MAX_BILDER {
             return Err(format!(
                 "Höchstens {} Anhänge pro Auftrag auswählen.",
-                astra::MAX_BILDER
+                agentenlauf::MAX_BILDER
             ));
         }
         self.quellen = neu;
@@ -135,7 +160,7 @@ impl Agent {
             self.fehler = e;
             return false;
         }
-        if self.quellen.len() == 1 && astra::video(&self.quellen[0]) {
+        if self.quellen.len() == 1 && agentenlauf::video(&self.quellen[0]) {
             self.anzahl = m
                 .quellen
                 .iter()
@@ -144,7 +169,7 @@ impl Agent {
                     folge.first()?.zeit.as_ref().map(|_| folge.len())
                 })
                 .unwrap_or(20)
-                .min(astra::MAX_BILDER);
+                .min(agentenlauf::MAX_BILDER);
         }
         true
     }
@@ -193,7 +218,7 @@ impl Agent {
         let grund = m.clone();
         let ui = ctx.clone();
         std::thread::spawn(move || {
-            let _ = tx.send(astra::kartenabruf(&adresse, &grund, &stop));
+            let _ = tx.send(agentenlauf::kartenabruf(&adresse, &grund, &stop));
             ui.request_repaint();
         });
     }
@@ -203,8 +228,16 @@ impl Agent {
             .filter(|v| v.zeigen && &v.alt == m)
             .map(|p| &p.neu)
     }
-    fn senden(&mut self, ctx: &Context, m: &Modell, bezug: String) {
+    fn senden(&mut self, ctx: &Context, m: &Modell, bezug: String, ki: &Verbindung) {
         if self.job.is_some() || self.text.trim().is_empty() {
+            return;
+        }
+        if let Err(e) = ki.bereit() {
+            self.fehler = e;
+            return;
+        }
+        if !ki.bilder() && (!self.quellen.is_empty() || !self.belegnummern.trim().is_empty()) {
+            self.fehler="Dieses Modell ist nur für Text eingerichtet. Anhänge lösen oder unter „KI einrichten“ ein Bildmodell wählen.".into();
             return;
         }
         let zeit = |s: &str| -> Result<Option<f64>, String> {
@@ -219,7 +252,7 @@ impl Agent {
                 .map(Some)
                 .ok_or("Zeitpunkt in Sekunden angeben.".into())
         };
-        let belegnummern = match astra::belegnummern(&self.belegnummern) {
+        let belegnummern = match agentenlauf::belegnummern(&self.belegnummern) {
             Ok(n) => n,
             Err(e) => {
                 self.fehler = e;
@@ -244,18 +277,19 @@ impl Agent {
         } else {
             m
         };
-        let film = self.quellen.iter().any(|p| astra::video(p));
+        let film = self.quellen.iter().any(|p| agentenlauf::video(p));
         if self.begehung && self.quellen.is_empty() {
             self.fehler = "Für die Begehung Pläne, Fotos oder Video anhängen.".into();
             return;
         }
         let a = Auftrag {
+            ki: ki.clone(),
             video: if film {
                 self.video
             } else {
                 Videoweg::Bildfolge
             },
-            ton: film && !exakt && !self.ton_aus,
+            ton: ki.ton() && film && !exakt && !self.ton_aus,
             begehung: self.begehung,
             begehungsbezug: self.begehungsbezug.clone(),
             denkstufe: self.denkstufe,
@@ -267,7 +301,7 @@ impl Agent {
                 .clone()
                 .unwrap_or_else(|| basis.adresse.clone()),
             internet: !self.ohne_web && !self.begehung,
-            selbstpruefung: !self.ohne_bilder && !self.begehung,
+            selbstpruefung: ki.bilder() && !self.ohne_bilder && !self.begehung,
             bildlupe: self.bildlupe && !self.bildabgleich && !self.begehung,
             neu_abrufen: self.neu_abrufen,
             dateien: self.quellen.clone(),
@@ -282,7 +316,7 @@ impl Agent {
             belegnummern,
             zwischenbilder: !exakt
                 && self.zwischenbilder
-                && self.quellen.iter().any(|q| astra::video(q)),
+                && self.quellen.iter().any(|q| agentenlauf::video(q)),
             von: von.unwrap_or(0.),
             bis,
             korrektur: self.korrektur.clone(),
@@ -306,7 +340,7 @@ impl Agent {
         let q = basis.clone();
         let ui = ctx.clone();
         std::thread::spawn(move || {
-            let _ = tx.send(astra::auswerten(&a, &q, &stop, |p| {
+            let _ = tx.send(agentenlauf::auswerten(&a, &q, &stop, |p| {
                 let _ = sender.send(p);
                 ui.request_repaint();
             }));
@@ -318,8 +352,8 @@ impl Agent {
         let mut neu = false;
         while let Ok(ereignis) = j.fortschritt.try_recv() {
             match ereignis {
-                astra::Phase::Text(t) => j.phase = t,
-                astra::Phase::Pruefung(modell) if &j.basis == m => {
+                agentenlauf::Phase::Text(t) => j.phase = t,
+                agentenlauf::Phase::Pruefung(modell) if &j.basis == m => {
                     self.vorschlag = Some(Vorschlag::neu(m, *modell, &j.frage));
                     neu = true;
                 }
@@ -360,7 +394,7 @@ impl Agent {
                 }
             }
             Err(e) => {
-                self.fehler = e.text;
+                self.fehler = crate::ki::anzeigen(&e.text);
                 self.korrektur = e.daten;
                 if !j.ort && self.text.is_empty() {
                     self.text = j.frage.clone();
@@ -369,10 +403,10 @@ impl Agent {
         }
         fit
     }
-    fn dateien(&mut self, ui: &mut Ui, m: &Modell) {
+    fn dateien(&mut self, ui: &mut Ui, m: &Modell, ki: &Verbindung) {
         ui.horizontal_wrapped(|ui| {
             #[cfg(windows)]
-            if ui.button("+ Bilder / Video").clicked() {
+            if ki.bilder() && ui.button("+ Bilder / Video").clicked() {
                 if let Some(files) = rfd::FileDialog::new()
                     .add_filter(
                         "Pläne, Fotos oder Video",
@@ -416,21 +450,33 @@ impl Agent {
                 self.anhaenge_loesen();
                 return;
             }
-            let video = self.quellen.iter().any(|p| astra::video(p));
+            if !ki.bilder() {
+                ui.label(txt("Die Anhänge bleiben lokal. Für die Auswertung ein Modell mit Bildeingabe wählen.").color(WARNUNG));
+                return;
+            }
+            let video = self.quellen.iter().any(|p| agentenlauf::video(p));
             ui.checkbox(&mut self.begehung,"Nur Begehung und Stiegenhäuser")
-                .on_hover_text("Astra untersucht die Aufnahmen und verortet mögliche Erschließungen an bestehenden Bauteilen. Die Geometrie bleibt unverändert.");
+                .on_hover_text("Der KI-Agent untersucht die Aufnahmen und verortet mögliche Erschließungen an bestehenden Bauteilen. Die Geometrie bleibt unverändert.");
             if video {
-                ComboBox::from_id_salt("astra-videoweg")
+                ComboBox::from_id_salt("agent-videoweg")
                     .width(ui.available_width() - 12.)
                     .selected_text(self.video.titel())
                     .show_ui(ui, |ui| {
                         ui.selectable_value(&mut self.video, Videoweg::Bildfolge, "Bildfolge");
-                        ui.selectable_value(&mut self.video, Videoweg::Leser, "Lokaler Videoleser");
-                        ui.selectable_value(
-                            &mut self.video,
-                            Videoweg::Original,
-                            "Video direkt an Astra",
-                        );
+                        if ki.leser() {
+                            ui.selectable_value(
+                                &mut self.video,
+                                Videoweg::Leser,
+                                "Lokaler Videoleser",
+                            );
+                        }
+                        if ki.ist_chatgpt() {
+                            ui.selectable_value(
+                                &mut self.video,
+                                Videoweg::Original,
+                                "Originalvideo an ChatGPT",
+                            );
+                        }
                     });
                 match self.video {
                     Videoweg::Original => {
@@ -462,22 +508,22 @@ impl Agent {
                     weg => {
                         if !self.belegnummern.trim().is_empty() {
                             ui.label(txt("Bei gespeicherten Bildnummern bleibt der Ton aus."));
-                        } else {
+                        } else if ki.ton() {
                             let mut ton = !self.ton_aus;
-                            if ui.checkbox(&mut ton, "Tonspur mit Astra prüfen").changed() {
+                            if ui.checkbox(&mut ton, "Tonspur auswerten").changed() {
                                 self.ton_aus = !ton;
                             }
                         }
                         if weg == Videoweg::Leser {
-                            ui.label(txt("Die Datei bleibt hier. Astra erhält den Überblick und kann weitere Abschnitte im gewählten Zeitraum abrufen. Bild und gewählter Ton gehen an OpenAI."));
+                            ui.label(txt("Die Datei bleibt hier. Der KI-Agent erhält den Überblick und kann weitere Abschnitte im gewählten Zeitraum abrufen. Bilder und gewählter Ton gehen an das ausgewählte Modell."));
                         } else if !self.ton_aus && self.belegnummern.trim().is_empty() {
-                            ui.label(txt("Einzelbilder und der Ton des gewählten Zeitabschnitts gehen an OpenAI."));
+                            ui.label(txt("Einzelbilder und der Ton des gewählten Zeitabschnitts gehen an das ausgewählte Modell."));
                         }
                     }
                 }
                 if !self.begehung && (self.video != Videoweg::Bildfolge || !self.ton_aus) {
                     ui.label(txt(
-                        "Danach nutzt Astra die Belege und Einzelbilder für die Modellbearbeitung.",
+                        "Danach nutzt der Agent die Belege und Einzelbilder für die Modellbearbeitung.",
                     ));
                 }
             }
@@ -492,7 +538,7 @@ impl Agent {
                 });
                 if !self.belegnummern.trim().is_empty() {
                     let alle = crate::atelier::bildbezug::bildfolge(&m.quellen);
-                    match astra::belegnummern(&self.belegnummern) {
+                    match agentenlauf::belegnummern(&self.belegnummern) {
                         Ok(n) => {
                             if let Some(k) = n.iter().find(|k| **k > alle.len()) {
                                 ui.label(
@@ -513,8 +559,11 @@ impl Agent {
                                     .collect::<Vec<_>>()
                                     .join("\n");
                                 ui.label(
-                                    txt(format!("Nur {} gespeicherte Bilder an Astra", n.len()))
-                                        .color(TEAL),
+                                    txt(format!(
+                                        "Nur {} gespeicherte Bilder an den KI-Agenten",
+                                        n.len()
+                                    ))
+                                    .color(TEAL),
                                 )
                                 .on_hover_text(hinweis);
                             }
@@ -536,7 +585,7 @@ impl Agent {
                     } else {
                         "Für Geometrie"
                     };
-                    ui.add(Slider::new(&mut self.anzahl, 1..=astra::MAX_BILDER).text(text));
+                    ui.add(Slider::new(&mut self.anzahl, 1..=agentenlauf::MAX_BILDER).text(text));
                 }
                 if self.video == Videoweg::Original {
                     return;
@@ -729,6 +778,7 @@ fn entscheidung(ui: &mut Ui, v: &mut Vorschlag, m: &Modell, edit: bool) -> Optio
 impl App {
     pub(super) fn agent_panel(&mut self, ui: &mut Ui, m: &Modell, c: &Context) {
         let edit = self.stand.modell.is_some();
+        let ki = &self.ki;
         let b = &self.platz.blatt;
         let a = &mut self.platz.agent;
         let ziel = a.vorschau(m).unwrap_or(m);
@@ -774,79 +824,123 @@ impl App {
         let mut bildwahl = None;
         let mut rundgang = false;
         let busy = a.job.is_some();
-        ui.horizontal(|ui| {
-            ui.label(
-                txt(if busy {
-                    "●  Arbeitet"
-                } else if a.vorschlag.is_some() {
-                    "●  Vorschlag"
-                } else {
-                    "●  Bereit"
-                })
-                .color(if busy { TEAL } else { GUT }),
-            );
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let knapp = ui.available_width() < 196.;
-                let name = if knapp { "Astra" } else { "GPT-6.3 Astra" };
-                ComboBox::from_id_salt("astra-denkstufe")
-                    .width(ui.available_width().min(206.))
-                    .selected_text(format!("{name} · {}", a.denkstufe.titel()))
-                    .show_ui(ui, |ui| {
-                        ui.set_max_width(235.);
-                        ui.label(bold("Denkstufe", 13.));
-                        ui.add_enabled_ui(!busy, |ui| {
-                            for stufe in astra::Denkstufe::ALLE {
-                                if ui
-                                    .selectable_value(&mut a.denkstufe, stufe, stufe.titel())
-                                    .changed()
-                                {
-                                    if let Err(e) = a.stufe_speichern() {
-                                        a.fehler = e;
-                                    }
-                                    ui.close_menu();
-                                }
-                            }
-                        });
-                        ui.label(txt(if busy {
-                            "Der laufende Auftrag behält seine Stufe."
-                        } else {
-                            "Höhere Stufen können mehr Zeit und Kontingent benötigen."
-                        }));
-                        ui.separator();
-                        if ui.button("ChatGPT-Login prüfen").clicked() {
-                            a.konto = Some(astra::konto());
-                            ui.close_menu();
-                        }
-                        if ui.button("Mit ChatGPT anmelden …").clicked() {
-                            a.konto = astra::anmelden().err().map(Err);
-                            ui.close_menu();
-                        }
-                        if ui
-                            .add_enabled(!busy, Button::new("Gespräch leeren"))
-                            .clicked()
-                        {
-                            *a = Agent {
-                                denkstufe: a.denkstufe,
-                                ohne_web: a.ohne_web,
-                                ohne_bilder: a.ohne_bilder,
-                                ..Default::default()
-                            };
-                            ui.close_menu();
-                        }
+        if ki.aktiv() || busy || a.vorschlag.is_some() {
+            ui.horizontal(|ui| {
+                ui.label(
+                    txt(if busy {
+                        "●  Arbeitet"
+                    } else if a.vorschlag.is_some() {
+                        "●  Vorschlag"
+                    } else if !ki.aktiv() {
+                        "Ohne KI"
+                    } else {
+                        "Modell"
                     })
-                    .response
-                    .on_hover_text("Denkstufe, ChatGPT-Login und Gespräch");
+                    .color(if busy {
+                        TEAL
+                    } else if a.vorschlag.is_some() {
+                        GUT
+                    } else {
+                        SUB
+                    }),
+                );
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    let beschriftung = if ki.ist_chatgpt() {
+                        format!("GPT-6.3 · {}", a.denkstufe.titel())
+                    } else if ki.aktiv() {
+                        let name = crate::ki::anzeigen(ki.modell());
+                        if name.chars().count() > 18 {
+                            format!("{}…", name.chars().take(17).collect::<String>())
+                        } else {
+                            name
+                        }
+                    } else {
+                        "KI einrichten".to_owned()
+                    };
+                    ComboBox::from_id_salt("agent-denkstufe")
+                        .width(ui.available_width().min(206.))
+                        .selected_text(beschriftung)
+                        .show_ui(ui, |ui| {
+                            ui.set_max_width(235.);
+                            if ki.ist_chatgpt() {
+                                ui.label(bold("Denkstufe", 13.));
+                                ui.add_enabled_ui(!busy, |ui| {
+                                    for stufe in agentenlauf::Denkstufe::ALLE {
+                                        if ui
+                                            .selectable_value(
+                                                &mut a.denkstufe,
+                                                stufe,
+                                                stufe.titel(),
+                                            )
+                                            .changed()
+                                        {
+                                            if let Err(e) = a.stufe_speichern() {
+                                                a.fehler = e;
+                                            }
+                                            ui.close_menu();
+                                        }
+                                    }
+                                });
+                                ui.label(txt(if busy {
+                                    "Der laufende Auftrag behält seine Stufe."
+                                } else {
+                                    "Höhere Stufen können mehr Zeit und Kontingent benötigen."
+                                }));
+                                ui.separator();
+                            } else if ki.aktiv() {
+                                ui.label(txt(ki.empfaenger()));
+                            }
+                            if ui
+                                .add_enabled(!busy, Button::new("KI einrichten …"))
+                                .clicked()
+                            {
+                                self.ki_oeffnen = true;
+                                ui.close_menu();
+                            }
+                            if ui
+                                .add_enabled(!busy, Button::new("Gespräch leeren"))
+                                .clicked()
+                            {
+                                *a = Agent {
+                                    denkstufe: a.denkstufe,
+                                    ohne_web: a.ohne_web,
+                                    ohne_bilder: a.ohne_bilder,
+                                    ton_aus: !ki.ist_chatgpt(),
+                                    ..Default::default()
+                                };
+                                ui.close_menu();
+                            }
+                        })
+                        .response
+                        .on_hover_text(format!(
+                            "{} · KI einrichten und Gespräch verwalten",
+                            ki.empfaenger()
+                        ));
+                });
             });
-        });
-        ui.separator();
-        let h = (ui.available_height() - 138.).max(63.);
+            ui.separator();
+        }
+        let h = (ui.available_height() - if ki.aktiv() { 138. } else { 0. }).max(63.);
         let scroll = ScrollArea::vertical()
-            .id_salt("astra-projekt")
+            .id_salt("agent-projekt")
             .auto_shrink([false, false])
             .max_height(h);
         scroll.show(ui,|ui|{
         ui.set_width(ui.available_width());
-        if let Some(status)=&a.konto{match status{Ok(())=>ui.label(txt("Mit ChatGPT angemeldet").color(GUT)),Err(e)=>ui.label(txt(e).color(RED)),};}
+        if !ki.aktiv(){
+            ui.label(bold("Ohne KI arbeiten",15.));
+            ui.label("Du kannst zeichnen und messen. Für Fragen zum Aufmaß oder eine Auswertung von Aufnahmen wählst du zuerst ein Modell.");
+            ui.add_space(4.);
+            if primary(ui,"KI einrichten …").clicked(){self.ki_oeffnen=true;}
+            ui.add_space(4.);
+            if ui.button("Lokalen Messassistenten öffnen").on_hover_text("Messungen, Kontrollpunkte und lokale Prüfungen").clicked(){self.platz.lokal=true;}
+            if !edit&&ui.button("Neues Aufmaß").clicked(){neu=true;}
+            if !a.text.trim().is_empty(){ui.label(txt("Deine noch nicht gesendete Eingabe bleibt erhalten."));}
+            ui.separator();
+        }else if !ki.ist_chatgpt(){
+            ui.label(txt(ki.empfaenger()).color(TEAL));
+            if !ki.bilder(){ui.label(txt("Nur Text · für Aufnahmen ein Bildmodell wählen."));}
+        }
         if !busy && edit{
             if !a.begehungsbezug.is_empty(){
                 if let Some(n)=a.vorschau(m).unwrap_or(m).begehungen.iter().position(|v|v.lauf==a.begehungsbezug){
@@ -860,7 +954,7 @@ impl App {
                 if ui.button(bold("Begehung öffnen",14.).color(TEAL)).clicked(){rundgang=true;}
                 ui.label(txt(b.titel()));
             }
-            if (!m.quellen.is_empty()||!a.quellen.is_empty()) && ui.button("Stiegenhäuser prüfen …").clicked()
+            if ki.bilder() && (!m.quellen.is_empty()||!a.quellen.is_empty()) && ui.button("Stiegenhäuser prüfen …").clicked()
                 && a.originale(&self.platz.belege,m,self.dateiname.as_deref()){
                 a.begehung=true;
                 a.bildabgleich=false;
@@ -872,19 +966,21 @@ impl App {
             ui.horizontal_wrapped(|ui|{
                 let mut online=!a.ohne_web;
                 if a.begehung {online=false;}
-                if ui.add_enabled(!a.begehung,Checkbox::new(&mut online,"Internet")).on_hover_text("Erlaubt Websuche und den Abruf öffentlicher Kartendaten für die Adresse.").changed(){a.ohne_web=!online;}
-                ui.add_enabled(!a.begehung,Checkbox::new(&mut a.bildabgleich,"Bildabgleich")).on_hover_text("Astra sucht Passpunkte, berechnet den Kamerastand und prüft projizierte Kanten. Für Korrekturen sind mehrere Blickwinkel erforderlich.");
-                ui.add_enabled(!a.bildabgleich&&!a.begehung,Checkbox::new(&mut a.bildlupe,"Bildlupe")).on_hover_text("Ein zusätzlicher Astra-Durchgang wählt bis zu 16 Ausschnitte aus den angehängten Bildern. Danach prüft Astra die Details in Farbe und mit verstärktem Kontrast.");
+                if ui.add_enabled(!a.begehung,Checkbox::new(&mut online,if ki.ist_chatgpt(){"Internet"}else{"Kartendienste"})).on_hover_text(if ki.ist_chatgpt(){"Erlaubt Websuche und den Abruf öffentlicher Kartendaten für die Adresse."}else{"Adress- und Kartenabruf bei öffentlichen Geodiensten. Das Modell hat keinen Webzugriff."}).changed(){a.ohne_web=!online;}
+                if ki.bilder(){
+                ui.add_enabled(!a.begehung,Checkbox::new(&mut a.bildabgleich,"Bildabgleich")).on_hover_text("Der KI-Agent sucht Passpunkte, berechnet den Kamerastand und prüft projizierte Kanten. Für Korrekturen sind mehrere Blickwinkel erforderlich.");
+                ui.add_enabled(!a.bildabgleich&&!a.begehung,Checkbox::new(&mut a.bildlupe,"Bildlupe")).on_hover_text("Ein zusätzlicher Prüfdurchgang wählt bis zu 16 Ausschnitte aus den angehängten Bildern. Danach prüft der Agent die Details in Farbe und mit verstärktem Kontrast.");
                 let mut bilder=!a.ohne_bilder;
                 if ui.add_enabled(!a.begehung,Checkbox::new(&mut bilder,"3D prüfen")).on_hover_text("Drei Modellansichten und bis zu sechs Überlagerungen mit den Originalen. Bei versetzten Gebäudeteilen zusätzlich zwei frontale Ansichten.").changed(){a.ohne_bilder=!bilder;}
+                }
             });
             if a.bildabgleich {
                 let wiederholbar=aktuell.kameralaeufe.last().is_some_and(|s|s.basis==s.stand &&
-                    astra::belegnummern(&a.belegnummern).is_ok_and(|nr|nr.iter().copied().eq(s.bilder.iter().map(|b|b.bild))));
+                    agentenlauf::belegnummern(&a.belegnummern).is_ok_and(|nr|nr.iter().copied().eq(s.bilder.iter().map(|b|b.bild))));
                 if !wiederholbar{a.bildpunkte_behalten=false;}
                 if wiederholbar {
                     ui.checkbox(&mut a.bildpunkte_behalten,"Gespeicherte Bildmarken verwenden")
-                        .on_hover_text("Kameras und Bildspuren neu berechnen. Astra prüft Originale und Überlagerungen, ohne vorher die Bauteile neu zuzuordnen.");
+                        .on_hover_text("Kameras und Bildspuren neu berechnen. Der KI-Agent prüft Originale und Überlagerungen, ohne vorher die Bauteile neu zuzuordnen.");
                 }
             }else{a.bildpunkte_behalten=false;}
             let mut adresse=a.adresse.clone().unwrap_or_else(||aktuell.adresse.clone());
@@ -903,7 +999,7 @@ impl App {
                 ui.collapsing("Karten und Höhen",|ui|{
                     ui.label(txt("SURVEY fragt die Adresse beim Südtiroler Geodienst ab. Bei einem eindeutigen Treffer lädt es den Kartenausschnitt von OpenStreetMap oder OpenFreeMap. Für den Berghorizont gehen die geographischen Koordinaten an PVGIS. Gespeicherte Daten kannst du offline ansehen."));
                     ui.checkbox(&mut a.neu_abrufen,"Beim Senden neu abrufen");
-                    if a.vorschlag.is_none() && ui.button("Karten abrufen · ohne ChatGPT").clicked(){kartenabruf=Some(adresse.clone());}
+                    if a.vorschlag.is_none() && ui.button("Karten abrufen · ohne KI").clicked(){kartenabruf=Some(adresse.clone());}
                     if let Some(ort)=aktuell.ort.as_ref().filter(|o|o["adresse"].as_str()==Some(adresse.as_str())){
                         ui.label(txt(format!("{} Gebäudeumrisse",ort["gebaeude"].as_array().map_or(0,Vec::len))));
                         if let Some(q)=ort["weitere_adresspunkte"].as_array().filter(|v|!v.is_empty()){
@@ -922,21 +1018,21 @@ impl App {
             ui.label(bold("Letzter Entwurf",13.));
             if let Some(l)=m.protokoll.last(){
                 if let Some(r)=l.aufrufe.last(){
-                    ui.label(txt(format!("{} · {} · {:.0} s",r.stufe.titel(),if l.aufrufe.len()==1{"1 Aufruf".to_string()}else{format!("{} Aufrufe",l.aufrufe.len())},l.aufrufe.iter().map(|q|q.dauer_ms as f64/1000.).sum::<f64>())))
-                     .on_hover_text(l.aufrufe.iter().map(|r|format!("{} · {} · {}",r.schritt,r.stufe.titel(),r.id)).collect::<Vec<_>>().join("\n"));
+                    ui.label(txt(format!("{} · {} · {:.0} s",r.anzeige(),if l.aufrufe.len()==1{"1 Aufruf".to_string()}else{format!("{} Aufrufe",l.aufrufe.len())},l.aufrufe.iter().map(|q|q.dauer_ms as f64/1000.).sum::<f64>())))
+                     .on_hover_text(l.aufrufe.iter().map(|r|format!("{} · {} · {}",crate::ki::anzeigen(&r.schritt),r.anzeige(),crate::ki::anzeigen(&r.id))).collect::<Vec<_>>().join("\n"));
                 }
             }
             let inhalt=m.begehungen.last().filter(|b|b.lauf==m.lauf&&!b.ergebnis.offen.iter().any(|v|v.starts_with("Quelle oder Zeitabschnitt"))).map(|b|b.ergebnis.befund.as_str())
                 .unwrap_or_else(||m.protokoll.last().map_or(self.stand.notiz.as_str(),|p|p.antwort.as_str()));
-            ui.label(inhalt);
+            ui.label(crate::ki::anzeigen(inhalt));
             ui.label(txt(format!("{} Wände · {} Öffnungen",m.waende.len(),m.waende.iter().map(|w|w.oeffnungen.len()).sum::<usize>())));
             if let Some((s,lauf))=m.kameralaeufe.last().and_then(|s|Some((s,m.protokoll.iter().rev().find(|l|l.id==s.lauf)?))){
-                if edit && !busy && !s.bilder.is_empty() && ui.button("Mit denselben Bildern vorbereiten")
+                if ki.bilder() && edit && !busy && !s.bilder.is_empty() && ui.button("Mit denselben Bildern vorbereiten")
                     .on_hover_text("Wählt die Originale und Zeitpunkte des letzten Bildabgleichs. Die Denkstufe kannst du oben umstellen. Das aktuelle Modell bleibt die Grundlage.")
                     .clicked() && a.originale(&self.platz.belege,m,self.dateiname.as_deref()){
                     a.bildpunkte_behalten=false;
                     a.belegnummern=s.bilder.iter().map(|q|q.bild.to_string()).collect::<Vec<_>>().join(", ");
-                    a.text=lauf.auftrag.clone();
+                    a.text=crate::ki::anzeigen(&lauf.auftrag);
                     a.begehung=false;a.video=Videoweg::Bildfolge;
                     a.bildabgleich=true;
                     a.ohne_bilder=false;
@@ -945,7 +1041,7 @@ impl App {
                     a.fokus=true;
                 }
             }
-            if edit && !busy && !m.quellen.is_empty() && ui.button("Bildabgleich vorbereiten").clicked(){
+            if ki.bilder() && edit && !busy && !m.quellen.is_empty() && ui.button("Bildabgleich vorbereiten").clicked(){
                 if a.originale(&self.platz.belege,m,self.dateiname.as_deref()){
                     a.begehung=false;a.video=Videoweg::Bildfolge;
                     a.bildabgleich=true;
@@ -954,7 +1050,7 @@ impl App {
                     a.neu=true;a.fokus=true;
                 }
             }
-            if edit && !busy && ui.button("3D-Prüfung vorbereiten")
+            if ki.bilder() && edit && !busy && ui.button("3D-Prüfung vorbereiten")
                 .on_hover_text("Hängt vorhandene Originale über ihre Prüfsumme an. Du kannst die Auswahl ändern und dann selbst senden.").clicked(){
                 if m.quellen.is_empty() || a.originale(&self.platz.belege,m,self.dateiname.as_deref()){
                     a.ohne_bilder=false;
@@ -964,23 +1060,23 @@ impl App {
                 }
                 a.neu=true;
             }
-        }else if a.nachrichten.is_empty(){
+        }else if ki.aktiv() && a.nachrichten.is_empty(){
             if !edit{
                 ui.label("Ein eigenes Aufmaß beginnt mit deinen Plänen, Fotos oder einem Video. Du prüfst die Geometrie im Modell.");
                 if primary(ui,"Neues Aufmaß").clicked(){neu=true;}
             }else{
-                ui.label("Was soll ich aus deinen Aufnahmen zeichnen oder an der Auswahl ändern? Du siehst zuerst den Vorschlag.");
+                ui.label(if ki.bilder(){"Was soll ich aus deinen Aufnahmen zeichnen oder an der Auswahl ändern? Du siehst zuerst den Vorschlag."}else{"Was möchtest du am Entwurf prüfen oder ändern? Du siehst zuerst den Vorschlag."});
             }
             ui.add_space(5.);
-            ui.label(bold("Zum Ausprobieren",12.5));
-            for t in ["Rekonstruiere das Gebäude aus den angehängten Unterlagen. Zeige mir die unsicheren Stellen.","Welche Aufnahme fehlt für diese Wand?"]{
+            ui.label(bold("Vorschläge für deine Frage",12.5));
+            for t in [if ki.bilder(){"Rekonstruiere das Gebäude aus den angehängten Unterlagen. Zeige mir die unsicheren Stellen."}else{"Welche Angaben sind im aktuellen Entwurf noch offen?"},"Welche Aufnahme fehlt für diese Wand?"]{
                 if ui.add(Button::new(RichText::new(t).color(TEAL)).wrap()).clicked(){a.text=t.into();a.fokus=true;}
             }
             ui.label(txt("„/“ zeigt Schnellbefehle. Mit Rechtsklick ein Bauteil als Bezug wählen."));
         }
         for [frage,antwort] in &a.nachrichten{
             Frame::new().fill(PAPER).corner_radius(8).inner_margin(9).show(ui,|ui|{ui.set_width(ui.available_width());ui.label(bold(frage,13.));});
-            ui.label(antwort);
+            ui.label(crate::ki::anzeigen(antwort));
             ui.add_space(6.);
         }
         if let Some(j)=&a.job{
@@ -996,17 +1092,17 @@ impl App {
             if !a.fehler.is_empty(){
                 ui.label(txt(&a.fehler).color(RED));
                 if a.korrektur.is_some(){
-                    ui.label(txt("Beim nächsten Senden erhält Astra den abgelehnten Entwurf und den Prüfhinweis."));
+                    ui.label(txt("Beim nächsten Senden erhält der Agent den abgelehnten Entwurf und den Prüfhinweis."));
                     if ui.button("Korrekturbezug lösen").clicked(){a.korrektur=None;}
                 }
             }
             if edit{
-                if !m.quellen.is_empty() && a.quellen.is_empty() && ui.button("Originale wieder anhängen").clicked(){
+                if ki.bilder() && !m.quellen.is_empty() && a.quellen.is_empty() && ui.button("Originale wieder anhängen").clicked(){
                     a.originale(&self.platz.belege,m,self.dateiname.as_deref());
                 }
-                a.dateien(ui,m);
+                a.dateien(ui,m,ki);
             }
-            if a.text.starts_with('/'){
+            if ki.aktiv()&&a.text.starts_with('/'){
                 for cmd in ["Welche Maße fehlen?","Überprüfe die Öffnungen dieser Wand.","Ergänze die ausgewählte Ebene anhand der angehängten Bilder."]{
                     if ui.button(cmd).clicked(){a.text=cmd.into();a.fokus=true;}
                 }
@@ -1014,42 +1110,50 @@ impl App {
         }
         if a.neu{ui.scroll_to_cursor(Some(Align::BOTTOM));a.neu=false;}
     });
-        ui.separator();
-        ui.horizontal(|ui| {
-            ui.label(txt("Bezug"));
-            ui.add_sized(
-                [ui.available_width() - 94., 22.],
-                Label::new(bold(&scope, 12.5).color(TEAL)).truncate(),
-            )
-            .on_hover_text(&scope);
-            ui.toggle_value(&mut a.alle, "Alles");
-        });
-        let id = ui.id().with("frage");
-        if std::mem::take(&mut a.fokus) {
-            ui.memory_mut(|s| s.request_focus(id));
-        }
-        let enter = !self.suche.offen
-            && !busy
-            && ui.memory(|m| m.has_focus(id))
-            && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter));
-        ui.add_sized(
-            [ui.available_width(), 45.],
-            TextEdit::multiline(&mut a.text)
-                .id(id)
-                .char_limit(12000)
-                .hint_text("Was soll sich ändern?   „/“ für Befehle")
-                .desired_rows(2),
-        );
-        let mut senden = enter;
-        ui.horizontal(|ui|{
-        let label=if a.quellen.iter().any(|p|astra::video(p)){
-            if a.video==Videoweg::Original{"ChatGPT · Original + Ton".to_owned()}else{
-                format!("ChatGPT · {}{}",if a.video==Videoweg::Leser{"Leser"}else{"Bilder"},if !a.ton_aus&&a.belegnummern.trim().is_empty(){" + Ton"}else{""})
+        let mut senden = false;
+        if ki.aktiv() {
+            ui.separator();
+            ui.horizontal(|ui| {
+                ui.label(txt("Bezug"));
+                ui.add_sized(
+                    [ui.available_width() - 94., 22.],
+                    Label::new(bold(&scope, 12.5).color(TEAL)).truncate(),
+                )
+                .on_hover_text(&scope);
+                ui.toggle_value(&mut a.alle, "Alles");
+            });
+            let id = ui.id().with("frage");
+            if std::mem::take(&mut a.fokus) {
+                ui.memory_mut(|s| s.request_focus(id));
             }
-        }else{format!("ChatGPT · {} · {} Dateien",if a.ohne_web||a.begehung{"ohne Web"}else{"Web"},a.quellen.len())};
-        ui.add_sized([(ui.available_width()-91.).max(80.),26.],Label::new(txt(&label)).truncate()).on_hover_text("Senden übermittelt den Modellbezug, den Auftrag, den Verlauf und die ausgewählten Belege an OpenAI. Bei Direktvideo wird das ganze Original einschließlich Ton übertragen.");
-        senden|=ui.add_enabled(!busy&&!a.text.trim().is_empty(),Button::new(bold("Senden",13.).color(WHITE)).fill(TEAL).min_size(vec2(82.,30.))).clicked();
+            let enter = self.einrichtung.is_none()
+                && !self.suche.offen
+                && !busy
+                && ui.memory(|m| m.has_focus(id))
+                && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter));
+            ui.add_sized(
+                [ui.available_width(), 45.],
+                TextEdit::multiline(&mut a.text)
+                    .id(id)
+                    .char_limit(12000)
+                    .hint_text("Was soll sich ändern?   „/“ für Befehle")
+                    .desired_rows(2),
+            );
+            senden = enter;
+            ui.horizontal(|ui|{
+        let ziel=ki.anbieter.titel();
+        let label=if a.quellen.iter().any(|p|agentenlauf::video(p)){
+            if a.video==Videoweg::Original{"ChatGPT · Original + Ton".to_owned()}else{
+                format!("{ziel} · {}{}",if a.video==Videoweg::Leser{"Leser"}else{"Bilder"},if ki.ton()&&!a.ton_aus&&a.belegnummern.trim().is_empty(){" + Ton"}else{""})
+            }
+        }else{
+            let zusatz=if ki.ist_chatgpt(){if a.ohne_web||a.begehung{" · ohne Web"}else{" · Web"}}else if !a.ohne_web && !a.begehung{" · Karten"}else{""};
+            format!("{ziel}{zusatz} · {} {}",a.quellen.len(),if a.quellen.len()==1{"Datei"}else{"Dateien"})
+        };
+        ui.add_sized([(ui.available_width()-96.).max(80.),26.],Label::new(txt(&label)).truncate()).on_hover_text(format!("{} erhält Modellkontext, Auftrag, Verlauf und ausgewählte Belege. Ein Direktvideo enthält die ganze Aufnahme mit Ton.",ki.empfaenger()));
+            senden|=ui.add_enabled(!busy&&!a.text.trim().is_empty(),Button::new(bold("Senden",13.).color(WHITE)).fill(TEAL).min_size(vec2(82.,30.))).clicked();
     });
+        }
         if rundgang {
             self.platz.belege.merken(&a.quellen);
             self.begehung_zeigen();
@@ -1082,7 +1186,7 @@ impl App {
             a.kartenabruf(c, m, adresse);
         }
         if senden {
-            a.senden(c, m, scope);
+            a.senden(c, m, scope, ki);
         }
         if let Some(op) = action {
             match op {
@@ -1097,7 +1201,7 @@ impl App {
                         self.stand.modell = Some(v.neu);
                         a.adresse = None;
                         self.platz.blatt.ebene(self.platz.blatt.ebene);
-                        self.merke(alt, "Astra · Modellvorschlag");
+                        self.merke(alt, "KI-Agent · Modellvorschlag");
                         self.melden(
                             "Vorschlag übernommen · Strg+Z nimmt die Änderung zurück.",
                             false,
@@ -1156,6 +1260,7 @@ mod tests {
         let ctx = Context::default();
         let m = Modell::neu();
         let mut app = App::neu(&ctx, m.plan(), false, None);
+        app.ki = Verbindung::chatgpt();
         app.lade_modell(m);
         assert_eq!(app.seite, Seite::Modell);
         let frame = |app: &mut App, events: Vec<Event>| {
@@ -1191,15 +1296,15 @@ mod tests {
         };
         frame(&mut app, vec![]);
         for stufe in [
-            astra::Denkstufe::Max,
-            astra::Denkstufe::High,
-            astra::Denkstufe::SehrHoch,
+            agentenlauf::Denkstufe::Max,
+            agentenlauf::Denkstufe::High,
+            agentenlauf::Denkstufe::SehrHoch,
         ] {
             let labels = frame(&mut app, vec![]);
             let alt = app.platz.agent.denkstufe.titel();
             let pos = labels
                 .iter()
-                .find(|(t, _)| t.contains("Astra · ") && t.ends_with(alt))
+                .find(|(t, _)| t.contains("GPT-6.3 · ") && t.ends_with(alt))
                 .map(|(_, p)| *p)
                 .unwrap_or_else(|| panic!("Denkstufe fehlt in {:?}", labels.keys()));
             click(&mut app, pos);

@@ -1,6 +1,6 @@
 # KIONOV.survey · Agentengesteuertes Scan-to-BIM
 
-[Start](../README.md) · [PLAN und Astra](Anbindung.md) · [Ansichten](Design.md) · [Übergabe](../beispiele/uebergabe.json) · [Arbeitspakete](Arbeitspakete.md) · [Vertiefung](Vertiefung.md)
+[Start](../README.md) · [PLAN und KI-Agent](Anbindung.md) · [Ansichten](Design.md) · [Übergabe](../beispiele/uebergabe.json) · [Arbeitspakete](Arbeitspakete.md) · [Vertiefung](Vertiefung.md)
 
 Interner Entwicklungsentwurf · 17.12.2026 · Die Bilder zeigen beabsichtigte Arbeitsschritte mit Beispieldaten.
 
@@ -8,7 +8,7 @@ Interner Entwicklungsentwurf · 17.12.2026 · Die Bilder zeigen beabsichtigte Ar
 
 ## Ziel und Nutzer
 
-Astra übernimmt die Rekonstruktion vom offenen Aufnahmeordner bis zu editierbaren BIM-Bauteilen. Die Person steuert den Bearbeitungsbereich, korrigiert einzelne Kanten und entscheidet, welche Elemente in das Bestandsmodell gelangen. Foto, Video und Laserscan funktionieren einzeln und kombiniert.
+Der KI-Agent übernimmt die Rekonstruktion vom offenen Aufnahmeordner bis zu editierbaren BIM-Bauteilen. Die Person steuert den Bearbeitungsbereich, korrigiert einzelne Kanten und entscheidet, welche Elemente in das Bestandsmodell gelangen. Foto, Video und Laserscan funktionieren einzeln und kombiniert.
 
 Ein Aufmaßteam nimmt vor Ort auf. Bestandserfassende legen Koordinaten und Kontrollmaße fest. Modellierende prüfen die Bauteile in SURVEY oder PLAN. Wer eine Quelle nicht sehen darf, erhält nur die erlaubte Modellansicht.
 
@@ -40,21 +40,21 @@ Bearbeitbare Bauteile und Beziehungen mit Messherkunft, offenen Maßen, Korrektu
 
 Der Einstieg bindet surveyArea an die PLAN-Revision. Die aktive Auswahl (W-07, EG) ist der Startpunkt der Ansicht. Den inhaltlichen Umfang legt der Fachauftrag fest. Der Quelldatensatz bleibt unverändert. Eine bestätigte Rückgabe erzeugt eine eigene PLAN-Operation.
 
-## Gemeinsame Arbeit mit Astra
+## Gemeinsame Arbeit mit dem KI-Agenten
 
 > Modelliere den Südflügel aus allen Aufnahmen. Lass unsichere Maße offen.
 
-Auf „Modelliere den Südflügel“ erstellt Astra einen Arbeitsplan, wählt scharfe, überlappende Aufnahmen, berechnet Kameralagen und Scanbezüge mit Fachwerkzeugen und erzeugt Bauteilkandidaten. Astra schaltet selbst zwischen Quellansicht, Überlagerung und Schnitt, zeigt bei W-07 die fehlende Innenfläche und formuliert einen konkreten Nachmessauftrag. Nur abhängige Flächen werden neu berechnet.
+Auf „Modelliere den Südflügel“ erstellt der Agent einen Arbeitsplan, wählt scharfe, überlappende Aufnahmen, berechnet Kameralagen und Scanbezüge mit Fachwerkzeugen und erzeugt Bauteilkandidaten. Der KI-Agent schaltet selbst zwischen Quellansicht, Überlagerung und Schnitt, zeigt bei W-07 die fehlende Innenfläche und formuliert einen konkreten Nachmessauftrag. Nur abhängige Flächen werden neu berechnet.
 
 ### Korrektur im laufenden Auftrag
 
-Die Nutzerin zieht eine Laibung im Schnitt nach und fixiert sie. Astra berücksichtigt diese Sperre bei der zweiten Aufnahme. Widerspricht das neue Messfeld der Fixierung, zeigt er beide Befunde und bittet um Entscheidung. Rücknahme des letzten Laufs erhält die fixierte Kante.
+Die Nutzerin zieht eine Laibung im Schnitt nach und fixiert sie. Der KI-Agent berücksichtigt diese Sperre bei der zweiten Aufnahme. Widerspricht das neue Messfeld der Fixierung, zeigt er beide Befunde und bittet um Entscheidung. Rücknahme des letzten Laufs erhält die fixierte Kante.
 
 ### Arbeitsstände und Entscheidungsrechte
 
 Quelle geprüft → relativ rekonstruiert → metrisch referenziert → eingepasst → Bauteil vorgeschlagen → kontrolliert → übernommen. Ein Bauteil kann an der Außenseite gemessen und in der Dicke zugleich unbekannt sein. Qualitätszustände je Eigenschaft speichern.
 
-Auswahl und Vorschau funktionieren auch per Tastatur und ohne Sprachdienst. Astra meldet den Abschluss erst nach Rückgabe des Fachwerkzeugs. Abbruch, Konflikt, Fehler und gesperrte Ausgabe sind getrennte Zustände. Für Rechte, Freigaben, Rücknahme und Modellwechsel gilt der [gemeinsame Vertrag](Anbindung.md).
+Auswahl und Vorschau funktionieren auch per Tastatur und ohne Sprachdienst. Der KI-Agent meldet den Abschluss erst nach Rückgabe des Fachwerkzeugs. Abbruch, Konflikt, Fehler und gesperrte Ausgabe sind getrennte Zustände. Für Rechte, Freigaben, Rücknahme und Modellwechsel gilt der [gemeinsame Vertrag](Anbindung.md).
 
 ## Fachobjekte und Schnittstellen
 
@@ -103,7 +103,7 @@ Bildrekonstruktion und Laserscans über bestätigte Zuordnungen zusammenführen.
 
 Der kombinierte Lauf protokolliert Restfehler und Kontrollpunkte. Eine wiederverwendete Einpassstrecke zählt nicht als unabhängige Kontrolle.
 
-### SURVEY-05 · Astra modelliert
+### SURVEY-05 · Der KI-Agent modelliert
 
 Geschoss, Wandflächen und Öffnungen mit Quellen anlegen. Sichtbar fehlende Information als Aufgabe anlegen.
 

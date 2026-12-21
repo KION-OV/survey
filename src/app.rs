@@ -2,6 +2,7 @@
 mod agent;
 mod arbeitsplatz;
 mod belege;
+mod einrichtung;
 use crate::{
     ansicht::Ansicht,
     anzeige::*,
@@ -71,6 +72,9 @@ struct Suche {
     focus: Option<Id>,
 }
 pub struct App {
+    ki: crate::ki::Verbindung,
+    einrichtung: Option<einrichtung::Einrichtung>,
+    ki_oeffnen: bool,
     platz: Platz,
     dialog: crate::spatial::dialog::Dialog,
     ui: Workspace,
@@ -98,7 +102,7 @@ pub struct App {
     pub capture: Option<PathBuf>,
     frame: u32,
 }
-fn einstellung() -> Option<PathBuf> {
+pub(crate) fn einstellung() -> Option<PathBuf> {
     let dir = if cfg!(windows) {
         std::env::var_os("LOCALAPPDATA").map(PathBuf::from)
     } else {
@@ -133,8 +137,14 @@ impl App {
         if !p.bezug.beispiel {
             basis.fach.sichten(std::iter::empty())
         }
+        let (ki, einrichtung) = einrichtung::Einrichtung::initial(capture.is_none());
+        let mut platz = Platz::new(&p);
+        platz.agent.verbindungswechsel(&ki);
         Self {
-            platz: Platz::new(&p),
+            ki,
+            einrichtung,
+            ki_oeffnen: false,
+            platz,
             dialog: Default::default(),
             ui: Workspace::new(c),
             menu,
@@ -241,7 +251,7 @@ impl App {
             fach::pruefe(&self.plan)
         }
     }
-    fn astra(&mut self) {
+    fn pruefvorschlag(&mut self) {
         let alt = self.stand.clone();
         let text = self.empfehlung();
         if self.seite == Seite::Arbeit {
@@ -249,7 +259,7 @@ impl App {
         }
         self.stand.vorschlag = Some(text);
         self.stand.markierung = self.wahl.clone();
-        self.merke(alt, "Astra · Prüfvorschlag");
+        self.merke(alt, "Lokale Regel · Prüfvorschlag");
         self.melden(
             "Lokaler Vorschlag im Entwurf. Keine Freigabe oder Übertragung.",
             false,
@@ -259,6 +269,7 @@ impl App {
         let seite = Seite::Modell;
         self.wahl = startziel(&p);
         self.platz = Platz::new(&p);
+        self.platz.agent.verbindungswechsel(&self.ki);
         self.plan = p;
         self.dialog = Default::default();
         self.stand = Stand::default();
@@ -638,6 +649,15 @@ impl App {
                             self.sichern_nach_eingabe = true;
                         }
                         ui.menu_button("Datei", |ui| {
+                            if ui
+                                .button("KI einrichten …")
+                                .on_hover_text(self.ki.empfaenger())
+                                .clicked()
+                            {
+                                self.ki_oeffnen = true;
+                                ui.close_menu();
+                            }
+                            ui.separator();
                             for (s, a) in [
                                 ("Neues Aufmaß", Aktion::Neu),
                                 ("Öffnen …     Strg+O", Aktion::Oeffnen(Datei::Plan)),
@@ -680,7 +700,7 @@ impl App {
                                             .save_file(),
                                     ) {
                                         let wert = crate::atelier::bericht::bericht(m);
-                                        match crate::atelier::astra::schreiben(&path, &wert) {
+                                        match crate::atelier::agentenlauf::schreiben(&path, &wert) {
                                             Ok(_) => self.melden(
                                                 "Prüfbericht zum aktuellen Entwurf gespeichert.",
                                                 false,
@@ -808,7 +828,7 @@ impl App {
                             });
                             ui.label(
                                 RichText::new(if self.details {
-                                    "Auswahl und Astra"
+                                    "Auswahl und KI-Agent"
                                 } else if self.seite == Seite::Modell {
                                     self.modellname()
                                 } else {
@@ -944,7 +964,7 @@ impl App {
                     ));
                 }
             }
-            ui.label(title("Astra", 19.));
+            ui.label(title("KI-Agent", 19.));
             ui.label(txt("Schnellprüfung · lokale Regeln"));
         });
         let frage = if demo {
@@ -967,10 +987,23 @@ impl App {
         };
         ui.add_space(3.);
         ui.label(&hint);
+        if ui
+            .button("KI einrichten …")
+            .on_hover_text(self.ki.empfaenger())
+            .clicked()
+        {
+            self.ki_oeffnen = true;
+        }
         let last = self.historie.last().map(|s| s.titel.as_str());
-        let action = self
-            .dialog
-            .ui(ui, &self.plan, &self.stand.fach, self.wahl.as_deref(), last);
+        let action = self.dialog.ui(
+            ui,
+            &self.plan,
+            &self.stand.fach,
+            self.wahl.as_deref(),
+            last,
+            &self.ki,
+            self.platz.agent.denkstufe,
+        );
         use crate::spatial::dialog::Action;
         match action {
             Some(Action::Undo) => self.rueck(false),
@@ -993,7 +1026,7 @@ impl App {
                 let alt = self.stand.clone();
                 self.stand.fach.survey = *next;
                 self.stand.vorschlag = None;
-                self.merke(alt, "Astra · Aufmaß");
+                self.merke(alt, "KI-Agent · Aufmaß");
                 self.weg(Seite::Arbeit);
             }
             None => (),
@@ -1012,12 +1045,12 @@ impl App {
         .clicked()
         {
             if demo || !self.plan.bezug.beispiel {
-                self.astra()
+                self.pruefvorschlag()
             } else {
                 let alt = self.stand.clone();
                 self.stand.vorschlag = Some(hint);
                 self.stand.markierung = self.wahl.clone();
-                self.merke(alt, "Astra · Modellhinweis");
+                self.merke(alt, "Lokale Regel · Modellhinweis");
             }
         }
         ui.horizontal_wrapped(|ui| {
@@ -1040,7 +1073,7 @@ impl App {
             ui.label(txt(t));
         }
         ui.label(txt(
-            "Die Schnellprüfung nutzt lokale Regeln. Das Gespräch verwendet das lokale Sprachmodell.",
+            "Die Schnellprüfung folgt lokalen Regeln. Für Gespräche gilt die unter „KI einrichten“ gewählte Verbindung.",
         ));
         ui.separator();
         ui.add_space(3.);
@@ -1119,7 +1152,7 @@ impl App {
                 Seite::Projekt=>{
                     ui.label(title(&self.plan.name,21.));
                     if let Some(m)=&self.stand.modell{
-                        textzeile(ui,"Quelle",&m.herkunft);
+                        textzeile(ui,"Quelle",&crate::ki::anzeigen(&m.herkunft));
                         if !m.adresse.is_empty(){textzeile(ui,"Adresse",&m.adresse);}
                         textzeile(ui,"Projektkennung",&m.id);
                         textzeile(ui,"Geometrie",if m.einheit=="m"{"Meter · Entwurf prüfen"}else{"Relativ · Maßstab offen"});
@@ -1130,7 +1163,7 @@ impl App {
                         #[cfg(windows)]
                         if ui.button("Prüfbericht als JSON speichern …").clicked(){
                             if let Some(p)=rfd::FileDialog::new().add_filter("Prüfbericht",&["json"]).set_file_name("Prüfbericht.json").save_file(){
-                                let ergebnis=crate::atelier::astra::schreiben(&p,&crate::atelier::bericht::bericht(m));
+                                let ergebnis=crate::atelier::agentenlauf::schreiben(&p,&crate::atelier::bericht::bericht(m));
                                 match ergebnis{
                                     Ok(())=>self.melden("Prüfbericht gesichert.",false),
                                     Err(e)=>self.melden(e,true)
@@ -1139,10 +1172,10 @@ impl App {
                             }
                         }
                         for lauf in m.protokoll.iter().rev(){
-                            ui.collapsing(&lauf.id,|ui|{
-                                ui.label(&lauf.auftrag);ui.label(&lauf.antwort);
+                            ui.collapsing(crate::ki::anzeigen(&lauf.id),|ui|{
+                                ui.label(crate::ki::anzeigen(&lauf.auftrag));ui.label(crate::ki::anzeigen(&lauf.antwort));
                                 ui.label(txt(format!("{} Originaldateien · {} Modellansichten · Internet {}",lauf.quellen.len(),lauf.ansichten,if lauf.internet{"an"}else{"aus"})));
-                                for bild in &lauf.ueberlagerungen {ui.label(txt(format!("Bildvergleich · {bild}")));}
+                                for bild in &lauf.ueberlagerungen {ui.label(txt(format!("Bildvergleich · {}",crate::ki::anzeigen(bild))));}
                                 for q in &lauf.suche{ui.label(txt(q));}
                             });
                         }
@@ -1175,17 +1208,17 @@ impl App {
                     for a in ["Strg+K findet Werkzeuge und Bauteile. Wähle mit den Pfeiltasten und bestätige mit Eingabe. Esc führt zurück.",
                     "Strg+O öffnet ein eigenes Aufmaß (.survey.json) oder eine PLAN-Datei (.kplan). Für einen gebundenen Fachentwurf zuerst denselben PLAN-Stand öffnen.",
                     "Strg+S speichert das Aufmaß. Beim Fortschreiben bleibt der letzte Stand im Ordner SURVEY-Verlauf erhalten. Strg+Z nimmt einen Schritt zurück, Strg+Y wiederholt ihn.",
-                    "Ziehe Bilder oder Videos auf deine Zeichenfläche. Strg+J öffnet Astra. Anhänge und Auftrag kannst du vor dem Senden prüfen.",
+                    "Ziehe Bilder oder Videos auf deine Zeichenfläche. Strg+J öffnet den KI-Agenten. Anhänge und Auftrag kannst du vor dem Senden prüfen.",
                     "Im Grundriss wählst du ein Geschoss. In 3D drehst du mit der linken Maustaste und zoomst mit dem Mausrad. Pos1 passt das Modell ein.",
                     "Unter Lage vergleichst du den Entwurf mit der Karte. Original zeigt das zugehörige Bild. Die Belege kannst du in einem Ordner Belege neben dem Aufmaß ablegen."]{ui.label(a);}
-                    band(ui,"Daten und Grenzen");ui.label(GRENZE);ui.label("Senden überträgt Modell, Dialog und ausgewählte Bilder über dein ChatGPT-Konto an OpenAI. Die Option Internet steuert Websuche und öffentliche Geodienste. Keine automatische Freigabe.");
+                    band(ui,"Daten und Grenzen");ui.label(GRENZE);ui.label("Unter Datei → KI einrichten wählst du den Empfänger für Aufträge, Modellkontext und ausgewählte Belege. Internet steuert bei ChatGPT die Websuche und die öffentlichen Geodienste. Bei eigenen Modellen kannst du den Kartenabruf separat einschalten. Keine automatische Freigabe.");
                     if ui.button("Zurück").clicked(){self.weg(self.letzte)}
                 }
             }
         });
         if self.schmal {
             ui.add_space(10.);
-            if primary(ui, "Auswahl und Astra anzeigen").clicked() {
+            if primary(ui, "Auswahl und KI-Agent anzeigen").clicked() {
                 self.details = true
             }
         }
@@ -1198,9 +1231,17 @@ impl App {
         self.schmal = c.screen_rect().width() < 1090.;
         if c.input(|i| i.viewport().close_requested()) && !self.exit_ok && self.offen() {
             c.send_viewport_cmd(ViewportCommand::CancelClose);
+            self.einrichtung = None;
             self.bestaetigung = Some(Aktion::Schliessen);
         }
-        let block = self.suche.offen
+        // Einige Zeichenwerkzeuge lesen die Tastatur direkt. Während der Einrichtung
+        // gehören auch Eingabetaste, Einfügen und Esc allein dem Dialog.
+        let ereignisse = self
+            .einrichtung
+            .is_some()
+            .then(|| c.input_mut(|i| std::mem::take(&mut i.events)));
+        let block = self.einrichtung.is_some()
+            || self.suche.offen
             || self.pfad.is_some()
             || self.bestaetigung.is_some()
             || self.auftrag.is_some();
@@ -1375,12 +1416,18 @@ impl App {
                 }
             }
         }
+        if let Some(events) = ereignisse {
+            c.input_mut(|i| i.events = events);
+        }
+        self.ki_dialog(c);
     }
     fn capture(&mut self, c: &Context) {
         let Some(path) = self.capture.as_ref() else {
             return;
         };
-        if self.platz.belege.wartet() && !self.platz.im_vergleich() || self.platz.laedt_vergleich()
+        if self.einrichtung.as_ref().is_some_and(|d| d.wartet())
+            || self.platz.belege.wartet() && !self.platz.im_vergleich()
+            || self.platz.laedt_vergleich()
         {
             return;
         }
@@ -1518,7 +1565,7 @@ mod tests {
             app.weg(z);
             test_frame(&c, &mut app, 1280., 720., vec![]);
         }
-        app.astra();
+        app.pruefvorschlag();
         assert!(app.stand.markierung.is_none());
         assert_eq!(
             app.stand.vorschlag.as_deref(),
@@ -1579,12 +1626,12 @@ mod tests {
         assert!(!app.offen());
     }
     #[test]
-    fn astra_und_aufgabenschutz() {
+    fn pruefvorschlag_und_aufgabenschutz() {
         let c = Context::default();
         let mut app = App::neu(&c, Plan::beispiel(), true, None);
         app.stand.notiz = "Eigene Notiz".into();
         let alt = app.stand.clone();
-        app.astra();
+        app.pruefvorschlag();
         let neu = app.stand.clone();
         assert_ne!(alt, neu);
         assert!(app.offen());

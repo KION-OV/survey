@@ -142,7 +142,7 @@ impl Editor {
             ui.label(txt(&v.blick));
             if !geklaert {
                 ui.label(txt("Für diesen Bereich gibt es keine zusätzliche Fensterfläche in der Sonnenstudie."));
-                if edit && ui.button("Prüfung mit Astra vorbereiten").on_hover_text("Ergänzt deine Frage im Agenten. Wähle die passenden Aufnahmen und prüfe den Auftrag vor dem Senden.").clicked(){
+                if edit && ui.button("Prüfung mit dem KI-Agenten vorbereiten").on_hover_text("Ergänzt deine Frage im Agenten. Wähle die passenden Aufnahmen und prüfe den Auftrag vor dem Senden.").clicked(){
                     aktion=Aktion::Frage(format!("Prüfe an Wand {id} die Sichtlücke anhand der angehängten Originale. Berücksichtige den in SURVEY gespeicherten Befund und die benötigte Blickrichtung. Ergänze nur die tatsächlich belegten fehlenden Fenster und Austritte. Prüfe untere Anschlüsse und Brüstungen. Bei Verdeckung offen lassen."));
                 }
             }
@@ -212,8 +212,8 @@ impl Editor {
                     )
                     .clicked()
                 {
-                    let result =
-                        crate::atelier::astra::belegnummern(&self.bilder).and_then(|bilder| {
+                    let result = crate::atelier::agentenlauf::belegnummern(&self.bilder).and_then(
+                        |bilder| {
                             m.nachaufnahme(
                                 vec![Vorschlag {
                                     waende: vec![id.clone()],
@@ -223,7 +223,8 @@ impl Editor {
                                 }],
                                 true,
                             )
-                        });
+                        },
+                    );
                     match result {
                         Ok(()) => *self = Self::default(),
                         Err(e) => self.fehler = e,

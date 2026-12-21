@@ -1,10 +1,10 @@
 # KIONOV.survey · Vom PLAN-Projekt zum geprüften Bestand
 
-## Der Auftrag an Astra
+## Der Auftrag an den KI-Agenten
 
 „Erfasse den Südflügel mit den vorhandenen Fotos, dem Videorundgang und den drei Scans. Modelliere die Außenwände und Fenster. Lass die Treppe und meine fixierten Laibungen stehen. Zeige mir vor der Abfahrt, was noch fehlt.“
 
-Die App öffnet den Grundstücksbezug, die vorhandenen Geschosse und die fixierten Elemente aus KIONOV.plan. Fehlt ein Bestand, beginnt sie mit einem leeren Projekt aus PLAN. Die Person markiert den Bereich und den beabsichtigten Verwendungszweck. Astra erstellt eine Aufnahmeliste, startet die geeigneten Fachwerkzeuge und arbeitet so weit, wie die Quellen es zulassen.
+Die App öffnet den Grundstücksbezug, die vorhandenen Geschosse und die fixierten Elemente aus KIONOV.plan. Fehlt ein Bestand, beginnt sie mit einem leeren Projekt aus PLAN. Die Person markiert den Bereich und den beabsichtigten Verwendungszweck. Der KI-Agent erstellt eine Aufnahmeliste, startet die geeigneten Fachwerkzeuge und arbeitet so weit, wie die Quellen es zulassen.
 
 ## Drei eigenständige Aufnahmewege
 
@@ -22,7 +22,7 @@ Für den Pilot mindestens eine JPEG-Serie, ein tatsächlich dekodierbares MP4-Vi
 2. **Rekonstruktion.** Bildmerkmale verbinden, aus mehreren Ansichten Kameraposen und Geometrie ableiten, geeignete Ausschnitte verdichten. Eine Aufnahme ohne ausreichende Parallaxe darf als Bildbeleg, aber nicht als gesicherte Tiefe dienen.
 3. **Registrierung.** Je Quelle getrennte Transformation nach PLAN speichern. Bei reinen Bildern Maßstab und Lage lösen. Bei metrischen Scans den Maßstab zunächst festhalten. Passpunkte räumlich verteilen, robuste Anpassung durchführen und große Restabweichungen am Quellpunkt zeigen. Wenn eine Station nicht sicher anschließt, bleibt sie separat.
 4. **Unabhängige Kontrolle.** Anpassung und Kontrolle disjunkt halten. Kontrollpunkt-ID, Messart, Zeitpunkt, prüfende Person und Grenzwert je Zweck speichern. Getrennt nach Lage, Höhe und Abmessung auswerten. Anzahl, Median, 95. Perzentil bei ausreichender Stichprobe, Maximum und nicht beobachtete Bereiche dokumentieren. Eine kleine Stichprobe gilt nur für die geprüften Stellen.
-5. **Bauteile erzeugen.** Der Geometriekern erkennt Ebenen, Schnitte und Begrenzungen. Astra ordnet Kandidaten zu Geschossen, Räumen, Wänden, Öffnungen und ihren Trägerbauteilen. Ein Loch in einer Punktwolke kann eine Abschattung sein. Für eine Öffnung sind weitere Rand- oder Bildbelege erforderlich. Bestandsschrägen bleiben erhalten, solange eine Begradigung nicht beauftragt ist.
+5. **Bauteile erzeugen.** Der Geometriekern erkennt Ebenen, Schnitte und Begrenzungen. Der KI-Agent ordnet Kandidaten zu Geschossen, Räumen, Wänden, Öffnungen und ihren Trägerbauteilen. Ein Loch in einer Punktwolke kann eine Abschattung sein. Für eine Öffnung sind weitere Rand- oder Bildbelege erforderlich. Bestandsschrägen bleiben erhalten, solange eine Begradigung nicht beauftragt ist.
 6. **Korrigieren.** Die Person kann Achsen drehen, Kanten versetzen, Kandidaten teilen, Türen und Fenster tauschen oder einen Vorschlag verwerfen. Ein sichtbarer Sperrpunkt am Element schützt manuelle Vorgaben. Die Korrektur eines Fensters muss unabhängig von späterer Arbeit an der gegenüberliegenden Wand rücknehmbar bleiben.
 7. **Rückgabe.** Die Vorschau trennt neue, geänderte, gesperrte und ungeklärte Elemente. Übernahme als eine Transaktion mit stabiler Zuordnung zu PLAN. Für externe Partner geprüfte IFC-Objekte mit Geschoss, Lage, Wand-Öffnungs-Beziehung und separatem Quellenmanifest prüfen. Eine Prüfsumme allein ist kein Nutzungsrecht für das Originalfoto.
 

@@ -12,6 +12,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 rusqlite = { version = "0.37", features = ["bundled"] }
 sha2 = "0.10"
+url = "2.5"
 
 [target.'cfg(windows)'.dependencies]
 rfd = { version = "0.15", default-features = false }

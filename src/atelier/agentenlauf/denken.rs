@@ -34,7 +34,8 @@ impl Denkstufe {
 #[serde(deny_unknown_fields)]
 pub struct Aufruf {
     pub id: String,
-    pub stufe: Denkstufe,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stufe: Option<Denkstufe>,
     pub schritt: String,
     pub dauer_ms: u64,
     pub eingabe: Option<u64>,
@@ -42,9 +43,19 @@ pub struct Aufruf {
     pub denken: Option<u64>,
 }
 impl Aufruf {
+    pub fn anzeige(&self) -> String {
+        if let Some(stufe) = self.stufe {
+            return stufe.titel().into();
+        }
+        crate::ki::anzeigen(
+            self.id
+                .rsplit_once(" · ")
+                .map_or("Modellserver", |(s, _)| s),
+        )
+    }
     pub(super) fn neu(
         id: &str,
-        stufe: Denkstufe,
+        stufe: Option<Denkstufe>,
         schritt: &str,
         zeit: Duration,
         nutzung: &Value,

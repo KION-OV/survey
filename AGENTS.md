@@ -6,7 +6,8 @@ Dieses Repository enthält die eigenständige Rust-Anwendung für Agentengesteue
 
 - KIONOV.plan liefert die Modellgrundlage. Öffne .kplan nur lesend. Binde den lokalen Entwurf an Modul, Projekt, Revision und Prüfwert. Gib Änderungen als nachvollziehbaren Vorschlag zurück.
 - Trenne echte Quelldaten, Testdaten und Prognosen. Stelle eine fehlende Fachangabe als offen dar. Verwende dafür keinen stillen Beispielwert.
-- Astra zeigt den betroffenen Bereich, die Annahmen und die geplante Änderung. Die Person kann den Vorschlag ändern, übernehmen und zurücknehmen. Eine Freigabe, Publikation oder Nachricht erfordert immer eine eigene autorisierte Handlung.
+- Der Agent hat keinen Eigennamen. Verwende „KI-Agent“ oder „Agent“ und nenne das Modell separat in der Modellauswahl.
+- Der KI-Agent zeigt den betroffenen Bereich, die Annahmen und die geplante Änderung. Die Person kann den Vorschlag ändern, übernehmen und zurücknehmen. Eine Freigabe, Publikation oder Nachricht erfordert immer eine eigene autorisierte Handlung.
 - Die Sichtung klassifiziert Dateiendungen. Sie liest keine Bildinhalte und rekonstruiert noch keine Geometrie. Nur Anzahlen und Auswahl werden gespeichert. Die Maße und die Visualisierung des Beispiels sind synthetisch.
 
 ## Entwicklung und Prüfung

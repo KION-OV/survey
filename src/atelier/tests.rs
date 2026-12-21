@@ -73,12 +73,12 @@ fn zeichnung_anschlag_bericht_und_revision() {
     assert_eq!(alt.modell.as_ref(), Some(&m));
     let delta =
         json!({"umbau":{"aendern":[{"ids":["T"],"wert":{"breite":1.1},"beleg":"Ortstermin"}]}});
-    let v = astra::anwenden(&delta, &m, &[], "Fachtest")
+    let v = agentenlauf::anwenden(&delta, &m, &[], "Fachtest")
         .unwrap()
         .unwrap();
     assert_eq!(v.waende[0].oeffnungen[0].breite, 1.1);
     m.waende[0].fixiert = true;
-    assert!(astra::anwenden(&delta, &m, &[], "Fachtest").is_err());
+    assert!(agentenlauf::anwenden(&delta, &m, &[], "Fachtest").is_err());
     stand.modell = Some(v.clone());
     let bak = entwurf::fortschreiben(&pfad, &m.plan(), &alt, &stand)
         .unwrap()
@@ -248,7 +248,7 @@ fn dachprofil_hat_ohne_beleg_keinen_absoluten_nullpunkt() {
     assert!(fest.fest);
     assert!((fest.rms_m - 2f64.sqrt()).abs() < 1e-8);
     let fremd = json!({"umbau":{"lage":l}});
-    assert!(astra::anwenden(&fremd, &m, &[], "Fachtest").is_err());
+    assert!(agentenlauf::anwenden(&fremd, &m, &[], "Fachtest").is_err());
     m.lage = Some(l);
     assert_eq!(bericht::bericht(&m)["dachvergleich"]["max_abs_m"], 2.);
     assert_eq!(m.daecher[0].traufe, 3.);
@@ -263,7 +263,9 @@ fn fassadenpunkte_und_glb_sind_am_modell_nachpruefbar() {
         {"uv":[1,1],"xy":[8,0],"kontrolle":false},{"uv":[0,1],"xy":[0,0],"kontrolle":false},
         {"uv":[0.5,0.5],"xy":[4,1.625],"kontrolle":true}
     ]}]}});
-    m = astra::anwenden(&p, &m, &[q], "Fachtest").unwrap().unwrap();
+    m = agentenlauf::anwenden(&p, &m, &[q], "Fachtest")
+        .unwrap()
+        .unwrap();
     let fit = m.bildbezuege[0].berechnen().unwrap();
     assert!((fit.max_kontrolle.unwrap() - 0.125).abs() < 1e-7);
     let pfad = std::env::temp_dir().join(format!("test-{}.glb", m.id));
@@ -342,7 +344,9 @@ fn halbgeschoss_schneidet_platten_und_behaelt_lokale_masse() {
         "stufe":{"name":"Anbau","grund":"Synthetische Prüfung","bezug":[0,1],"anteil":-0.5,
         "platten":[{"ebene":0,"von":5,"bis":2},{"ebene":1,"von":5,"bis":2}]},
         "daecher":[0],"kopien":{"0":[1]}}]}});
-    let g = astra::anwenden(&arg, &m, &[], "Fachtest").unwrap().unwrap();
+    let g = agentenlauf::anwenden(&arg, &m, &[], "Fachtest")
+        .unwrap()
+        .unwrap();
     let mut g: Modell = serde_json::from_slice(&serde_json::to_vec(&g).unwrap()).unwrap();
     g.pruefen().unwrap();
     assert_eq!(g.wandfuss(&g.waende[0]), Some(-1.55));
@@ -388,16 +392,18 @@ fn tor_nur_mit_ausdruecklicher_plan_zuordnung() {
     let mut m = rechteckhaus();
     let a = json!({"id":"T","vorher":"Tür","art":"Tor","quelle":"Bild #1 · durchgehende Führungsschienen"});
     let q = json!({"umbau":{"oeffnungsarten":[a]}});
-    assert!(astra::anwenden(&q, &m, &[], "Fachtest").is_err());
+    assert!(agentenlauf::anwenden(&q, &m, &[], "Fachtest").is_err());
     m.waende[0].oeffnungen[0].anschlag = None;
     m.waende[0].oeffnungen[0].quelle = "Ausgangsbeleg".into();
-    let mut g = astra::anwenden(&q, &m, &[], "Fachtest").unwrap().unwrap();
+    let mut g = agentenlauf::anwenden(&q, &m, &[], "Fachtest")
+        .unwrap()
+        .unwrap();
     assert!(g.waende[0].oeffnungen[0].quelle.contains("Ausgangsbeleg"));
-    assert!(astra::anwenden(&q, &g, &[], "Fachtest").is_err());
+    assert!(agentenlauf::anwenden(&q, &g, &[], "Fachtest").is_err());
     assert!(planexport::zeichnung(&g).is_err());
     let mut fremd = g.clone();
     fremd.waende[0].oeffnungen[0].plan_als_tuer = true;
-    assert!(astra::anwenden(&json!({"modell":fremd}), &g, &[], "Fachtest").is_err());
+    assert!(agentenlauf::anwenden(&json!({"modell":fremd}), &g, &[], "Fachtest").is_err());
     g.waende[0].oeffnungen[0].plan_als_tuer = true;
     assert_eq!(
         planexport::zeichnung(&g).unwrap()["items"][1]["kind"],
@@ -447,13 +453,15 @@ fn anbau_mit_gemeinsamer_fuge_und_unabhaengiger_richtungsprobe() {
         "oeffnungen":[{"ebene":0,"kante":1,"oeffnung":{"id":"Fenster-K","art":"Fenster","ab":1.0,"breite":0.8,"bruestung":1.0,"hoehe":1.1,"quelle":"Fachtest"}}],
         "daecher":[{"art":"Flach","a":[8,0],"b":[12,5],"traufe":6,"prozent":0.0,"quelle":"Fachtest"}]}}});
     // Überlappung, dann doppelte Wand an der Fuge.
-    let flaechenfehler = astra::anwenden(&v, &m, &[], "Fachtest").unwrap_err();
+    let flaechenfehler = agentenlauf::anwenden(&v, &m, &[], "Fachtest").unwrap_err();
     assert!(flaechenfehler.contains("überschneidet"), "{flaechenfehler}");
     v["umbau"]["anbau"]["anschluesse"] = json!([[0, 0, 1], [3, 0, 2]]);
-    let kantenfehler = astra::anwenden(&v, &m, &[], "Fachtest").unwrap_err();
+    let kantenfehler = agentenlauf::anwenden(&v, &m, &[], "Fachtest").unwrap_err();
     assert!(kantenfehler.contains("überlagert"), "{kantenfehler}");
     v["umbau"]["anbau"]["fugen"] = json!([[0, 3]]);
-    let g = astra::anwenden(&v, &m, &[], "Fachtest").unwrap().unwrap();
+    let g = agentenlauf::anwenden(&v, &m, &[], "Fachtest")
+        .unwrap()
+        .unwrap();
     let mut g: Modell = serde_json::from_slice(&serde_json::to_vec(&g).unwrap()).unwrap();
     g.pruefen().unwrap();
     assert_eq!(g.waende.len(), 7);
@@ -481,7 +489,7 @@ fn anbau_mit_gemeinsamer_fuge_und_unabhaengiger_richtungsprobe() {
         ),
         (Some(0.), Some(1.5), Some(3.))
     );
-    assert!(astra::anwenden(&v, &g, &[], "Fachtest").is_err());
+    assert!(agentenlauf::anwenden(&v, &g, &[], "Fachtest").is_err());
     let teil = planexport::teilmodell(&g, "Kopf").unwrap();
     assert_eq!(teil.ebenen[0].z, Some(-1.5));
     assert_eq!(teil.waende.len(), 3);
@@ -489,7 +497,9 @@ fn anbau_mit_gemeinsamer_fuge_und_unabhaengiger_richtungsprobe() {
     // Die nächste obere Wand des Nachbarn beginnt im unteren Geschoss
     // auf derselben Achse, aber in umgekehrter Richtung.
     v["umbau"]["anbau"]["geschosse"] = json!([0, 1]);
-    let vorher = astra::anwenden(&v, &m, &[], "Fachtest").unwrap().unwrap();
+    let vorher = agentenlauf::anwenden(&v, &m, &[], "Fachtest")
+        .unwrap()
+        .unwrap();
     let fund = vorher.anschluesse();
     assert_eq!(fund.len(), 1);
     assert!(fund[0].gegenlaeufig && fund[0].frei);
@@ -498,8 +508,8 @@ fn anbau_mit_gemeinsamer_fuge_und_unabhaengiger_richtungsprobe() {
     let befehl = json!({"umbau":{"wandfugen":[{"unten":"W1","oben":"K-1-3","beleg":"Synthetische Doppelachse"}]}});
     let mut sperre = vorher.clone();
     sperre.waende[1].fixiert = true;
-    assert!(astra::anwenden(&befehl, &sperre, &[], "Fachtest").is_err());
-    let mut mit = astra::anwenden(&befehl, &vorher, &[], "Fachtest")
+    assert!(agentenlauf::anwenden(&befehl, &sperre, &[], "Fachtest").is_err());
+    let mut mit = agentenlauf::anwenden(&befehl, &vorher, &[], "Fachtest")
         .unwrap()
         .unwrap();
     assert_eq!(vorher.waende, mit.waende);
@@ -509,7 +519,7 @@ fn anbau_mit_gemeinsamer_fuge_und_unabhaengiger_richtungsprobe() {
         Some(1.5)
     );
     assert!(mit.anschluesse()[0].beleg.is_some());
-    assert!(astra::anwenden(&befehl, &mit, &[], "Fachtest").is_err());
+    assert!(agentenlauf::anwenden(&befehl, &mit, &[], "Fachtest").is_err());
     mit.ebenen[1].z = Some(3.2);
     let mut geladen: Modell = serde_json::from_slice(&serde_json::to_vec(&mit).unwrap()).unwrap();
     geladen.pruefen().unwrap();
@@ -550,9 +560,11 @@ fn geschosswechsel_mit_wendung_und_aufgeloester_doppelzeichnung() {
         m.waende.push(w);
     }
     let mut v = json!({"umbau":{"umsetzen":[{"id":"T","von":"W0","nach":"Z1","bruestung":0.1,"beleg":"Synthetische Prüfung"}]}});
-    assert!(astra::anwenden(&v, &m, &[], "Fachtest").is_err());
+    assert!(agentenlauf::anwenden(&v, &m, &[], "Fachtest").is_err());
     v["umbau"]["umsetzen"].as_array_mut().unwrap().push(json!({"id":"F1","von":"Z1","nach":"Z2","doppelt_mit":"F2","beleg":"Synthetisch doppelt erfasstes Treppenfeld"}));
-    let g = astra::anwenden(&v, &m, &[], "Fachtest").unwrap().unwrap();
+    let g = agentenlauf::anwenden(&v, &m, &[], "Fachtest")
+        .unwrap()
+        .unwrap();
     assert!(g.waende[0].oeffnungen.is_empty());
     assert_eq!(g.waende[4].oeffnungen[0].id, "T");
     assert_eq!(g.waende[4].oeffnungen[0].ab, 5.);
@@ -561,14 +573,17 @@ fn geschosswechsel_mit_wendung_und_aufgeloester_doppelzeichnung() {
     assert_eq!(g.zuordnungen[1].nachher, "F2");
     assert_eq!(g.waende[5].oeffnungen.len(), 1);
     m.waende[5].fixiert = true;
-    assert!(astra::anwenden(&v, &m, &[], "Fachtest").is_err());
+    assert!(agentenlauf::anwenden(&v, &m, &[], "Fachtest").is_err());
 }
 
 #[test]
 fn zwischenpodest_und_gelaende_bleiben_getrennt() {
-    assert_eq!(astra::belegnummern("#4, 1–3").unwrap(), vec![4, 1, 2, 3]);
-    assert!(astra::belegnummern("1-5, 5").is_err());
-    assert!(astra::belegnummern("2–51").is_err());
+    assert_eq!(
+        agentenlauf::belegnummern("#4, 1–3").unwrap(),
+        vec![4, 1, 2, 3]
+    );
+    assert!(agentenlauf::belegnummern("1-5, 5").is_err());
+    assert!(agentenlauf::belegnummern("2–51").is_err());
     let mut m = rechteckhaus();
     m.ebenen.push(Ebene {
         name: "OG".into(),
@@ -584,7 +599,9 @@ fn zwischenpodest_und_gelaende_bleiben_getrennt() {
     oben.drehen();
     m.waende.push(oben);
     let mut v = json!({"umbau":{"umsetzen":[{"von":"W0","nach":"W0","weiter_in":"Z1","id":"T","bruestung":1.5,"hoehe":2.2,"beleg":"Synthetische Prüfung, Tür über Zwischenpodest"}]}});
-    let mut g = astra::anwenden(&v, &m, &[], "Fachtest").unwrap().unwrap();
+    let mut g = agentenlauf::anwenden(&v, &m, &[], "Fachtest")
+        .unwrap()
+        .unwrap();
     let f = g.fortsetzungen().unwrap()[&4][0];
     assert_eq!((f.von, f.bis), (5., 6.25));
     assert!((f.hoehe - 0.7).abs() < 1e-8);
@@ -595,17 +612,17 @@ fn zwischenpodest_und_gelaende_bleiben_getrennt() {
         .unwrap_err()
         .contains("Trägerwand"));
     let neu = |uk: f64| json!({"umbau":{"oeffnungen_neu":[{"wand":"Z1","oeffnung":{"id":"Oben","art":"Fenster","ab":5.1,"breite":0.8,"bruestung":uk,"hoehe":1.2,"quelle":"synthetisch"}}]}});
-    assert!(astra::anwenden(&neu(0.6), &g, &[], "Fachtest").is_err());
-    let klar = astra::anwenden(&neu(0.8), &g, &[], "Fachtest")
+    assert!(agentenlauf::anwenden(&neu(0.6), &g, &[], "Fachtest").is_err());
+    let klar = agentenlauf::anwenden(&neu(0.8), &g, &[], "Fachtest")
         .unwrap()
         .unwrap();
     assert_eq!(klar.waende[4].oeffnungen.len(), 1);
-    assert!(astra::anwenden(&neu(0.8), &klar, &[], "Fachtest").is_err());
+    assert!(agentenlauf::anwenden(&neu(0.8), &klar, &[], "Fachtest").is_err());
     let mut gesperrt = m.clone();
     gesperrt.waende[4].fixiert = true;
-    assert!(astra::anwenden(&v, &gesperrt, &[], "Fachtest").is_err());
+    assert!(agentenlauf::anwenden(&v, &gesperrt, &[], "Fachtest").is_err());
     v["umbau"]["umsetzen"][0]["weiter_in"] = json!("");
-    assert!(astra::anwenden(&v, &m, &[], "Fachtest").is_err());
+    assert!(agentenlauf::anwenden(&v, &m, &[], "Fachtest").is_err());
     g.adresse = "Prüfstand".into();
     let z = vec![vec![-50; 10]; 8];
     g.ort = Some(
@@ -661,12 +678,12 @@ fn konkurrierende_wandachsen_bleiben_reversibel() {
     });
     let befehl = json!({"umbau":{"zurueckstellen":{"paare":[{"id":"T","wand":"W0","stattdessen":"Eingang"}],"details":[{"index":0,"name":"Vordach"}],"beleg":"Synthetische Eckzuordnung"}}});
     // Ein von Hand gesetzter Anschlag sowie eine Fixierung sperren die Rückstellung.
-    assert!(astra::anwenden(&befehl, &m, &[], "Fachtest").is_err());
+    assert!(agentenlauf::anwenden(&befehl, &m, &[], "Fachtest").is_err());
     m.waende[0].oeffnungen[0].anschlag = None;
     m.waende[1].fixiert = true;
-    assert!(astra::anwenden(&befehl, &m, &[], "Fachtest").is_err());
+    assert!(agentenlauf::anwenden(&befehl, &m, &[], "Fachtest").is_err());
     m.waende[1].fixiert = false;
-    let v = astra::anwenden(&befehl, &m, &[], "Fachtest")
+    let v = agentenlauf::anwenden(&befehl, &m, &[], "Fachtest")
         .unwrap()
         .unwrap();
     let mut g: Modell = serde_json::from_slice(&serde_json::to_vec(&v).unwrap()).unwrap();
@@ -699,7 +716,8 @@ fn bruestung_teilfelder_echte_laibung_und_ruecknahme() {
         "felder":[{"art":"Fenster","bruestung":0.83,"anteil":0.6,"fluegel":2},
                   {"art":"Tür","bruestung":0.02,"anteil":0.4,"fluegel":1}]
     }]}});
-    let anwenden = |v: &serde_json::Value, m: &Modell| astra::anwenden(v, m, &[], "Feldprüfung");
+    let anwenden =
+        |v: &serde_json::Value, m: &Modell| agentenlauf::anwenden(v, m, &[], "Feldprüfung");
     assert!(anwenden(&schritt, &m).is_err(), "manueller Anschlag");
     m.waende[0].oeffnungen[0].anschlag = None;
     let neu = anwenden(&schritt, &m).unwrap().unwrap();
@@ -877,11 +895,11 @@ fn sonnenschein_ausrichtung_lokale_zeit_und_schattenkoerper() {
     let fall = json!({"umbau":{"sonnenschutz":[{"details":[0],"beleg":"Bild des synthetischen Schilds","bilder":[1],"art":"Rollladen"}]}});
     let mut falsch = fall.clone();
     falsch["umbau"]["sonnenschutz"][0]["details"] = json!([0, 0]);
-    assert!(astra::anwenden(&falsch, &m, &[], "Fachtest").is_err());
+    assert!(agentenlauf::anwenden(&falsch, &m, &[], "Fachtest").is_err());
     falsch["umbau"]["sonnenschutz"][0]["details"] = json!([0]);
     falsch["umbau"]["sonnenschutz"][0]["bilder"] = json!([2]);
-    assert!(astra::anwenden(&falsch, &m, &[], "Fachtest").is_err());
-    m = astra::anwenden(&fall, &m, &[], "Fachtest")
+    assert!(agentenlauf::anwenden(&falsch, &m, &[], "Fachtest").is_err());
+    m = agentenlauf::anwenden(&fall, &m, &[], "Fachtest")
         .unwrap()
         .unwrap();
     let frei = schatten::bericht(&m, &s, false).unwrap();
@@ -944,7 +962,7 @@ fn verdeckung_bleibt_ohne_ersatzfenster_und_folgt_dem_pruefstand() {
         "blick":"Seitlicher Blick auf die Rückwand mit sichtbarer Schwelle."
     }]}});
     let anwenden =
-        |v: &serde_json::Value, m: &Modell| astra::anwenden(v, m, &[], "Fassadenkontrolle");
+        |v: &serde_json::Value, m: &Modell| agentenlauf::anwenden(v, m, &[], "Fassadenkontrolle");
     let mut neu = anwenden(&t, &m).unwrap().unwrap();
     assert_eq!(neu.sichtauftraege(), 2);
     assert_eq!(m.waende, neu.waende);
@@ -1010,7 +1028,7 @@ fn balkontiefe_verschiebt_vorderkante_und_gelaender_gemeinsam() {
         ..Default::default()
     });
     let v = json!({"umbau":{"ausladung":{"wand":"W2","bisher_m":1.6,"tiefe_m":0.9,"flaechen":[0],"details":[0],"bilder":[1],"beleg":"Synthetisches Profil"}}});
-    let anwenden = |v: &serde_json::Value, m: &Modell| astra::anwenden(v, m, &[], "Balkon");
+    let anwenden = |v: &serde_json::Value, m: &Modell| agentenlauf::anwenden(v, m, &[], "Balkon");
     let mut fehlt = v.clone();
     fehlt["umbau"]["ausladung"]["details"] = json!([]);
     assert!(anwenden(&fehlt, &m).is_err());
@@ -1033,4 +1051,130 @@ fn balkontiefe_verschiebt_vorderkante_und_gelaender_gemeinsam() {
     assert_eq!(anwenden(&v, &m).unwrap().unwrap().flaechen, neu.flaechen);
     m.waende[2].fixiert = true;
     assert!(anwenden(&v, &m).is_err());
+}
+
+#[test]
+#[ignore = "Lokale Testantworten über Loopback, benötigt SURVEY_PYTHON mit Pillow. Kein Modell."]
+fn modellanschluss_ohne_modell() {
+    use crate::ki::{Anbieter, Verbindung, Ziel, Zugang};
+    use agentenlauf::{client, Auftrag, Denkstufe};
+    use std::{
+        io::{BufRead, BufReader, Read, Write},
+        net::TcpListener,
+        sync::atomic::AtomicBool,
+    };
+    let socket = TcpListener::bind("127.0.0.1:0").unwrap();
+    let ki = Verbindung {
+        anbieter: Anbieter::Lokal,
+        ziel: Some(Ziel {
+            adresse: format!("http://{}/v1", socket.local_addr().unwrap()),
+            modell: "synthetisch".into(),
+            zugang: Zugang::Sitzung,
+            schluessel: "nur-test".into(),
+            bilder: true,
+            schema: true,
+            ..Default::default()
+        }),
+    };
+    let empfaenger = std::thread::spawn(move || {
+        for schritt in 0..6 {
+            let (mut client, _) = socket.accept().unwrap();
+            client
+                .set_read_timeout(Some(std::time::Duration::from_secs(8)))
+                .unwrap();
+            let mut reader = BufReader::new(&client);
+            let mut kopf = String::new();
+            while !kopf.ends_with("\r\n\r\n") {
+                assert!(reader.read_line(&mut kopf).unwrap() > 0);
+            }
+            assert!(kopf.contains("Authorization: Bearer nur-test\r\n"));
+            let antwort = if schritt == 0 {
+                assert!(kopf.starts_with("GET /v1/models "));
+                json!({"data":[{"id":"synthetisch"}]}).to_string()
+            } else {
+                assert!(kopf.starts_with("POST /v1/chat/completions "));
+                let n = kopf
+                    .lines()
+                    .find_map(|x| x.strip_prefix("Content-Length: "))
+                    .unwrap()
+                    .parse::<usize>()
+                    .unwrap();
+                let mut daten = vec![0; n];
+                reader.read_exact(&mut daten).unwrap();
+                let body = String::from_utf8(daten).unwrap();
+                assert!(!body.contains("nur-test"));
+                let msg: serde_json::Value = serde_json::from_str(&body).unwrap();
+                assert_eq!(msg["model"], "synthetisch");
+                assert_eq!(msg["stream"], false);
+                let inhalt = match schritt {
+                    1 => {
+                        assert!(!body.contains("Kontrollkörper"));
+                        json!({"ok":true})
+                    }
+                    2 => {
+                        assert_eq!(msg["response_format"]["type"], "json_schema");
+                        assert!(!body.contains("Kontrollkörper"));
+                        json!({"Objekt":"Tür","Nummer":1,"Handlung":"Auswählen"})
+                    }
+                    3 | 4 => {
+                        assert!(body.contains("Kontrollkörper"));
+                        assert!(body.contains("data:image/"));
+                        assert!(!body.contains("GeheimerUnterordner"));
+                        json!({"antwort":"Synthetische Änderung","umbau":{"aendern":[{"ids":["T"],"wert":{"breite":1.1},"beleg":"Testmaß"}]}})
+                    }
+                    _ => {
+                        assert!(body.contains("data:image/"));
+                        assert_eq!(msg["response_format"]["type"], "json_schema");
+                        json!({"befund":"Nur Transporttest","stellen":[],"stiegen":[],"offen":["Keine Ableitung aus Testdaten."]})
+                    }
+                };
+                json!({"choices":[{"finish_reason":"stop","message":{"role":"assistant","content":inhalt.to_string()}}],
+                    "usage":{"prompt_tokens":12,"completion_tokens":9}}).to_string()
+            };
+            write!(client,"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",antwort.len(),antwort).unwrap();
+        }
+    });
+    let stop = AtomicBool::new(false);
+    assert_eq!(client::modelle(&ki, &stop).unwrap(), ["synthetisch"]);
+    client::probe(&ki, &stop).unwrap();
+    let dialog = client::dialog(
+        &ki,
+        Denkstufe::High,
+        json!({"prompt":"Bitte die erste Tür auswählen.","state":{},"history":[]}),
+        &stop,
+    )
+    .unwrap();
+    assert_eq!(dialog["tool"], "select");
+    let mut m = rechteckhaus();
+    let d = std::env::temp_dir().join(format!("GeheimerUnterordner-{}", m.id));
+    fs::create_dir(&d).unwrap();
+    let bild = d.join("Test.png");
+    image::RgbImage::new(480, 360).save(&bild).unwrap();
+    let mut a = Auftrag {
+        ki,
+        frage: "Die Testtür auf 110 cm ändern.".into(),
+        dateien: vec![bild.clone()],
+        ..Default::default()
+    };
+    let r = agentenlauf::auswerten(&a, &m, &stop, |_| {}).unwrap();
+    assert_eq!(m.waende[0].oeffnungen[0].breite, 1.25);
+    let v = r.modell.unwrap();
+    assert_eq!(v.waende[0].oeffnungen[0].breite, 1.1);
+    assert!(r.lauf.starts_with("Lokal · synthetisch · "));
+    assert_eq!(r.aufrufe[0].eingabe, Some(12));
+    assert!(r.aufrufe[0].stufe.is_none());
+    assert!(!serde_json::to_string(&v).unwrap().contains("nur-test"));
+    m.waende[0].fixiert = true;
+    assert!(agentenlauf::auswerten(&a, &m, &stop, |_| {}).is_err());
+    a.begehung = true;
+    let r = agentenlauf::auswerten(&a, &m, &stop, |_| {}).unwrap();
+    assert_eq!(r.modell.unwrap().begehungen.len(), 1);
+    a.video = begehung::Videoweg::Original;
+    assert!(agentenlauf::auswerten(&a, &m, &stop, |_| {})
+        .unwrap_err()
+        .text
+        .contains("ChatGPT"));
+    empfaenger.join().unwrap();
+    fs::remove_file(bild).unwrap();
+    fs::remove_dir(d).unwrap();
 }

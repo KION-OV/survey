@@ -13,9 +13,9 @@ Die Raumermittlung in [konturen.rs](../src/atelier/konturen.rs) und [konturen/in
 | Datei | Aufgabe |
 |---|---|
 | [main.rs](../src/main.rs) | Programmstart, Kommandozeile, lokale Sichtprobe |
-| [app.rs](../src/app.rs) | Arbeitsbereich, Suche, Astra, Tastatur, Verlauf und Wechsel des Modells |
+| [app.rs](../src/app.rs) | Arbeitsbereich, Suche, KI-Agent, Tastatur, Verlauf und Wechsel des Modells |
 | [app/arbeitsplatz.rs](../src/app/arbeitsplatz.rs) | Zeichenwerkzeuge, Menü, Kartenansicht, Bauteilauswahl, synchroner Modellvergleich |
-| [app/agent.rs](../src/app/agent.rs) und [atelier/astra.rs](../src/atelier/astra.rs) | ChatGPT-Login, Aufträge, Abbruch, Modellansichten, Werkzeugprüfung und Übernahme |
+| [app/agent.rs](../src/app/agent.rs) und [atelier/agentenlauf.rs](../src/atelier/agentenlauf.rs) | ChatGPT-Login, Aufträge, Abbruch, Modellansichten, Werkzeugprüfung und Übernahme |
 | [atelier/mod.rs](../src/atelier/mod.rs) und [atelier/zeichnung.rs](../src/atelier/zeichnung.rs) | Eigenständige Aufmaße, Bearbeitung und Plausibilitätskontrolle |
 | [atelier/raum.rs](../src/atelier/raum.rs) | Gemeinsames Dreiecksmodell für Tiefenprüfung, Auswahl, Vorschau, Dachvergleich und 3D-Ausgabe |
 | [atelier/geo.py](../src/atelier/geo.py) und [atelier/lage.rs](../src/atelier/lage.rs) | Adressen, Gebäudeumrisse, Höhenraster, lokale Kartenkoordinaten |
@@ -33,6 +33,12 @@ Die Raumermittlung in [konturen.rs](../src/atelier/konturen.rs) und [konturen/in
 Mit vollständigem Rust- und C-Werkzeugsatz funktionieren die Cargo-Befehle aus der [Startanleitung](../README.md). Alternativ reicht in PowerShell `./Bauen.ps1 test`, anschließend `./Bauen.ps1 start`. Der Schalter `-Offline` setzt einen vorbereiteten Cargo-Cache voraus.
 
 Ein vorhandener Satz Windows-GNU-Werkzeuge kann über `-Werkzeuge` oder die Prozessvariable `KIONOV_RUST_TOOLS` angegeben werden. Dazu gehören die Toolchain `stable-x86_64-pc-windows-gnu`, die Binutils in `ucrt64/bin`, Zig in `zig/ziglang/zig.exe` und die Adapter `kplan-cc.exe` und `kplan-ar.exe` im Werkzeugverzeichnis. Beide Adapter verwenden den Quelltext [zig.rs](../Werkzeuge/zig.rs). Das Skript setzt die benötigten Prozessvariablen für einen Aufruf und stellt sie anschließend zurück. Dieser Weg ist optional.
+
+## KI-Verbindung
+
+[Einrichtungsdialog](../src/app/einrichtung.rs), [Verbindung und Benutzereinstellungen](../src/ki/mod.rs), [Auftragssteuerung](../src/atelier/agentenlauf/client.rs) und [HTTP-Adapter](../src/ki/modellserver.py) sind von den Projektdateien getrennt. Das [Aufmaßgespräch](../src/ki/dialog.py) ordnet Antworten den bekannten Werkzeugen zu. Für jeden Auftrag gilt ein fester, vor dem Absenden ausgewählter Zugang. Die Anmeldedaten sind in keinem Entwurfsformat enthalten.
+
+Die Prüfung `cargo test --locked modellanschluss_ohne_modell -- --ignored` nutzt ein synthetisches Bild und festgelegte HTTP-Antworten über einen zufälligen Loopback-Port. Sie prüft Modellliste, Textprobe, Aufmaßdialog, Modelländerung, Sperren und Begehung. Dafür muss Python mit Pillow installiert sein. Weder ein Modell noch eine ChatGPT-Sitzung sind erforderlich. Der Test belegt keine Erkennungsqualität und keine Kompatibilität mit einem bestimmten Server.
 
 ## Lokale Tests
 

@@ -28,15 +28,15 @@ fn titel(ui: &mut Ui, m: &Modell, s: &Serie, aktuell: bool) {
     let lauf = m.protokoll.iter().rev().find(|q| q.id == s.lauf);
     let aufrufe = s.aufrufe(m);
     let stufe = match (aufrufe.first(), aufrufe.last()) {
-        (Some(a), Some(b)) if a.stufe != b.stufe => {
-            format!("{} → {}", a.stufe.titel(), b.stufe.titel())
+        (Some(a), Some(b)) if a.anzeige() != b.anzeige() => {
+            format!("{} → {}", a.anzeige(), b.anzeige())
         }
-        (_, Some(a)) => a.stufe.titel().into(),
+        (_, Some(a)) => a.anzeige(),
         _ => "Bildabgleich".to_owned(),
     };
     ui.horizontal_wrapped(|ui| {
         ui.label(bold(stufe, 20.).color(TEAL))
-            .on_hover_text(&s.lauf);
+            .on_hover_text(crate::ki::anzeigen(&s.lauf));
         if let Some(l) = lauf.filter(|l| !l.aufrufe.is_empty()) {
             let sec = aufrufe
                 .iter()
@@ -59,13 +59,13 @@ fn titel(ui: &mut Ui, m: &Modell, s: &Serie, aktuell: bool) {
             )))
             .on_hover_text(format!(
                 "{}\n{}",
-                l.auftrag,
+                crate::ki::anzeigen(&l.auftrag),
                 aufrufe
                     .iter()
                     .map(|q| format!(
                         "{} · {} · {:.0} s",
-                        q.schritt,
-                        q.stufe.titel(),
+                        crate::ki::anzeigen(&q.schritt),
+                        q.anzeige(),
                         q.dauer_ms as f64 / 1000.
                     ))
                     .collect::<Vec<_>>()
@@ -362,7 +362,7 @@ fn kennwerte(ui: &mut Ui, b: &Bild, m: &Modell) {
         )))
         .on_hover_text(&p.optik);
     }
-    ui.label(txt(&b.befund));
+    ui.label(txt(crate::ki::anzeigen(&b.befund)));
     let ziele = b
         .marken
         .iter()

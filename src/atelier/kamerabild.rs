@@ -53,7 +53,7 @@ pub struct Standhoehe {
     pub raster_m: f64,
 }
 /// Der Sampson-Abstand der zurückgehaltenen Merkmalskorrespondenzen
-/// kontrolliert zwei Standpunkte unabhängig von den von Astra benannten Ecken.
+/// kontrolliert zwei Standpunkte unabhängig von den vom KI-Agenten benannten Ecken.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Verbindung {
@@ -96,6 +96,12 @@ pub struct Marke {
     pub rest_px: Option<f64>,
     pub quelle: String,
 }
+impl Marke {
+    pub(crate) fn vom_agenten(&self) -> bool {
+        matches!(self.quelle.as_str(), "KI-Agent" | crate::ki::ALTE_MARKE) // alte Bildmarken
+    }
+}
+
 /// Normalisierte Bildkoordinaten in Zehntausendsteln. Nur sichtbare Abschnitte.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Linie(pub String, pub [u16; 4]);
@@ -220,7 +226,7 @@ impl Serie {
                 |h| *h == kontrollgrund(m),
             )
     }
-    pub fn aufrufe<'a>(&self, m: &'a Modell) -> Vec<&'a astra::Aufruf> {
+    pub fn aufrufe<'a>(&self, m: &'a Modell) -> Vec<&'a agentenlauf::Aufruf> {
         let mut aufrufe = m
             .protokoll
             .iter()
@@ -263,7 +269,7 @@ impl Modell {
                 || !pruefwert(&serie.basis)
                 || serie.kontrollgrund.as_ref().is_some_and(|h| !pruefwert(h))
                 || serie.lauf.trim().is_empty()
-                || serie.bilder.len() > astra::MAX_BILDER
+                || serie.bilder.len() > agentenlauf::MAX_BILDER
             {
                 return Err("Bildabgleich ohne eindeutigen Modellstand.".into());
             }
@@ -377,7 +383,7 @@ impl Korrektur {
                         || b.marken.iter().any(|a| a.id == self.id && a.genutzt)
                         || b.marken
                             .iter()
-                            .filter(|a| a.id == self.id && a.rolle == "Ziel" && a.quelle == "Astra")
+                            .filter(|a| a.id == self.id && a.rolle == "Ziel" && a.vom_agenten())
                             .count()
                             < 2
                         || !self.pruefung.iter().any(|q| {

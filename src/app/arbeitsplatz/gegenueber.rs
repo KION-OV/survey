@@ -242,7 +242,7 @@ impl Vergleich {
                 self.links.fit();
                 self.blick.fit();
             }
-            if ui.button("Blick von Astra").clicked() {
+            if ui.button("Prüfansicht").clicked() {
                 self.links = neu(m);
                 self.blick = neu(rechts);
                 self.gekoppelt = false;

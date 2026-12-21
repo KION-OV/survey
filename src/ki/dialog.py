@@ -1,11 +1,8 @@
-"""Anonymised local intent selection. The model cannot invoke the editor."""
-import http.client
+"""Auswahl und Prüfung von Vorschlägen. Das Modell hat keinen Zugriff auf den Editor."""
 import json
 import math
-import os
 import re
 import sys
-import threading
 import unicodedata
 
 TOOLS=dict(Fotoaufnahmeposition="resurvey",Prüfen="inspect",Auswählen="select",Maßänderung="correct",
@@ -80,10 +77,11 @@ def quantity(history,unit):
     return None
 
 
+class Rueckfrage(Exception):
+    pass
+
+
 def infer(job,rules,props):
-    model=os.environ.get("SURVEY_AI_MODEL","").strip()
-    require(model,"SURVEY_AI_MODEL und lokalen Inferenzserver einrichten")
-    port=int(os.environ.get("SURVEY_AI_PORT","11434"))
     schema=dict(type="object",properties=props,required=list(props),additionalProperties=False)
     history=job.get("history",[])[-4:]
     messages=[dict(role="system",content=rules)]
@@ -103,23 +101,10 @@ def infer(job,rules,props):
         context+=". Voriger Bezug: "+json.dumps(state["previous"],ensure_ascii=False)
     messages[0]["content"]+=" Kontext zur Orientierung: "+context+"."
     messages.append(dict(role="user",content=job["prompt"]))
-    data=dict(model=model,temperature=0,stream=False,max_tokens=128,chat_template_kwargs={"enable_thinking":False},
-              response_format=dict(type="json_schema",json_schema=dict(name="Survey",strict=True,schema=schema)),
-              messages=messages)
-    conn=http.client.HTTPConnection("127.0.0.1",port,timeout=155)
-    try:
-        conn.request("POST","/v1/chat/completions",json.dumps(data),{"Content-Type":"application/json"})
-        response=conn.getresponse()
-        require(response.status==200,f"Lokale KI meldet HTTP {response.status}")
-        choice=json.loads(response.read(256000))["choices"][0]
-        require(choice.get("finish_reason")!="length","Antwort zu lang. Bitte eine einzelne Änderung formulieren.")
-        args=json.loads(choice["message"]["content"])
-    except TimeoutError:
-        raise ValueError("Lokale KI antwortet nicht rechtzeitig. Auslastung prüfen oder erneut versuchen.")
-    except OSError:
-        raise ValueError("Lokale KI nicht erreichbar. Server und SURVEY_AI_PORT prüfen.")
-    finally:
-        conn.close()
+    messages[0]["content"]+=" Gib nur ein JSON-Objekt nach diesem Schema zurück. Keine Erläuterung. "+json.dumps(schema,ensure_ascii=False)
+    if not job["antworten"]:
+        raise Rueckfrage(dict(messages=messages,schema=schema))
+    args=job["antworten"].pop(0)
     require(isinstance(args,dict) and set(args)==set(props),"Keine eindeutige Antwort vom Modell")
     for k,spec in props.items():
         if "enum" in spec:
@@ -169,7 +154,7 @@ def assistant(job):
         if explicit:
             args["ordinal"]=explicit[0]
     if tool=="ask":
-        reply=infer(job,"Stelle genau eine kurze, konkrete Rückfrage zum unklaren Aufmaßauftrag. Keine Maße erfinden.",
+        reply=infer(job,"Stelle genau eine kurze, konkrete Rückfrage zum unklaren Aufmaßauftrag. Keine Maße erfinden. Verwende weder Eigennamen noch Signatur.",
                     dict(question=dict(type="string")))
         require(isinstance(reply["question"],str),"Rückfrage fehlt")
         args["question"]=reply["question"][:320]
@@ -190,15 +175,12 @@ def assistant(job):
     return dict(tool=tool,args=args)
 
 
-def watch():
-    os.read(0,1)
-    os._exit(2)
-
-
 if __name__=="__main__":
-    job=json.loads(sys.stdin.buffer.readline())
-    threading.Thread(target=watch,daemon=True).start()
+    job=json.load(sys.stdin)
     try:
-        print(json.dumps(assistant(job),allow_nan=False),flush=True)
-    except Exception as error:
-        print(json.dumps(dict(error=str(error) or type(error).__name__)),flush=True)
+        ergebnis=assistant(job)
+    except Rueckfrage as anfrage:
+        ergebnis=anfrage.args[0]
+    except (ValueError,TypeError,KeyError) as error:
+        ergebnis={"fehler":str(error) or "Keine eindeutige Antwort."}
+    print(json.dumps(ergebnis,allow_nan=False))

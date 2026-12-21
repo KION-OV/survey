@@ -1,4 +1,4 @@
-//! Zweistufige Bildprüfung. Astra kann nur Ausschnitte schon ausgewählter
+//! Zweistufige Bildprüfung. Der KI-Agent kann nur Ausschnitte schon ausgewählter
 //! Originale anfordern. Modellbilder, Dateien und Netzadressen sind keine
 //! gültigen Ziele. Größe und Bildzahl sind pro Durchlauf begrenzt.
 use super::{dekodieren, AtomicBool, Ordering, Path, PathBuf, Value};

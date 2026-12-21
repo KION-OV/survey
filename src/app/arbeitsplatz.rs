@@ -259,6 +259,7 @@ fn taste(ui: &mut Ui, t: &str, an: bool) -> bool {
 enum Befehl {
     Werkzeug(Werkzeug),
     Agent(String),
+    Ki,
     Neu,
     Bild(Sicht),
     Element(usize, Option<usize>),
@@ -302,7 +303,7 @@ impl App {
         if self.seite != Seite::Modell
             || self.stand.modell.is_none()
             || dateien.iter().any(|p| {
-                !crate::atelier::astra::video(p)
+                !crate::atelier::agentenlauf::video(p)
                     && !p.extension().and_then(|v| v.to_str()).is_some_and(|s| {
                         matches!(s.to_ascii_lowercase().as_str(), "jpg" | "jpeg" | "png")
                     })
@@ -318,7 +319,7 @@ impl App {
         match self.platz.agent.anhaengen(dateien) {
             Ok(n) => self.melden(
                 format!(
-                    "{n} Anhänge für Astra ausgewählt. Erst „Senden“ übermittelt sie an ChatGPT."
+                    "{n} Anhänge für den KI-Agenten ausgewählt. Erst „Senden“ übermittelt sie an das gewählte Modell."
                 ),
                 false,
             ),
@@ -390,6 +391,10 @@ impl App {
         let mut list = vec![
             ("Neues Aufmaß".into(), Befehl::Neu),
             ("Agent fragen · Strg+J".into(), Befehl::Agent(String::new())),
+            (
+                "KI einrichten · ChatGPT, Login, lokales Modell und Server".into(),
+                Befehl::Ki,
+            ),
             ("Eigenschaften".into(), Befehl::Eigenschaften),
             (
                 "Sonne und Schatten · Verschattung · Umgebung".into(),
@@ -470,7 +475,7 @@ impl App {
         }
         if !q.is_empty() {
             list.push((
-                format!("Astra fragen · {}", self.suche.wort),
+                format!("Agent fragen · {}", self.suche.wort),
                 Befehl::Agent(self.suche.wort.clone()),
             ));
         }
@@ -498,6 +503,10 @@ impl App {
                 }
             });
         let Some(op) = action else { return false };
+        if matches!(op, Befehl::Ki) {
+            self.ki_oeffnen = true;
+            return true;
+        }
         self.weg(Seite::Modell);
         self.ansicht.liste = false;
         self.platz.neben = None;
@@ -506,6 +515,7 @@ impl App {
         match op {
             Befehl::Werkzeug(w) => self.werkzeug(w),
             Befehl::Neu => self.anfordern(Aktion::Neu, c),
+            Befehl::Ki => self.ki_oeffnen = true,
             Befehl::Agent(t) => {
                 self.platz.panel = Panel::Agent;
                 self.platz.agent.text = t;
@@ -846,7 +856,7 @@ impl App {
                             if let Some([a, e]) =
                                 self.sichtbar().ausbau.as_ref().and_then(|a| a.blick)
                             {
-                                if ui.button("Blick von Astra").clicked() {
+                                if ui.button("Prüfansicht").clicked() {
                                     let b = &mut self.platz.blatt;
                                     b.drehung = (a as f32).to_radians();
                                     b.blick = (e as f32).to_radians().clamp(0.03, 1.55);
@@ -1135,7 +1145,7 @@ impl App {
                     self.platz.sonne = Default::default();
                     self.platz.agent.adresse_zuruecksetzen();
                 }
-                ui.label(txt(&m.herkunft));
+                ui.label(txt(crate::ki::anzeigen(&m.herkunft)));
                 ui.label(txt(format!(
                     "{} Ebenen · {} Wände · {} Öffnungen",
                     m.ebenen.len(),
@@ -1618,6 +1628,7 @@ impl App {
             return;
         }
         if !c.wants_keyboard_input()
+            && self.einrichtung.is_none()
             && !self.suche.offen
             && self.bestaetigung.is_none()
             && self.auftrag.is_none()
@@ -1678,13 +1689,18 @@ impl App {
                                     ui.selectable_value(
                                         &mut self.platz.lokal,
                                         false,
-                                        "ChatGPT · GPT-6.3 Astra",
+                                        self.ki.name(),
                                     );
                                     ui.selectable_value(
                                         &mut self.platz.lokal,
                                         true,
                                         "Lokaler Messassistent",
                                     );
+                                    ui.separator();
+                                    if ui.button("KI einrichten …").clicked() {
+                                        self.ki_oeffnen = true;
+                                        ui.close_menu();
+                                    }
                                 });
                             }
                         });
@@ -1752,7 +1768,7 @@ impl App {
                 }
                 if preview {
                     ui.label(
-                        txt(if fenstermodus{"Öffnung · Vorschau · Teilung und Unterkanten in den Eigenschaften prüfen"}else if hoehenmodus{"Höhenversatz · Vorschau · In den Eigenschaften übernehmen oder abbrechen"}else{"Astra · Vorschau · Änderungen noch nicht übernommen"}).color(TEAL),
+                        txt(if fenstermodus{"Öffnung · Vorschau · Teilung und Unterkanten in den Eigenschaften prüfen"}else if hoehenmodus{"Höhenversatz · Vorschau · In den Eigenschaften übernehmen oder abbrechen"}else{"KI-Agent · Vorschau · Änderungen noch nicht übernommen"}).color(TEAL),
                     );
                 }
                 let b = &mut self.platz.blatt;

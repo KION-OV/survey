@@ -54,7 +54,7 @@ Der kombinierte Lauf protokolliert Restfehler und Kontrollpunkte. Eine wiederver
 
 PLAN · surveyArea
 
-## SURVEY-05 · Astra modelliert
+## SURVEY-05 · Der KI-Agent modelliert
 
 Geschoss, Wandflächen und Öffnungen mit Quellen anlegen. Sichtbar fehlende Information als Aufgabe anlegen.
 

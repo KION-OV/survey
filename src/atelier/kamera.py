@@ -15,6 +15,10 @@ cv.setRNGSeed(123)
 RECHTS = np.diag([1., -1., 1.])
 
 
+def vom_agenten(marke):
+    return marke.get("quelle") in ("KI-Agent", "Astra")  # alte Bildmarken
+
+
 def norm(p):
     return float(np.linalg.norm(p))
 
@@ -315,7 +319,7 @@ def videooptik(bilder,optik):
     """Zweite Hypothese für instabile Einzelbilder, ohne Zwang einer starren Filmoptik."""
     def referenzen(b):
         return {q["id"] for q in b["marken"] if q["rolle"]=="Passpunkt"
-                and q["quelle"]=="Astra"}
+                and vom_agenten(q)}
     # Keine Ketten aus bereits abgeleiteten Kalibrierungen. Geeignet sind
     # eigenständig eingepasste, kontrollierte Bilder mit verteilten Festpunkten.
     anker=[]
@@ -352,9 +356,9 @@ def videooptik(bilder,optik):
         # Festpunkte. Ein systematisch verschobenes Nachbarfeld darf die
         # Filmpose nicht in Richtung der eigenen Modellabweichung ziehen.
         stuetzen=[{(q["id"],q["ecke"]) for q in bilder[m]["marken"]
-                   if q["genutzt"] and q["quelle"]=="Astra"} for m,_,_ in nahe]
+                   if q["genutzt"] and vom_agenten(q)} for m,_,_ in nahe]
         def gemeinsam(q):
-            return (q["quelle"]=="Astra" and
+            return (vom_agenten(q) and
                 sum((q["id"],q["ecke"]) in gruppe for gruppe in stuetzen)>=2)
         for flaechig in (False,True):
             extra=deepcopy(b)
@@ -552,7 +556,7 @@ def bildpaare(bilder, grau):
                     continue
                 x,y=np.round(aufloesung*np.array(q['uv'])).astype(int)
                 cv.circle(maske,(int(x),int(y)),schutz,0,-1)
-                if q['quelle']=='Astra':
+                if vom_agenten(q):
                     felder.setdefault(q['id'],[]).append((x,y))
             for feld in felder.values():
                 if len(feld)>1:
@@ -835,7 +839,7 @@ def auslesen(eingabe):
             x=t["ecken"][j]
             rolle="Ziel" if id_ in ziele else rollen.get((nr,id_,j),"Passpunkt" if art=="P" else "Kontrolle")
             if not any(norm(np.array(x)-p["xyz"])<1.e-5 or norm(uv-p["uv"])<.001 for p in liste):
-                liste.append(punkt(id_,j,x,uv,rolle,"Astra"))
+                liste.append(punkt(id_,j,x,uv,rolle,"KI-Agent"))
     for ref in eingabe["bezug"]:
         nr=ref['bild']
         if nr not in bilder:
@@ -891,7 +895,7 @@ def richtung(a,b):
 
 
 def bildkante(img, a, b):
-    """Prüfe Stützung der von Astra benannten Laibung am lokalen Grauwertgradienten."""
+    """Prüfe Stützung der vom KI-Agenten benannten Laibung am lokalen Grauwertgradienten."""
     w=np.array(img.shape[::-1])
     a,b=a*w,b*w
     if norm(b-a)<10:

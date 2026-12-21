@@ -82,7 +82,7 @@ pub fn treppen(m: &Modell) -> Vec<String> {
     probleme.dedup();
     probleme
 }
-/// Für die Nachprüfung gehen nur die abgeleiteten Werte an Astra. Die
+/// Für die Nachprüfung gehen nur die abgeleiteten Werte an den KI-Agenten. Die
 /// Prüfbilder bleiben von den nummerierten Originalbelegen getrennt.
 pub fn kompakt(m: &Modell) -> Value {
     if m.waende.is_empty() {
@@ -184,6 +184,38 @@ pub fn kompakt(m: &Modell) -> Value {
     }
     kurz
 }
+fn rollenbezeichnungen(daten: &mut Value) -> bool {
+    let mut geaendert = false;
+    match daten {
+        Value::Array(werte) => {
+            for wert in werte {
+                geaendert |= rollenbezeichnungen(wert);
+            }
+        }
+        Value::Object(felder) => {
+            for (k, v) in felder {
+                if let Value::String(s) = v {
+                    if matches!(
+                        k.as_str(),
+                        "schritt" | "befund" | "antwort" | "auftrag" | "herkunft"
+                    ) || (k == "quelle" && s.as_str() == crate::ki::ALTE_MARKE)
+                    {
+                        let neu = crate::ki::anzeigen(s);
+                        if *s != neu {
+                            *s = neu;
+                            geaendert = true;
+                        }
+                    }
+                } else if v.is_array() || v.is_object() {
+                    geaendert |= rollenbezeichnungen(v);
+                }
+            }
+        }
+        _ => {}
+    }
+    geaendert
+}
+
 pub fn bericht(m: &Modell) -> Value {
     let mut wandnummer = 1u32;
     let mut bauteile = Vec::new();
@@ -308,7 +340,7 @@ pub fn bericht(m: &Modell) -> Value {
         "beschriftungen":m.raeume,"sonderhoehen":m.teilgeschosse,"staffeln":super::staffel::bericht(m),"dach":m.dachlagen(),
         "platten":m.flaechen.iter().map(|f|json!({"name":f.name,"ebene":f.ebene,"staffel":f.staffel,"z":f.z+m.dz(&f.staffel),"dicke":f.dicke,"quelle":f.quelle})).collect::<Vec<_>>(),
         "darstellung":m.ausbau,"darstellungOhneZiel":refs,
-        "ort":m.ort,"lage":m.lage,"einpassungen":m.einpassungen,"hinweise":m.hinweise,"belege":m.quellen,"astra":m.protokoll,
+        "ort":m.ort,"lage":m.lage,"einpassungen":m.einpassungen,"hinweise":m.hinweise,"belege":m.quellen,"agent":m.protokoll,
         "bildabgleich":super::kamerabild::bericht(m),
         "oeffnungszuordnungen":m.zuordnungen,
         "zurueckgestellteAlternativen":m.alternativen,
@@ -332,5 +364,14 @@ pub fn bericht(m: &Modell) -> Value {
     daten["fensterSeitBefundGeaendert"] = json!(m.offene_feldwechsel());
     daten["sichtluecken"] = Value::Array(m.sichtbericht());
     daten["ausladungen"] = json!(&m.ausladungen);
+    // Ein Bericht ist eine Lesefassung. Nur Beschriftungen in der Ausgabe
+    // vereinheitlichen. Identitäten und Belege des Aufmaßes bleiben unverändert.
+    let mut vereinheitlicht = false;
+    for feld in ["agent", "begehungen", "bildabgleich"] {
+        vereinheitlicht |= rollenbezeichnungen(&mut daten[feld]);
+    }
+    if vereinheitlicht {
+        daten["rollenhinweis"]=json!("Die Lesefassung verwendet für frühere Aufträge die heutige Rollenbezeichnung. Originaltexte und Aufrufkennungen bleiben im Aufmaß erhalten.");
+    }
     daten
 }

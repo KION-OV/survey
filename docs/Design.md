@@ -10,25 +10,33 @@ Diese Bilder stammen aus dem Windows-Build. Die Größen bezeichnen logische Fen
 
 ### Arbeitsplatz
 
-Fenster mit Projekt, Fachinhalt, Auswahl und Astra.
+Das gezeichnete Beispiel „Atelierhaus“ mit zwei Geschossen in 3D. Rechts kannst du den KI-Agenten einrichten oder den lokalen Messassistenten öffnen.
 
 ![Arbeitsplatz](Arbeitsplatz.png)
 
+### KI einrichten
+
+Beim ersten Start kannst du ChatGPT, einen lokalen Dienst, einen Modellserver oder die Arbeit ohne KI wählen. Hier hat SURVEY die ChatGPT-Anmeldung bereits erkannt.
+
+[Zur Einrichtung](KI.md)
+
+![KI einrichten](Einrichtung.png)
+
 ### 1280 × 720
 
-Der Arbeitsbereich mit kurzer Fensterhöhe. Die Fachinhalte sind scrollbar.
+Im Grundriss siehst du die Wände, Öffnungen und Außenmaße des Beispielhauses. Rechts oben kannst du die Eigenschaften oder den Agenten einblenden.
 
 ![1280 × 720](Kompakt.png)
 
 ### 720 × 620
 
-Die Bereiche öffnen über ein Menü. Auswahl und Astra liegen unter Details.
+Über „Bereiche“ erreichst du die Navigation. „Daten“ und „Agent“ öffnen die Seitenleiste auch bei geringer Fensterbreite.
 
 ![720 × 620](Schmal.png)
 
 ### Grat-Modus
 
-Darstellungsmodus ohne zweite KIONOV-Wortmarke, unter Windows gestartet.
+Der Grat-Modus zeigt die 3D-Ansicht mit den Werkzeugen und dem kurzen Modultitel.
 
 ![Grat-Modus](Grat.png)
 

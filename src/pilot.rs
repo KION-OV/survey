@@ -46,9 +46,6 @@ pub struct Report {
 type Answer = Result<Value, String>;
 type Task = Arc<Mutex<Option<Answer>>>;
 
-pub(crate) fn worker(job: Value) -> Answer {
-    controlled_worker(job, None)
-}
 pub(crate) fn python() -> PathBuf {
     std::env::var_os("SURVEY_PYTHON")
         .map(PathBuf::from)
@@ -62,10 +59,10 @@ pub(crate) fn python() -> PathBuf {
             }
         })
 }
-pub(crate) fn controlled_worker(
-    job: Value,
-    stop: Option<Arc<std::sync::atomic::AtomicBool>>,
-) -> Answer {
+pub(crate) fn worker(job: Value) -> Answer {
+    if job["action"] == "ai" {
+        return Err("KI-Anfragen erfordern eine gewählte Verbindung.".into());
+    }
     let python = python();
     let mut cmd = Command::new(python);
     #[cfg(windows)]
@@ -73,8 +70,7 @@ pub(crate) fn controlled_worker(
         use std::os::windows::process::CommandExt;
         cmd.creation_flags(0x08000000);
     }
-    let ai = job["action"] == "ai";
-    let job = if !ai && job.get("action").is_some() {
+    let job = if job.get("action").is_some() {
         json!([
             include_str!("pilot.py"),
             include_str!("spatial.py"),
@@ -84,9 +80,7 @@ pub(crate) fn controlled_worker(
     } else {
         job
     };
-    let code = if ai {
-        include_str!("astra.py")
-    } else if job.is_array() {
+    let code = if job.is_array() {
         r#"import sys,json
 base,spatial_code,SFM,job=json.loads(sys.stdin.buffer.readline())
 __name__="survey"
@@ -109,38 +103,8 @@ except Exception as error:
     let mut pipe = child.stdin.take().unwrap();
     writeln!(pipe, "{job}").map_err(|e| e.to_string())?;
 
-    let out = if ai {
-        let (tx, rx) = std::sync::mpsc::channel();
-        std::thread::spawn(move || {
-            let _ = tx.send(child.wait_with_output());
-        });
-        let since = std::time::Instant::now();
-        loop {
-            if stop
-                .as_ref()
-                .is_some_and(|s| s.load(std::sync::atomic::Ordering::Relaxed))
-            {
-                return Err("KI-Anfrage abgebrochen.".into());
-            }
-            if since.elapsed().as_secs() >= 165 {
-                return Err(
-                    "Zeitlimit für lokale KI erreicht. Auslastung prüfen und erneut versuchen."
-                        .into(),
-                );
-            }
-            match rx.recv_timeout(std::time::Duration::from_millis(100)) {
-                Ok(result) => break result,
-                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
-                    return Err("Lokaler KI-Prozess beendet.".into())
-                }
-                Err(_) => (),
-            }
-        }
-    } else {
-        drop(pipe);
-        child.wait_with_output()
-    }
-    .map_err(|e| e.to_string())?;
+    drop(pipe);
+    let out = child.wait_with_output().map_err(|e| e.to_string())?;
     let v: Value = serde_json::from_slice(&out.stdout)
         .map_err(|_| String::from_utf8_lossy(&out.stderr).to_string())?;
     if let Some(e) = v["error"].as_str() {
@@ -249,7 +213,7 @@ impl Pilot {
     fn payload(&self, p: &Plan) -> Answer {
         let geometry = self.geometry()?;
         if !self.accepted || !p.ebenen.contains(&self.level) {
-            return Err("Vorschlag mit Astra übernehmen und Geschoss prüfen.".into());
+            return Err("Vorschlag mit dem KI-Agenten übernehmen und Geschoss prüfen.".into());
         }
         if let Some(path) = &p.path {
             if Plan::oeffnen(path, &false.into())?.bezug != p.bezug {
@@ -460,7 +424,7 @@ impl Pilot {
                 }
             } else {
                 ui.spinner();
-                ui.label("Astra prüft die Aufnahmen lokal …");
+                ui.label("SURVEY prüft die Aufnahmen lokal …");
                 if ui.button("Ergebnis verwerfen").clicked() {
                     ui.data_mut(|d| d.remove::<Task>(key));
                 }
@@ -468,7 +432,7 @@ impl Pilot {
         } else if ui
             .add_enabled(
                 !paths.is_empty() && self.consent && !self.origin.trim().is_empty(),
-                Button::new("Mit Astra auswerten"),
+                Button::new("Lokal auswerten"),
             )
             .clicked()
         {

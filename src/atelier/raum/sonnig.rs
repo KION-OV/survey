@@ -1,4 +1,4 @@
-//! Tageslicht im Modellfenster, in Astras Kontrollbildern und beim Bildexport.
+//! Tageslicht im Modellfenster, in den Kontrollbildern des Agenten und beim Bildexport.
 //! Getrennte Tiefenpuffer für Kamera und Sonne. Alles bleibt auch ohne GPU bedienbar.
 use super::*;
 

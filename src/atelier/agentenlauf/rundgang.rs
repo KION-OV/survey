@@ -1,4 +1,4 @@
-//! Getrennte Sichtung über die angemeldete ChatGPT-Sitzung. Der Agent kann
+//! Getrennte Sichtung über das gewählte Modell. Der Agent kann
 //! Belege und Ortsbezüge vorschlagen, aber keine Bauteile erzeugen.
 use super::*;
 use crate::atelier::begehung::{Befund, Begehung, Quelle, Videoweg};
@@ -235,12 +235,11 @@ pub(super) fn sichten(
     if a.frage.trim().is_empty() {
         return Err("Auftrag für die Begehung eingeben.".into());
     }
-    melde(Phase::Text("Originale und ChatGPT-Anmeldung prüfen".into()));
-    konto()?;
+    melde(Phase::Text("Originale für die Begehung prüfen".into()));
     let t = Temp::neu()?;
     let mut m = basis.clone();
     if m.waende.is_empty() && m.quellen.is_empty() && m.herkunft == "Feldaufmaß" {
-        m.herkunft = "Astra · Begehung".to_owned();
+        m.herkunft = "KI-Agent · Begehung".to_owned();
     }
     if !a.adresse.trim().is_empty() && a.adresse.trim() != m.adresse {
         m.adresse = a.adresse.trim().to_owned();
@@ -255,8 +254,14 @@ pub(super) fn sichten(
             "Modell zu umfangreich für eine gemeinsame Begehung. Bereich einzeln prüfen.".into(),
         );
     }
-    let input = json!({"regel":include_str!("rundgang.txt"),"kontext":vorlage,"dateien":dateien,"video":a.video,"ton":a.ton,
-        "stufe":a.denkstufe,"codex":codex(),"survey":std::process::id()});
+    let mut input = json!({"regel":include_str!("rundgang.txt"),"kontext":vorlage,"dateien":dateien,"video":a.video,"ton":a.ton,
+        "stufe":a.stufe(),"survey":std::process::id()});
+    if a.ki.ist_chatgpt() {
+        input["codex"] = json!(codex());
+    } else {
+        input["ziel"] = a.ki.transport(true)?;
+        fs::write(t.0.join("modellserver.py"), client::TRANSPORT).map_err(|e| e.to_string())?;
+    }
     let script = t.0.join("medium.py");
     fs::write(&script, include_str!("medium.py")).map_err(|e| e.to_string())?;
     let art = if a.dateien.iter().any(|d| video(d)) {
@@ -265,8 +270,8 @@ pub(super) fn sichten(
         "Fotos und Pläne"
     };
     melde(Phase::Text(format!(
-        "GPT-6.3 Astra · {} · {art} · Begehung und Stiegenhäuser",
-        a.denkstufe.titel()
+        "{} · {art} · Begehung und Stiegenhäuser",
+        a.modelltext()
     )));
     let start = Instant::now();
     let mut cmd = befehl(&crate::pilot::python(), &t.0);
@@ -280,7 +285,7 @@ pub(super) fn sichten(
             if status != zuletzt && !status.is_empty() && status.len() < 350 {
                 melde(Phase::Text(format!(
                     "{} · {} · {}",
-                    a.denkstufe.titel(),
+                    a.modelltext(),
                     art,
                     status
                 )));
@@ -334,21 +339,21 @@ pub(super) fn sichten(
             bilder.extend_from_slice(&q.bilder);
         }
     }
-    let lauf = format!("{MODEL} · {}", d.lauf);
+    let lauf = a.ki.nachweis(&d.lauf);
     let mut aufrufe = Vec::new();
     let mut dauer = start.elapsed();
     if let Some(v) = d.vorbereitung {
         let zeit = Duration::from_millis(v.dauer_ms);
         aufrufe.push(Aufruf::neu(
-            &format!("{MODEL} · {}", v.lauf),
-            a.denkstufe,
+            &a.ki.nachweis(&v.lauf),
+            a.stufe(),
             "Original bereitstellen",
             zeit,
             &v.verbrauch,
         ));
         dauer = dauer.saturating_sub(zeit);
     }
-    aufrufe.push(Aufruf::neu(&lauf, a.denkstufe, art, dauer, &d.verbrauch));
+    aufrufe.push(Aufruf::neu(&lauf, a.stufe(), art, dauer, &d.verbrauch));
     let stand = kamerabild::stand(&m);
     let mut b = Begehung {
         lauf: lauf.clone(),

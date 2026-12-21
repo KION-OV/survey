@@ -1,6 +1,6 @@
 # KIONOV · Design und Menüführung für Apps
 
-**Verbindlich · Version 1.1 · 15. Dezember 2026** (Ergänzung 1.1 zu Grat in Abschnitt 7)
+**Verbindlich · Version 1.2 · 21. Dezember 2026** (Sprachregel für den KI-Agenten in Abschnitt 8)
 Gilt für KIONOV.core, KIONOV.plan, KIONOV.site, KIONOV.buildingphysics, weitere Fach-Apps, Verwaltung, Erweiterungen und künftige Anwendungen. Gilt im Browser, als lokale App und im Fenster von Grat. Für die Produktentwicklung im Projekt AI OS ist diese Entscheidung in AGENTS.md verankert.
 
 
@@ -80,6 +80,8 @@ Die Beispiele für plan und site sind Zielbilder. Der lokale Wechselversuch zeig
 
 `node KIONOV-Design/Pruefen.cjs` prüft mit vorhandenem Playwright die vier lokalen Referenzeinstiege. Weitere lokale HTML-Einstiege können als Argumente übergeben werden. Dieser Test prüft den gemeinsamen Desktop-Rahmen. Fachprüfung, Rechteprüfung und Tests auf weiteren Systemen bleiben eigene Arbeitsschritte.
 
+- [ ] Den KI-Agenten in allen angebotenen Sprachen prüfen. Einen alten Auftrag öffnen und einen neuen Bericht erstellen. Oberfläche, Hilfe, Anweisungen, Antwort und Bericht verwenden die Rolle oder die Tätigkeit aus Abschnitt 8. Wechsle das Modell, sofern die App eine Auswahl anbietet. Die Rolle bleibt gleich. Die Modellauswahl zeigt die richtige Kennung. Der ursprüngliche Auftrag bleibt unverändert.
+
 **Änderungspraxis.** Für neue und überarbeitete Ansichten gilt diese Fassung. Bestehende Abweichungen werden bei der jeweiligen Umstellung erfasst. Eine fachlich nötige Ausnahme mit Grund, Geltungsbereich und Prüffall dokumentieren. Eine neue allgemeine Regel hier versionieren und mit Referenz und Test aktualisieren. Ein einzelnes Mock-up ändert die gemeinsame Entscheidung nicht.
 
 ## 7 · Ergänzung 1.1 · KIONOV-Apps im Fenster von Grat
@@ -91,3 +93,12 @@ Beschlossen am 15. Dezember 2026 mit dem Grat-Zielbild „Eine Fläche statt Fen
 - **Rückgängig statt Rückfrage.** Umkehrbare Schritte des Agenten in offenen Dokumenten laufen in der Standardstufe „Mit Kontrolle“ ohne Rückfrage, sichtbar in der Agentenschicht und mit „Rückgängig“ als Sicherung. Rückfragen bleiben für Schritte, die sich nicht zurücknehmen lassen: Senden, Löschen, Bezahlen, Freigeben, Überschreiben außerhalb des Verlaufs. Abschnitt 3.5 gilt weiter.
 - **Tafel als Start.** Die Tafel ersetzt in Grat die Startseite. Eine App kann Inhalte als Karte mit Titel, Quelle und Zeitstand anbieten (Format `grat_sdk::tafel`). Quelle und Aktualität bleiben an jeder Karte sichtbar.
 - **Abnahme.** Zusätzlich zu Abschnitt 6 prüfen: kein doppelter Markenkopf im Grat-Fenster, sichtbarer Tastaturfokus ohne Rahmen, Rückgängig nach einem Agentenschritt.
+
+## 8 · Sprache für den KI-Agenten
+
+Seit dem 21. Dezember 2026 gilt für alle KIONOV-Anwendungen und alle Sprachen dieselbe Regel. **Der KI-Agent hat keinen Eigennamen.** Ein Modellwechsel ändert seine Rollenbezeichnung nicht.
+
+- **Oberfläche und Hilfe.** Verwende „KI-Agent“ oder kurz „Agent“. Wo die Handlung im Vordergrund steht, benenne sie direkt, etwa „Änderungen zeigen“ oder „Vorschlag prüfen“. Das gilt auch für zugängliche Beschriftungen, Standardtexte und Übersetzungen. Auf Englisch heißt die Rolle „AI agent“, auf Italienisch „Agente IA“.
+- **Anweisungen und Antworten.** Beschreibe dem Modell seine Aufgabe und den aktuellen Arbeitsbereich. Der Agent kann in der Ich-Form antworten, etwa „Ich habe drei betroffene Fenster gefunden.“ Er stellt sich ohne Eigennamen vor und unterschreibt nicht mit der Modellbezeichnung.
+- **Neue Dokumente und Berichte.** Benenne die Tätigkeit, etwa „Vorschlag zur Bewehrung“. Wenn die Herkunft wichtig ist, schreibe „Vom KI-Agenten vorgeschlagen“. Trenne Vorschlag, Berechnung und menschliche Freigabe.
+- **Modell und Bestand.** Ein Modellname gehört zur Modellauswahl, Konfiguration oder technischen Diagnose. Bewahre vollständige Modellkennungen, Schnittstellen und Speicherformate. Lass bestehende Aufträge, Originaldaten und historische Nachweise unverändert. Verwende für neu erzeugte Texte und Beschriftungen auch nach dem Laden älterer Daten die aktuelle Rollenbezeichnung.

@@ -200,7 +200,7 @@ pub struct Aufnahme {
     pub zeit: Option<String>,
 }
 /// Aufgelöste Bildfolge inklusive Einzelbildern eines Films. Die laufende
-/// Nummer ist dieselbe, die Astra im Auftrag gesehen hat.
+/// Nummer ist dieselbe, die der Agent im Auftrag gesehen hat.
 pub fn bildfolge(quellen: &[String]) -> Vec<Aufnahme> {
     let mut liste = Vec::new();
     for q in quellen {

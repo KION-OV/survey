@@ -175,7 +175,7 @@ pub(super) fn zeile(
         if *idx==bild && !lupen.is_empty() {
             ui.menu_button(format!("Bildlupe · {}",lupen.len()),|ui|{
                 ui.set_max_width(360.);
-                ui.label(txt("Ausschnitte von Astra zu diesem Original. Die Fragen sind keine bestätigten Befunde."));
+                ui.label(txt("Ausschnitte vom KI-Agenten zu diesem Original. Die Fragen sind keine bestätigten Befunde."));
                 ScrollArea::vertical().id_salt("ausschnitte").max_height(320.).show(ui,|ui|{
                     for &(lauf,nr,a,t) in &lupen{
                         let titel=format!("{lauf} · Lupe {nr}   {t}");

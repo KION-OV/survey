@@ -899,7 +899,7 @@ fn raster(
     }
     (bild, ids)
 }
-/// Kontrollansichten für die Rückkopplung an Astra. Die Geometrie kommt
+/// Kontrollansichten für die Rückkopplung an den KI-Agenten. Die Geometrie kommt
 /// direkt aus dem selben Modell wie die interaktive Auswahl.
 pub(super) fn kontrollbilder(
     m: &Modell,

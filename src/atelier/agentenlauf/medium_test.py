@@ -58,5 +58,36 @@ class TestTon(unittest.TestCase):
                 leser.nachsehen(q,0.,.42,0.,True)
         self.assertEqual((json.dumps(q),leser.tonbytes,leser.gesamt),vorher)
 
+class TestModellserver(unittest.TestCase):
+    def test_videoleser_nur_mit_gewählten_medien(self):
+        import runpy
+        from pathlib import Path
+        adapter = runpy.run_path(str(Path(__file__).resolve().parents[2] / "ki" / "modellserver.py"))
+        z = dict(modell="synthetisch", bilder=True, ton=True, werkzeuge=True, schema=False, limit=0)
+        leser = medium.Leser(None, {"ton": True})
+        leser.quellen = [dict(nr=1, weg="leser", von=0., bis=10., ton=[], bildzeiten=[], details=[])]
+        paket = [dict(type="audio", url=medium.data_url("audio/wav", base64.b64decode(daten(1.,2.)[1]["data"])))]
+        args = dict(medium=1, von=2., bis=3., fps=1., ton=False)
+        call = dict(type="function", id="a", function=dict(name="video_ausschnitt", arguments=json.dumps(args)))
+        def antwort(inhalt, aufrufe):
+            return dict(choices=[dict(message=dict(role="assistant", content=inhalt, tool_calls=aufrufe))])
+        ergebnis = dict(befund="Synthetisch", stellen=[], stiegen=[], offen=[])
+        # Kein Netz und kein echter Film. Es werden nur die Teile des Requests kontrolliert.
+        with patch.dict(adapter["chat"].__globals__, ziel=unittest.mock.Mock(
+                side_effect=[antwort("",[call]),antwort(json.dumps(ergebnis),[])])) as funktionen:
+            with patch.object(leser, "lokal", return_value=[medium.bilddaten("image/jpeg", b"test")]) as lokal:
+                r = adapter["begehung"](z, "Kontrolle", paket, leser, medium.ERGEBNIS, medium.LESER)
+                self.assertEqual(r["ergebnis"],ergebnis)
+                self.assertEqual(lokal.call_count,1)
+                messages = funktionen["ziel"].call_args.args[2]["messages"]
+                self.assertEqual(messages[1]["content"][0]["input_audio"]["format"],"wav")
+                self.assertEqual(messages[-1]["content"][0]["type"],"image_url")
+        with self.assertRaises(adapter["Verbindungsfehler"]):
+            adapter["teile"](dict(z,ton=False), paket)
+        with self.assertRaises(medium.Fehler):
+            leser.ausschnitt(dict(args,bis=11.))
+        with self.assertRaises(adapter["Verbindungsfehler"]):
+            adapter["teile"](z, [dict(type="image",url="https://invalid.example/bild.jpg")])
+
 if __name__ == "__main__":
     unittest.main()

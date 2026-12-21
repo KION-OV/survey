@@ -1,4 +1,4 @@
-"""Astra in SURVEY. ChatGPT-Anmeldung über den offiziellen lokalen Codex App Server.
+"""Begehung über den gewählten Modellserver oder ChatGPT mit dem lokalen Codex App Server.
 Der Modellaufruf hat keine Shell. Nur der Leser erhält die vorab geprüften Dateipfade.
 """
 import base64
@@ -222,7 +222,7 @@ class Server:
         if not self.direkt:kwargs["environments"]=[]
         r=self.request('thread/start',dict(model=MODELL,modelProvider="openai",allowProviderModelFallback=False,
             approvalPolicy="never",sandbox="read-only",ephemeral=True,selectedCapabilityRoots=[],**kwargs))
-        pruefen(r.get("model")==MODELL and r.get("modelProvider")=="openai","GPT-6.3 Astra über OpenAI nicht verfügbar.")
+        pruefen(r.get("model")==MODELL and r.get("modelProvider")=="openai","GPT-6.3 über OpenAI nicht verfügbar.")
         return r["thread"]["id"]
 
     def verbinden(self):
@@ -238,7 +238,7 @@ class Server:
         self.datei=datei
         self.meta=None
         self.auswertung=self.thread(cwd=str(Path.cwd()),baseInstructions=
-            "Du bist Astra in KIONOV.survey. Verwende nur OpenAI Video Understanding für die ausgewählte Aufnahme.")
+            "Du bist der KI-Agent in KIONOV.survey. Verwende nur OpenAI Video Understanding für die ausgewählte Aufnahme.")
         bitte=("Rufe für SURVEY genau einmal video_understanding.get_metadata mit dem unten angegebenen "
             "vollständigen Pfad auf. Keine Bild- oder Tonauswertung in diesem technischen Schritt, "
             "keine weiteren Werkzeuge, keine weiteren Dateien, kein video_view. "
@@ -283,17 +283,17 @@ class Server:
     def fragen(self,job,inhalt,leser):
         self.leser=leser if job["video"] in ("leser","original") else None
         self.auswertung=self.thread(isolatedDynamicTools=True,
-            baseInstructions="Du bist Astra in KIONOV.survey. Prüfe nur die angehängten Aufnahmen und Modellbezüge.",
+            baseInstructions="Du bist der KI-Agent in KIONOV.survey. Prüfe nur die angehängten Aufnahmen und Modellbezüge.",
             developerInstructions=job["regel"],dynamicTools=[LESER] if self.leser else [])
         self.request("turn/start",dict(threadId=self.auswertung,model=MODELL,effort=job["stufe"],
             input=inhalt,outputSchema=ERGEBNIS),300)
-        status(leser.quellen,"An Astra übermittelt")
+        status(leser.quellen,"An das Modell übermittelt")
         ende=self.start+3480
         while self.ende is None:
             pruefen(time.monotonic()<ende,"Zeitlimit der Sichtung erreicht.")
             self.next(ende)
         if self.ende.get('status')!='completed':
-            raise Fehler("Astra · "+sicher((self.ende.get('error') or {}).get('message','Prüfung abgebrochen.')))
+            raise Fehler("KI-Agent · "+sicher((self.ende.get('error') or {}).get('message','Prüfung abgebrochen.')))
         try:
             r=json.loads(self.text)
         except ValueError:
@@ -771,6 +771,21 @@ def video_direkt(job,leser):
         dienst.schliessen()
 
 def bewertung(job,leser,inhalt):
+    if "ziel" in job:
+        import runpy
+        adapter=runpy.run_path(str(Path(__file__).with_name("modellserver.py")))
+        werkzeug=LESER if job["video"]=="leser" else None
+        status(leser.quellen,"Modellserver · Begehung prüfen")
+        try:
+            result=adapter["begehung"](job["ziel"],job["regel"],inhalt,leser,ERGEBNIS,werkzeug)
+        except adapter["Verbindungsfehler"] as e:
+            raise Fehler(str(e)) from None
+        except Fehler:
+            raise
+        except Exception:
+            raise Fehler("Die Antwort des Modellservers ist für die Begehung unvollständig.") from None
+        leser.pruefen()
+        return result
     s=Server(job["codex"])
     try:
         s.verbinden()
@@ -781,7 +796,11 @@ def bewertung(job,leser,inhalt):
     return result
 
 def ausfuehren(job):
-    pruefen(job["stufe"] in WAHL and job["video"] in ("original","leser","bildfolge"),"Auftrag oder Denkstufe prüfen.")
+    pruefen(("ziel" in job) != ("codex" in job), "Eindeutige Verbindung auswählen.")
+    if "ziel" in job:
+        pruefen(job["video"] in ("leser","bildfolge"),"Für diesen Server eine Bildfolge oder den Videoleser wählen.")
+    else:
+        pruefen(job["stufe"] in WAHL and job["video"] in ("original","leser","bildfolge"),"Auftrag oder Denkstufe prüfen.")
     for k in ("OPENAI_API_KEY","OPENAI_BASE_URL","CODEX_API_KEY","CODEX_THREAD_ID","CODEX_INTERNAL_ORIGINATOR_OVERRIDE"):
         os.environ.pop(k,None)
     auftragsprozess(job["survey"])

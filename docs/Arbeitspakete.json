@@ -42,7 +42,7 @@
   {
     "code": "SURVEY-05",
     "product": "KIONOV.survey",
-    "title": "Astra modelliert",
+    "title": "Der KI-Agent modelliert",
     "detail": "Geschoss, Wandflächen und Öffnungen mit Quellen anlegen. Sichtbar fehlende Information als Aufgabe anlegen.",
     "accept": "Im festgelegten Demonstrationsdatensatz entstehen 18 Kandidaten mit zwei offenen Maßen. W-07 besitzt keine erfundene Dicke. Eine freie Stelle hinter einem Schrank wird nicht zur Tür.",
     "source": "PLAN · surveyArea",

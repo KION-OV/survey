@@ -1,4 +1,4 @@
-"""Astra-Werkzeug für öffentliche Ortsdaten. Eingabe: eine Adresse, keine Projektdateien."""
+"""Werkzeug für öffentliche Ortsdaten. Eingabe: eine Adresse, keine Projektdateien."""
 import os
 for v in ('OMP_NUM_THREADS','OPENBLAS_NUM_THREADS','MKL_NUM_THREADS'):
     os.environ[v]='1'

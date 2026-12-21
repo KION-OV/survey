@@ -273,5 +273,5 @@ pub(crate) fn speichern(
     {
         return Err("Neue Vergleichsdatei mit Endung .json wählen.".into());
     }
-    super::astra::schreiben(p, &bericht(a, b, ebenen, radius)?)
+    super::agentenlauf::schreiben(p, &bericht(a, b, ebenen, radius)?)
 }

@@ -24,23 +24,9 @@ type Resultat<T> = Result<T, String>;
 type Task = Arc<Mutex<Option<Resultat<Value>>>>;
 type Stop = Arc<std::sync::atomic::AtomicBool>;
 fn cancel(ui: &mut Ui, root: Id) -> bool {
-    let key = root.with("stop");
-    let flag = ui.data_mut(|d| d.get_temp::<Stop>(key));
-    let ai = flag.is_some();
-    if ui
-        .button(if ai {
-            "KI-Anfrage abbrechen"
-        } else {
-            "Ergebnis verwerfen"
-        })
-        .clicked()
-    {
-        if let Some(flag) = flag {
-            flag.store(true, std::sync::atomic::Ordering::Relaxed);
-        }
+    if ui.button("Ergebnis verwerfen").clicked() {
         ui.data_mut(|d| {
             d.remove::<Task>(root);
-            d.remove::<Stop>(key);
             d.insert_temp(
                 root.with("message"),
                 String::from("Abgebrochen. Keine Änderung übernommen."),
@@ -1521,13 +1507,6 @@ fn start(ui: &Ui, key: Id, job: Value) {
     let t: Task = Default::default();
     ui.data_mut(|d| d.insert_temp(key, t.clone()));
     let ctx = ui.ctx().clone();
-    let stop = if job["action"] == "ai" {
-        let flag: Stop = Default::default();
-        ui.data_mut(|d| d.insert_temp(key.with("stop"), flag.clone()));
-        Some(flag)
-    } else {
-        None
-    };
     std::thread::spawn(move || {
         let action = job["action"].clone();
         let context = job.as_object().and_then(|_| job.get("context")).cloned();
@@ -1535,7 +1514,7 @@ fn start(ui: &Ui, key: Id, job: Value) {
         if let Some(m) = job.as_object_mut() {
             m.remove("context");
         }
-        let res = crate::pilot::controlled_worker(job, stop)
+        let res = crate::pilot::worker(job)
             .map(|data| json!({"action":action,"value":data,"context":context}));
         *t.lock().unwrap() = Some(res);
         ctx.request_repaint();
@@ -1594,7 +1573,6 @@ impl Survey {
             if let Some(res) = result {
                 ui.data_mut(|d| {
                     d.remove::<Task>(root);
-                    d.remove::<Stop>(root.with("stop"));
                 });
                 report(res.and_then(|mut v| {
                     if let Some(image) = v["value"]
@@ -1610,7 +1588,7 @@ impl Survey {
                 }));
             } else {
                 ui.spinner();
-                ui.label("Astra verarbeitet die Auswahl lokal …");
+                ui.label("SURVEY verarbeitet die Auswahl lokal …");
                 cancel(ui, root);
                 return;
             }

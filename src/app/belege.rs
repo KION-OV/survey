@@ -5,7 +5,7 @@ use super::*;
 mod kamera;
 mod lupe;
 use crate::atelier::{
-    astra,
+    agentenlauf,
     bildbezug::{bildfolge, Aufnahme, Bildbezug, Entzerrung, Fassade, Passpunkt},
     zeichnung::{Blatt, Sicht, Unterlage},
     Modell, Punkt,
@@ -244,9 +244,9 @@ impl Vergleich {
             .into_iter()
             .find(|p| {
                 p.file_name().is_some_and(|s| s == q.name.as_str())
-                    && astra::video(p)
+                    && agentenlauf::video(p)
                     && std::fs::symlink_metadata(p).is_ok_and(|s| s.is_file())
-                    && astra::hash(p, &AtomicBool::new(false)).is_ok_and(|h| h == q.sha)
+                    && agentenlauf::hash(p, &AtomicBool::new(false)).is_ok_and(|h| h == q.sha)
             })
             .ok_or_else(|| {
                 format!(
@@ -318,7 +318,7 @@ impl Vergleich {
                 }
             }
             let p=wege.into_iter().find(|p|std::fs::symlink_metadata(p).is_ok_and(|s|s.is_file())
-                    &&astra::hash(p,&stop).is_ok_and(|h|h==b.sha))
+                    &&agentenlauf::hash(p,&stop).is_ok_and(|h|h==b.sha))
                 .ok_or_else(||format!("{} · Original nicht gefunden oder verändert. Über „Original“ den Ordner neu wählen.",b.name))?;
             pfade.push(p);
         }
@@ -338,7 +338,7 @@ impl Vergleich {
         if std::fs::metadata(&p).map_err(|e| e.to_string())?.len() > 40_000_000 {
             return Err("Bild ist größer als 40 MB.".into());
         }
-        let hash = astra::hash(&p, &AtomicBool::new(false))?;
+        let hash = agentenlauf::hash(&p, &AtomicBool::new(false))?;
         let name = p
             .file_name()
             .and_then(|v| v.to_str())
@@ -404,7 +404,7 @@ impl Vergleich {
                         return;
                     }
                     if p.is_file() {
-                        ergebnis = astra::belegbild(&p, &b, &stop);
+                        ergebnis = agentenlauf::belegbild(&p, &b, &stop);
                         if ergebnis.is_ok() {
                             break;
                         }

@@ -7,7 +7,7 @@ use serde_json::Value;
 #[serde(deny_unknown_fields)]
 pub struct Lauf {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub aufrufe: Vec<astra::Aufruf>,
+    pub aufrufe: Vec<agentenlauf::Aufruf>,
     pub id: String,
     pub auftrag: String,
     pub antwort: String,

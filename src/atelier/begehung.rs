@@ -17,7 +17,7 @@ impl Videoweg {
         match self {
             Self::Bildfolge => "Bildfolge",
             Self::Leser => "Lokaler Videoleser",
-            Self::Original => "Video direkt an Astra",
+            Self::Original => "Originalvideo an ChatGPT",
         }
     }
 }
@@ -318,7 +318,7 @@ impl Befund {
         }
         if !verworfen.is_empty() {
             self.offen.push(format!(
-                "Quelle oder Zeitabschnitt nicht belegt. Aus Astras Antwort ausgeschlossen · {}",
+                "Quelle oder Zeitabschnitt nicht belegt. Aus der Antwort des Agenten ausgeschlossen · {}",
                 verworfen.join(", ")
             ));
         }

@@ -37,7 +37,7 @@ impl Anzeige {
             ui.toggle_value(&mut self.punkte,"Bildmarken");
             ui.menu_button(q.titel(),|ui|{
                 ui.set_max_width(320.);
-                ui.label(&q.befund);
+                ui.label(crate::ki::anzeigen(&q.befund));
                 if let Some(p)=&q.projektion{
                     if let Some([x,y,z])=p.standort{
                         ui.label(format!("Standort X {x:.2} · Y {y:.2} · Z {z:.2} {}",m.einheit));
@@ -316,7 +316,11 @@ pub(in crate::app) fn auswahl(ui: &mut Ui, m: &Modell) -> Option<usize> {
                 }
             }
             for b in s.bilder.iter().filter(|b| b.projektion.is_some()) {
-                if ui.button(b.titel()).on_hover_text(&b.befund).clicked() {
+                if ui
+                    .button(b.titel())
+                    .on_hover_text(crate::ki::anzeigen(&b.befund))
+                    .clicked()
+                {
                     neu = Some(b.bild);
                 }
             }
@@ -337,7 +341,7 @@ pub(in crate::app) fn auswahl(ui: &mut Ui, m: &Modell) -> Option<usize> {
                         if ui.link(b.titel()).clicked() {
                             neu = Some(b.bild);
                         }
-                        ui.label(txt(&b.befund));
+                        ui.label(txt(crate::ki::anzeigen(&b.befund)));
                     }
                 });
             }

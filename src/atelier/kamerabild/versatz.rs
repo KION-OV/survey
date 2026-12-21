@@ -68,7 +68,7 @@ impl Bild {
             .max(2.5 * p.kontrolle_px.unwrap_or_default());
         let mut gruppen = BTreeMap::<&str, Vec<_>>::new();
         for q in &self.marken {
-            if q.quelle == "Astra" {
+            if q.vom_agenten() {
                 gruppen.entry(&q.id).or_default().push(q);
             }
         }
@@ -204,7 +204,7 @@ mod tests {
                         rolle: rolle.into(),
                         genutzt: false,
                         rest_px: Some(30.),
-                        quelle: "Astra".into(),
+                        quelle: "KI-Agent".into(),
                     });
                 }
             }

@@ -448,7 +448,7 @@ impl Ansicht {
     ) {
         let Some(s) = b.ergebnis.stiegen.get(self.index) else {
             ui.label(bold("Lage noch offen", 18.));
-            ui.label(txt("Astra konnte kein Stiegenhaus verorten."));
+            ui.label(txt("Der KI-Agent konnte kein Stiegenhaus verorten."));
             return;
         };
         let (alt, ids) = b.bezug(self.index);
@@ -529,7 +529,7 @@ impl Ansicht {
         ui.label(bold("Gezielt nachsehen", 14.));
         ui.label(&s.nachaufnahme);
         ui.horizontal_wrapped(|ui|{
-            if ui.button("Astra dazu fragen").clicked(){
+            if ui.button("Dazu nachfragen").clicked(){
                 *op=Some(Aktion::Frage(format!("Prüfe deine Zuordnung „{}“ anhand der Begehung, der Belege und meiner Korrekturen. ",s.name)));
             }
             if edit&&ui.button("Zuordnung bearbeiten").clicked(){
@@ -631,7 +631,7 @@ impl Ansicht {
                         .join(", ")
                 };
                 ui.label(txt(format!(
-                    "Astra · {}",
+                    "KI-Agent · {}",
                     beschriftung(&s.anker, &s.treppen)
                 )));
                 for z in b.zuordnung.iter().filter(|z| z.nr == self.index + 1) {
@@ -686,7 +686,7 @@ impl Ansicht {
         }
         ui.horizontal_wrapped(|ui| {
             ui.label(bold(b.titel(), 14.).color(TEAL))
-                .on_hover_text(&b.lauf);
+                .on_hover_text(crate::ki::anzeigen(&b.lauf));
             if let Some(q) = b.quellen.first() {
                 ui.label(
                     txt(if b.quellen.len() == 1 {
@@ -777,8 +777,8 @@ impl Ansicht {
                 );
             }
             ui.add_space(6.);
-            ui.label(bold("Astras Befund", 15.));
-            ui.label(&b.ergebnis.befund);
+            ui.label(bold("Befund des Agenten", 15.));
+            ui.label(crate::ki::anzeigen(&b.ergebnis.befund));
             for s in &b.ergebnis.offen {
                 ui.label(txt(s).color(WARNUNG));
             }

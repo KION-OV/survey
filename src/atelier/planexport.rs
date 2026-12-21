@@ -345,7 +345,7 @@ pub fn speichern(p: &Path, m: &Modell) -> Result<String, String> {
         return Err("Neue PLAN-Zeichnung mit Endung .json wählen.".into());
     }
     let doc = zeichnung(m)?;
-    astra::schreiben(p, &doc)?;
+    agentenlauf::schreiben(p, &doc)?;
     Ok(format!("PLAN-Studie mit {} Wänden. Ungeprüft. Raumtexte und Quellen im SURVEY-Entwurf aufbewahren.",m.waende.len()))
 }
 

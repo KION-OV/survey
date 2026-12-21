@@ -1,6 +1,10 @@
 //! Ephemeral conversation. Model suggestions are resolved locally against the current draft.
 use super::*;
-use crate::fach::Fach;
+use crate::{
+    atelier::agentenlauf::{client, Denkstufe},
+    fach::Fach,
+    ki::Verbindung,
+};
 pub(crate) enum Action {
     Apply(Box<Survey>),
     Import,
@@ -374,7 +378,25 @@ fn prepare(
 }
 
 impl Dialog {
-    fn send(&mut self, ui: &Ui, p: &Plan, f: &Fach, selection: Option<&str>, last: Option<&str>) {
+    pub(crate) fn beschaeftigt(&self) -> bool {
+        self.pending.is_some()
+    }
+    pub(crate) fn verbindungswechsel(&mut self) {
+        self.turns.clear();
+        self.prior = None;
+        self.scope.clear();
+        self.message.clear();
+    }
+    fn send(
+        &mut self,
+        ki: &Verbindung,
+        stufe: Denkstufe,
+        ui: &Ui,
+        p: &Plan,
+        f: &Fach,
+        selection: Option<&str>,
+        last: Option<&str>,
+    ) {
         let s = &f.survey;
         let mut prompt = std::mem::take(&mut self.input).trim().to_owned();
         let mut area = Vec::new();
@@ -444,8 +466,9 @@ impl Dialog {
             stop: stop.clone(),
         });
         let ctx = ui.ctx().clone();
+        let ki = ki.clone();
         std::thread::spawn(move || {
-            let result = crate::pilot::controlled_worker(job, Some(stop));
+            let result = client::dialog(&ki, stufe, job, &stop);
             *output.lock().unwrap() = Some(result);
             ctx.request_repaint();
         });
@@ -464,6 +487,8 @@ impl Dialog {
         f: &Fach,
         selection: Option<&str>,
         last: Option<&str>,
+        ki: &Verbindung,
+        stufe: Denkstufe,
     ) -> Option<Action> {
         let root = Id::new(("spatial", &p.bezug.digest, &f.pilot.paths, f.aktiv));
         let busy = ui.data_mut(|d| d.get_temp::<Task>(root)).is_some();
@@ -488,7 +513,7 @@ impl Dialog {
             self.pending = None;
             match result {
                 Err(err) => self.answer(
-                    format!("Lokale KI · {err} Manuelle Bearbeitung ist weiterhin möglich."),
+                    format!("KI-Agent · {err} Manuelle Bearbeitung ist weiterhin möglich."),
                     "unavailable".into(),
                     false,
                 ),
@@ -510,11 +535,17 @@ impl Dialog {
             }
         }
         ui.separator();
-        ui.strong("Gespräch mit Astra · lokale KI");
-        ui.label("Die lokale KI erhält deine Frage und anonymisierte Zustände. Keine vertraulichen Angaben eingeben.");
+        ui.strong(format!("Gespräch · {}", ki.name()))
+            .on_hover_text(ki.empfaenger());
+        if ki.aktiv() {
+            ui.label("Mit „Fragen“ sendest du deine Eingabe, den Gesprächsbezug und Angaben zur Auswahl an das gewählte Modell.");
+        } else if self.preview.is_none() {
+            ui.label("Lokale Prüfungen bleiben verfügbar.");
+            return None;
+        }
         if !self.turns.is_empty() {
             ScrollArea::vertical()
-                .id_salt("astra-chat")
+                .id_salt("agent-chat")
                 .max_height(240.)
                 .stick_to_bottom(true)
                 .show(ui, |ui| {
@@ -531,7 +562,7 @@ impl Dialog {
         }
         if self.pending.is_some() {
             ui.spinner();
-            ui.label("Lokales Modell antwortet …");
+            ui.label("Das Modell antwortet …");
             if ui.button("KI-Anfrage abbrechen").clicked() {
                 self.pending = None;
                 self.answer(
@@ -551,15 +582,16 @@ impl Dialog {
         let send = resp.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
         if (ui
             .add_enabled(
-                !busy && !self.input.trim().is_empty(),
+                ki.aktiv() && !busy && !self.input.trim().is_empty(),
                 Button::new("Fragen"),
             )
             .clicked()
             || send)
             && !busy
+            && ki.aktiv()
             && !self.input.trim().is_empty()
         {
-            self.send(ui, p, f, selection, last);
+            self.send(ki, stufe, ui, p, f, selection, last);
             return None;
         }
         if let Some(v) = &self.preview {
@@ -683,8 +715,12 @@ mod tests {
         let p = Plan::beispiel();
         let mut proposal = json!({"tool":"resurvey","args":{"target":"window","ordinal":2}});
         if std::env::var_os("SURVEY_TEST_GRAT").is_some() {
-            proposal=worker(json!({"action":"ai","prompt":"An der Hofseite fehlt mir das zweite Fenster. Zeig mir, von wo ich noch ein Bild machen soll.","history":[],
- "state":{"selection":{"type":"Wand","locked":false,"depthMissing":true,"gaps":0,"windows":2,"doors":0},"sources":true,"aligned":true,"walls":1,"previous":null}})).unwrap();
+            let ki = Verbindung {
+                anbieter: crate::ki::Anbieter::Lokal,
+                ziel: Some(crate::ki::Ziel::lokal()),
+            };
+            proposal=client::dialog(&ki,Denkstufe::High,json!({"action":"ai","prompt":"An der Hofseite fehlt mir das zweite Fenster. Zeig mir, von wo ich noch ein Bild machen soll.","history":[],
+ "state":{"selection":{"type":"Wand","locked":false,"depthMissing":true,"gaps":0,"windows":2,"doors":0},"sources":true,"aligned":true,"walls":1,"previous":null}}),&std::sync::atomic::AtomicBool::new(false)).unwrap();
             println!("Synthetische Modellantwort {proposal}");
             assert_eq!(proposal["tool"], "resurvey");
             assert_eq!(proposal["args"]["ordinal"], 2);

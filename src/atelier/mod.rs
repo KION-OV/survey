@@ -4,9 +4,9 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
 pub(crate) mod abgleich;
+pub mod agentenlauf;
 pub(crate) mod alternative;
 pub(crate) mod anbau;
-pub mod astra;
 pub mod ausbau;
 pub(crate) mod balkon;
 pub mod begehung;
@@ -588,7 +588,7 @@ impl Modell {
                 .count();
         }
         serde_json::json!({"projekt":self.name,"adresse":self.adresse,"ort":self.ort.as_ref().and_then(|o|o["treffer"].as_object()),"einheit":self.einheit,"lauf":self.lauf,"geschosse":self.ebenen.len(),"waende":self.waende.len(),
-            "astra":self.protokoll.len(),"details":self.ausbau.as_ref().map_or(0,|a|a.details.len()),
+            "agent":self.protokoll.len(),"details":self.ausbau.as_ref().map_or(0,|a|a.details.len()),
             "oeffnungen":self.waende.iter().map(|w|w.oeffnungen.len()).sum::<usize>(),
             "fensterbefunde":self.fensterbuch.len(),
             "waendeZurNachaufnahme":self.sichtauftraege(),

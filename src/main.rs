@@ -7,6 +7,7 @@ mod auswertung;
 mod design;
 mod entwurf;
 mod fach;
+mod ki;
 mod kplan;
 mod pilot;
 mod plan;
@@ -19,6 +20,7 @@ use std::{path::PathBuf, sync::atomic::AtomicBool};
 fn main() -> Result<(), String> {
     let mut args = std::env::args_os().skip(1);
     let mut pfad = None;
+    let mut einrichten = false;
     let mut sicht = atelier::zeichnung::Sicht::Grundriss;
     let mut teil = None;
     let mut azimut = None;
@@ -60,9 +62,13 @@ fn main() -> Result<(), String> {
     let mut bild = None;
     let mut size = [1440., 900.];
     while let Some(a) = args.next() {
-        match a.to_str() {
+        // Alte Startskripte bleiben lesbar.
+        match a
+            .to_str()
+            .map(|op| if op == "--astra" { "--agent" } else { op })
+        {
             Some(
-                op @ ("--astra"
+                op @ ("--agent"
                 | "--aufnahme"
                 | "--entwurf"
                 | "--plan-entwurf"
@@ -79,14 +85,15 @@ fn main() -> Result<(), String> {
                 let src = PathBuf::from(args.next().ok_or("Eingabedatei fehlt.")?);
                 let out = PathBuf::from(args.next().ok_or("Ausgabedatei fehlt.")?);
                 let basis = args.next().map(PathBuf::from);
-                if (op != "--astra" && basis.is_some()) || args.next().is_some() {
+                if (op != "--agent" && basis.is_some()) || args.next().is_some() {
                     return Err("Unerwartete weitere Eingabe.".into());
                 }
                 if matches!(op, "--bild" | "--perspektivbild" | "--glb") {
                     return atelier::raum::ausgabe::dateilauf(op, &src, &out);
                 }
-                return atelier::astra::dateilauf(op, &src, &out, basis.as_deref());
+                return atelier::agentenlauf::dateilauf(op, &src, &out, basis.as_deref());
             }
+            Some("--ki-einrichten") => einrichten = true,
             Some("--3d") => sicht = atelier::zeichnung::Sicht::Raum,
             Some("--pruefstrahl") => strahl = true,
             Some("--auswahl-detail") => nah = true,
@@ -241,7 +248,7 @@ fn main() -> Result<(), String> {
                 size = [w as f32, h as f32]
             }
             Some("--help" | "-h") => {
-                println!("{} [Projekt.kplan | Aufmaß.survey.json] [--objekt Kennung [--auswahl-detail | --pruefstrahl]] [--3d | --fensterbefunde | --perspektive | --schnitt | --hoehen [--teil Name] [--azimut Grad]] [--ebene 0] [--blatt] [--check] [--grat] [--size 1440x900] [--capture Ausgabe.png]\n[--lage] [--dachvergleich] [--osm] [--gelaende | --oberflaeche] [--original N] [--unterlage] [--begehung [--3d]] [--gegen Zweites.survey.json [--kameradetail N]] [--oeffnungsbericht Vergleich.json --paare 0/0,1/1 --radius 1.0]\n[--schatten --zeit JJJJ-MM-TTTHH:MM] [--freistellen | --eigenverschattung | --umfeld-einpassen] [--aufnahmezustand | --sonnenschutz-offen] [--ohne-wandannahmen | --mit-wandannahmen] [--ohne-fernhorizont] [--weitere-oberflaechen] [--schattenbericht Datei.json [--tagesgang]] [--schattenmodell Umfeld.glb|Sonne.png]\n--astra Auftrag.json Vorschlag.json [Aufmaß.survey.json]\n--ort Auftrag.json Kartendaten.json\n--aufnahme Auftrag.json Registrierung.json\n--entwurf Vorschlag.json Aufmaß.survey.json\n--plan-entwurf Aufmaß.survey.json Zeichnung.json\n--plan-raum | --plan-ansicht | --plan-umgebung | --plan-ansicht-umgebung Aufmaß.survey.json Modell.json\n--bild Aufmaß.survey.json Bild.png\n--perspektivbild Aufmaß.survey.json Perspektive.png\n--glb Aufmaß.survey.json Modell.glb\n--bericht Aufmaß.survey.json Prüfung.json",profil::NAME);
+                println!("{} [Projekt.kplan | Aufmaß.survey.json] [--objekt Kennung [--auswahl-detail | --pruefstrahl]] [--3d | --fensterbefunde | --perspektive | --schnitt | --hoehen [--teil Name] [--azimut Grad]] [--ebene 0] [--blatt] [--check] [--ki-einrichten] [--grat] [--size 1440x900] [--capture Ausgabe.png]\n[--lage] [--dachvergleich] [--osm] [--gelaende | --oberflaeche] [--original N] [--unterlage] [--begehung [--3d]] [--gegen Zweites.survey.json [--kameradetail N]] [--oeffnungsbericht Vergleich.json --paare 0/0,1/1 --radius 1.0]\n[--schatten --zeit JJJJ-MM-TTTHH:MM] [--freistellen | --eigenverschattung | --umfeld-einpassen] [--aufnahmezustand | --sonnenschutz-offen] [--ohne-wandannahmen | --mit-wandannahmen] [--ohne-fernhorizont] [--weitere-oberflaechen] [--schattenbericht Datei.json [--tagesgang]] [--schattenmodell Umfeld.glb|Sonne.png]\n--agent Auftrag.json Vorschlag.json [Aufmaß.survey.json]\n--ort Auftrag.json Kartendaten.json\n--aufnahme Auftrag.json Registrierung.json\n--entwurf Vorschlag.json Aufmaß.survey.json\n--plan-entwurf Aufmaß.survey.json Zeichnung.json\n--plan-raum | --plan-ansicht | --plan-umgebung | --plan-ansicht-umgebung Aufmaß.survey.json Modell.json\n--bild Aufmaß.survey.json Bild.png\n--perspektivbild Aufmaß.survey.json Perspektive.png\n--glb Aufmaß.survey.json Modell.glb\n--bericht Aufmaß.survey.json Prüfung.json",profil::NAME);
                 return Ok(());
             }
             _ if pfad.is_none()
@@ -569,6 +576,7 @@ fn main() -> Result<(), String> {
                     app.pruefblick_zeigen(strahl)
                 }
             }
+            if einrichten {app.ki_einrichten();}
             Ok(Box::new(app))
         }),
     )

@@ -1,10 +1,10 @@
-# KIONOV.plan und Astra in KIONOV.survey
+# KIONOV.plan und der KI-Agent in KIONOV.survey
 
 ## Im aktuellen Programm
 
 Der lokale Leser öffnet einen gespeicherten Stand im SQLite-Format 2. Die Verbindung ist schreibgeschützt. Header, Schema, Revision und SHA-256-Prüfwerte der Daten werden geprüft. Die Objektverweise müssen mit den Ebenen und den zugehörigen Wänden übereinstimmen. Ein fremdes Format, eine unvollständige Zuordnung oder beschädigte Prüfdaten führen zu einer Fehlermeldung. Der bisher geöffnete Stand bleibt verfügbar.
 
-Je Ebene zeigt die Fachansicht „Bezugspunkte für die Aufnahme“. Grundlage sind die übernommenen Zeichenobjekte. Wände und Öffnungen für den Abgleich vor Ort. Die Anzeige macht keine Annahmen zu unbekannten fachlichen Eigenschaften.
+Je Ebene zeigt die Fachansicht „Bezugspunkte für die Aufnahme“. Als Grundlage für den Abgleich vor Ort dienen die aus PLAN übernommenen Wände und Öffnungen. Die Anzeige macht keine Annahmen zu unbekannten fachlichen Eigenschaften.
 
 Der Arbeitsentwurf im Format `kionov.fach/1` enthält Modul, Projekt, Revision, Prüfwert und Bearbeitungszustand. Ein anderer Quellstand wird beim Laden abgewiesen. Speichern verwendet einen neuen Namen und prüft das Ergebnis durch Wiederlesen. Die Quelle bleibt unverändert. Zwischenstände sind lokal. Eine Serververbindung ist nicht erforderlich.
 
@@ -33,7 +33,9 @@ Fixierte Geometrie schützen. Ein veränderter Ursprung verlangt eine neue Einpa
 
 Bearbeitbare Bauteile und Beziehungen mit Messherkunft, offenen Maßen, Korrekturen und stabiler ID-Zuordnung.
 
-## Astra anbinden
+## Aufträge des KI-Agenten
+
+Die [KI-Verbindung](KI.md) gehört zum Benutzerkonto. Weder der PLAN-Auftrag noch eine geöffnete Projektdatei können den Empfänger eines KI-Auftrags setzen. Wenn du zwischen ChatGPT, einem lokalen Modell und einem eigenen Server wechselst, bleiben die fachlichen Prüfungen und die Rechte für PLAN unverändert. Ohne KI kannst du den Entwurf manuell prüfen und zurückgeben.
 
 1. Für den gewählten Bereich nur zulässige Daten aus dem bestätigten Quellstand lesen. Den Umfang und fehlende Werte sichtbar machen.
 2. Einen typisierten Auftrag mit Projekt, Revision, Prüfwert und eindeutiger Vorgangskennung erstellen. Den Auftrag fachlich validieren, bevor ein Werkzeug läuft.
@@ -47,7 +49,7 @@ Bearbeitbare Bauteile und Beziehungen mit Messherkunft, offenen Maßen, Korrektu
 
 Der Fachinhalt enthält items mit stabiler id, level, target, kind und geom in der angegebenen Reihenfolge, verschachtelte holes mit host, Messbelege und runs mit der jeweiligen 4×4-Transformation nach PLAN, Maßstab, Restfehlern und Aufnahmeprüfwerten. thicknessM ist ohne Nachweis null. Dateipfade werden aus dem Manifest entfernt. Der separate W-07-Test in der Einzelansicht hat keinen räumlichen PLAN-Bezug.
 
-Das räumliche Aufmaß verwendet für die optionale KI einen explizit konfigurierten lokalen Server. Das Werkzeug darf Vorschläge zu Korrekturen, Auswahl, Nachaufnahme, Rekonstruktion und Einpassung machen. Jede Anwendung erfordert einen eigenen Klick. Der [Zeichenarbeitsplatz](Atelier.md) bietet daneben GPT-6.3 Astra über den ChatGPT-Login an. Dessen Ergebnis ist ein eigener, ungeprüfter Modellvorschlag. Die Ausgabe für ein neues Projekt nutzt eine PLAN-Zeichnung in JSON. Sie umgeht weder die Messprüfung noch den Auftrag für Änderungen an einem bestehenden PLAN-Projekt.
+Die [gewählte KI-Verbindung](KI.md) gilt für das räumliche Aufmaß und den [Zeichenarbeitsplatz](Atelier.md). Im Aufmaß kann der Agent Korrekturen, Auswahl, Nachaufnahme, Rekonstruktion und Einpassung vorbereiten. Jede Anwendung erfordert einen eigenen Klick. Im Modellfenster erzeugt der Agent einen ungeprüften Entwurf. Die Ausgabe für ein neues Projekt nutzt eine PLAN-Zeichnung in JSON. Sie umgeht weder die Messprüfung noch den Auftrag für Änderungen an einem bestehenden PLAN-Projekt.
 
 ## Aufnahme in die Zeichnung
 

@@ -225,14 +225,14 @@ impl Serie {
             for m in b
                 .marken
                 .iter()
-                .filter(|m| m.quelle == "Astra" && m.rolle == "Ziel")
+                .filter(|m| m.vom_agenten() && m.rolle == "Ziel")
             {
                 if !gesehen.insert((&m.id, m.ecke)) {
                     benutzt.insert(&m.id);
                 }
             }
             for m in &b.marken {
-                if m.quelle != "Astra"
+                if !m.vom_agenten()
                     || m.rolle != "Ziel"
                     || m.ecke >= 4
                     || pruefen.is_some_and(|k| m.id != k.id)
@@ -338,7 +338,7 @@ mod tests {
                     rolle: "Ziel".to_owned(),
                     genutzt: false,
                     rest_px: Some(0.),
-                    quelle: "Astra".to_owned(),
+                    quelle: "KI-Agent".to_owned(),
                 }
             })
             .collect();
