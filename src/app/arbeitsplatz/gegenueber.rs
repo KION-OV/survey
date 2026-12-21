@@ -6,7 +6,8 @@ use crate::atelier::abgleich::{bezug, lage};
 use crate::atelier::{bildbezug::bildfolge, dist, raum::Huelle, Punkt};
 
 pub(super) struct Vergleich {
-    rechts: Modell,
+    pub(super) rechts: Modell,
+    pub(super) bilder: Option<crate::app::belege::Bildvergleich>,
     links: Blatt,
     blick: Blatt,
     gekoppelt: bool,
@@ -182,6 +183,7 @@ impl Vergleich {
         let rahmen = huellen(m, &rechts);
         let bezug_z = gemeinsam(m, &rechts);
         Self {
+            bilder: crate::app::belege::Bildvergleich::neu(m, &rechts, !aufriss),
             bezug_z,
             rahmen,
             massstab: w.is_some(),
@@ -194,7 +196,7 @@ impl Vergleich {
             auswahl: Default::default(),
         }
     }
-    pub(super) fn zeigen(&mut self, ui: &mut Ui, m: &mut Modell) -> bool {
+    pub(super) fn zeigen(&mut self, ui: &mut Ui, m: &mut Modell, datei: Option<&Path>) -> bool {
         let rechts = &mut self.rechts;
         let winkel = bezug(m, rechts);
         let mut zu = false;
@@ -206,6 +208,11 @@ impl Vergleich {
                 .clicked()
             {
                 zu = true;
+            }
+            if let Some(b)=&mut self.bilder{
+                ui.selectable_value(&mut b.aktiv,true,"Bildabgleich");
+                ui.selectable_value(&mut b.aktiv,false,"Modellvergleich");
+                if b.aktiv{return;}
             }
             if ui
                 .checkbox(&mut self.gekoppelt, "Gemeinsam drehen")
@@ -250,6 +257,10 @@ impl Vergleich {
                 self.nuancen=true;
             }
         });
+        if let Some(b) = self.bilder.as_mut().filter(|v| v.aktiv) {
+            b.zeigen(ui, m, rechts, datei);
+            return zu;
+        }
         if !self.nuancen {
             self.links.wahl(None, None);
             self.blick.wahl(None, None);

@@ -13,6 +13,9 @@ use std::{
 pub const MODEL: &str = "gpt-6.3-astra";
 pub const MAX_BILDER: usize = 48;
 mod auswahl;
+mod denken;
+mod kamera;
+pub use denken::{Aufruf, Denkstufe};
 mod lupe;
 mod projektion;
 pub(crate) use auswahl::nummern as belegnummern;
@@ -20,6 +23,9 @@ pub(crate) use auswahl::nummern as belegnummern;
 #[derive(Default, Serialize, Deserialize, Clone)]
 #[serde(default, deny_unknown_fields)]
 pub struct Auftrag {
+    pub denkstufe: Denkstufe,
+    pub bildabgleich: bool,
+    pub bildpunkte_behalten: bool,
     pub frage: String,
     pub adresse: String,
     pub internet: bool,
@@ -38,6 +44,7 @@ pub struct Auftrag {
 }
 #[derive(Clone, Debug)]
 pub struct Antwort {
+    pub aufrufe: Vec<Aufruf>,
     pub text: String,
     pub modell: Option<Modell>,
     pub lauf: String,
@@ -636,6 +643,7 @@ pub fn anwenden(
             neu.bildbezuege = basis.bildbezuege.clone();
         }
     }
+    neu.kameralaeufe = basis.kameralaeufe.clone();
     neu.protokoll = basis.protokoll.clone();
     neu.adresse = basis.adresse.clone();
     neu.ort = basis.ort.clone();
@@ -842,6 +850,7 @@ pub fn kartenabruf(adresse: &str, m: &Modell, stop: &AtomicBool) -> Result<Antwo
     );
     Ok(Antwort {
         text,
+        aufrufe: vec![],
         modell: Some(neu),
         lauf: String::new(),
         quellen: vec![],
@@ -863,7 +872,8 @@ pub fn auswerten(
     stop: &AtomicBool,
     melde: impl Fn(Phase),
 ) -> Result<Antwort, Fehler> {
-    let neu = basis.waende.is_empty() && !a.dateien.is_empty() && a.selbstpruefung;
+    let neu =
+        basis.waende.is_empty() && !a.dateien.is_empty() && (a.selbstpruefung || a.bildabgleich);
     let mut r = match schritt(a, basis, stop, &melde) {
         Err(e)
             if a.selbstpruefung
@@ -897,12 +907,17 @@ pub fn auswerten(
     let daten = json!({"zahlen":m.uebersicht(),"treppen":hinweise.iter().take(15).collect::<Vec<_>>(),
         "zeichnung":super::planexport::zeichnung(m).err()});
     k.frage=format!("Qualitätskontrolle deines gerade gezeichneten Vorschlags mit den Originalaufnahmen, den drei neuen Modellansichten und den technischen Prüfbefunden {daten}. Bleibe genau beim ursprünglichen Auftrag. Vergleiche Proportionen, Öffnungen, Geschosse, Treppen, Ortsdaten und die Anschlüsse des Dachs und prüfe auf schwebende, fehlende oder doppelte Körper. Korrigiere anhand der Belege mit den Zeichenwerkzeugen. Keine fehlenden Messwerte erfinden, kein Auffüllen nur für den Export. Nutze den Ausbau für belegte Details. Ohne Korrekturbedarf oder bei offenen Fragen nur antwort zurückgeben.");
+    if a.bildabgleich {
+        k.frage=format!("{}\nPrüfe das gerade erzeugte Modell im Bildabgleich. Prüfe Korrekturen nur im Rahmen des Auftrags.",a.frage);
+        k.bildabgleich = true;
+    }
     match schritt(&k, m, stop, &melde) {
         Ok(v) if v.modell.is_some() => Ok(v),
         Ok(v) => {
             if let Some(stand) = &mut r.modell {
                 stand.protokoll.push(super::werkzeuge::Lauf {
                     id: v.lauf.clone(),
+                    aufrufe: v.aufrufe.clone(),
                     auftrag: k.frage,
                     antwort: v.text.clone(),
                     internet: a.internet,
@@ -935,6 +950,14 @@ fn schritt(
     stop: &AtomicBool,
     melde: &impl Fn(Phase),
 ) -> Result<Antwort, Fehler> {
+    if a.bildpunkte_behalten
+        && (!a.bildabgleich || a.belegnummern.is_empty() || basis.kameralaeufe.is_empty())
+    {
+        return Err(
+            "Für die Neuberechnung den letzten Bildabgleich und seine Originalnummern auswählen."
+                .into(),
+        );
+    }
     if a.frage.trim().is_empty() {
         return Err("Auftrag eingeben.".into());
     }
@@ -1035,6 +1058,7 @@ fn schritt(
             }
         }
     }
+    m.kameralaeufe.clear();
     m.quellen.clear();
     for b in m.bildbezuege.iter_mut().filter(|b| b.fassade.is_some()) {
         for p in &mut b.punkte {
@@ -1044,7 +1068,7 @@ fn schritt(
     m.id.clear();
     m.lauf.clear();
     let mut ueberlagerungen = Vec::new();
-    let ansichten = if a.selbstpruefung && !m.waende.is_empty() {
+    let ansichten = if a.selbstpruefung && !a.bildpunkte_behalten && !m.waende.is_empty() {
         if !grund.bildbezuege.is_empty() && !paths.is_empty() {
             melde(Phase::Text(
                 "Modellkanten mit angehängten Originalen vergleichen".into(),
@@ -1162,15 +1186,21 @@ fn schritt(
             .collect::<Vec<_>>();
         user["zeitbezug_frueher_nicht_angehaengt"] = json!(vorher);
     }
-    let gpt = |user: &Value,
-               phase: &str,
-               bildpfade: &[PathBuf],
-               zahl: usize|
+    let mut aufrufe = Vec::new();
+    let mut gpt = |user: &Value,
+                   phase: &str,
+                   bildpfade: &[PathBuf],
+                   zahl: usize|
      -> Result<(Value, String, Vec<String>), Fehler> {
-        let prompt = format!(
-            "{ANWEISUNG}\n{}\n{phase}\nEingabe als JSON\n{user}",
-            include_str!("werkzeuge.txt")
-        );
+        let kamera = matches!(phase, kamera::PASS | kamera::URTEIL);
+        let prompt = if kamera {
+            format!("{phase}\nEingabe als JSON\n{user}")
+        } else {
+            format!(
+                "{ANWEISUNG}\n{}\n{phase}\nEingabe als JSON\n{user}",
+                include_str!("werkzeuge.txt")
+            )
+        };
         if prompt.len() > 540_000 {
             return Err("Zu umfangreich. Einen kleineren Arbeitsbereich auswählen.".into());
         }
@@ -1189,11 +1219,11 @@ fn schritt(
             MODEL,
             "--json",
             "-c",
-            "model_reasoning_effort=\"high\"",
+            a.denkstufe.konfiguration(),
             "-c",
             "features.shell_tool=false",
             "-c",
-            if a.internet {
+            if a.internet && !kamera {
                 "web_search=\"live\""
             } else {
                 "web_search=\"disabled\""
@@ -1208,12 +1238,19 @@ fn schritt(
         }
         cmd.arg("-");
         melde(Phase::Text(format!(
-            "GPT-6.3 Astra · High · {} Bilder · {} Überlagerungen · {} Modellansichten",
+            "GPT-6.3 Astra · {} · {} Bilder · {} Überlagerungen · {} Modellansichten",
+            a.denkstufe.titel(),
             legend.len(),
             zahl,
-            ansichten
+            if phase == kamera::URTEIL {
+                0
+            } else {
+                ansichten
+            }
         )));
-        let (ok, out, err) = ausfuehren(cmd, prompt.as_bytes(), stop, 2400)?;
+        let start = Instant::now();
+        let (ok, out, err) = ausfuehren(cmd, prompt.as_bytes(), stop, 3600)?;
+        let mut nutzung = Value::Null;
         let mut suche = Vec::new();
         let mut text = String::new();
         let mut fehler = String::new();
@@ -1223,6 +1260,7 @@ fn schritt(
                 continue;
             };
             match ev["type"].as_str() {
+                Some("turn.completed") => nutzung = ev["usage"].clone(),
                 Some("thread.started") => lauf = ev["thread_id"].as_str().unwrap_or("").into(),
                 Some("item.completed") if ev["item"]["type"] == "web_search" => {
                     if let Some(q) = ev["item"]["query"].as_str() {
@@ -1247,18 +1285,69 @@ fn schritt(
                 fehler = err.lines().rev().take(3).collect::<Vec<_>>().join(" ");
             }
             return Err(format!(
-                "ChatGPT · {MODEL} · {}",
+                "ChatGPT · {MODEL} · {} · {}",
+                a.denkstufe.titel(),
                 fehler.chars().take(600).collect::<String>()
             )
             .into());
         }
         let nachweis = format!("{MODEL} · {lauf}");
-        let obj = json_antwort(&text, phase == lupe::AUFTRAG).map_err(|s| Fehler {
+        let art = match phase {
+            lupe::AUFTRAG => "Bildlupe",
+            kamera::PASS => "Bildpunkte",
+            kamera::URTEIL => "Bildkontrolle",
+            _ => "Modell",
+        };
+        aufrufe.push(Aufruf::neu(
+            &nachweis,
+            a.denkstufe,
+            art,
+            start.elapsed(),
+            &nutzung,
+        ));
+        let obj = if kamera {
+            kamera::lesen(&text)
+        } else {
+            json_antwort(&text, phase == lupe::AUFTRAG)
+        }
+        .map_err(|s| Fehler {
             text: s,
             daten: Some(json!({"antwort":text,"lauf":nachweis,"quellen":qs})),
         })?;
         Ok((obj, nachweis, suche))
     };
+    if a.bildabgleich && !grund.waende.is_empty() {
+        let mut r = kamera::abgleich(
+            a,
+            grund,
+            &t,
+            &paths,
+            &nummern,
+            &legend,
+            &qs,
+            ansichten,
+            ueberlagerungen,
+            stop,
+            melde,
+            gpt,
+        )?;
+        r.aufrufe = aufrufe;
+        if let Some(m) = &mut r.modell {
+            m.protokoll.push(super::werkzeuge::Lauf {
+                id: r.lauf.clone(),
+                aufrufe: r.aufrufe.clone(),
+                auftrag: a.frage.clone(),
+                antwort: r.text.clone(),
+                internet: false,
+                quellen: r.quellen.clone(),
+                bilder: nummern,
+                ansichten,
+                ueberlagerungen: r.ueberlagerungen.clone(),
+                suche: r.suche.clone(),
+            });
+        }
+        return Ok(r);
+    }
     let mut teil = None;
     let mut phase = "";
     if a.bildlupe && !nummern.is_empty() {
@@ -1338,7 +1427,7 @@ fn schritt(
             Ok(v)
         }).map_err(|s| Fehler {
         text: s.clone(),
-        daten: Some(json!({"vorschlag":obj,"fehler":s,"lauf":nachweis,"quellen":qs,"adresse":grund.adresse,"ort":grund.ort,"internet":a.internet,"ansichten":ansichten,"ueberlagerungen":ueberlagerungen,"suche":suche})),
+        daten: Some(json!({"vorschlag":obj,"fehler":s,"aufrufe":aufrufe,"lauf":nachweis,"quellen":qs,"adresse":grund.adresse,"ort":grund.ort,"internet":a.internet,"ansichten":ansichten,"ueberlagerungen":ueberlagerungen,"suche":suche})),
     })?;
     if vorschlag.is_none() && (grund.adresse != basis.adresse || grund.ort != basis.ort) {
         grund.lauf = nachweis.clone();
@@ -1348,6 +1437,7 @@ fn schritt(
     if let Some(m) = vorschlag.as_mut() {
         m.protokoll.push(super::werkzeuge::Lauf {
             id: nachweis.clone(),
+            aufrufe: aufrufe.clone(),
             auftrag: a.frage.clone(),
             antwort: text.clone(),
             internet: a.internet,
@@ -1360,6 +1450,7 @@ fn schritt(
     }
     Ok(Antwort {
         text,
+        aufrufe,
         modell: vorschlag,
         lauf: nachweis,
         quellen: qs,
@@ -1450,7 +1541,7 @@ pub fn dateilauf(op: &str, src: &Path, dest: &Path, basis: Option<&Path>) -> Res
             let b = super::bericht::bericht(&m);
             schreiben(dest, &b)?;
             println!(
-                "{} · {} · PLAN-Zeichnung möglich {} · {}",
+                "{} · {} · Klassische PLAN-Zeichnung möglich {} · {} · Für das gemeinsame 3D-Paket gelten eigene Prüfungen.",
                 m.name, m.lauf, b["zeichnungMoeglich"], b["zeichnungHinweis"]
             );
             Ok(())
@@ -1504,7 +1595,7 @@ pub fn dateilauf(op: &str, src: &Path, dest: &Path, basis: Option<&Path>) -> Res
             });
             match r {
                 Ok(r) => {
-                    let out = json!({"format":"kionov.survey/vorschlag-1","auftrag":a.frage,"antwort":r.text,"lauf":r.lauf,"quellen":r.quellen,"modell":r.modell,"original":r.original});
+                    let out = json!({"format":"kionov.survey/vorschlag-1","auftrag":a.frage,"denkstufe":a.denkstufe,"aufrufe":r.aufrufe,"antwort":r.text,"lauf":r.lauf,"quellen":r.quellen,"modell":r.modell,"original":r.original});
                     schreiben(dest, &out)?;
                     println!(
                         "{} · {} Quellen · Vorschlag gesichert. {}",
@@ -1518,7 +1609,7 @@ pub fn dateilauf(op: &str, src: &Path, dest: &Path, basis: Option<&Path>) -> Res
                     if let Some(data) = f.daten {
                         schreiben(
                             dest,
-                            &json!({"format":"kionov.survey/konflikt-1","auftrag":a.frage,"konflikt":data}),
+                            &json!({"format":"kionov.survey/konflikt-1","auftrag":a.frage,"denkstufe":a.denkstufe,"konflikt":data}),
                         )?;
                     }
                     Err(f.text)
@@ -1556,6 +1647,7 @@ pub fn dateilauf(op: &str, src: &Path, dest: &Path, basis: Option<&Path>) -> Res
                 let c = &data["konflikt"];
                 m.protokoll.push(super::werkzeuge::Lauf {
                     id: m.lauf.clone(),
+                    aufrufe: serde_json::from_value(c["aufrufe"].clone()).unwrap_or_default(),
                     auftrag: data["auftrag"].as_str().unwrap_or_default().into(),
                     antwort: antwort.as_str().unwrap_or_default().into(),
                     internet: c["internet"].as_bool().unwrap_or(false),
@@ -1575,6 +1667,21 @@ pub fn dateilauf(op: &str, src: &Path, dest: &Path, basis: Option<&Path>) -> Res
             println!("{}", m.uebersicht());
             s.modell = Some(m);
             crate::entwurf::speichern(dest, &p, &s)
+        }
+        "--plan-raum" | "--plan-ansicht" | "--plan-umgebung" | "--plan-ansicht-umgebung" => {
+            let m = crate::entwurf::eigen(src)?
+                .and_then(|(_, s)| s.modell)
+                .ok_or("Eigenen Entwurf wählen.")?;
+            println!(
+                "{}",
+                super::planexport::paket_speichern(
+                    dest,
+                    &m,
+                    op.contains("-ansicht"),
+                    op.ends_with("-umgebung")
+                )?
+            );
+            Ok(())
         }
         "--plan-entwurf" => {
             let m = crate::entwurf::eigen(src)?

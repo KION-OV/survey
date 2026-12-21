@@ -23,12 +23,15 @@ Der erste Build kann Pakete von crates.io laden. Mit vorhandenem Cargo-Cache lä
 ## Ausprobieren
 
 1. Ziehe Pläne, Fotos oder ein Video auf die Zeichenfläche oder wähle sie unter **Agent** aus. Unter **Lage** kannst du eine Adresse eingeben und öffentliche Karten und Höhen für Südtirol abrufen.
-2. Beschreibe im Agentenfeld dein Ziel. Vor dem Senden siehst du die Anhänge. GPT-6.3 Astra arbeitet über deinen ChatGPT-Login mit hohem Reasoning. Senden übermittelt Modell, Gespräch und ausgewählte Bilder an OpenAI. Die Option **Internet** steuert die zusätzliche Websuche und den Abruf von Karten.
+2. Beschreibe im Agentenfeld dein Ziel. Vor dem Senden siehst du die Anhänge. Im Menü **GPT-6.3 Astra** wählst du mit deinem ChatGPT-Login **High**, **Very High** oder **Max**. Die App merkt sich die Auswahl für neue Aufträge. Senden übermittelt Modell, Gespräch und ausgewählte Bilder an OpenAI. Die Option **Internet** steuert die zusätzliche Websuche und den Abruf von Karten.
 3. Vergleiche den Vorschlag in Grundriss, Schnitt und 3D mit den Belegen. Unter **Höhen** siehst du die Fußbodenlinien im Aufriss. [Versetzte Gebäudeteile](docs/Atelier.md#höhen-versetzter-gebäudeteile) kannst du an einen Anteil der Geschosshöhe binden und ihre Richtung am Dach prüfen. Im [Vergleich](docs/Atelier.md#höhen-zweier-aufmaße-vergleichen) lassen sich zwei Aufrisse an derselben Wohnebene ausrichten.
 
    Bei Bedarf kannst du [weitere Umrisse anbauen](docs/Atelier.md#angrenzende-flügel-und-gemeinsame-kanten), [Wandanschlüsse im Schnitt prüfen](docs/Atelier.md#wandanschlüsse-über-geschossgrenzen) und eine [doppelt erfasste Öffnung zurückstellen](docs/Atelier.md#dasselbe-motiv-an-zwei-wänden). Eine [Tür am Zwischenpodest](docs/Atelier.md#tür-am-zwischenpodest) kann sich über zwei Wände erstrecken. Im Schnitt siehst du die gesamte Öffnung. In den Eigenschaften lässt sich die Schwelle mit dem Gelände vergleichen. Du kannst Astra auch einen Folgeauftrag geben. Übernimm den Vorschlag erst nach der Prüfung.
 
 4. Speichere das eigene Aufmaß als `.survey.json`. Unter **Datei** kannst du zwei getrennte Projekte vergleichen oder einen Prüfbericht schreiben. Unter **3D → Darstellung** stehen Parallelprojektion, Perspektive, PNG und GLB zur Verfügung. Mit öffentlichem Höhenraster kannst du Modell, Gelände und Oberfläche getrennt ansehen.
+
+5. Unter **Agent → Bildabgleich vorbereiten** kannst du [Aufnahmen und Modellkanten vergleichen](docs/Atelier.md#bildabgleich). Astra prüft das Modell in den Originalen. Du siehst für jede Kamera die Passpunkte und die Abweichung an getrennten Kontrollpunkten. Zwei Durchgänge mit denselben Aufnahmen kannst du unter **Datei → Mit anderem Aufmaß vergleichen** nebeneinander prüfen.
+6. Im Menü **PLAN-Entwurf** kannst du ein [gemeinsames 3D-Paket mit Umgebung](docs/Atelier.md#gemeinsames-3d-paket) speichern. Darin bleiben versetzte Geschosse, Wandprofile, Öffnungen, Platten und Dachflächen bearbeitbar. Öffne das mitgelieferte **Bauteilverzeichnis** im Browser, um den Grundriss und den PLAN-Schlüssel zu einer Öffnung zu finden. Die klassische Zeichnung und die maßgeprüfte Rückgabe an ein bestehendes PLAN-Projekt bleiben eigene Wege.
 
 **Eigene Aufnahmen**
 

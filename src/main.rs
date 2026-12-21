@@ -51,6 +51,7 @@ fn main() -> Result<(), String> {
     let mut radius = 1.;
     let mut panel = true;
     let mut original = None;
+    let mut kartendetail = false;
     let mut unterlage = false;
     let mut pruefen = false;
     let mut beispiel = false;
@@ -60,8 +61,19 @@ fn main() -> Result<(), String> {
     while let Some(a) = args.next() {
         match a.to_str() {
             Some(
-                op @ ("--astra" | "--aufnahme" | "--entwurf" | "--plan-entwurf" | "--ort"
-                | "--bild" | "--perspektivbild" | "--glb" | "--bericht"),
+                op @ ("--astra"
+                | "--aufnahme"
+                | "--entwurf"
+                | "--plan-entwurf"
+                | "--plan-raum"
+                | "--plan-ansicht"
+                | "--plan-umgebung"
+                | "--plan-ansicht-umgebung"
+                | "--ort"
+                | "--bild"
+                | "--perspektivbild"
+                | "--glb"
+                | "--bericht"),
             ) => {
                 let src = PathBuf::from(args.next().ok_or("Eingabedatei fehlt.")?);
                 let out = PathBuf::from(args.next().ok_or("Ausgabedatei fehlt.")?);
@@ -192,7 +204,11 @@ fn main() -> Result<(), String> {
                 )
             }
             Some("--blatt") => panel = false,
-            Some("--original") => {
+            Some("--original" | "--kameradetail") => {
+                if original.is_some() {
+                    return Err("Entweder die Aufnahme oder den Kamerastandort wählen.".into());
+                }
+                kartendetail = a.to_str() == Some("--kameradetail");
                 original = Some(
                     args.next()
                         .and_then(|a| a.to_str()?.parse::<usize>().ok())
@@ -223,7 +239,7 @@ fn main() -> Result<(), String> {
                 size = [w as f32, h as f32]
             }
             Some("--help" | "-h") => {
-                println!("{} [Projekt.kplan | Aufmaß.survey.json] [--objekt Kennung [--auswahl-detail | --pruefstrahl]] [--3d | --fensterbefunde | --perspektive | --schnitt | --hoehen [--teil Name] [--azimut Grad]] [--ebene 0] [--blatt] [--check] [--grat] [--size 1440x900] [--capture Ausgabe.png]\n[--lage] [--dachvergleich] [--osm] [--gelaende | --oberflaeche] [--original N] [--unterlage] [--gegen Zweites.survey.json] [--oeffnungsbericht Vergleich.json --paare 0/0,1/1 --radius 1.0]\n[--schatten --zeit JJJJ-MM-TTTHH:MM] [--freistellen | --eigenverschattung | --umfeld-einpassen] [--aufnahmezustand | --sonnenschutz-offen] [--ohne-wandannahmen | --mit-wandannahmen] [--ohne-fernhorizont] [--weitere-oberflaechen] [--schattenbericht Datei.json [--tagesgang]] [--schattenmodell Umfeld.glb|Sonne.png]\n--astra Auftrag.json Vorschlag.json [Aufmaß.survey.json]\n--ort Auftrag.json Kartendaten.json\n--aufnahme Auftrag.json Registrierung.json\n--entwurf Vorschlag.json Aufmaß.survey.json\n--plan-entwurf Aufmaß.survey.json Zeichnung.json\n--bild Aufmaß.survey.json Bild.png\n--perspektivbild Aufmaß.survey.json Perspektive.png\n--glb Aufmaß.survey.json Modell.glb\n--bericht Aufmaß.survey.json Prüfung.json",profil::NAME);
+                println!("{} [Projekt.kplan | Aufmaß.survey.json] [--objekt Kennung [--auswahl-detail | --pruefstrahl]] [--3d | --fensterbefunde | --perspektive | --schnitt | --hoehen [--teil Name] [--azimut Grad]] [--ebene 0] [--blatt] [--check] [--grat] [--size 1440x900] [--capture Ausgabe.png]\n[--lage] [--dachvergleich] [--osm] [--gelaende | --oberflaeche] [--original N] [--unterlage] [--gegen Zweites.survey.json [--kameradetail N]] [--oeffnungsbericht Vergleich.json --paare 0/0,1/1 --radius 1.0]\n[--schatten --zeit JJJJ-MM-TTTHH:MM] [--freistellen | --eigenverschattung | --umfeld-einpassen] [--aufnahmezustand | --sonnenschutz-offen] [--ohne-wandannahmen | --mit-wandannahmen] [--ohne-fernhorizont] [--weitere-oberflaechen] [--schattenbericht Datei.json [--tagesgang]] [--schattenmodell Umfeld.glb|Sonne.png]\n--astra Auftrag.json Vorschlag.json [Aufmaß.survey.json]\n--ort Auftrag.json Kartendaten.json\n--aufnahme Auftrag.json Registrierung.json\n--entwurf Vorschlag.json Aufmaß.survey.json\n--plan-entwurf Aufmaß.survey.json Zeichnung.json\n--plan-raum | --plan-ansicht | --plan-umgebung | --plan-ansicht-umgebung Aufmaß.survey.json Modell.json\n--bild Aufmaß.survey.json Bild.png\n--perspektivbild Aufmaß.survey.json Perspektive.png\n--glb Aufmaß.survey.json Modell.glb\n--bericht Aufmaß.survey.json Prüfung.json",profil::NAME);
                 return Ok(());
             }
             _ if pfad.is_none()
@@ -235,6 +251,9 @@ fn main() -> Result<(), String> {
             }
             _ => return Err("Unbekannter Parameter. --help zeigt die Optionen.".into()),
         }
+    }
+    if kartendetail && (zweite.is_none() || unterlage || oeffnungsbericht.is_some()) {
+        return Err("Für das Kameradetail zwei Aufmaße mit --gegen angeben.".into());
     }
     let mut stand = None;
     let mut dateiname = None;
@@ -506,7 +525,7 @@ fn main() -> Result<(), String> {
             if perspektive {
                 app.perspektive_zeigen();
             }
-            if let Some(n) = original {
+            if let Some(n) = original.filter(|_| vergleich.is_none()) {
                 app.original(n, unterlage);
             }
             if lage || dachvergleich || osm {
@@ -523,6 +542,9 @@ fn main() -> Result<(), String> {
             }
             if let Some(m) = vergleich {
                 app.vergleichen(m);
+                if let Some(n) = original {
+                    if !app.bildpaar(n,kartendetail){return Err(format!("Für Aufnahme #{n} fehlt das aktuelle gemeinsame Bildpaar oder der angeforderte Standort.").into());}
+                }
             }
             if let Some((i, j)) = auswahl {
                 app.bauteil_zeigen(i, j, panel);

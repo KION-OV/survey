@@ -42,11 +42,21 @@ pub(super) struct Platz {
     zuordnung: zuordnung::Editor,
     #[cfg(windows)]
     plan_programm: Option<std::path::PathBuf>,
+    #[cfg(windows)]
+    plan_optik: bool,
+    #[cfg(windows)]
+    plan_ohne_umgebung: bool,
     neben: Option<gegenueber::Vergleich>,
     messwert: Option<f64>,
     beleg: String,
 }
 impl Platz {
+    pub(super) fn laedt_vergleich(&self) -> bool {
+        self.neben
+            .as_ref()
+            .and_then(|v| v.bilder.as_ref())
+            .is_some_and(|b| b.wartet())
+    }
     pub(super) fn im_vergleich(&self) -> bool {
         self.neben.is_some()
     }
@@ -62,7 +72,7 @@ impl Platz {
             basis: Modell::referenz(p),
             panel: Panel::Agent,
             lokal: false,
-            agent: Default::default(),
+            agent: super::agent::Agent::neu(),
             belege: Default::default(),
             karte: Default::default(),
             staffel: Default::default(),
@@ -72,6 +82,10 @@ impl Platz {
             luecken: Default::default(),
             balkon: Default::default(),
             zuordnung: Default::default(),
+            #[cfg(windows)]
+            plan_optik: false,
+            #[cfg(windows)]
+            plan_ohne_umgebung: false,
             #[cfg(windows)]
             plan_programm: std::env::var_os("SURVEY_PLAN_EXE")
                 .and_then(|v| uebergabe::programm(std::path::Path::new(&v)).ok()),
@@ -1536,12 +1550,23 @@ impl App {
             self.weg(Seite::Modell);
         }
     }
+    pub(crate) fn bildpaar(&mut self, n: usize, kartendetail: bool) -> bool {
+        let (Some(v), Some(m)) = (self.platz.neben.as_mut(), self.stand.modell.as_ref()) else {
+            return false;
+        };
+        let Some(b) = &mut v.bilder else {
+            return false;
+        };
+        b.oeffnen(m, n, kartendetail) && (!kartendetail || b.hat_standort(m, &v.rechts))
+    }
     pub(super) fn cad(&mut self, c: &Context) {
         self.synchronisieren();
         if let (Some(v), Some(m)) = (&mut self.platz.neben, &self.stand.modell) {
             let zu = CentralPanel::default()
                 .frame(Frame::new().fill(WHITE).inner_margin(10))
-                .show(c, |ui| v.zeigen(ui, &mut m.clone()))
+                .show(c, |ui| {
+                    v.zeigen(ui, &mut m.clone(), self.dateiname.as_deref())
+                })
                 .inner;
             if zu {
                 self.platz.neben = None;

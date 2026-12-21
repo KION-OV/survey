@@ -309,6 +309,7 @@ pub fn bericht(m: &Modell) -> Value {
         "platten":m.flaechen.iter().map(|f|json!({"name":f.name,"ebene":f.ebene,"staffel":f.staffel,"z":f.z+m.dz(&f.staffel),"dicke":f.dicke,"quelle":f.quelle})).collect::<Vec<_>>(),
         "darstellung":m.ausbau,"darstellungOhneZiel":refs,
         "ort":m.ort,"lage":m.lage,"einpassungen":m.einpassungen,"hinweise":m.hinweise,"belege":m.quellen,"astra":m.protokoll,
+        "bildabgleich":super::kamerabild::bericht(m),
         "oeffnungszuordnungen":m.zuordnungen,
         "zurueckgestellteAlternativen":m.alternativen,
         "fensterbuch":m.fensterbuch,"beweglicherSonnenschutz":m.schutzbericht(),
@@ -322,6 +323,10 @@ pub fn bericht(m: &Modell) -> Value {
         "Flächen an Wandachsen sind keine lichten Flächen. Unzugeordnete Beschriftungen bleiben in SURVEY.",
         "Ohne Wandkörper berücksichtigt modellierte Wandstärken mit durchgehenden Schwellen. Die Differenz zum Aufdruck entfällt bei weiteren Teilzonen oder Treppentexten. Keine Normfläche.",
         "Ein möglicher Export bestätigt keine Maßhaltigkeit und ersetzt nicht das Einlesen und Prüfen in PLAN."]});
+    daten["zeichnungGeltung"]=json!("Klassische Zeichnung mit einer Trägerwand je Öffnung. Das gemeinsame 3D-Paket prüft Profile, Geschossversätze und Durchgänge gesondert.");
+    daten["planPaket"] = json!({"modus":"Neuer Entwurf · Prüfung beim Export","offeneWanddicken":m.waende.iter().filter(|w|w.dicke.is_none()).count(),
+            "auchOhneDarstellungstiefe":m.waende.iter().filter(|w|w.dicke.is_none()&&m.ausbau.as_ref().and_then(|a|a.stil(&w.id,"Wand",w.ebene).tiefe).is_none()).count(),
+            "umgebungAuswaehlbar":m.lage.is_some() && super::raum::relief::Umgebung::vorhanden(m)});
     daten["fenstergruppen"] = json!(m.fenstergruppen());
     daten["fensterSeitBefundGeaendert"] = json!(m.offene_feldwechsel());
     daten["sichtluecken"] = Value::Array(m.sichtbericht());

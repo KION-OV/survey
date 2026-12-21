@@ -15,6 +15,7 @@ pub(crate) mod durchgang;
 pub mod einpassung;
 pub(crate) mod fenster;
 pub(crate) mod fuge;
+pub(crate) mod kamerabild;
 pub mod koerper;
 pub mod konturen;
 pub mod lage;
@@ -162,6 +163,8 @@ pub struct Modell {
     pub quellen: Vec<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub bildbezuege: Vec<bildbezug::Bildbezug>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub kameralaeufe: Vec<kamerabild::Serie>,
     pub lauf: String,
     pub decke: Option<f64>,
     pub daecher: Vec<Dach>,
@@ -418,6 +421,7 @@ impl Modell {
         if let Some(s) = &self.sonne {
             s.pruefen()?;
         }
+        self.kameras_pruefen()?;
         self.koerper_pruefen()?;
         self.fortsetzungen()?;
         self.staffeln_pruefen()?;

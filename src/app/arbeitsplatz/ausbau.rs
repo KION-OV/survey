@@ -194,6 +194,42 @@ fn zeige_detail(
     ui.label(txt("Beleg und Annahmen"));
     ui.add(TextEdit::multiline(&mut d.quelle).desired_width(ui.available_width()));
 }
+fn wandansicht(ui: &mut Ui, a: &mut crate::atelier::ausbau::Ausbau, einheit: &str) {
+    // Ein eigener Grundwert in der vorhandenen Stilfolge. Ausnahmen pro
+    // Feld und Geschoss bleiben erhalten. Niemals eine Messung nachtragen.
+    let index = a.gruppen.iter().rposition(|g| g.ids == ["Wand"]);
+    let alt = index.and_then(|k| a.gruppen[k].tiefe);
+    let mut neu = alt;
+    Grid::new("wandansicht").show(ui, |ui| {
+        feld(ui, &format!("Wandsichttiefe ({einheit})"), &mut neu);
+    });
+    let fehler = ui.id().with("ansicht_unzulaessig");
+    if neu != alt {
+        let ok = neu.is_none_or(|v| (0.001..=10.).contains(&v));
+        ui.data_mut(|d| d.insert_temp(fehler, !ok));
+        if ok {
+            if let Some(i) = index {
+                a.gruppen[i].tiefe = neu;
+            } else if neu.is_some() {
+                a.gruppen.insert(
+                    0,
+                    Gruppe {
+                        ids: vec!["Wand".to_owned()],
+                        tiefe: neu,
+                        quelle: "Manuell gesetzte Darstellungstiefe. Wanddicke offen.".into(),
+                        ..Default::default()
+                    },
+                );
+            }
+        }
+    }
+    if ui.data(|d| d.get_temp::<bool>(fehler).unwrap_or_default()) {
+        ui.label(txt("Wert zwischen 0,001 und 10 eingeben oder das Feld leeren.").color(WARNUNG));
+    }
+    ui.label(txt(
+        "Nur für die Ansicht. Gemessene Dicken und nachfolgende Sondergruppen haben Vorrang.",
+    ));
+}
 fn zeige_gruppe(ui: &mut Ui, g: &mut Gruppe) {
     ui.label(txt(g.ids.join(", ")));
     Grid::new("farbe").show(ui, |ui| {
@@ -250,6 +286,7 @@ pub(super) fn inhalt(ui: &mut Ui, m: &mut Modell, b: &mut Blatt) {
         ui.label(txt(
             "Darstellungsannahmen bleiben getrennt von übernommenen Maßen.",
         ));
+        wandansicht(ui, a, &m.einheit);
         ui.label(txt(&a.befund));
         Grid::new("stil").striped(true).show(ui, |ui| {
             for (s, f) in [

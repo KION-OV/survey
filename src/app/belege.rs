@@ -2,6 +2,7 @@
 //! Pfade stammen ausschließlich aus der aktuellen Dateiauswahl oder aus dem
 //! lokalen Begleitordner. Die Projektdatei enthält keine absoluten Pfade.
 use super::*;
+mod kamera;
 mod lupe;
 use crate::atelier::{
     astra,
@@ -9,6 +10,7 @@ use crate::atelier::{
     zeichnung::{Blatt, Sicht, Unterlage},
     Modell, Punkt,
 };
+pub(super) use kamera::{auswahl as kameraauswahl, vergleich::Bildvergleich};
 struct Laden {
     rx: Receiver<Result<ColorImage, String>>,
     stop: Arc<AtomicBool>,
@@ -24,6 +26,7 @@ pub(super) struct Vergleich {
     lupe: Option<lupe::Ausschnitt>,
     nummer: usize,
     quelle: Option<Aufnahme>,
+    kamera: kamera::Anzeige,
     ordner: Option<PathBuf>,
     pfade: Vec<PathBuf>,
     laden: Option<Laden>,
@@ -136,11 +139,13 @@ impl Vergleich {
     pub fn start(&mut self, b: &mut Blatt, m: &Modell, n: usize, durchlicht: bool) {
         self.anzeigen(b, m);
         self.wechsel(n);
-        self.durchlicht = durchlicht;
+        self.kamera.netz = durchlicht && m.kamerabild(n).is_some();
+        self.durchlicht = durchlicht && !self.kamera.netz;
     }
     fn wechsel(&mut self, n: usize) {
         self.nummer = n;
         self.lupe = None;
+        self.kamera = Default::default();
         self.quelle = None;
         self.bild = None;
         self.laden = None;
@@ -283,7 +288,11 @@ impl Vergleich {
     }
     fn laden(&mut self, b: &Aufnahme, datei: Option<&Path>, c: &Context) {
         if self.quelle.as_ref() != Some(b) {
-            self.wechsel(self.nummer);
+            // Beim ersten Laden ist die Auswahl schon vorbereitet. Ein zweiter
+            // Wechsel würde die Überlagerung aus der Vorschlagskarte löschen.
+            if self.quelle.is_some() {
+                self.wechsel(self.nummer);
+            }
             self.quelle = Some(b.clone());
             let mut wege = Vec::new();
             if let Some(dir) = self.ordner.as_ref() {
@@ -562,7 +571,22 @@ impl Vergleich {
             }
         }
         let at = |[x, y]: Punkt| area.min + vec2(x as f32, y as f32) * area.size();
-        if let Some(b) = bez {
+        if !darf_messen && (self.kamera.netz || self.kamera.punkte) {
+            if let Some((_, bild)) = modell.kamerabild(self.nummer) {
+                let click = res
+                    .interact_pointer_pos()
+                    .filter(|q| res.clicked() && area.contains(*q));
+                self.kamera.malen(
+                    &p.with_clip_rect(area.intersect(r)),
+                    bild,
+                    modell,
+                    blatt,
+                    &at,
+                    click,
+                );
+            }
+        }
+        if let Some(b) = bez.filter(|_| !self.kamera.netz || darf_messen) {
             if let (Some(a), Ok(fit)) = (&b.fassade, b.berechnen()) {
                 if self.durchlicht || darf_messen {
                     let cursor = res
@@ -695,6 +719,8 @@ impl Vergleich {
         if self.nummer != idx {
             self.wechsel(idx);
         }
+        self.kamera
+            .leiste(ui, m, idx, &mut self.messen, &mut self.durchlicht);
         let orig = &folge[idx - 1];
         self.laden(orig, datei, ui.ctx());
         let name = orig
@@ -750,6 +776,7 @@ impl Vergleich {
                     && ui.toggle_value(&mut self.messen, "Passpunkte").clicked()
                 {
                     self.durchlicht = false;
+                    self.kamera.netz = false;
                 }
                 if fit.is_some()
                     && ui
@@ -757,6 +784,7 @@ impl Vergleich {
                         .clicked()
                 {
                     self.messen = false;
+                    self.kamera.netz = false;
                     if self.achse.is_none() {
                         b.sicht = Sicht::Grundriss;
                     }
@@ -822,7 +850,7 @@ impl Vergleich {
         }
         let bez = ix(m).map(|k| m.bildbezuege[k].clone());
         let breit = ui.available_width();
-        if breit < 520. || darf {
+        if breit < 520. || darf || self.kamera.gross() {
             self.original(ui, bez.as_ref(), darf, m, b);
         } else {
             let h = ui.available_height();

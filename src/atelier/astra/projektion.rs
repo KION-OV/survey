@@ -7,7 +7,7 @@ use image::RgbImage;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
-fn strich(bild: &mut RgbImage, a: Punkt, b: Punkt, farbe: [u8; 3], breite: f64) {
+pub(super) fn strich(bild: &mut RgbImage, a: Punkt, b: Punkt, farbe: [u8; 3], breite: f64) {
     let (w, h) = (bild.width() as f64, bild.height() as f64);
     let [x, y] = [a[0] * w, a[1] * h];
     let [dx, dy] = [(b[0] - a[0]) * w, (b[1] - a[1]) * h];

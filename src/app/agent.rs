@@ -59,12 +59,40 @@ pub(super) struct Agent {
     ohne_web: bool,
     ohne_bilder: bool,
     bildlupe: bool,
+    bildabgleich: bool,
+    bildpunkte_behalten: bool,
+    denkstufe: astra::Denkstufe,
     neu_abrufen: bool,
     adresse: Option<String>,
     fehler: String,
     neu: bool,
 }
 impl Agent {
+    pub(super) fn neu() -> Self {
+        let denkstufe = einstellung()
+            .filter(|_| !cfg!(test))
+            .and_then(|p| std::fs::read(p.with_file_name("astra-stufe.json")).ok())
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or(astra::Denkstufe::SehrHoch);
+        Self {
+            denkstufe,
+            ..Default::default()
+        }
+    }
+    fn stufe_speichern(&self) -> Result<(), String> {
+        if cfg!(test) {
+            return Ok(());
+        }
+        let datei = einstellung()
+            .ok_or("Kein Ordner für die Einstellung verfügbar.")?
+            .with_file_name("astra-stufe.json");
+        let text = serde_json::to_string(&self.denkstufe).map_err(|e| e.to_string())?;
+        std::fs::create_dir_all(datei.parent().ok_or("Ordner fehlt.")?)
+            .and_then(|_| std::fs::write(&datei, text))
+            .map_err(|e| {
+                format!("Denkstufe für diese Sitzung aktiv. Speichern fehlgeschlagen. {e}")
+            })
+    }
     pub(super) fn anhaengen(&mut self, dateien: &[PathBuf]) -> Result<usize, String> {
         if self.job.is_some() {
             return Err("Es läuft bereits ein Auftrag. Nach Abschluss erneut anhängen.".into());
@@ -192,6 +220,9 @@ impl Agent {
             m
         };
         let a = Auftrag {
+            denkstufe: self.denkstufe,
+            bildabgleich: self.bildabgleich,
+            bildpunkte_behalten: self.bildabgleich && self.bildpunkte_behalten,
             frage: self.text.trim().to_owned(),
             adresse: self
                 .adresse
@@ -199,7 +230,7 @@ impl Agent {
                 .unwrap_or_else(|| basis.adresse.clone()),
             internet: !self.ohne_web,
             selbstpruefung: !self.ohne_bilder,
-            bildlupe: self.bildlupe,
+            bildlupe: self.bildlupe && !self.bildabgleich,
             neu_abrufen: self.neu_abrufen,
             dateien: self.quellen.clone(),
             bezug,
@@ -314,6 +345,7 @@ impl Agent {
             }
             if !self.quellen.is_empty() && ui.button("Alle lösen").clicked() {
                 self.quellen.clear();
+                self.bildpunkte_behalten = false;
                 self.belegnummern.clear();
                 self.zwischenbilder = false;
             }
@@ -613,6 +645,7 @@ impl App {
         let mut action = None;
         let mut kartenabruf = None;
         let mut adresse_merken = None;
+        let mut bildwahl = None;
         let busy = a.job.is_some();
         ui.horizontal(|ui| {
             ui.label(
@@ -626,28 +659,56 @@ impl App {
                 .color(if busy { TEAL } else { GUT }),
             );
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.menu_button("GPT-6.3 Astra · High", |ui| {
-                    ui.label(txt("ChatGPT · Reasoning High"));
-                    if ui.button("ChatGPT-Login prüfen").clicked() {
-                        a.konto = Some(astra::konto());
-                        ui.close_menu();
-                    }
-                    if ui.button("Mit ChatGPT anmelden …").clicked() {
-                        a.konto = astra::anmelden().err().map(Err);
-                        ui.close_menu();
-                    }
-                    if ui
-                        .add_enabled(!busy, Button::new("Gespräch leeren"))
-                        .clicked()
-                    {
-                        *a = Agent {
-                            ohne_web: a.ohne_web,
-                            ohne_bilder: a.ohne_bilder,
-                            ..Default::default()
-                        };
-                        ui.close_menu();
-                    }
-                });
+                let knapp = ui.available_width() < 196.;
+                let name = if knapp { "Astra" } else { "GPT-6.3 Astra" };
+                ComboBox::from_id_salt("astra-denkstufe")
+                    .width(ui.available_width().min(206.))
+                    .selected_text(format!("{name} · {}", a.denkstufe.titel()))
+                    .show_ui(ui, |ui| {
+                        ui.set_max_width(235.);
+                        ui.label(bold("Denkstufe", 13.));
+                        ui.add_enabled_ui(!busy, |ui| {
+                            for stufe in astra::Denkstufe::ALLE {
+                                if ui
+                                    .selectable_value(&mut a.denkstufe, stufe, stufe.titel())
+                                    .changed()
+                                {
+                                    if let Err(e) = a.stufe_speichern() {
+                                        a.fehler = e;
+                                    }
+                                    ui.close_menu();
+                                }
+                            }
+                        });
+                        ui.label(txt(if busy {
+                            "Der laufende Auftrag behält seine Stufe."
+                        } else {
+                            "Höhere Stufen können mehr Zeit und Kontingent benötigen."
+                        }));
+                        ui.separator();
+                        if ui.button("ChatGPT-Login prüfen").clicked() {
+                            a.konto = Some(astra::konto());
+                            ui.close_menu();
+                        }
+                        if ui.button("Mit ChatGPT anmelden …").clicked() {
+                            a.konto = astra::anmelden().err().map(Err);
+                            ui.close_menu();
+                        }
+                        if ui
+                            .add_enabled(!busy, Button::new("Gespräch leeren"))
+                            .clicked()
+                        {
+                            *a = Agent {
+                                denkstufe: a.denkstufe,
+                                ohne_web: a.ohne_web,
+                                ohne_bilder: a.ohne_bilder,
+                                ..Default::default()
+                            };
+                            ui.close_menu();
+                        }
+                    })
+                    .response
+                    .on_hover_text("Denkstufe, ChatGPT-Login und Gespräch");
             });
         });
         ui.separator();
@@ -664,10 +725,20 @@ impl App {
             ui.horizontal_wrapped(|ui|{
                 let mut online=!a.ohne_web;
                 if ui.checkbox(&mut online,"Internet").on_hover_text("Erlaubt Websuche und den Abruf öffentlicher Kartendaten für die Adresse.").changed(){a.ohne_web=!online;}
-                ui.checkbox(&mut a.bildlupe,"Bildlupe").on_hover_text("Ein zusätzlicher Astra-Durchgang wählt bis zu 16 Ausschnitte aus den angehängten Bildern. Danach prüft Astra die Details in Farbe und mit verstärktem Kontrast.");
+                ui.checkbox(&mut a.bildabgleich,"Bildabgleich").on_hover_text("Astra sucht Passpunkte, berechnet den Kamerastand und prüft projizierte Kanten. Für Korrekturen sind mehrere Blickwinkel erforderlich.");
+                ui.add_enabled(!a.bildabgleich,Checkbox::new(&mut a.bildlupe,"Bildlupe")).on_hover_text("Ein zusätzlicher Astra-Durchgang wählt bis zu 16 Ausschnitte aus den angehängten Bildern. Danach prüft Astra die Details in Farbe und mit verstärktem Kontrast.");
                 let mut bilder=!a.ohne_bilder;
                 if ui.checkbox(&mut bilder,"3D prüfen").on_hover_text("Drei Modellansichten und bis zu sechs Überlagerungen mit den Originalen. Bei versetzten Gebäudeteilen zusätzlich zwei frontale Ansichten.").changed(){a.ohne_bilder=!bilder;}
             });
+            if a.bildabgleich {
+                let wiederholbar=aktuell.kameralaeufe.last().is_some_and(|s|s.basis==s.stand &&
+                    astra::belegnummern(&a.belegnummern).is_ok_and(|nr|nr.iter().copied().eq(s.bilder.iter().map(|b|b.bild))));
+                if !wiederholbar{a.bildpunkte_behalten=false;}
+                if wiederholbar {
+                    ui.checkbox(&mut a.bildpunkte_behalten,"Gespeicherte Bildmarken verwenden")
+                        .on_hover_text("Kameras und Bildspuren neu berechnen. Astra prüft Originale und Überlagerungen, ohne vorher die Bauteile neu zuzuordnen.");
+                }
+            }else{a.bildpunkte_behalten=false;}
             let mut adresse=a.adresse.clone().unwrap_or_else(||aktuell.adresse.clone());
             let feld=ui.add(TextEdit::singleline(&mut adresse).hint_text("Straße Hausnummer, Ort").desired_width(ui.available_width()).char_limit(240));
             if std::mem::take(&mut a.ort_fokus){feld.request_focus();feld.scroll_to_me(Some(Align::Center));}
@@ -701,13 +772,42 @@ impl App {
         if a.nachrichten.is_empty() && !m.lauf.is_empty() {
             ui.add_space(6.);
             ui.label(bold("Letzter Entwurf",13.));
+            if let Some(l)=m.protokoll.last(){
+                if let Some(r)=l.aufrufe.last(){
+                    ui.label(txt(format!("{} · {} · {:.0} s",r.stufe.titel(),if l.aufrufe.len()==1{"1 Aufruf".to_string()}else{format!("{} Aufrufe",l.aufrufe.len())},l.aufrufe.iter().map(|q|q.dauer_ms as f64/1000.).sum::<f64>())))
+                     .on_hover_text(l.aufrufe.iter().map(|r|format!("{} · {} · {}",r.schritt,r.stufe.titel(),r.id)).collect::<Vec<_>>().join("\n"));
+                }
+            }
             let inhalt=m.protokoll.last().map_or(self.stand.notiz.as_str(),|p|p.antwort.as_str());
             ui.label(inhalt);
             ui.label(txt(format!("{} Wände · {} Öffnungen",m.waende.len(),m.waende.iter().map(|w|w.oeffnungen.len()).sum::<usize>())));
+            if let Some((s,lauf))=m.kameralaeufe.last().and_then(|s|Some((s,m.protokoll.iter().rev().find(|l|l.id==s.lauf)?))){
+                if edit && !busy && !s.bilder.is_empty() && ui.button("Mit denselben Bildern vorbereiten")
+                    .on_hover_text("Wählt die Originale und Zeitpunkte des letzten Bildabgleichs. Die Denkstufe kannst du oben umstellen. Das aktuelle Modell bleibt die Grundlage.")
+                    .clicked() && a.originale(&self.platz.belege,m,self.dateiname.as_deref()){
+                    a.bildpunkte_behalten=false;
+                    a.belegnummern=s.bilder.iter().map(|q|q.bild.to_string()).collect::<Vec<_>>().join(", ");
+                    a.text=lauf.auftrag.clone();
+                    a.bildabgleich=true;
+                    a.ohne_bilder=false;
+                    a.alle=true;
+                    a.neu=true;
+                    a.fokus=true;
+                }
+            }
+            if edit && !busy && !m.quellen.is_empty() && ui.button("Bildabgleich vorbereiten").clicked(){
+                if a.originale(&self.platz.belege,m,self.dateiname.as_deref()){
+                    a.bildabgleich=true;
+                    a.ohne_bilder=false;
+                    a.text="Vergleiche das Modell räumlich mit den Aufnahmen. Prüfe besonders die Brüstungen und schlage nur durch mehrere Bilder gestützte Korrekturen vor.".into();
+                    a.neu=true;a.fokus=true;
+                }
+            }
             if edit && !busy && ui.button("3D-Prüfung vorbereiten")
                 .on_hover_text("Hängt vorhandene Originale über ihre Prüfsumme an. Du kannst die Auswahl ändern und dann selbst senden.").clicked(){
                 if m.quellen.is_empty() || a.originale(&self.platz.belege,m,self.dateiname.as_deref()){
                     a.ohne_bilder=false;
+                    a.bildabgleich=false;
                     a.text="Vergleiche die aktuellen 3D-Ansichten mit den verfügbaren Belegen. Korrigiere erkennbare räumliche Fehler und zeige die verbleibenden Unsicherheiten.".into();a.fokus=true;
                 }
                 a.neu=true;
@@ -739,6 +839,7 @@ impl App {
             });
         }
         if !busy{
+            bildwahl=super::belege::kameraauswahl(ui,a.vorschau(m).unwrap_or(m));
             if let Some(v)=&mut a.vorschlag{action=entscheidung(ui,v,m,edit);}
             if !a.fehler.is_empty(){
                 ui.label(txt(&a.fehler).color(RED));
@@ -793,6 +894,12 @@ impl App {
         ui.add_sized([(ui.available_width()-91.).max(80.),26.],Label::new(txt(&label)).truncate()).on_hover_text("Senden übermittelt das geöffnete Modell, den Auftrag, den Verlauf und ausgewählte Bilder an OpenAI. Videos werden lokal in Einzelbilder zerlegt.");
         senden|=ui.add_enabled(!busy&&!a.text.trim().is_empty(),Button::new(bold("Senden",13.).color(WHITE)).fill(TEAL).min_size(vec2(82.,30.))).clicked();
     });
+        if let Some(n) = bildwahl {
+            self.platz.belege.merken(&a.quellen);
+            self.platz
+                .belege
+                .start(&mut self.platz.blatt, a.vorschau(m).unwrap_or(m), n, true);
+        }
         if let Some(adresse) = adresse_merken {
             a.adresse_zuruecksetzen();
             let vorher = self.stand.clone();
@@ -874,6 +981,75 @@ impl App {
         }
         if neu {
             self.anfordern(Aktion::Neu, c);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    /// Die Stufe wirklich im geöffneten Arbeitsfenster wechseln. Keine
+    /// Konfigurationsdatei und kein Aufruf an ein Modell im Oberflächentest.
+    #[test]
+    fn denkstufen_im_agenten_waehlen() {
+        let ctx = Context::default();
+        let m = Modell::neu();
+        let mut app = App::neu(&ctx, m.plan(), false, None);
+        app.lade_modell(m);
+        assert_eq!(app.seite, Seite::Modell);
+        let frame = |app: &mut App, events: Vec<Event>| {
+            let out = ctx.run(
+                RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1440., 900.))),
+                    events,
+                    ..Default::default()
+                },
+                |ctx| app.zeichnen(ctx),
+            );
+            let mut labels = std::collections::BTreeMap::new();
+            for shape in out.shapes {
+                if let epaint::Shape::Text(t) = shape.shape {
+                    labels.insert(t.galley.text().to_string(), t.pos + t.galley.size() * 0.5);
+                }
+            }
+            labels
+        };
+        let click = |app: &mut App, p: Pos2| {
+            frame(app, vec![Event::PointerMoved(p)]);
+            for pressed in [true, false] {
+                frame(
+                    app,
+                    vec![Event::PointerButton {
+                        pos: p,
+                        button: PointerButton::Primary,
+                        pressed,
+                        modifiers: Modifiers::NONE,
+                    }],
+                );
+            }
+        };
+        frame(&mut app, vec![]);
+        for stufe in [
+            astra::Denkstufe::Max,
+            astra::Denkstufe::High,
+            astra::Denkstufe::SehrHoch,
+        ] {
+            let labels = frame(&mut app, vec![]);
+            let alt = app.platz.agent.denkstufe.titel();
+            let pos = labels
+                .iter()
+                .find(|(t, _)| t.contains("Astra · ") && t.ends_with(alt))
+                .map(|(_, p)| *p)
+                .unwrap_or_else(|| panic!("Denkstufe fehlt in {:?}", labels.keys()));
+            click(&mut app, pos);
+            let menue = frame(&mut app, vec![]);
+            let ziel = *menue
+                .get(stufe.titel())
+                .unwrap_or_else(|| panic!("Auswahl fehlt in {:?}", menue.keys()));
+            click(&mut app, ziel);
+            assert_eq!(app.platz.agent.denkstufe, stufe);
+            assert!(app.platz.agent.job.is_none());
+            assert!(!app.offen());
         }
     }
 }

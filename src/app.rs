@@ -1380,7 +1380,8 @@ impl App {
         let Some(path) = self.capture.as_ref() else {
             return;
         };
-        if self.platz.belege.wartet() {
+        if self.platz.belege.wartet() && !self.platz.im_vergleich() || self.platz.laedt_vergleich()
+        {
             return;
         }
         self.frame += 1;

@@ -5,7 +5,7 @@ pub(super) fn ton(s: &str, standard: [u8; 3]) -> Color32 {
     let [r, g, b] = rgb(s).unwrap_or(standard);
     Color32::from_rgb(r, g, b)
 }
-pub(super) fn schnittstation(w: &Wand, a: Punkt, b: Punkt) -> Option<f64> {
+pub(crate) fn schnittstation(w: &Wand, a: Punkt, b: Punkt) -> Option<f64> {
     let dx = w.b[0] - w.a[0];
     let dy = w.b[1] - w.a[1];
     let u = b[0] - a[0];
@@ -23,7 +23,7 @@ pub(super) fn schnittstation(w: &Wand, a: Punkt, b: Punkt) -> Option<f64> {
     }
     Some(t * w.laenge())
 }
-pub(super) fn deckpunkt(mut p: V, seiten: &[(&Dach, Seite)], oben: f64) -> V {
+pub(crate) fn deckpunkt(mut p: V, seiten: &[(&Dach, Seite)], oben: f64) -> V {
     let xy = [p[0] as f64, p[1] as f64];
     for (d, s) in seiten {
         let inside = s

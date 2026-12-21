@@ -1,8 +1,19 @@
 //! Neue native PLAN-Zeichnung als ausdrücklich unbestätigte Studie.
 //! Keine Änderung von .kplan, kein Austausch von Bestandskennungen, keine Freigabe.
 use super::*;
+mod paket;
+pub use paket::paket_speichern;
 use serde_json::{json, Value};
 use std::path::Path;
+// PLAN beschränkt den Firstwinkel auf 0..180°. Die umgekehrte Normale
+// verlangt den komplementären Firstanteil, sonst kippt das Dach.
+fn first(winkel: f64, anteil: f64) -> f64 {
+    if winkel.rem_euclid(360.) >= 180. {
+        1. - anteil
+    } else {
+        anteil
+    }
+}
 fn punkt([x, y]: Punkt) -> Value {
     json!({"x":x,"y":y})
 }
@@ -292,8 +303,8 @@ pub fn zeichnung(m: &Modell) -> Result<Value, String> {
                 } else {
                     (d.prozent / 100.).atan().to_degrees()
                 },
-                (s.winkel + d.drehung).rem_euclid(360.),
-                s.first,
+                (s.winkel + d.drehung).rem_euclid(180.),
+                first(s.winkel + d.drehung, s.first),
             )?;
         }
     }

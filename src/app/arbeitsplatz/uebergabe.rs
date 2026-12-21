@@ -36,13 +36,68 @@ impl App {
                 ui.label(txt("Bitte zuerst den Vorschlag im Agenten übernehmen oder verwerfen.").color(WARNUNG));
                 return;
             }
+            #[cfg(windows)]
+            if let Some(app)=self.platz.plan_programm.clone(){
+                if ui.small_button("Anderes PLAN-Programm wählen …").on_hover_text(app.display().to_string()).clicked(){
+                    if let Some(p)=waehlen(){
+                        match programm(&p){
+                            Ok(z)=>self.platz.plan_programm=Some(z),
+                            Err(e)=>self.melden(e,true)
+                        }
+                    }
+                }
+            }else{
+                ui.label(txt("Beim ersten Öffnen die installierte KIONOV.plan.exe auswählen."));
+            }
             let Some(m)=self.stand.modell.as_ref()else{return};
+            #[cfg(windows)]
+            {
+                let offen=m.waende.iter().filter(|w|w.dicke.is_none()).count();
+                let fehlt=m.waende.iter().filter(|w|w.dicke.is_none()&&m.ausbau.as_ref().and_then(|a|a.stil(&w.id,"Wand",w.ebene).tiefe).is_none_or(|t|t<0.001)).count();
+                let umgebung=m.lage.is_some()&&crate::atelier::raum::relief::Umgebung::vorhanden(m);
+                ui.label(bold("Gemeinsames 3D-Modell",14.));
+                ui.label(txt("Bearbeitbare Profile, Halbgeschosse, Öffnungen, Balkone und Dächer. Separate Grundrisse für die Wandwerkzeuge. Keine Freigabe."));
+                if umgebung{
+                    let mut ein=!self.platz.plan_ohne_umgebung;
+                    if ui.checkbox(&mut ein,"Gelände und Nachbarn mitnehmen").changed(){self.platz.plan_ohne_umgebung=!ein;}
+                    if ein && m.lage.as_ref().is_some_and(|l|l.hoehenbezug.is_none()){
+                        ui.label(txt("Höhenbezug vorläufig aus dem Dachvergleich.").color(WARNUNG));
+                    }
+                }else{ui.label(txt("Ohne Umgebung · Lage und Höhenraster fehlen."));}
+                if offen>0{
+                    ui.label(txt(format!("{offen} Wanddicken offen. Für diese Wände ist nur eine Ansicht mit eingetragener Sichttiefe möglich.")).color(WARNUNG));
+                }
+                if fehlt>0{
+                    ui.label(txt(format!("Bei {fehlt} Wänden fehlt die Sichttiefe. In den Projekteigenschaften unter Farben und Gebäudehülle ergänzen.")).color(WARNUNG));
+                    if ui.small_button("Projekteigenschaften öffnen …").clicked(){
+                        ui.close_menu();
+                        self.platz.blatt.wahl(None,None);
+                        self.platz.panel=Panel::Eigenschaften;
+                        return;
+                    }
+                }
+                if m.einheit!="m"{
+                    ui.label(txt("Modell zuerst mit einem belegten Referenzmaß skalieren.").color(WARNUNG));
+                }
+                ui.checkbox(&mut self.platz.plan_optik,"Auch Ansichtsmaße verwenden").on_hover_text("Verwendet vorhandene grafische Wandtiefen und Zwischenräume der Geschosse ausschließlich für einen unbestätigten Entwurf. Die Messdaten bleiben unverändert.");
+                let ok=fehlt==0 && (offen==0||self.platz.plan_optik)&&m.einheit=="m"&&!m.waende.is_empty();
+                let mut start=None;
+                ui.horizontal_wrapped(|ui|{
+                    if ui.add_enabled(ok,Button::new("3D-Paket speichern …")).clicked(){start=Some(false);}
+                    if ui.add_enabled(ok,Button::new("In PLAN öffnen …")).clicked(){start=Some(true);}
+                });
+                if let Some(start)=start{
+                    ui.close_menu();self.plan_export(start,None,Some((self.platz.plan_optik,umgebung&&!self.platz.plan_ohne_umgebung)));return
+                }
+                ui.separator();
+                ui.label(bold("Klassische Bauteilzeichnung",14.));
+            }
             if !m.staffeln.is_empty(){
-                ui.label(txt("Versetzte Wandfüße brauchen in PLAN getrennte Zeichnungen. Sie behalten denselben Ursprung und ihre Fußbodenhöhen. An der Teilung entstehen keine zusätzlichen Wände.").color(WARNUNG));
+                ui.label(txt("Für klassische Wände jeden Teil einzeln übergeben. Im 3D-Paket bleiben alle Teile zusammen.").color(WARNUNG));
                 #[cfg(windows)]
                 let mut auftrag:Option<(String,bool)>=None;
                 let teile=std::iter::once("").chain(m.staffeln.iter().map(|s|s.name.as_str()));
-                ScrollArea::vertical().max_height((ui.ctx().screen_rect().height()-270.).max(96.)).show(ui,|ui|{
+                ScrollArea::vertical().max_height((ui.ctx().screen_rect().height()-460.).max(96.)).show(ui,|ui|{
                     for n in teile{
                         let name=if n.is_empty(){"Hauptteil"}else{n};
                         ui.separator();
@@ -67,7 +122,7 @@ impl App {
                     }
                 });
                 #[cfg(windows)]
-                if let Some((teil,start))=auftrag{ui.close_menu();self.plan_export(start,Some(&teil));}
+                if let Some((teil,start))=auftrag{ui.close_menu();self.plan_export(start,Some(&teil),None);}
                 return
             }
             let n=m.waende.iter().map(|w|w.oeffnungen.len()).sum::<usize>();
@@ -99,31 +154,18 @@ impl App {
                 ui.separator();
                 if ui.button("Zeichnung speichern …").clicked(){
                     ui.close_menu();
-                    self.plan_export(false,None);
+                    self.plan_export(false,None,None);
                 }
-                let prog=self.platz.plan_programm.clone();
                 if ui.button("Speichern und in PLAN öffnen …").clicked(){
                     ui.close_menu();
-                    self.plan_export(true,None);
+                    self.plan_export(true,None,None);
                 }
-                if let Some(app)=prog{
-                    ui.label(txt(app.display().to_string()));
-                    if ui.small_button("Anderes Programm wählen …").clicked(){
-                        if let Some(p)=waehlen(){
-                            match programm(&p){
-                                Ok(z)=>self.platz.plan_programm=Some(z),
-                                Err(e)=>self.melden(e,true)
-                            }
-                        }
-                    }
-                } else{
-                    ui.label(txt("Wähle beim ersten Öffnen die installierte KIONOV.plan.exe aus."));
-                }
+
             }
         });
     }
     #[cfg(windows)]
-    fn plan_export(&mut self, oeffnen: bool, teil: Option<&str>) {
+    fn plan_export(&mut self, oeffnen: bool, teil: Option<&str>, paket: Option<(bool, bool)>) {
         if self.platz.agent.vorschau(self.modell()).is_some() {
             return;
         }
@@ -162,12 +204,21 @@ impl App {
         let Some(path) = rfd::FileDialog::new()
             .set_title("Neue PLAN-Zeichnung · freie Datei wählen")
             .add_filter("PLAN-Zeichnung", &["json"])
-            .set_file_name("Bestand-Entwurf.json")
+            .set_file_name(if paket.is_some() {
+                "Bestand-3D.json"
+            } else {
+                "Bestand-Entwurf.json"
+            })
             .save_file()
         else {
             return;
         };
-        let ergebnis = crate::atelier::planexport::speichern(&path, m);
+        let ergebnis = match paket {
+            Some((optik, umgebung)) => {
+                crate::atelier::planexport::paket_speichern(&path, m, optik, umgebung)
+            }
+            None => crate::atelier::planexport::speichern(&path, m),
+        };
         let info = match ergebnis {
             Ok(s) => s,
             Err(e) => {

@@ -166,6 +166,7 @@ fn streifen(
     id: usize,
     abzug: f64,
     fuss: f64,
+    verdichtung: f64,
 ) -> bool {
     let start = s.dreiecke.len();
     let mut kanten = Vec::new();
@@ -173,9 +174,9 @@ fn streifen(
     let schritt = if netz.stuetzen.is_empty() {
         1000.
     } else if haus.distanz_m < 68. {
-        1.5
+        1.5 * verdichtung
     } else {
-        3.
+        3. * verdichtung
     };
     let zwischen = |a: f64, b: f64| {
         (((a / schritt).floor() as i32 + 1)..((b / schritt).ceil() as i32))
@@ -415,6 +416,14 @@ pub(in crate::atelier::raum) fn bauen(
     studie: &Studie,
     s: &mut Szene,
 ) -> Result<Umfeld, String> {
+    fuer_ausgabe(m, studie, s, 1.)
+}
+pub(super) fn fuer_ausgabe(
+    m: &Modell,
+    studie: &Studie,
+    s: &mut Szene,
+    raster: f64,
+) -> Result<Umfeld, String> {
     let mut u = Umfeld::default();
     if !studie.umgebung {
         u.protokoll
@@ -585,7 +594,9 @@ pub(in crate::atelier::raum) fn bauen(
             .filter_map(|p| f.niveau(*p))
             .fold(fuss, f64::min);
         let start = s.dreiecke.len();
-        if !streifen(s, l, g, &mut netz, BAUTEN + nr, abzug, tief - abzug) || netz.min <= tief {
+        if !streifen(s, l, g, &mut netz, BAUTEN + nr, abzug, tief - abzug, raster)
+            || netz.min <= tief
+        {
             s.dreiecke.truncate(start);
             k.status = "Dachnetz oder Höhe prüfen · unberücksichtigt".into();
             continue;

@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>KIONOV.survey · Bauteilverzeichnis</title>
+<style>
+*{box-sizing:border-box}
+:root{color:#102036;font:15px/1.5 "Segoe UI",sans-serif;background:#f5f8fb;--teal:#00778a;--line:#d0dce8}
+body{margin:0} header,footer{padding:18px 4vw;background:#101e31;color:white}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+strong{font-size:20px;letter-spacing:-.4px}header b{color:#60d7e5}
+main{max-width:1450px;padding:24px 4vw;margin:auto} h1{font-size:clamp(23px,3vw,34px);line-height:1.15;margin:6px 0 14px;letter-spacing:-.6px}
+h2,h3{line-height:1.3;margin:10px 0} h2{font-size:20px}h3{font-size:16px}
+p{margin:5px 0 10px} small, .muted{color:#4b617a}a{color:var(--teal);font-weight:600}
+input,select,button{font:inherit;background:white;border:1px solid #aebfd1;border-radius:7px;padding:7px 12px;color:inherit;max-width:100%}
+button,summary{cursor:pointer}button:focus,button:hover,select:focus,input:focus{border-color:var(--teal);outline:2px solid #29afc1}
+#nav,nav,form{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+#nav{margin:20px 0 10px}
+button[aria-pressed=true]{color:white;background:var(--teal);border-color:var(--teal)}
+#q{min-width:170px;flex:1}
+#anzahl{font-variant-numeric:tabular-nums;font-weight:600;margin:0 6px}
+#basis,#auswahl,#liste,details{background:white;border:1px solid var(--line);border-radius:11px;padding:15px 18px;overflow-wrap:anywhere}
+#basis{border-left:4px solid var(--teal)}.offen{color:#924600}summary{font-weight:600} details{margin-top:12px}
+#arbeit{margin-top:12px;display:grid;grid-template-columns:minmax(320px, .92fr) minmax(360px,1.3fr);gap:15px;align-items:start}
+#liste{padding:0;max-height:min(65vh,800px);overflow:auto;scrollbar-color:#97b1c6 transparent}
+#liste button{width:100%;display:block;border:0;border-bottom:1px solid var(--line);border-radius:0;text-align:left;padding:10px 15px}
+#liste button:focus{outline-offset:-3px}
+#liste button[aria-pressed=true]{color:#102036;background:#dcf4f7;box-shadow:inset 4px 0 var(--teal)}
+#liste small{display:block;color:#4b617a;font-size:13px}
+#auswahl{min-height:180px}#auswahl>p{max-width:77ch}
+dl{display:grid;grid-template-columns:minmax(120px, .45fr) 1fr;gap:6px 12px;margin:12px 0 18px}
+dt{color:#4b617a}dd{font-weight:600;margin:0;font-variant-numeric:tabular-nums}
+svg{display:block;width:100%;height:230px;background:#f3f7fa;border-radius:8px;margin:10px auto 4px}
+#auswahl button{margin:2px}
+code{font:13px/1.6 Consolas,monospace;overflow-wrap:anywhere} footer{font-size:13px}
+@media(max-width:850px){#arbeit{grid-template-columns:1fr}#liste{max-height:28vh}main{padding-top:16px}}
+@media print{body,main,footer,header{background:white;color:black;padding:0}#arbeit{display:block}#liste,form,#nav,button,nav{display:none!important} #basis,#auswahl{border:0;padding:0}svg{height:180px}}
+</style>
+<header><strong>KIONOV.survey</strong><span>Übergabe an <b>KIONOV.plan</b> · Entwurf</span></header>
+<main>
+<h1 id="titel"></h1>
+<section id="basis"></section>
+<nav id="nav" aria-label="Bauteilgruppe"></nav>
+<form role="search" id="suche"><input type="search" id="q" placeholder="ID, Bauteil, Prüfhinweis oder PLAN-Schlüssel" aria-label="Bauteile finden"><select id="ebene" aria-label="Grundriss wählen"></select><output id="anzahl"></output></form>
+<div id="arbeit"><div id="liste" aria-label="Suchergebnisse"></div><article id="auswahl" aria-live="polite"></article></div>
+<details><summary>Bearbeitung und offene Angaben</summary><div id="hinweise"></div></details>
+<details><summary>Dateien und Modellstand</summary><div id="dateien"></div></details>
+<noscript>Für die Bauteilsuche JavaScript zulassen. Der vollständige Nachweis liegt auch als JSON im selben Ordner.</noscript>
+</main>
+<footer>Prüfstand aus SURVEY · Modellmaße in Metern · keine Maßbestätigung oder Freigabe · nach Änderungen in PLAN neu abgleichen</footer>
+<script type="application/json" id="daten">__SURVEY_DATEN__</script>
+<script>
+"use strict";
+const id=s=>document.getElementById(s), d=JSON.parse(id("daten").textContent);
+function add(ort,art,wert,stil){
+ const e=document.createElement(art); if(wert!=null)e.textContent=wert;
+ if(stil)e.className=stil;ort.append(e);return e;
+}
+const fmt=v=>Number.isFinite(v)?v.toLocaleString("de-DE",{minimumFractionDigits:2,maximumFractionDigits:3})+" m":"offen";
+const refs=v=>Array.isArray(v)?v.join(" · "):v==null?"offen":String(v);
+const nummer=v=>typeof v==="number"?"Element "+v:refs(v);
+const daten=id("basis"), m=d.umgebung, u=d.umfang, karte=m?.bezug;
+id("titel").textContent=d.adresse||d.name;
+document.title=id("titel").textContent+" · KIONOV.survey";
+add(daten,"b",u.waende+" Wände · "+u.oeffnungen+" Öffnungen · "+d.geschosse.length+" Grundrisse"+(m?" · "+m.nachbarn+" Nachbargebäude":""));
+add(daten,"p","Gemeinsames 3D-Modell in PLAN öffnen. Die gesonderten Grundrisse enthalten die klassischen Wand-, Fenster- und Türwerkzeuge. Änderungen bleiben in der bearbeiteten Datei.");
+if(d.wanddickenOffen)add(daten,"p",d.wanddickenOffen+" Wanddicken offen. Sichttiefen dienen ausschließlich der Darstellung.","offen");
+if(karte)add(daten,"p",karte.aufnahme+" · "+karte.bezug,"muted");
+const option=(text,val)=>{const a=add(id("ebene"),"option",text);a.value=val};
+option("Alle Grundrisse",""); const map=new Map(),W=new Map(),T=new Map();
+for(const [i,g] of d.geschosse.entries()){
+ option(g.bezeichnung,i);
+ for(const a of g.objekte){ map.set(a.id,{i,a}); for(const o of a.oeffnungen||[])map.set(o.id,{i,a});}
+}
+for(const a of d.bauteile){if(a.art==="Wand")W.set(a.id,a);if(a.art==="Durchgang")T.set(a.id,a)}
+const gruppen=["Alles"],treffer=[], liste=id("liste"), box=id("auswahl"), suche=id("q");
+function eintrag(art,titel,sub,werte,beschreibung,plan,el,wand,ziel){
+ const g=map.get(el?.id);const i=g?.i; const eb=i==null?null:d.geschosse[i];
+ if(!gruppen.includes(art))gruppen.push(art);
+ const tage=[art,titel,sub,beschreibung,refs(plan),el?.id,eb?.bezeichnung,...werte.flat()].join(" ").toLowerCase();
+ treffer.push({art,titel,sub,werte,beschreibung,plan,g,eb,i,wand,ziel,tage});
+}
+for(const w of W.values()){
+ const len=Math.hypot(w.achse[1][0]-w.achse[0][0],w.achse[1][1]-w.achse[0][1]);
+ const wname=w.id+" · Wand";
+ const mass=[["Länge",fmt(len)],["Fußpunkt Z",fmt(w.fuss)],["Nennhöhe",fmt(w.hoehe)],["Dicke",fmt(w.dicke)]];
+ if(w.dicke==null)mass.push(["Sichttiefe",fmt(w.optischeTiefe)]);
+ eintrag("Wände",wname,(w.teil||"Hauptteil")+" · Z "+fmt(w.fuss),mass,w.quelle,w.plan,w,w);
+ for(const o of w.oeffnungen){
+  const t=T.get(o.id);
+  const x=[["Wand",w.id],["Ab Achsanfang",fmt(o.ab)],["Breite",fmt(o.breite)],["Unterkante über Fuß",fmt(o.bruestung)],["Höhe",fmt(o.hoehe)]];
+  for(const v of d.versatz||[]){
+   if(v.ziel!==o.id)continue;
+   const [dx,dy]=v.versatz_px.map(u=>u.toLocaleString("de-DE",{maximumFractionDigits:1,signDisplay:"always"}));
+   x.push(["Bild #"+v.bild,"Modell minus Bild · X "+dx+" / Y "+dy+" px. Ähnlicher Versatz bei "+v.weitere.join(", ")+". Wandlage prüfen."]);
+  }
+  if(t)x.push(["Durchgang Z",fmt(t.unten)+" bis "+fmt(t.oben)],["Werkzeug",t.werkzeug],["Schnittziele",refs(t.ziele)]);
+  eintrag("Öffnungen",o.id+" · "+o.art,w.id+" · Unterkante "+fmt(o.bruestung)+(t?" · Durchgang":""),x,
+    [o.quelle,...(o.offen||[]),t?.anschluss].filter(Boolean).join(" · "), t?.plan||w.plan,o,w,o);
+ }
+}
+for(const v of d.teilgeschosse){
+ const werte=[["Z",fmt(v.z)],["Höhenversatz",fmt(v.versatz)]];
+ if(v.darstellungAusHoehenkette!=null)werte.push(["Ansichtsband",fmt(v.darstellungAusHoehenkette)]);
+ eintrag("Ebenen",v.name+" · "+(v.teil||"Hauptteil"),"Z "+fmt(v.z),werte,v.aufbau?"Schichten im Nachweis prüfen.":"Geschossaufbau offen.",v.plan);
+}
+for(const a of d.bauteile.filter(v=>v.art==="Dach"||v.art==="Platte")){
+ const q=a.quelle||{}, w=[["Dicke",fmt(q.dicke)]];
+ if(q.prozent!=null)w.push(["Neigung",q.prozent+" %"]);
+ if(a.z!=null)w.push(["Z",fmt(a.z)]);
+ eintrag("Balkone und Dächer",q.name||q.art||a.art,a.art+" · "+(a.nr+1),w,q.quelle,a.plan);
+}
+for(const a of d.ausbau){
+ eintrag("Details",a.name,a.art+" · "+(a.index+1)+" / "+(a.kopie+1),[["Darstellung",a.art]],a.quelle,a.plan);
+}
+for(const b of karte?.bauten||[]){
+ const w=[["Status",b.status],["Abstand",fmt(b.abstand_m)],["Gelände",fmt(b.basis_raster_m)],["Dachmedian",fmt(b.dom_median_m)]];
+ if(b.modell_z_spannweite)w.push(["Z im Modell",b.modell_z_spannweite.map(fmt).join(" bis ")]);
+ eintrag("Umgebung",b.id,(b.modelliert?"3D-Referenz":"Höhe offen")+" · "+fmt(b.abstand_m),w,m.hinweis,b.modelliert?"Gemeinsames Referenznetz":"Umriss im Lagebezug");
+}
+const gruppenknopf=[],svg=(p,k,a)=>{
+ const e=document.createElementNS("http://www.w3.org/2000/svg",k);
+ for(const [x,y] of Object.entries(a))e.setAttribute(x,y);
+ p.append(e);return e;
+};
+function zeichnen(w,o){
+ const [a,b]=w.achse, breite=Math.hypot(b[0]-a[0],b[1]-a[1]);
+ const kopf=w.kopf?.length?w.kopf:[[0,w.hoehe],[breite,w.hoehe]];
+ const max=Math.max(w.hoehe,...kopf.map(p=>p[1]),...w.oeffnungen.map(q=>(q.hoehe||0)+(q.bruestung||0)));
+ if(!Number.isFinite(max)||!breite||!max)return;
+ const pad=Math.max(max,breite)*.055;
+ const s=svg(box,"svg",{viewBox:[-pad,-max-pad,breite+pad*2,max+pad*2].join(" "),role:"img","aria-label":"Wandansicht längs der Achse von A nach B"});
+ const rand={"stroke-width":1.6,"vector-effect":"non-scaling-stroke"};
+ svg(s,"polygon",{points:[[0,0],...kopf,[breite,0]].map(p=>p[0]+","+(-p[1])).join(" "),stroke:"#426584",fill:"#dfe8f0",...rand});
+ for(const q of w.oeffnungen){
+  if(q.hoehe==null||q.bruestung==null)continue;
+  const r=svg(s,"rect",{x:q.ab,y:-q.hoehe-q.bruestung,width:q.breite,height:q.hoehe,fill:q===o?"#8ae0e9":"white",stroke:q===o?"#006675":"#426584",...rand});
+  svg(r,"title",{}).textContent=q.id+" · "+q.art+" · "+fmt(q.bruestung);
+ }
+ add(box,"small","Wand "+w.id+" · Achse von A nach B, Höhen über dem Wandfuß. Durchgänge an der Ausgangswand in voller Höhe.");
+}
+function oeffnen(e,button){
+ if(!e)return;
+ for(const b of liste.children)b.setAttribute("aria-pressed",b===button);
+ box.replaceChildren(); add(box,"h2",e.titel);
+ if(e.eb)add(box,"p",e.eb.bezeichnung,"muted");
+ if(e.wand)zeichnen(e.wand,e.ziel);
+ const werte=add(box,"dl");
+ function einheit(label,val){add(werte,"dt",label);add(werte,"dd",val,val==="offen"?"offen":"")}
+ for(const [k,v] of e.werte)einheit(k,v);
+ einheit("3D-Modell",refs(e.plan)||"Nur Umriss");
+ if(e.g){
+  einheit("Grundriss",e.eb.datei);
+  einheit("Im Grundriss",nummer(e.g.a.plan)||"Nur Umriss");
+  if(e.g.a.hinweis)add(box,"p",e.g.a.hinweis,"offen");
+ }
+ if(e.ziel&&!T.has(e.ziel.id))add(box,"p","Im 3D-Modell sitzt die Öffnung im Profil der Wand. Die Maße im zugehörigen Grundriss haben einen eigenen Bearbeitungsstand.","muted");
+ if(e.beschreibung){add(box,"h3","Bezug und Hinweise");add(box,"p",e.beschreibung)}
+ if(e.wand){
+  for(const a of [e.wand,...e.wand.oeffnungen]){
+   const ziel=treffer.find(x=>(x.ziel||x.wand)===a);
+   if(ziel&&ziel!==e)add(box,"button",a.id).onclick=()=>waehle(ziel);
+  }
+ }
+}
+let kat=gruppen[0];
+function zeige(ziel){
+ const terms=suche.value.toLowerCase().trim().split(/\s+/);
+ const i=id("ebene").value; liste.replaceChildren();box.replaceChildren();
+ const passt=e=>terms.every(t=>e.tage.includes(t))&&(i===""||e.i===Number(i));
+ const sichtbar=treffer.filter(e=>passt(e)&&(kat===gruppen[0]||kat===e.art));
+ const suchwort=suche.value.trim().toLowerCase();
+ const bevorzugt=ziel||sichtbar.find(e=>e.titel.split(" · ")[0].toLowerCase()===suchwort)||sichtbar[0];
+ for(const [k,b] of gruppenknopf)b.setAttribute("aria-pressed",k===kat);
+ let aktiv=null;
+ for(const e of sichtbar){
+  const b=add(liste,"button");add(b,"b",e.titel);add(b,"small",e.sub);
+  b.onclick=()=>oeffnen(e,b); if(e===bevorzugt)aktiv=b;
+ }
+ id("anzahl").textContent=sichtbar.length+" Treffer";
+ if(!sichtbar.length){add(box,"p","Kein Treffer. Suchbegriff, Gruppe oder Grundriss ändern.");return}
+ oeffnen(bevorzugt,aktiv);liste.scrollTop=aktiv?aktiv.offsetTop-liste.firstElementChild.offsetTop:0;
+}
+function waehle(e){
+ kat=e.art;suche.value="";id("ebene").value="";zeige(e);
+}
+for(const k of gruppen){
+ const b=add(id("nav"),"button",k);
+ b.onclick=()=>{kat=k;if(!["Wände","Öffnungen"].includes(k))id("ebene").value="";zeige()};
+ gruppenknopf.push([k,b]);
+}
+id("suche").onsubmit=e=>e.preventDefault();
+suche.oninput=()=>zeige();
+id("ebene").onchange=()=>{
+ if(!["Wände","Öffnungen","Alles"].includes(kat))kat=gruppen[0];
+ zeige();
+};
+if(d.versatz?.length)add(id("hinweise"),"p","Mehrere Öffnungen weichen in ähnlicher Richtung ab. Die Bildwerte je Öffnung zeigen den Unterschied in Pixeln. Rechts und unten positiv. Keine Umrechnung in Meter.","offen");
+for(const t of d.offen)add(id("hinweise"),"p",t,"offen");
+for(const t of d.bearbeitung)add(id("hinweise"),"p",t);
+const ordner=id("dateien");
+add(ordner,"p",d.datei+" · "+d.modus);
+add(ordner,"p","Vollständige Zuordnung in "+d.nachweis+". Zum Weiterarbeiten in PLAN die Zeichnung oder den gleichnamigen Projektstand öffnen.");
+add(ordner,"code","SHA-256 der Zeichnung · "+d.sha256Zeichnung);
+add(ordner,"h3","Grundrisse");
+for(const e of d.geschosse)add(ordner,"p",e.datei+" · "+e.bezeichnung);
+zeige();
+</script>
+</html>

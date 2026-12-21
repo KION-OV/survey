@@ -3,8 +3,63 @@
 use super::*;
 use crate::atelier::lage::{umriss, Lage};
 use serde::Deserialize;
+pub(crate) mod plan;
 pub(crate) mod umgebung;
 pub(crate) mod zugang;
+
+/// Nur eine unabhängige Gegenprobe. Die Geländehöhe wird niemals als
+/// geschätzte Aufnahmehöhe oder als Zwangsbedingung in die Kamera eingerechnet.
+pub(crate) fn standpunkte(m: &Modell, serie: &mut crate::atelier::kamerabild::Serie) {
+    if m.einheit != "m" {
+        return;
+    }
+    let (Some(l), Some(f), Some(ort)) = (&m.lage, Feld::lesen(m), &m.ort) else {
+        return;
+    };
+    let fest = l.hoehenbezug.is_some();
+    let abzug = l
+        .hoehenbezug
+        .as_ref()
+        .map(|h| h.raster_z - h.modell_z)
+        .or_else(|| dachvergleich::messen(m, l, false).ok().map(|v| v.versatz_m));
+    let Some(abzug) = abzug else { return };
+    let stand = ort["hoehen"]["befliegung"]
+        .as_str()
+        .or(ort["hoehen"]["datensatz"].as_str())
+        .unwrap_or("Datenstand offen");
+    for b in &mut serie.bilder {
+        let Some(p) = &mut b.projektion else { continue };
+        let Some([x, y, z]) = p.standort else {
+            continue;
+        };
+        let Some(boden) = f.niveau(l.punkt([x, y])) else {
+            continue;
+        };
+        let abstand = z + abzug - boden;
+        b.gelaende = Some(crate::atelier::kamerabild::Standhoehe {
+            stand: stand.to_owned(),
+            fest,
+            modellnull_m: abzug,
+            boden_m: boden,
+            ueber_boden_m: abstand,
+            raster_m: f.schritt_m,
+        });
+        if abstand <= 0. {
+            p.belastbar = false;
+            b.befund=format!("Standort liegt rechnerisch {:.2} m unter dem Geländeraster. Kote, Gelände und Bildbezug prüfen. Keine Korrektur.",-abstand);
+            serie.offen.push(format!(
+                "#{} · {} {}",
+                b.bild,
+                b.befund,
+                if fest {
+                    "Bezug über Festpunkt."
+                } else {
+                    "Vorläufiger Dachbezug."
+                }
+            ));
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub(crate) enum Umgebung {
