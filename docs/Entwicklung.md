@@ -34,6 +34,16 @@ Mit vollständigem Rust- und C-Werkzeugsatz funktionieren die Cargo-Befehle aus 
 
 Ein vorhandener Satz Windows-GNU-Werkzeuge kann über `-Werkzeuge` oder die Prozessvariable `KIONOV_RUST_TOOLS` angegeben werden. Dazu gehören die Toolchain `stable-x86_64-pc-windows-gnu`, die Binutils in `ucrt64/bin`, Zig in `zig/ziglang/zig.exe` und die Adapter `kplan-cc.exe` und `kplan-ar.exe` im Werkzeugverzeichnis. Beide Adapter verwenden den Quelltext [zig.rs](../Werkzeuge/zig.rs). Das Skript setzt die benötigten Prozessvariablen für einen Aufruf und stellt sie anschließend zurück. Dieser Weg ist optional.
 
+### Programmsymbol
+
+Die [ICO-Datei](../assets/KIONOV.survey.ico) und die [PNG-Datei](../assets/KIONOV.survey.png) stammen aus dem gemeinsamen KIONOV-Symbolsatz. Bei einer Aktualisierung beide Dateien für SURVEY übernehmen. Der [Build](../build.rs) bettet die Bildgrößen und ihre Gruppe direkt in die Windows-EXE ein. Er braucht dafür weder einen zusätzlichen Ressourcencompiler noch einen benachbarten Checkout.
+
+[programmsymbol.rs](../src/programmsymbol.rs) setzt über [WM_SETICON](https://learn.microsoft.com/windows/win32/winmsg/wm-seticon) das große und kleine Fenstersymbol passend zur Skalierung des Monitors, auf dem die Anwendung startet. Unter Windows erhält eframe ein leeres `IconData`. So bleiben die vorbereiteten Größen auch nach dem ersten Zeichnen erhalten. Auf anderen Plattformen verwendet eframe die PNG-Datei.
+
+Windows-Verknüpfungen verwenden die Programmdatei mit Symbolindex 0. Beim Start über den Explorer öffnet sich kein zusätzliches Konsolenfenster. Die Kommandozeile verwendet die [vorhandene Konsole](https://learn.microsoft.com/windows/console/attachconsole) oder umgeleitete Ausgaben.
+
+Der Windows-Test `windows_liest_alle_eingebetteten_symbolgroessen` gleicht die eingebetteten Bilddaten mit der ICO-Datei ab und lädt jede Größe über Windows. Beim Prüfen des Programms zusätzlich das Symbol an der EXE, in der Titelleiste und in der Taskleiste vergleichen. Bei 125 % Skalierung liefert `WM_GETICON` nach dem ersten Zeichnen die Vorlagen mit 20 und 40 Pixeln. Der Aufruf `--capture` blendet Rahmen und Taskleiste aus.
+
 ## KI-Verbindung
 
 [Einrichtungsdialog](../src/app/einrichtung.rs), [Verbindung und Benutzereinstellungen](../src/ki/mod.rs), [Auftragssteuerung](../src/atelier/agentenlauf/client.rs) und [HTTP-Adapter](../src/ki/modellserver.py) sind von den Projektdateien getrennt. Das [Aufmaßgespräch](../src/ki/dialog.py) ordnet Antworten den bekannten Werkzeugen zu. Für jeden Auftrag gilt ein fester, vor dem Absenden ausgewählter Zugang. Die Anmeldedaten sind in keinem Entwurfsformat enthalten.

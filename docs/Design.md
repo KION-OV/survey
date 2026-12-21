@@ -4,6 +4,12 @@
 
 Für die lokale Galerie nach dem Klonen [Design.html](Design.html) im Browser öffnen. Mit Pfeil links und rechts durch die Ansichten gehen. Esc führt zum Start. Ein Klick ins Bild öffnet die Originalgröße.
 
+## Programmsymbol
+
+<img src="../assets/KIONOV.survey.png" width="64" height="64" alt="KIONOV.survey mit Scanrahmen und Messpunkt">
+
+Du erkennst SURVEY in der Taskleiste am bernsteinfarbenen Scanrahmen mit Messpunkt auf dem K. Das [Windows-Symbol](../assets/KIONOV.survey.ico) enthält 18 Größen von 16 bis 256 Pixeln. Die Wortmarke im Arbeitsbereich bleibt unverändert.
+
 ## Aus der laufenden Anwendung
 
 Diese Bilder stammen aus dem Windows-Build. Die Größen bezeichnen logische Fenstermaße. Je nach Skalierung des Bildschirms hat die PNG-Datei mehr Pixel.

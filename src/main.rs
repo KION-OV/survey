@@ -1,4 +1,6 @@
 //! Eigenständiger Einstieg. Kein lokaler PLAN-Checkout und kein Server erforderlich.
+#![cfg_attr(all(windows, not(test)), windows_subsystem = "windows")]
+
 mod ansicht;
 mod anzeige;
 mod app;
@@ -13,11 +15,23 @@ mod pilot;
 mod plan;
 mod planauftrag;
 mod profil;
+mod programmsymbol;
 mod spatial;
 
 use eframe::egui;
 use std::{path::PathBuf, sync::atomic::AtomicBool};
 fn main() -> Result<(), String> {
+    #[cfg(windows)]
+    programmsymbol::elternkonsole();
+    let ergebnis = starten();
+    #[cfg(windows)]
+    if let Err(fehler) = &ergebnis {
+        programmsymbol::startfehler(fehler);
+    }
+    ergebnis
+}
+
+fn starten() -> Result<(), String> {
     let mut args = std::env::args_os().skip(1);
     let mut pfad = None;
     let mut einrichten = false;
@@ -512,10 +526,7 @@ fn main() -> Result<(), String> {
     let mut viewport = egui::ViewportBuilder::default()
         .with_inner_size(size)
         .with_min_inner_size([720., 620.])
-        .with_icon(
-            eframe::icon_data::from_png_bytes(include_bytes!("../assets/KIONOV-128.png"))
-                .map_err(|e| e.to_string())?,
-        );
+        .with_icon(programmsymbol::fenster()?);
     if capture {
         viewport = viewport
             .with_active(false)
@@ -529,10 +540,17 @@ fn main() -> Result<(), String> {
         persist_window: false,
         ..Default::default()
     };
+    // Die nativen Symbole müssen bis nach dem Schließen des Fensters gültig bleiben.
+    #[cfg(windows)]
+    let mut symbole = programmsymbol::Symbole::default();
+    #[cfg(windows)]
+    let symbole = &mut symbole;
     eframe::run_native(
         profil::NAME,
         config,
         Box::new(move |cc| {
+            #[cfg(windows)]
+            symbole.anbringen(cc);
             if capture {
                 cc.egui_ctx.set_pixels_per_point(1.)
             }
