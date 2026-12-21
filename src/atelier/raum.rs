@@ -480,7 +480,7 @@ impl Szene {
         for t in m
             .teilgeschosse
             .iter()
-            .filter(|t| sichtbar(t.ebene) && passt(""))
+            .filter(|t| sichtbar(t.ebene) && passt("") && m.teilbezug(t).is_none())
         {
             self.bauteilnamen.push(format!("Teilgeschoss · {}", t.name));
             self.koerper(
@@ -930,7 +930,10 @@ pub(super) fn kontrollbilder(
     if !m.staffeln.is_empty() {
         winkel.extend([(0., 0., false), (180., 0., false)]);
     }
-    if m.staffeln.iter().any(|s| s.eigenstaendig()) {
+    if m.staffeln
+        .iter()
+        .any(|s| s.eigenstaendig() || s.platten.iter().any(|p| p.teilgeschoss.is_some()))
+    {
         winkel.extend([(90., 0., false), (270., 0., false)]);
     }
     for (j, (az, el, offen)) in winkel.into_iter().enumerate() {

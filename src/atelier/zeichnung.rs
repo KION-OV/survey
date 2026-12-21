@@ -570,7 +570,11 @@ impl Blatt {
                 }
             }
         }
-        for t in m.teilgeschosse.iter().filter(|t| t.ebene == self.ebene) {
+        for t in m
+            .teilgeschosse
+            .iter()
+            .filter(|t| t.ebene == self.ebene && m.teilbezug(t).is_none())
+        {
             pen.add(Shape::closed_line(
                 t.kontur.iter().copied().map(at).collect(),
                 Stroke::new(1.0_f32, TEAL),

@@ -357,7 +357,7 @@ pub fn teilmodell(m: &Modell, teil: &str) -> Result<Modell, String> {
     if m.staffeln.is_empty() || (!teil.is_empty() && !m.staffeln.iter().any(|q| q.name == teil)) {
         return Err("Gebäudeteil nicht vorhanden.".into());
     }
-    if !m.teilgeschosse.is_empty() {
+    if m.teilgeschosse.iter().any(|t| m.teilbezug(t).is_none()) {
         return Err("Weitere Teilgeschosse sind keinem Gebäudeteil eindeutig zugeordnet.".into());
     }
     let fugen = m.anschluesse();
@@ -377,6 +377,8 @@ pub fn teilmodell(m: &Modell, teil: &str) -> Result<Modell, String> {
     }
     let mut neu = m.clone();
     neu.staffeln.clear();
+    // Alle eigenen Umrisse sind über platten(i) mit ihrer wirksamen Höhe enthalten.
+    neu.teilgeschosse.clear();
     neu.ebenen.clear();
     let mut index = std::collections::BTreeMap::new();
     let mut schriften = Vec::new();
@@ -406,11 +408,19 @@ pub fn teilmodell(m: &Modell, teil: &str) -> Result<Modell, String> {
             return Err(format!("{} · Bezugshöhe fehlt.", e.name));
         }
         index.insert(i, neu.ebenen.len());
-        neu.ebenen.push(Ebene {
+        let mut ebene = Ebene {
             z: Some(p.z),
             kontur: p.ring,
             ..e.clone()
-        });
+        };
+        if let Some(t) = m
+            .teilgeschosse
+            .iter()
+            .find(|t| t.ebene == i && m.teilbezug(t).is_some_and(|s| s.name == teil))
+        {
+            ebene.quelle = format!("{} · {} · {}", e.quelle, t.name, t.quelle);
+        }
+        neu.ebenen.push(ebene);
     }
     if neu.ebenen.is_empty() {
         return Err("Keine Geschossplatte in diesem Teil.".into());

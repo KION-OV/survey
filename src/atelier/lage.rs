@@ -70,24 +70,57 @@ impl Lage {
         ]
     }
     pub fn vergleich(&self, m: &Modell, k: usize) -> Option<(f64, f64, usize)> {
-        self.ringvergleich(m, &self.id, &m.ebenen.get(k)?.kontur)
+        // Ein zusammenhängender Grundriss kann mehrere Kartenumrisse
+        // einschließen. Getrennte Platten haben einen eigenen Vergleich.
+        let mut ids = vec![self.id.as_str()];
+        ids.extend(
+            m.staffeln
+                .iter()
+                .filter(|s| {
+                    !s.gebaeude.is_empty()
+                        && !s.eigenstaendig()
+                        && s.platten
+                            .iter()
+                            .any(|t| t.ebene == k && t.teilgeschoss.is_none())
+                })
+                .map(|s| s.gebaeude.as_str()),
+        );
+        self.kantenvergleich(m, &ids, &m.ebenen.get(k)?.kontur)
     }
     pub fn ringvergleich(&self, m: &Modell, id: &str, ring: &[Punkt]) -> Option<(f64, f64, usize)> {
-        if id.is_empty() {
+        self.kantenvergleich(m, &[id], ring)
+    }
+    fn kantenvergleich(
+        &self,
+        m: &Modell,
+        ids: &[&str],
+        ring: &[Punkt],
+    ) -> Option<(f64, f64, usize)> {
+        if ring.len() < 3 {
             return None;
         }
-        let ziel = umriss(m.gebaeude().iter().find(|g| g["id"].as_str() == Some(id))?);
-        if ring.len() < 3 || ziel.len() < 3 {
-            return None;
+        let mut kanten = Vec::new();
+        for &id in ids {
+            if id.is_empty() {
+                return None;
+            }
+            let ziel = umriss(m.gebaeude().iter().find(|g| g["id"].as_str() == Some(id))?);
+            if ziel.len() < 3 {
+                return None;
+            }
+            kanten.extend(
+                ziel.iter()
+                    .copied()
+                    .zip(ziel.iter().copied().cycle().skip(1)),
+            );
         }
         let mut sum = 0.;
         let mut max = 0f64;
         for &p in ring {
             let p = self.punkt(p);
-            let d = ziel
+            let d = kanten
                 .iter()
-                .zip(ziel.iter().cycle().skip(1))
-                .map(|(&a, &b)| {
+                .map(|&(a, b)| {
                     let t = (((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1]))
                         / dist(a, b).powi(2).max(1e-12))
                     .clamp(0., 1.);

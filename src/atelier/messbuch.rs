@@ -728,11 +728,14 @@ impl<'a> Index<'a> {
             ),
             Ziel::Teilgeschoss(n) => {
                 let t = m.teilgeschosse.get(*n)?;
-                (
-                    vec![Some(t.z)],
-                    &t.quelle,
-                    summe(json!([t.name, t.ebene, t.kontur])),
-                )
+                let bezug = if let Some(s) = m.teilbezug(t) {
+                    summe(json!([
+                        t.name, t.ebene, t.kontur, s.name, t.z, s.bezug, s.anteil, s.versatz
+                    ]))
+                } else {
+                    summe(json!([t.name, t.ebene, t.kontur]))
+                };
+                (vec![Some(m.teilhoehe(t))], &t.quelle, bezug)
             }
             Ziel::Dachfenster(i, k) => {
                 let d = m.daecher.get(*i)?;
@@ -967,6 +970,7 @@ fn einsetzen(m: &mut Modell, z: &Ziel, werte: &[Werte], setzen: &[bool]) -> R<()
                 if let Some(v) = gesetzt(1) {
                     e.hoehe = Some(v)
                 }
+                m.teilplatten_nachfuehren();
             }
             Ziel::Versatz(name) => {
                 if m.waende.iter().any(|w| w.staffel == *name && w.fixiert) {
@@ -1026,7 +1030,14 @@ fn einsetzen(m: &mut Modell, z: &Ziel, werte: &[Werte], setzen: &[bool]) -> R<()
             Ziel::Abschluss => m.decke = gesetzt(0),
             Ziel::Teilgeschoss(n) => {
                 if let Some(v) = gesetzt(0) {
-                    m.teilgeschosse[*n].z = v;
+                    let t = &m.teilgeschosse[*n];
+                    if let Some(s) = m.teilbezug(t) {
+                        if (v - m.teilhoehe(t)).abs() > 1e-6 {
+                            return Err(format!("„{}“ folgt dem Höhenversatz von „{}“. Die Geschosshöhe oder den Versatz korrigieren.",t.name,s.name));
+                        }
+                    } else {
+                        m.teilgeschosse[*n].z = v;
+                    }
                 }
             }
             Ziel::Dachfenster(i, k) => {

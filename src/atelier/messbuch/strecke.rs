@@ -208,7 +208,7 @@ impl Objekt {
             Self::Teil(n) => {
                 let t = m.teilgeschosse.get(*n)?;
                 name.push_str(&format!(" · {}", t.name));
-                ecken(&mut v, &t.kontur, Some(t.z));
+                ecken(&mut v, &t.kontur, Some(m.teilhoehe(t)));
                 &t.quelle
             }
             Self::Platte(n) => {

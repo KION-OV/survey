@@ -20,7 +20,7 @@ fn schnitt(a: Punkt, b: Punkt, p: Punkt) -> f64 {
 // Die beiden Innenflächen dürfen sich eine Kante, aber keine Fläche teilen.
 // An allen Randberührungen aufteilen. So werden T-Stöße, Kollinearität und
 // nur teilweise gemeinsame Kanten auch bei entgegengesetztem Umlauf erkannt.
-fn im_innern(p: &[Punkt], q: &[Punkt]) -> bool {
+pub(super) fn im_innern(p: &[Punkt], q: &[Punkt]) -> bool {
     let gleiche_richtung = flaeche(p) * flaeche(q) > 0.;
     for (a, b) in kanten(p) {
         let mut ts = vec![0., 1.];
@@ -56,6 +56,28 @@ fn im_innern(p: &[Punkt], q: &[Punkt]) -> bool {
     }
     false
 }
+/// Auch einen schmalen Rücksprung zwischen den Wandenden erfassen.
+/// Zwischen zwei Randberührungen ist die Lage innen/außen konstant.
+pub(super) fn achse_in_ring(a: Punkt, b: Punkt, ring: &[Punkt]) -> bool {
+    let mut ts = vec![0., 1.];
+    for (u, v) in kanten(ring) {
+        let (t, d) = fuss(a, b, u);
+        if d < EPS {
+            ts.push(t);
+        }
+        let (da, db) = (schnitt(u, v, a), schnitt(u, v, b));
+        if da * db < 0. {
+            let t = da / (da - db);
+            if fuss(u, v, mix(a, b, t)).1 < EPS {
+                ts.push(t);
+            }
+        }
+    }
+    ts.sort_by(f64::total_cmp);
+    ts.windows(2).all(|p| {
+        (p[1] - p[0]) * dist(a, b) < EPS || staffel::enthaelt(ring, mix(a, b, 0.5 * (p[0] + p[1])))
+    })
+}
 pub(super) fn pruefe_platten(m: &Modell, k: usize) -> Result<(), String> {
     let e = &m.ebenen[k];
     let mut geprueft = vec![e.kontur.as_slice()];
@@ -63,17 +85,20 @@ pub(super) fn pruefe_platten(m: &Modell, k: usize) -> Result<(), String> {
         let Some(t) = s
             .platten
             .iter()
-            .find(|t| t.ebene == k && !t.anbau.is_empty())
+            .find(|t| t.ebene == k && (!t.anbau.is_empty() || t.teilgeschoss.is_some()))
         else {
             continue;
         };
+        let ring = t
+            .sonderplatte(m)?
+            .map_or(t.anbau.as_slice(), |p| p.kontur.as_slice());
         if geprueft
             .iter()
-            .any(|q| im_innern(&t.anbau, q) || im_innern(q, &t.anbau))
+            .any(|q| im_innern(ring, q) || im_innern(q, ring))
         {
-            return Err(format!("{} · {} · Der Anbau überschneidet eine vorhandene Platte. Anschlussecken im Grundriss prüfen.",s.name,e.name));
+            return Err(format!("{} · {} · Die zusätzliche Kontur überschneidet eine vorhandene Platte. Anschlussecken im Grundriss prüfen.",s.name,e.name));
         }
-        geprueft.push(&t.anbau);
+        geprueft.push(ring);
     }
     Ok(())
 }

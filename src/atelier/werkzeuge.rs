@@ -505,6 +505,9 @@ pub(super) fn umbau(m: &mut Modell, v: &Value) -> Result<(), String> {
     }
     if let Some(x) = t.ebenen {
         m.ebenen = x;
+        if t.teilgeschosse.is_none() {
+            m.teilplatten_nachfuehren();
+        }
     }
     if let Some(x) = t.treppen {
         m.treppen = x;

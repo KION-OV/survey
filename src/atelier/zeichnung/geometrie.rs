@@ -282,7 +282,10 @@ impl Ziel {
                     o.offen.push(text.into());
                 }
             }
-            Self::Fuss(k) => neu.ebenen.get_mut(k).ok_or(fehlt)?.z = Some(wert.scalar()?),
+            Self::Fuss(k) => {
+                neu.ebenen.get_mut(k).ok_or(fehlt)?.z = Some(wert.scalar()?);
+                neu.teilplatten_nachfuehren();
+            }
             Self::Licht(k) => neu.ebenen.get_mut(k).ok_or(fehlt)?.hoehe = Some(wert.scalar()?),
             Self::Traufe(i) | Self::First(i) | Self::Neigung(i) => {
                 let v = wert.scalar()?;

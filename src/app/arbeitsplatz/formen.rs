@@ -335,7 +335,7 @@ pub(super) fn eingabe(ui: &mut Ui, m: &mut Modell, level: usize, zeig: Option<us
             }
         }
     });
-    let key = (&m.id, level);
+    let key = (m.id.clone(), level);
     ui.push_id(key, |ui| {
         let e = &mut m.ebenen[level];
         ui.collapsing("Geschossumriss und Bodenplatte", |ui| {
@@ -433,6 +433,9 @@ pub(super) fn eingabe(ui: &mut Ui, m: &mut Modell, level: usize, zeig: Option<us
         }
         ui.collapsing("Teilgeschosse und Versätze", |ui| {
             let mut del = None;
+            let gebunden = m.teilgeschosse.iter().map(|t|
+                m.teilbezug(t).map(|s| (s.name.clone(),m.teilhoehe(t)))
+            ).collect::<Vec<_>>();
             for (ix, t) in m
                 .teilgeschosse
                 .iter_mut()
@@ -441,6 +444,12 @@ pub(super) fn eingabe(ui: &mut Ui, m: &mut Modell, level: usize, zeig: Option<us
             {
                 ui.push_id(ix, |ui| {
                     ui.collapsing(t.name.clone(), |ui| {
+                        if let Some((name,z))=&gebunden[ix] {
+                            ui.label(txt(format!("{name} · OK Fußboden {z:+.3} {}",m.einheit)));
+                            ui.label(txt("Die Platte folgt der Geschosshöhe und dem Versatz. Für eine eigene Kote die Zuordnung im Höhenversatz lösen."));
+                            ui.label(txt(&t.quelle));
+                            return;
+                        }
                         teil(ui, t);
                         if let Some(v) = m.ebenen[level].z {
                             if (t.z - v).abs() < 0.05 {

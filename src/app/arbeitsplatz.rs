@@ -1364,6 +1364,7 @@ impl App {
                 )));
                 gruppe(ui, &format!("GESCHOSS · {einheit}"));
                 let e = &mut m.ebenen[level];
+                let vorher_z = e.z;
                 ui.push_id(level, |ui| {
                     namefeld(ui, "Ebene", &mut e.name);
                     Grid::new("ebene")
@@ -1377,6 +1378,9 @@ impl App {
                         ui.label(txt(&e.quelle));
                     }
                 });
+                if vorher_z != e.z {
+                    m.teilplatten_nachfuehren();
+                }
                 formen::eingabe(ui, m, level, self.platz.zeige_treppe.take());
                 ausbau::inhalt(ui, m, b);
                 if m.ebenen.len() > 1

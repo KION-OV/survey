@@ -11,7 +11,8 @@ use std::collections::BTreeMap;
 pub struct Stufe {
     pub name: String,
     pub grund: String,
-    /// Getrennter Kartenumriss im selben lokalen Koordinatensystem.
+    /// Zusätzlicher Kartenumriss für einen Anbau oder einen bereits
+    /// gezeichneten Teil. Die Zuordnung erzeugt keine weitere Geometrie.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub gebaeude: String,
     /// Entweder Anteil eines real vorhandenen Geschossabstands oder
@@ -26,6 +27,10 @@ pub struct Stufe {
 #[serde(deny_unknown_fields)]
 pub struct Trennung {
     pub ebene: usize,
+    /// Bereits gezeichnete, getrennte Platte derselben Ebene. Name statt
+    /// Listenposition, damit eine Umordnung keine andere Kontur bindet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub teilgeschoss: Option<String>,
     /// Einschließlich der beiden Ecken, in Laufrichtung der Kontur.
     pub von: Option<usize>,
     pub bis: Option<usize>,
@@ -63,6 +68,27 @@ pub struct Platte {
 impl Stufe {
     pub fn eigenstaendig(&self) -> bool {
         self.platten.iter().any(|t| !t.anbau.is_empty())
+    }
+
+    /// Die Zuordnung ist eine bewusste Auswahl. Eine benachbarte Adresse
+    /// oder bloße Berührung an der Grundstücksgrenze genügt nicht.
+    pub fn deckt_karte(&self, m: &Modell, l: &lage::Lage, g: &Value) -> bool {
+        let ziel = lage::umriss(g)
+            .into_iter()
+            .map(|p| l.lokal(p))
+            .collect::<Vec<_>>();
+        if !ring_ok(&ziel) {
+            return false;
+        }
+        self.platten.iter().any(|p| {
+            let Some(e) = m.ebenen.get(p.ebene) else {
+                return false;
+            };
+            let Ok((ring, _)) = p.teile(m, &e.kontur, &e.kontur) else {
+                return false;
+            };
+            anbau::im_innern(&ring, &ziel) || anbau::im_innern(&ziel, &ring)
+        })
     }
 
     pub fn delta(&self, m: &Modell) -> Result<f64, String> {
@@ -103,7 +129,54 @@ fn kantenbogen(p: &[Punkt], a: usize, b: usize) -> Vec<Punkt> {
         .collect()
 }
 impl Trennung {
-    fn teile(&self, quelle: &[Punkt], rest: &[Punkt]) -> Result<(Vec<Punkt>, Vec<Punkt>), String> {
+    pub(super) fn sonderplatte<'a>(
+        &self,
+        m: &'a Modell,
+    ) -> Result<Option<&'a Teilgeschoss>, String> {
+        let Some(name) = &self.teilgeschoss else {
+            return Ok(None);
+        };
+        if self.von.is_some()
+            || self.bis.is_some()
+            || !self.weg.is_empty()
+            || !self.anbau.is_empty()
+        {
+            return Err("Für ein eigenes Teilgeschoss nur Ebene und Name angeben.".into());
+        }
+        let mut auswahl = m
+            .teilgeschosse
+            .iter()
+            .filter(|t| t.ebene == self.ebene && t.name == *name);
+        let t = auswahl
+            .next()
+            .ok_or_else(|| format!("Teilgeschoss „{name}“ fehlt auf der gewählten Ebene."))?;
+        if auswahl.next().is_some() || name.trim().is_empty() {
+            return Err(format!(
+                "Teilgeschoss „{name}“ ist auf dieser Ebene nicht eindeutig."
+            ));
+        }
+        if !ring_ok(&t.kontur)
+            || !t.z.is_finite()
+            || !m
+                .ebenen
+                .get(t.ebene)
+                .and_then(|e| e.z)
+                .is_some_and(|z| (t.z - z).abs() < 1e-6)
+        {
+            return Err(format!("„{name}“ benötigt eine eigene geschlossene Kontur auf der unversetzten Geschosshöhe. Keine zweite Höhenverschiebung eintragen."));
+        }
+        Ok(Some(t))
+    }
+
+    fn teile(
+        &self,
+        m: &Modell,
+        quelle: &[Punkt],
+        rest: &[Punkt],
+    ) -> Result<(Vec<Punkt>, Vec<Punkt>), String> {
+        if let Some(t) = self.sonderplatte(m)? {
+            return Ok((t.kontur.clone(), rest.to_vec()));
+        }
         if !self.anbau.is_empty() {
             if self.von.is_some()
                 || self.bis.is_some()
@@ -175,6 +248,37 @@ pub fn enthaelt(r: &[Punkt], p: Punkt) -> bool {
 }
 
 impl Modell {
+    pub fn teilbezug(&self, t: &Teilgeschoss) -> Option<&Stufe> {
+        self.staffeln.iter().find(|s| {
+            s.platten
+                .iter()
+                .any(|p| p.ebene == t.ebene && p.teilgeschoss.as_deref() == Some(t.name.as_str()))
+        })
+    }
+    pub fn teilhoehe(&self, t: &Teilgeschoss) -> f64 {
+        t.z + self.teilbezug(t).map_or(0., |s| self.dz(&s.name))
+    }
+    /// Nach einer ausdrücklichen Änderung der Ebenenkote führen gebundene
+    /// Teilplatten dieselbe lokale Kote. Der Versatz wird erst im Modell addiert.
+    pub fn teilplatten_nachfuehren(&mut self) {
+        for s in &self.staffeln {
+            for p in &s.platten {
+                let Some(name) = &p.teilgeschoss else {
+                    continue;
+                };
+                let Some(z) = self.ebenen.get(p.ebene).and_then(|e| e.z) else {
+                    continue;
+                };
+                for t in self
+                    .teilgeschosse
+                    .iter_mut()
+                    .filter(|t| t.ebene == p.ebene && &t.name == name)
+                {
+                    t.z = z;
+                }
+            }
+        }
+    }
     pub fn dz(&self, name: &str) -> f64 {
         if name.is_empty() {
             return 0.;
@@ -219,7 +323,7 @@ impl Modell {
             for t in s.platten.iter().filter(|t| t.ebene == k) {
                 let z = e.z.ok_or("Fußbodenhöhe der Teilplatte fehlt.")? + s.delta(self)?;
                 let (ring, r) = t
-                    .teile(&e.kontur, &rest)
+                    .teile(self, &e.kontur, &rest)
                     .map_err(|e2| format!("{} · {} · {e2}", s.name, e.name))?;
                 teile.push(Platte {
                     staffel: s.name.clone(),
@@ -264,6 +368,7 @@ impl Modell {
         let mut namen = BTreeSet::new();
         let mut ebenen = BTreeSet::new();
         let mut gebaeude = BTreeSet::<&str>::new();
+        let mut sonderplatten = BTreeSet::new();
         if let Some(l) = &self.lage {
             gebaeude.insert(&l.id);
         }
@@ -278,8 +383,7 @@ impl Modell {
             }
             s.delta(self)?;
             if !s.gebaeude.is_empty()
-                && (!s.eigenstaendig()
-                    || !gebaeude.insert(&s.gebaeude)
+                && (!gebaeude.insert(&s.gebaeude)
                     || s.gebaeude.len() > 256
                     || self.lage.is_some()
                         && self
@@ -289,7 +393,7 @@ impl Modell {
                             .count()
                             != 1)
             {
-                return Err(format!("{} · Die Kartenkennung des Anbaus fehlt oder ist bereits vergeben. Zuordnung prüfen.",s.name));
+                return Err(format!("{} · Die Kartenkennung fehlt, ist mehrdeutig oder bereits vergeben. Zuordnung prüfen.",s.name));
             }
             if s.platten.is_empty() || s.platten.len() > self.ebenen.len() {
                 return Err(
@@ -304,7 +408,39 @@ impl Modell {
                 if !k.insert(p.ebene) || p.ebene >= self.ebenen.len() {
                     return Err("Teilplatte mehrfach oder unbekannt.".into());
                 }
+                if let Some(t) = p.sonderplatte(self)? {
+                    if !sonderplatten.insert((p.ebene, &t.name)) {
+                        return Err(format!(
+                            "Teilgeschoss „{}“ ist mehreren Gebäudeteilen zugeordnet.",
+                            t.name
+                        ));
+                    }
+                    for w in self
+                        .waende
+                        .iter()
+                        .filter(|w| w.staffel == s.name && w.ebene == p.ebene)
+                    {
+                        if !anbau::achse_in_ring(w.a, w.b, &t.kontur) {
+                            return Err(format!(
+                                "{} · Die Wandachse liegt außerhalb des Teilgeschosses „{}“.",
+                                w.id, t.name
+                            ));
+                        }
+                    }
+                }
                 ebenen.insert(p.ebene);
+            }
+            if !s.gebaeude.is_empty() && !s.eigenstaendig() {
+                if let Some(l) = &self.lage {
+                    let g = self
+                        .gebaeude()
+                        .iter()
+                        .find(|g| g["id"] == s.gebaeude)
+                        .ok_or("Zusätzlicher Kartenumriss fehlt.")?;
+                    if !s.deckt_karte(self, l, g) {
+                        return Err(format!("{} · Der zusätzliche Kartenumriss überdeckt keine Platte dieses Gebäudeteils.",s.name));
+                    }
+                }
             }
             if self
                 .waende
@@ -449,7 +585,7 @@ impl Auswahl {
                 .ebenen
                 .get(p.ebene)
                 .ok_or("Ebene der Teilplatte nicht gefunden.")?;
-            let (ring, _) = p.teile(&e.kontur, &e.kontur)?;
+            let (ring, _) = p.teile(m, &e.kontur, &e.kontur)?;
             for w in m.waende.iter().filter(|w| w.ebene == p.ebene) {
                 let mitte = enthaelt(&ring, mix(w.a, w.b, 0.5));
                 if [0.01, 0.99]
@@ -471,6 +607,11 @@ impl Auswahl {
         let n = self.stufe.name.as_str();
         if n.trim().is_empty() || m.staffeln.iter().any(|s| s.name == n) {
             return Err("Neuen eindeutigen Namen für den Gebäudeteil wählen.".into());
+        }
+        if !self.stufe.gebaeude.is_empty() && !self.stufe.eigenstaendig() && m.lage.is_none() {
+            return Err(
+                "Für den zusätzlichen Kartenumriss zuerst die Lage des Gebäudes zuordnen.".into(),
+            );
         }
         let waende = if let Some(werte) = &self.waende {
             werte.clone()
@@ -597,9 +738,9 @@ pub fn bericht(m: &Modell) -> Value {
             let z=e.z?+dz?;
             let ring=m.platten(t.ebene).ok()?.into_iter().find(|p|p.staffel==s.name)?.ring;
             let ids=m.waende.iter().filter(|w|w.ebene==t.ebene && w.staffel==s.name).collect::<Vec<_>>();
-            let karte=m.lage.as_ref().and_then(|l|l.ringvergleich(m,&s.gebaeude,&t.anbau)).map(|(r,h,n)|json!({"rmsM":r,"maxM":h,"punkte":n}));
-            let anschluss=anbau::abstand(&t.anbau,&e.kontur);
-            Some(json!({"ebene":t.ebene,"name":e.name,"zBasis":e.z,"zTeil":z,"okLicht":e.hoehe.map(|h|z+h),"kartenvergleich":karte,"abstandZurBezugskontur":anschluss,
+            let karte=m.lage.as_ref().and_then(|l|l.ringvergleich(m,&s.gebaeude,&ring)).map(|(r,h,n)|json!({"rmsM":r,"maxM":h,"punkte":n}));
+            let anschluss=anbau::abstand(if t.teilgeschoss.is_some(){&ring}else{&t.anbau},&e.kontur);
+            Some(json!({"ebene":t.ebene,"name":e.name,"teilgeschoss":t.teilgeschoss,"zBasis":e.z,"zTeil":z,"okLicht":e.hoehe.map(|h|z+h),"kartenvergleich":karte,"abstandZurBezugskontur":anschluss,
                 "flaeche":flaeche(&ring).abs(),"kontur":ring,"waende":ids.len(),"oeffnungen":ids.iter().map(|w|w.oeffnungen.len()).sum::<usize>()}))
         }).collect::<Vec<_>>();
         json!({"name":s.name,"versatz":dz,"bezug":s.bezug,"anteil":s.anteil,"grund":s.grund,"zuordnung":aus,"platten":werte,

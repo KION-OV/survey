@@ -211,15 +211,29 @@ impl Editor {
                 ui.label(bold(format!("{} · {dz:+.3} {}", s.name, m.einheit), 14.).color(TEAL));
                 ui.label(txt(&s.grund));
                 if !s.gebaeude.is_empty() {
-                    ui.label(txt(format!("Eigener Umriss · {}", s.gebaeude)));
-                    if let Some(t) = s.platten.iter().find(|t| t.ebene == b.ebene) {
-                        if let Some(d) = abstand(&t.anbau, &m.ebenen[b.ebene].kontur) {
-                            ui.label(txt(format!("Abstand zur Hauptkontur {d:.3} {}", m.einheit)));
+                    ui.label(txt(format!("Kartenumriss · {}", s.gebaeude)));
+                    if let Some(p) = m
+                        .platten(b.ebene)
+                        .unwrap_or_default()
+                        .into_iter()
+                        .find(|p| p.staffel == s.name)
+                    {
+                        if s.eigenstaendig()
+                            || s.platten
+                                .iter()
+                                .any(|t| t.ebene == b.ebene && t.teilgeschoss.is_some())
+                        {
+                            if let Some(d) = abstand(&p.ring, &m.ebenen[b.ebene].kontur) {
+                                ui.label(txt(format!(
+                                    "Abstand zur Hauptkontur {d:.3} {}",
+                                    m.einheit
+                                )));
+                            }
                         }
                         if let Some((r, h, n)) = m
                             .lage
                             .as_ref()
-                            .and_then(|l| l.ringvergleich(m, &s.gebaeude, &t.anbau))
+                            .and_then(|l| l.ringvergleich(m, &s.gebaeude, &p.ring))
                         {
                             ui.label(txt(format!(
                                 "Karte · {n} Ecken · RMS {r:.3} m · max. {h:.3} m"
@@ -384,6 +398,24 @@ impl Editor {
                         if aktiv{s.platten.push(Trennung{ebene:k,..Default::default()})}else{s.platten.retain(|t|t.ebene!=k)}
                     }
                     if let Some(t)=s.platten.iter_mut().find(|t|t.ebene==k){
+                        if m.teilgeschosse.iter().any(|g|g.ebene==k) {
+                            let vorher=t.teilgeschoss.clone();
+                            ComboBox::from_id_salt("platte").selected_text(t.teilgeschoss.as_deref().unwrap_or("Hauptkontur")).width((ui.available_width()-12.).max(60.)).show_ui(ui,|ui|{
+                                ui.selectable_value(&mut t.teilgeschoss,None,"Hauptkontur");
+                                for g in m.teilgeschosse.iter().filter(|g|g.ebene==k) {
+                                    ui.selectable_value(&mut t.teilgeschoss,Some(g.name.clone()),format!("{} · {:+.3} {}",g.name,g.z,m.einheit));
+                                }
+                            });
+                            if t.teilgeschoss!=vorher {
+                                t.von=None;
+                                t.bis=None;
+                                t.weg.clear();
+                            }
+                            if t.teilgeschoss.is_some(){
+                                ui.label(txt("Eigene Kontur auf derselben Ausgangshöhe. Der Versatz gilt für die gesamte Platte."));
+                                return;
+                            }
+                        }
                         let mut ganz=t.von.is_none();
                         if ui.checkbox(&mut ganz,"Ganze Platte").changed(){
                             t.von=(!ganz).then_some(0);
@@ -414,6 +446,25 @@ impl Editor {
         });
         }
         if self.neu.is_none() {
+            if !anbau && (!s.gebaeude.is_empty() || (m.lage.is_some() && m.gebaeude().len() > 1)) {
+                ui.collapsing("Zusätzlichen Kartenumriss zuordnen",|ui|{
+                    ui.label(txt("Nur für einen eigenen, bereits gezeichneten Flügel. Der gewählte Umriss liefert Dachproben und zählt nicht mehr zur Umgebung."));
+                    if !s.gebaeude.is_empty() {
+                        ui.label(txt(&s.gebaeude));
+                        if ui.button("Kartenkennung lösen").clicked() { s.gebaeude.clear(); }
+                    }
+                    if let Some(l)=&m.lage {
+                        let mut treffer = 0;
+                        for g in m.gebaeude() {
+                            let Some(id) = g["id"].as_str().filter(|id| *id!=l.id && !id.is_empty()) else {continue};
+                            if m.staffeln.iter().any(|z|z.gebaeude==id && Some(&z.name)!=self.alt.as_ref()) || !s.deckt_karte(m,l,g) {continue;}
+                            treffer+=1;
+                            ui.selectable_value(&mut s.gebaeude,id.to_owned(),id);
+                        }
+                        if treffer==0 {ui.label(txt("Keine weitere Kartenfläche über den ausgewählten Platten gefunden."));}
+                    }
+                });
+            }
             let mut auto = a.waende.is_none();
             if ui
                 .add_enabled(

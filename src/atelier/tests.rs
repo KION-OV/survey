@@ -290,6 +290,138 @@ fn fassadenpunkte_und_glb_sind_am_modell_nachpruefbar() {
 }
 
 #[test]
+fn zwei_getrennte_platten_auf_einer_ebene_bleiben_einzeln_gebunden() {
+    let mut m = rechteckhaus();
+    m.raeume.clear();
+    m.ebenen.push(Ebene {
+        name: "Dachgeschoss".into(),
+        z: Some(3.),
+        ..m.ebenen[0].clone()
+    });
+    let kontur = vec![[12., 0.], [16., 0.], [16., 4.], [12., 4.]];
+    m.teilgeschosse.push(Teilgeschoss {
+        ebene: 1,
+        z: 3.,
+        kontur: kontur.clone(),
+        name: "Ost oben".into(),
+        quelle: "Synthetische Prüfung".into(),
+    });
+    for (id, a, b) in [
+        ("W-West", [0., 0.], [8., 0.]),
+        ("W-Ost", [12., 0.], [16., 0.]),
+    ] {
+        m.waende.push(Wand {
+            id: id.into(),
+            ebene: 1,
+            a,
+            b,
+            dicke: Some(0.25),
+            quelle: "Synthetische Prüfung".into(),
+            ..Default::default()
+        });
+    }
+    let auftrag = json!({"umbau":{"staffeln":[
+        {"stufe":{"name":"West","grund":"Prüfung","bezug":[0,1],"anteil":-0.5,"platten":[{"ebene":1}]}},
+        {"stufe":{"name":"Ost","grund":"Prüfung","bezug":[0,1],"anteil":0.5,"platten":[{"ebene":1,"teilgeschoss":"Ost oben"}]}}
+    ]}});
+    let gebunden = agentenlauf::anwenden(&auftrag, &m, &[], "Fachtest")
+        .unwrap()
+        .unwrap();
+    let mut g: Modell = serde_json::from_slice(&serde_json::to_vec(&gebunden).unwrap()).unwrap();
+    g.pruefen().unwrap();
+    let p = g.platten(1).unwrap();
+    assert_eq!(p.len(), 2);
+    assert_eq!(p[0].z, 1.5);
+    assert_eq!(p[1].z, 4.5);
+    assert_eq!(p[1].ring, kontur);
+    assert_eq!(g.wandfuss(&g.waende[5]), Some(4.5));
+    assert_eq!(bericht::bericht(&g)["sonderhoehen"][0]["z"], 4.5);
+    let ost = planexport::teilmodell(&g, "Ost").unwrap();
+    assert!(ost.teilgeschosse.is_empty());
+    assert_eq!(ost.ebenen[0].kontur, kontur);
+    assert_eq!(ost.ebenen[0].z, Some(4.5));
+    let st = staffel::Auswahl::lesen(&g, &g.staffeln[1]);
+    assert_eq!(st.vorschau(&g, Some("Ost")).unwrap(), g);
+    // Ein weiterer Kartenumriss liefert die fehlenden Dachproben, ohne
+    // neue Wände anzulegen. Ein fremdes Nachbarhaus ist kein Kandidat.
+    let mut ort = g.clone();
+    ort.adresse = "Synthetische Doppelanlage".into();
+    ort.lage = Some(lage::Lage {
+        id: "G".into(),
+        faktor: 1.,
+        grund: "Fachtest".into(),
+        ..Default::default()
+    });
+    ort.ort = Some(json!({"adresse":ort.adresse,"gebaeude":[
+        {"id":"G","kontur":m.ebenen[0].kontur,"raster_m":{"x_y_dom_dgm_n":[[1,1,106,100,9],[4,2,106,100,9],[6,3,106,100,9]]}},
+        {"id":"O","kontur":kontur,"raster_m":{"x_y_dom_dgm_n":[[13,1,107.5,100,9],[14,2,107.5,100,9],[15,3,107.5,100,9]]}},
+        {"id":"X","kontur":[[16,0],[20,0],[20,4],[16,4]]}
+    ]}));
+    for (a, b, name) in [([0., 0.], [8., 5.], ""), ([12., 0.], [16., 4.], "Ost")] {
+        ort.daecher.push(Dach {
+            a,
+            b,
+            art: "Flach".into(),
+            traufe: 6.,
+            staffel: name.into(),
+            quelle: "Fachtest".into(),
+            ..Default::default()
+        });
+    }
+    let mut voll = staffel::Auswahl::lesen(&ort, &ort.staffeln[1]);
+    let probe = |id: &str, aus: &mut staffel::Auswahl| {
+        aus.stufe.gebaeude = id.into();
+        let antrag = json!({"umbau":{"staffeln":[aus]}});
+        agentenlauf::anwenden(&antrag, &ort, &[], "Fachtest")
+    };
+    assert!(probe("G", &mut voll).is_err());
+    assert!(probe("X", &mut voll).is_err());
+    let erweitert = probe("O", &mut voll).unwrap().unwrap();
+    assert_eq!(erweitert.waende, ort.waende);
+    let status = bericht::bericht(&erweitert);
+    assert_eq!(status["dachvergleich"]["anzahl"], 6);
+    assert_eq!(
+        status["richtungsprobe"]["einzelprobe"]["teile"][1]["anzahl"],
+        3
+    );
+    assert_eq!(
+        status["staffeln"][1]["platten"][0]["kartenvergleich"]["rmsM"],
+        0.
+    );
+    let mut falsch = g.clone();
+    falsch.teilgeschosse[0].z = 4.5;
+    assert!(falsch.pruefen().is_err());
+    let mut doppelt = g.clone();
+    doppelt.teilgeschosse.push(doppelt.teilgeschosse[0].clone());
+    assert!(doppelt.pruefen().is_err());
+    let mut schnitt = g.clone();
+    schnitt.teilgeschosse[0].kontur = vec![[7., 0.], [16., 0.], [16., 4.], [7., 4.]];
+    assert!(schnitt.pruefen().unwrap_err().contains("überschneidet"));
+    let mut ruecksprung = g.clone();
+    ruecksprung.teilgeschosse[0].kontur = vec![
+        [12., 0.],
+        [13., 0.],
+        [13., 1.],
+        [13.2, 1.],
+        [13.2, 0.],
+        [16., 0.],
+        [16., 4.],
+        [12., 4.],
+    ];
+    assert!(ruecksprung.pruefen().unwrap_err().contains("außerhalb"));
+    let mut hoeher = g.clone();
+    hoeher.ebenen[1].z = Some(3.2);
+    hoeher.teilplatten_nachfuehren();
+    hoeher.pruefen().unwrap();
+    assert!((hoeher.teilhoehe(&hoeher.teilgeschosse[0]) - 4.8).abs() < 1e-8);
+    staffel::Auswahl::loesen(&mut g, "Ost").unwrap();
+    assert!(planexport::teilmodell(&g, "West").is_err());
+    staffel::Auswahl::loesen(&mut g, "West").unwrap();
+    assert_eq!(g.teilgeschosse, m.teilgeschosse);
+    assert_eq!(g.waende, m.waende);
+}
+
+#[test]
 fn halbgeschoss_schneidet_platten_und_behaelt_lokale_masse() {
     let mut m = rechteckhaus();
     m.raeume.clear();

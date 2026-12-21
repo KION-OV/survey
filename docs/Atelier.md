@@ -115,6 +115,12 @@ Für einen Vergleich der Denkstufen starte beide Aufträge am selben Modellstand
 
 ## Höhen versetzter Gebäudeteile
 
+Sind oben zwei Flügel durch Luft getrennt, zeichne eine Geschosskontur und für den anderen Flügel ein eigenes **Teilgeschoss** auf derselben Ausgangshöhe. Gib dem Teilgeschoss einen eindeutigen Namen. Wähle im **Höhenversatz** unter **Geschossplatten und Schnittkanten** pro Gebäudeteil und Ebene die zugehörige Kontur. Der KI-Agent kann den Namen ebenfalls im Platteneintrag als `teilgeschoss` verwenden. Beide Umrisse bleiben getrennt. Es entsteht keine Platte über dem Zwischenraum.
+
+Die Teilplatte folgt der Bezugsebene und erhält den Versatz genau einmal. Im Messbuch, im Aufriss und im Prüfbericht erscheint die wirksame Höhe. Die Ausgangshöhe und der Beleg bleiben erhalten. Prüfe den Abstand und die Richtung vor der Übernahme. Um die Kontur wieder unabhängig zu bearbeiten, löse ihre Zuordnung. SURVEY sperrt sich überlagernde Platten, mehrdeutige Namen auf derselben Ebene, abweichende Ausgangshöhen und außerhalb liegende Wandachsen. Ein ungebundenes Teilgeschoss verhindert weiterhin die klassische Zeichnung eines einzelnen Flügels.
+
+Wenn der gezeichnete Flügel einen zweiten amtlichen Umriss abdeckt, öffne **Versatz bearbeiten → Zusätzlichen Kartenumriss zuordnen**. Prüfe Lage, Zugang und Beleg, bevor du die Kennung auswählst. Die Vorschau lässt nur überlappende, noch freie Umrisse im selben Kartenbezug zu. Nach der Übernahme verwendet der Dachvergleich auch die dort verfügbaren Rasterpunkte. Der Flügel zählt damit zur Anlage und verschattet sie nicht zusätzlich als Nachbargebäude. **Kartenkennung lösen** trennt den Bezug wieder. Wandachsen und Höhen bleiben erhalten.
+
 Im **Aufriss** unter **Höhen** siehst du die Oberkanten der Fußböden in der Zeichnung. Ziehen dreht das Haus um die senkrechte Achse. Über **Blickrichtung** kannst du eine Front wählen oder die Ansicht an der ausgewählten Wand ausrichten. Ein Doppelklick zeigt Fußpunkt und bei einer Öffnung Unterkante und Sturz. Der Aufriss zeigt auch den im Gelände verdeckten Sockel. Die Beschriftung verwendet den Höhenursprung des Modells. Unter **Blickrichtung** kannst du einzelne Flügel freistellen und aus vier Richtungen betrachten. In den Projekteigenschaften lässt sich der Hauptteil benennen.
 
 1. Öffne **Höhen → Höhenversatz** oder die **Eigenschaften** des Projekts. Wähle **Gebäudeteil versetzen**. Gib dem Bereich einen eindeutigen Namen und beschreibe den Beleg für die Richtung.

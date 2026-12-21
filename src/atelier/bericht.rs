@@ -331,13 +331,26 @@ pub fn bericht(m: &Modell) -> Value {
         None,
     );
     let anschluesse = m.anschluesse();
+    let sonderhoehen = m
+        .teilgeschosse
+        .iter()
+        .map(|t| {
+            let mut wert = json!(t);
+            if let Some(s) = m.teilbezug(t) {
+                wert["staffel"] = json!(s.name);
+                wert["zBasis"] = json!(t.z);
+                wert["z"] = json!(m.teilhoehe(t));
+            }
+            wert
+        })
+        .collect::<Vec<_>>();
     let mut daten = json!({"format":"kionov.survey/pruefbericht-1","projekt":m.id,"uebersicht":m.uebersicht(),"adresse":m.adresse,
         "wandanschluesse":anschluesse,"anschlussLimitErreicht":anschluesse.len()>=1024,
         "gelaendeAnOeffnungen":gelaende,
         "dachvergleich":dachvergleich,"richtungsprobe":m.lage.as_ref().map(|l|super::raum::dachvergleich::richtungen(m,l)),
         "zeichnungMoeglich":plan.is_ok(),"zeichnungHinweis":plan.err(),"freigabe":false,
         "unvollstaendig":fehlend,"treppenKonflikte":treppen(m),"ebenen":ebenen,"bauteile":bauteile,"bilder":bilder,
-        "beschriftungen":m.raeume,"sonderhoehen":m.teilgeschosse,"staffeln":super::staffel::bericht(m),"dach":m.dachlagen(),
+        "beschriftungen":m.raeume,"sonderhoehen":sonderhoehen,"staffeln":super::staffel::bericht(m),"dach":m.dachlagen(),
         "platten":m.flaechen.iter().map(|f|json!({"name":f.name,"ebene":f.ebene,"staffel":f.staffel,"z":f.z+m.dz(&f.staffel),"dicke":f.dicke,"quelle":f.quelle})).collect::<Vec<_>>(),
         "darstellung":m.ausbau,"darstellungOhneZiel":refs,
         "ort":m.ort,"lage":m.lage,"einpassungen":m.einpassungen,"hinweise":m.hinweise,"belege":m.quellen,"agent":m.protokoll,

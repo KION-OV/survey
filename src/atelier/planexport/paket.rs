@@ -232,6 +232,14 @@ impl Zeichnung {
                 let name = format!("{} · {:+.3} m · {}", e.name, a.z, wer);
                 let mut info = json!({"ebene":k,"name":e.name,"teil":wer,"z":a.z,"versatz":a.z-z,"kontur":a.ring,"aufbau":e.aufbau,
                         "darstellungAusHoehenkette":if schicht.is_none(){d}else{None}});
+                if let Some(t) = m
+                    .teilgeschosse
+                    .iter()
+                    .find(|t| t.ebene == k && m.teilbezug(t).is_some_and(|s| s.name == a.staffel))
+                {
+                    info["teilgeschoss"] = json!(t.name);
+                    info["quelle"] = json!(t.quelle);
+                }
                 let code = if let Some(h) = d {
                     let treppen = m
                         .treppen
@@ -287,6 +295,9 @@ impl Zeichnung {
             }
         }
         for (i, p) in m.teilgeschosse.iter().enumerate() {
+            if m.teilbezug(p).is_some() {
+                continue;
+            }
             let id = format!("survey-niveau-{}", i + 1);
             self.profil(&id, &p.name, &p.kontur, &[], true, p.z)?;
             self.rahmen
