@@ -2,7 +2,9 @@
 
 **Vom Aufmaß zum bearbeitbaren Bestandsmodell** · Windows x64 · Version 0.1.0
 
-[Windows-Paket laden](https://github.com/KION-OV/survey/releases/download/v0.1.0/KIONOV.survey-0.1.0-Windows-x64.zip) · [Produktvideo](https://github.com/KION-OV/survey/releases/download/v0.1.0/survey.mp4) · [Release und Prüfsummen](https://github.com/KION-OV/survey/releases/tag/v0.1.0)
+[Windows-Paket laden](https://github.com/KION-OV/survey/releases/download/v0.1.0/KIONOV.survey-0.1.0-Windows-x64.zip) · [Release und Prüfsummen](https://github.com/KION-OV/survey/releases/tag/v0.1.0)
+
+**Vom Rundgang zum 3D-Modell** · Produktfilm in [Deutsch](https://kionov.com/survey/), [Italienisch](https://kionov.com/it/survey/) und [Englisch](https://kionov.com/en/survey/) · [Stil und Schnittfolge](docs/Produktvideo.md)
 
 Öffne eine leere Zeichnung oder einen schreibgeschützten PLAN-Stand. Mit [dem KI-Agenten und dem Modellfenster](docs/Atelier.md) lassen sich fotografierte Grundrisse, Fotos und Videos zu bearbeitbaren Modellvorschlägen ausarbeiten. Das [räumliche Aufmaß](docs/Aufmass.md) registriert Kameras und Laserscans, prüft Kontrollmaße und bereitet eine objektbezogene PLAN-Rückgabe vor.
 

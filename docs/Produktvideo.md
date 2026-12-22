@@ -1,24 +1,76 @@
-# Produktvideos für KIONOV
+# Produktfilme für KIONOV
 
-Ein Produktvideo führt durch einen kurzen, echten Arbeitsablauf. Es zeigt, was eine Person im ausgelieferten Programm tun kann. Für SURVEY dient das frei gezeichnete Atelierhaus als Beispiel.
+**Stilreferenz für alle Module** · Freigegeben am 22. Dezember 2026
 
-Im [Film zur Version 0.1.0](https://github.com/KION-OV/survey/releases/download/v0.1.0/survey.mp4) wählt die Person das Fenster F120 im ersten Obergeschoss. Sie zieht die Brüstung im Schnitt von 84 auf 106 cm hoch. Die Oberkante bleibt auf 230 cm über dem Fußboden. Danach ist die Öffnung im Grundriss, im gemeinsamen 3D-Modell und in der Fachansicht zu sehen.
+KIONOV.survey, Fassung 4 · „Vom Rundgang zum 3D-Modell“ · [DE](https://kionov.com/survey/) · [IT](https://kionov.com/it/survey/) · [EN](https://kionov.com/en/survey/)
 
-## Bild und Ablauf
+Ein KIONOV-Produktfilm zeigt, was jemand mit dem Programm erreicht. Folge einer konkreten Aufgabe von der ersten Eingabe bis zu einem Ergebnis, das die Person prüfen und weiterverwenden kann. Wer den Film ohne Ton sieht, soll verstehen, welche Frage offen war, wer sie entschieden hat und was sich dadurch geändert hat.
 
-- Nimm die vollständige Arbeitsfläche der Anwendung mit Kopfzeile, Navigation und Statusleiste auf. Lass den Mauszeiger sichtbar und gib einem Klick Zeit, seine Wirkung zu zeigen.
-- Beginne mit einem verständlichen Projektstand. Zeige eine Bewegung im Modell, eine Auswahl und das fachliche Ergebnis. Halte den Schluss ruhig.
-- Verwende den Gestaltungsstandard der Anwendung. Verzichte auf zusätzliche Werbetafeln, nachgebaute Oberflächen, erfundene Antworten und nachträglich eingezeichnete Ergebnisse.
-- Nutze für öffentliche Aufnahmen ein ausdrücklich freigegebenes Beispiel. Prüfe Dateinamen, Login, Dialoge, Verlauf und eingeblendete Belege. Ein Bild aus einer echten Aufnahme oder eine Projektadresse braucht eine eigene Freigabe zur Veröffentlichung.
-- Richte die Länge nach dem Ablauf aus. Für die Homepage sind 15 bis 20 Sekunden vorgesehen. Als Referenzen dienen die Produktvideos von KIONOV.plan und KIONOV.buildingphysics.
+## Eine Geschichte pro Film
 
-## Lieferung für die Homepage
+1. **Mit der Aufgabe beginnen.** Zeige die Ausgangslage und früh das mögliche Ergebnis. Stelle die Originalaufnahme und das zugehörige Modell bei vergleichbarer Blickrichtung nebeneinander.
+2. **Den Weg verständlich machen.** Zeige verschiedene Einstiege getrennt. Erkläre an einer konkreten Stelle, was jede Quelle beiträgt. Bei einem Projektwechsel bekommen beide Fälle eine eindeutige Bezeichnung.
+3. **Einen Gegenstand durch den Film führen.** Wähle ein Fenster, einen Raum, einen Vorgang oder eine Position. Derselbe Gegenstand verbindet Quelle, Vorschlag, Korrektur und Ergebnis. Eine dezente Markierung führt den Blick.
+4. **Eine Entscheidung zeigen.** Eine fehlende Angabe bleibt sichtbar offen. Zeige den Beleg für den ergänzten Wert und seine Wirkung. Unterscheide Messung, Annahme, Berechnung und KI-Vorschlag. Die Person behält die Kontrolle.
+5. **Das Ergebnis ausspielen.** Gib dem fertigen Modell, Plan, Bericht oder Terminplan Zeit im Bild. Bei einer Übergabe öffne den tatsächlichen Stand im Zielprogramm. Wähle denselben Gegenstand aus und zeige den erhaltenen Wert oder die mögliche Bearbeitung.
+6. **Ruhig schließen.** Beende die Geschichte mit dem greifbaren Nutzen. Danach folgen Produktzeichen, ein kurzer Satz und die Produktadresse in der jeweiligen Sprache.
 
-Deutsch, 1440 × 900 Pixel, 24 Bilder pro Sekunde, MP4 mit H.264, yuv420p und vorangestellten Abspieldaten. Die Aufnahme hat keine Tonspur. Als Titelbild dient ein ruhiges, aussagekräftiges Einzelbild in derselben Größe im WebP-Format. Die Dateien heißen `survey.mp4` und `survey.webp`.
+Die Länge folgt der Aufgabe. Die freigegebene Referenz dauert zwei Minuten. Die Kapitelzeiten sind ein Schnittbeispiel. Ein kurzer Teaser kann zusätzlich entstehen. Ein Rundgang durch sämtliche Menüs, isolierte Klickfolgen und Funktionen eines anderen Moduls lenken von der Geschichte ab.
 
-Die Produktseite soll die im Video sichtbare Aufgabe beschreiben. Gib dem Homepage-Task zusätzlich Version, Freigabe des Beispiels, Laufzeit, Dateinamen, Größen, SHA-256, Release-Link und Startschritte. Prüfe nach dem Hochladen die Medien und die Download-Datei noch einmal über ihre öffentlichen Adressen.
+## Die freigegebene Schnittfolge
 
-## Reproduzieren
+| Im Film | Bild und Handlung | Warum diese Einstellung bleibt |
+| --- | --- | --- |
+| 00:00 | Bozen. Rund neun Sekunden Originalvideo im Hochformat neben dem Modell, dann eine Kamerafahrt zum ganzen Haus. | Der Versatz der Seitenflügel wird räumlich sichtbar. Das Ergebnis ist ein Modellvorschlag. |
+| 00:15 | Klarer Wechsel zum synthetischen Atelierhaus. Fotos und Video führen zu gemeinsamen Bildpunkten und einer relativen Gebäudehülle. | Die höhere Brüstung fällt auf. Der Maßstab fehlt noch. |
+| 00:37,5 | Der bemaßte Grundriss zeigt die Innenwände. | Ein anderer Einstieg liefert andere Informationen. Auf diesem Blatt fehlen Höhen. |
+| 00:52,5 | Foto und Grundriss treffen am Bürofenster zusammen. Der KI-Agent schlägt die Korrektur für dieses Fenster vor. | Die Brüstung liegt bei 1,06 m. Die Sturzhöhe bleibt offen. |
+| 01:20 | Das zusätzliche Maßblatt liefert 2,30 m. Ab 01:26 werden beide Geschosse und das Dach im Modell sichtbar. | Aus 2,30 m minus 1,06 m ergeben sich 1,24 m Fensterhöhe. Die Herkunft des Maßes ist klar. |
+| 01:40 | Übergabe des Atelierhauses in KIONOV.plan. Dasselbe Fenster ist im Grundriss und in 3D auswählbar. | Breite 1,52 m, Höhe 1,24 m und Brüstung 1,06 m sind als bearbeitbare Werte erhalten. |
+
+Der Bozner Einstieg und die anschließende Beispielrechnung gehören zu zwei Projekten. Die Übernahme in PLAN bezieht sich ausschließlich auf das Atelierhaus. Bei der Übertragung auf ein anderes Modul übernimmt dessen fachliches Ergebnis die Rolle des gezeigten Fensters.
+
+## Bild, Bewegung und Ton
+
+- **Bildaufbau.** Zeige die ganze Arbeitsfläche mit Produktkopf, Navigation und Fachansicht. Blende Betriebssystem, private Pfade und Konten aus. Ein Detail darf näher rücken, wenn die räumliche Zuordnung erhalten bleibt. Stelle Hochformatmaterial neben das Ergebnis, ohne wichtige Bildteile abzuschneiden.
+- **Echte Bilder.** Verwende die laufende Anwendung, tatsächliche Eingaben und überprüfte Ergebnisse. Modellfahrten und Schnitte entstehen aus der exportierten Geometrie. Zusätzliche Maßlinien oder Hervorhebungen erklären belegte Werte. Sie imitieren keine Bedienelemente.
+- **Rhythmus.** Gib jeder Einstellung eine Aussage. Fahre ruhig zum Gegenstand, halte das Bild beim Lesen und löse die Bewegung weich auf. Ein sauberer Schnitt trennt unterschiedliche Fälle. Bei einem Wechsel von der Zeichnung ins Modell bleiben Lage, Orientierung und Auswahl nachvollziehbar.
+- **Marke.** Orientiere dich am [KIONOV-Design](../KIONOV-Design/Standard.md). Nutze das echte Logo mit Luft, Montserrat Semibold für Titel und Inter für erklärende Texte und Maße. Helle Flächen, Navy und Weiß bilden die Basis. Petrol auf hellen und Cyan auf dunklen Flächen lenken den Blick. Beschrifte wichtige Aussagen zusätzlich.
+- **Musik.** Eine ruhige, für die Veröffentlichung freigegebene Instrumentalspur verbindet die Szenen. Lege musikalische Akzente auf Wechsel und Ergebnis. Verzichte auf künstliche Klickgeräusche. Prüfe den Originalton separat auf Nutzen und Freigabe.
+- **Titelbild.** Kombiniere einen klaren Blick auf das Ergebnis mit Produktzeichen, kurzem Titel und großzügigem Freiraum. Plane die Position der Wiedergabetaste mit ein.
+
+## Sprache und Untertitel
+
+Erstelle eine deutsche, italienische und englische Fassung mit gleichem Schnitt. Übersetze Titelbild, redaktionelle Beschriftungen, Untertitel, Schluss und Zieladresse. Echte Programmaufnahmen dürfen in der verfügbaren Anwendungssprache bleiben. Bezeichne die Rolle als „KI-Agent“, „agente IA“ oder „AI agent“. Modellnamen gehören in die Modellauswahl.
+
+Schreibe pro Einstellung einen kurzen, natürlich gesprochenen Gedanken. Prüfe Zahlen, Dezimaltrennzeichen und Einheiten in jeder Sprache. Schütze die entscheidende Stelle im Bild vor Text. Die Referenz verwendet bei 1920 × 1080 bis zu 43 px weiße Schrift auf einem dunklen, leicht transparenten Feld mit etwa 64 px Abstand zum unteren Rand. Beim Lesen bleibt das Bild ruhig.
+
+## Aufnahme und Veröffentlichung prüfen
+
+- [ ] **Vor dem Dreh** sind die Ausgangsdaten, das Ergebnis und die Rechte an Bild und Musik geklärt. Reale und synthetische Fälle sind unterscheidbar. Eine Freigabe gilt für den gezeigten Schnitt und die vereinbarte Verwendung.
+- [ ] **Im Programm** funktioniert der dargestellte Ablauf. Das Ergebnis wurde gespeichert und wieder geöffnet. Bei einem Übergang in ein anderes Modul wurden Zuordnung und Werte dort geprüft.
+- [ ] **Im Schnitt** stimmen Maßangaben, Zustände, Quellen und Projektwechsel. Das wichtige Detail bleibt auf einem kleinen Bildschirm erkennbar. Der Film ist auch stumm verständlich.
+- [ ] **Je Sprache** liegen Film, Titelbild und zeitgleiche WebVTT-Datei vor. Kontrolliere die eingeblendeten Texte am fertigen Film. Vermeide doppelte Untertitel im Webplayer.
+- [ ] **Nach Sichtfreigabe** erhält KIONOV Homepage nur die freigegebenen Medien, Größen, SHA-256, Laufzeit, Sprachzuordnung und das Ziel der Veröffentlichung. Halte Projektdateien und Rohmaterial getrennt. Softwaredownloads bleiben dynamisch mit GitHub Releases verknüpft.
+- [ ] **Nach Veröffentlichung** die tatsächlichen Sprachseiten, Titelbilder, Ton, Untertitel, mobiles Layout und Vor- und Zurückspringen prüfen. Eine lokale Vorschau und eine Live-Veröffentlichung werden getrennt bestätigt.
+
+**Technische Referenz.** Pro Sprache 1920 × 1080, 16:9, 24 Bilder pro Sekunde, MP4 mit H.264, yuv420p, BT.709 und Faststart. AAC-Stereo mit 48 kHz. Für SURVEY wurden 2.880 Bilder, 22 Untertitel, −17 LUFS und −2,8 dBTP je Fassung geprüft. Diese Messwerte beschreiben den Referenzfilm. Die Website kann ihn bei gleichbleibendem Schnitt, Ton und Bildausschnitt für die Wiedergabe komprimieren.
+
+## Vorlage für den nächsten Dreh
+
+| Frage | Vor dem Dreh ausfüllen |
+| --- | --- |
+| Was soll die Person am Ende können? | Eine Tätigkeit und ein beobachtbares Ergebnis |
+| Was liegt zu Beginn vor? | Freigegebene Quelle, Projektstand, fehlende Information |
+| Woran erkennt man den Zusammenhang? | Gegenstand, Markierung und ein Wert, der im Ergebnis wiederkehrt |
+| Was übernimmt das Programm? | Tatsächliche Berechnung oder tatsächlich ausgeführter Vorschlag |
+| Was entscheidet die Person? | Beleg, Korrektur und sichtbare Wirkung |
+| Was ist die letzte Fachszene? | Gespeichertes Ergebnis, Weiterbearbeitung oder geprüfter Empfang im Zielprogramm |
+| Was ist zur Veröffentlichung freigegeben? | Schnittstand, Sprachen, Bild, Ton, Zielseite und Prüfnachweis |
+
+## Archiv der kurzen Bildschirmaufnahme
+
+Der [frühere Kurzfilm zur Version 0.1.0](https://github.com/KION-OV/survey/releases/download/v0.1.0/survey.mp4) zeigt die Brüstung von F120 in einem eigenen Beispielstand. Die damalige stumme Aufnahme mit 1440 × 900 Pixeln lässt sich für einen technischen Vergleich reproduzieren. Der folgende Ablauf erzeugt ausschließlich diesen historischen Screencast.
 
 Die Aufnahmefunktion ist nur bei aktiviertem Cargo-Merkmal `produktfilm` verfügbar. Der [Aufnahmecode](../src/app/produktfilm.rs) spielt die [Mausbewegungen](../Werkzeuge/Filmfolge.json) als Eingaben in den echten SURVEY-Arbeitsbereich ein. Die Anwendung liefert die Bilder direkt aus dem Fenster an FFmpeg. Es wird kein Bildschirm außerhalb der Oberfläche aufgezeichnet. Reale Daten sind für die Aufnahme entbehrlich. Der Download enthält den normalen Build ohne diese Funktion.
 
