@@ -4,6 +4,27 @@ import re
 
 ROOT = Path(__file__).resolve().parents[1]
 
+# Einige macOS-Crates nennen MIT im Manifest, enthalten jedoch keinen
+# eigenen Text. Nur die geprüften Versionen ergänzen. Neue Stände bleiben
+# prüfpflichtig, auch wenn sie denselben Paketnamen tragen.
+SHELDON = "Steven-Sheldon-MIT.txt"
+OBJC = (SHELDON, "objc2-MIT.txt", "objc2-Hinweise.txt")
+MIT_TEXTE = {
+    ("block", "0.1.6"): (SHELDON,),
+    ("dispatch", "0.2.0"): (SHELDON,),
+    ("malloc_buf", "0.0.6"): ("malloc_buf-MIT.txt",),
+    ("objc-sys", "0.3.5"): (SHELDON,),
+    ("objc2", "0.5.3"): (SHELDON,),
+    ("block2", "0.5.1"): (SHELDON,),
+    **{(f"objc2-{teil}", "0.2.2"): (SHELDON,) for teil in (
+        "core-data", "core-image", "quartz-core", "foundation", "metal", "app-kit"
+    )},
+    ("objc2", "0.6.5"): OBJC,
+    ("block2", "0.6.2"): OBJC,
+    ("objc2-encode", "4.1.0"): OBJC,
+    ("objc2-foundation", "0.3.2"): OBJC,
+}
+
 
 def hinweise(pakete, rust, system="Windows"):
     text = [
@@ -40,8 +61,12 @@ def hinweise(pakete, rust, system="Windows"):
                 verweis("BSL-1.0", (ROOT / "Werkzeuge/Boost-1.0.txt").read_text(encoding="utf-8"))
             elif lizenz == "CC0-1.0":
                 verweis("CC0-1.0", (ROOT / "Werkzeuge/CC0-1.0.txt").read_text(encoding="utf-8"))
+            elif system == "macOS" and lizenz == "MIT" and (name, version) in MIT_TEXTE:
+                for datei in MIT_TEXTE[name, version]:
+                    quelle = ROOT / "Werkzeuge/Lizenzen" / datei
+                    verweis(datei, quelle.read_text(encoding="utf-8"))
             else:
-                raise ValueError(f"{name} · Lizenztext prüfen")
+                raise ValueError(f"{name} {version} · Lizenztext prüfen")
         text.append("")
     for inhalt, n in texte.items():
         text.extend([f"----- [{n}] -----", inhalt, ""])

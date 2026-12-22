@@ -2,11 +2,36 @@
 import argparse
 import hashlib
 import json
+import math
 from pathlib import Path
 import platform
 import struct
 import subprocess
 import tempfile
+
+
+def oeffnungen(waende):
+    return sorted((o["art"], round(o["breite"], 6), round(o["bruestung"], 6), round(o["hoehe"], 6))
+                  for wand in waende for o in wand["oeffnungen"])
+
+
+def zeichnung(plan, modell):
+    haus = plan["cad_ng"]["house"]
+    assert len(haus["levels"]) == len(modell["ebenen"])
+    for i, ebene in enumerate(haus["levels"]):
+        waende = [wand for wand in modell["waende"] if wand["ebene"] == i]
+        teile = plan["items"] if i == haus["active"] else ebene["plan"]["items"]
+        ziele = {teil["id"] for teil in teile if teil["kind"] == "wall"}
+        assert len(ziele) == len(waende)
+        masse = []
+        for teil in teile:
+            typ = {"window": "Fenster", "door": "Tür"}.get(teil["kind"])
+            if typ:
+                assert teil["host"] in ziele
+                a, b = teil["a"], teil["b"]
+                breite = math.hypot(a["x"] - b["x"], a["y"] - b["y"])
+                masse.append((typ, round(breite, 6), round(teil["sill"], 6), round(teil["height"], 6)))
+        assert sorted(masse) == oeffnungen(waende)
 
 
 def pruefen(ordner, erg):
@@ -39,19 +64,26 @@ def pruefen(ordner, erg):
             data = ziel.read_bytes()
             if auftrag == "--glb":
                 assert struct.unpack_from("<4sII", data) == (b"glTF", 2, len(data))
+            elif auftrag == "--bericht":
+                bericht = json.loads(data)
+                assert bericht["format"] == "kionov.survey/pruefbericht-1"
+                assert bericht["freigabe"] is False
+                assert oeffnungen(bericht["bauteile"]) == oeffnungen(modell["waende"])
             else:
-                assert isinstance(json.loads(data), dict)
+                zeichnung(json.loads(data), modell)
             print(name, len(data), "Bytes")
-        if linux:
-            # Echte eframe-Fenster unter X11, jeweils auf dem gepackten Build.
-            from PIL import Image
-            for name, args in (("Modell", ["--3d"]), ("Schnitt", ["--cpu", "--schnitt", "--objekt", "F120"])):
-                pfad = erg / f"{name}.png"
-                start(quelle, *args, "--size", "1440x900", "--capture", pfad, fenster=True)
-                with Image.open(pfad) as im:
-                    assert im.size == (1440, 900), im.size
-                    assert len(im.convert("RGB").resize((160, 100)).getcolors(16000)) > 64
-                print(name, "1440 × 900")
+        # Echte eframe-Fenster des gepackten Programms. Der macOS-Runner
+        # hat keinen garantierten Metal-Adapter und kann Retina verwenden.
+        from PIL import Image
+        breite, hoehe = (1440, 900) if linux else (960, 660)
+        modellansicht = ["--3d"] if linux else ["--cpu", "--3d"]
+        for name, args in (("Modell", modellansicht), ("Schnitt", ["--cpu", "--schnitt", "--objekt", "F120"])):
+            pfad = erg / f"{name}.png"
+            start(quelle, *args, "--size", f"{breite}x{hoehe}", "--capture", pfad, fenster=True)
+            with Image.open(pfad) as im:
+                assert im.size in [(f*breite, f*hoehe) for f in (1, 2)], im.size
+                assert len(im.convert("RGB").resize((160, 100)).getcolors(16000)) > 64
+                print(name, im.width, "×", im.height)
         assert hashlib.sha256(quelle.read_bytes()).digest() == original
 
 
