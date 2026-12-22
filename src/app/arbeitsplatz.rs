@@ -962,6 +962,11 @@ impl App {
             .show(c, |ui| {
                 kompakt(ui);
                 ui.horizontal_centered(|ui| {
+                    if self.plan.raummodell.vorhanden()
+                        && taste(ui, if mini { "PLAN" } else { "PLAN 3D" }, false)
+                    {
+                        self.plan_3d();
+                    }
                     for (s, name) in [
                         (Sicht::Grundriss, if mini { "Plan" } else { "Grundriss" }),
                         (Sicht::Raum, "3D"),

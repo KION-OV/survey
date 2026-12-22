@@ -32,6 +32,7 @@ fn main() -> Result<(), String> {
 }
 
 fn starten() -> Result<(), String> {
+    let mut raum = false;
     let mut args = std::env::args_os().skip(1);
     let mut pfad = None;
     let mut einrichten = false;
@@ -261,6 +262,8 @@ fn starten() -> Result<(), String> {
             Some("--messlauf") => bereich = Some(app::Seite::Arbeit),
             Some("--beispiel") => beispiel = true,
             Some("--grat") => grat = true,
+            Some("--plan-3d") => raum = true,
+            Some("--cpu") => {}
             Some("--capture") => {
                 bild = Some(PathBuf::from(
                     args.next().ok_or("Dateiname für Sichtprobe fehlt.")?,
@@ -280,7 +283,7 @@ fn starten() -> Result<(), String> {
                 size = [w as f32, h as f32]
             }
             Some("--help" | "-h") => {
-                println!("{} [Projekt.kplan | Aufmaß.survey.json] [--objekt Kennung [--auswahl-detail | --pruefstrahl]] [--3d | --fensterbefunde | --perspektive | --schnitt | --hoehen [--teil Name] [--azimut Grad]] [--ebene 0] [--blatt] [--check] [--messbuch | --uebergabe | --messlauf] [--ki-einrichten | --rechenwerkzeuge | --werkzeuge-pruefen] [--grat] [--size 1440x900] [--capture Ausgabe.png]\n[--lage] [--dachvergleich] [--osm] [--gelaende | --oberflaeche] [--original N] [--unterlage] [--begehung [--3d]] [--gegen Zweites.survey.json [--kameradetail N]] [--oeffnungsbericht Vergleich.json --paare 0/0,1/1 --radius 1.0]\n[--schatten --zeit JJJJ-MM-TTTHH:MM] [--freistellen | --eigenverschattung | --umfeld-einpassen] [--aufnahmezustand | --sonnenschutz-offen] [--ohne-wandannahmen | --mit-wandannahmen] [--ohne-fernhorizont] [--weitere-oberflaechen] [--schattenbericht Datei.json [--tagesgang]] [--schattenmodell Umfeld.glb|Sonne.png]\n--agent Auftrag.json Vorschlag.json [Aufmaß.survey.json]\n--ort Auftrag.json Kartendaten.json\n--aufnahme Auftrag.json Registrierung.json\n--entwurf Vorschlag.json Aufmaß.survey.json\n--plan-entwurf Aufmaß.survey.json Zeichnung.json\n--plan-raum | --plan-ansicht | --plan-umgebung | --plan-ansicht-umgebung Aufmaß.survey.json Modell.json\n--bild Aufmaß.survey.json Bild.png\n--perspektivbild Aufmaß.survey.json Perspektive.png\n--glb Aufmaß.survey.json Modell.glb\n--bericht Aufmaß.survey.json Prüfung.json",profil::NAME);
+                println!("{} [Projekt.kplan | Aufmaß.survey.json] [--objekt Kennung [--auswahl-detail | --pruefstrahl]] [--3d | --fensterbefunde | --perspektive | --schnitt | --hoehen [--teil Name] [--azimut Grad]] [--ebene 0] [--blatt] [--check] [--messbuch | --uebergabe | --messlauf] [--ki-einrichten | --rechenwerkzeuge | --werkzeuge-pruefen] [--grat] [--size 1440x900] [--plan-3d] [--cpu] [--capture Ausgabe.png]\n[--lage] [--dachvergleich] [--osm] [--gelaende | --oberflaeche] [--original N] [--unterlage] [--begehung [--3d]] [--gegen Zweites.survey.json [--kameradetail N]] [--oeffnungsbericht Vergleich.json --paare 0/0,1/1 --radius 1.0]\n[--schatten --zeit JJJJ-MM-TTTHH:MM] [--freistellen | --eigenverschattung | --umfeld-einpassen] [--aufnahmezustand | --sonnenschutz-offen] [--ohne-wandannahmen | --mit-wandannahmen] [--ohne-fernhorizont] [--weitere-oberflaechen] [--schattenbericht Datei.json [--tagesgang]] [--schattenmodell Umfeld.glb|Sonne.png]\n--agent Auftrag.json Vorschlag.json [Aufmaß.survey.json]\n--ort Auftrag.json Kartendaten.json\n--aufnahme Auftrag.json Registrierung.json\n--entwurf Vorschlag.json Aufmaß.survey.json\n--plan-entwurf Aufmaß.survey.json Zeichnung.json\n--plan-raum | --plan-ansicht | --plan-umgebung | --plan-ansicht-umgebung Aufmaß.survey.json Modell.json\n--bild Aufmaß.survey.json Bild.png\n--perspektivbild Aufmaß.survey.json Perspektive.png\n--glb Aufmaß.survey.json Modell.glb\n--bericht Aufmaß.survey.json Prüfung.json",profil::NAME);
                 return Ok(());
             }
             _ if pfad.is_none()
@@ -448,6 +451,19 @@ fn starten() -> Result<(), String> {
             }
         }
     }
+    if raum {
+        let b = &quelle.bezug;
+        let g = quelle.raummodell.abgleichen(
+            &b.projekt_id,
+            &quelle.raumkennung,
+            &b.revision,
+            &b.digest,
+        )?;
+        if pruefen {
+            println!("{}", g.pruefbericht()?);
+            return Ok(());
+        }
+    }
     if pruefen {
         if let Some(m) = stand.as_ref().and_then(|s| s.modell.as_ref()) {
             println!("{}", m.uebersicht());
@@ -553,22 +569,24 @@ fn starten() -> Result<(), String> {
             .with_decorations(false)
     }
     let config = eframe::NativeOptions {
-        renderer: eframe::Renderer::Glow,
         viewport,
         persist_window: false,
         ..Default::default()
     };
-    // Die nativen Symbole müssen bis nach dem Schließen des Fensters gültig bleiben.
+    // Der Konstruktor läuft nur einmal. Die zweite Referenz hält die beiden
+    // nativen Symbole bis zur Rückkehr aus der Fenstersitzung am Leben.
     #[cfg(windows)]
-    let mut symbole = programmsymbol::Symbole::default();
+    let fenstersymbole =
+        std::rc::Rc::new(std::cell::RefCell::new(programmsymbol::Symbole::default()));
     #[cfg(windows)]
-    let symbole = &mut symbole;
-    eframe::run_native(
+    let symbole = std::rc::Rc::clone(&fenstersymbole);
+    ansicht3d::nativ::starten(
         profil::NAME,
         config,
+        std::env::args_os().any(|a| a == "--cpu"),
         Box::new(move |cc| {
             #[cfg(windows)]
-            symbole.anbringen(cc);
+            symbole.borrow_mut().anbringen(cc);
             if capture {
                 cc.egui_ctx.set_pixels_per_point(1.)
             }
@@ -615,6 +633,9 @@ fn starten() -> Result<(), String> {
             if let Some(z)=bereich{app.bereich_zeigen(z);}
             if rechenwerkzeuge {app.rechenwerkzeuge_einrichten();}
             else if einrichten {app.ki_einrichten();}
+            if raum {
+                app.plan_3d();
+            }
             Ok(Box::new(app))
         }),
     )

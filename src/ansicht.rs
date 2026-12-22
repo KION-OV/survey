@@ -7,6 +7,8 @@ use crate::{
 use eframe::egui::*;
 #[derive(Default)]
 pub struct Ansicht {
+    pub raum: bool,
+    pub(crate) fenster: ansicht3d::plan::Fenster,
     pub liste: bool,
     pub suchtext: String,
     pub zoom: f32,
@@ -20,9 +22,34 @@ impl Ansicht {
         }
     }
     pub fn zeichnen(&mut self, ui: &mut Ui, p: &mut Plan, wahl: &mut Option<String>) {
+        if !p.raummodell.vorhanden() {
+            self.raum = false;
+            self.fenster.verwerfen();
+        }
         ui.horizontal_wrapped(|ui| {
-            ui.selectable_value(&mut self.liste, false, "Grundriss");
-            ui.selectable_value(&mut self.liste, true, "Objekte");
+            if ui
+                .selectable_label(!self.raum && !self.liste, "Grundriss")
+                .clicked()
+            {
+                self.raum = false;
+                self.liste = false;
+            }
+            if p.raummodell.vorhanden()
+                && ui
+                    .selectable_label(self.raum, "3D")
+                    .on_hover_text("Gebäudemodell aus KIONOV.plan")
+                    .clicked()
+            {
+                self.raum = true;
+                self.liste = false;
+            }
+            if ui
+                .selectable_label(!self.raum && self.liste, "Objekte")
+                .clicked()
+            {
+                self.raum = false;
+                self.liste = true;
+            }
             ComboBox::from_id_salt("geschoss")
                 .width(180.)
                 .selected_text(p.ebenentext(p.aktiv))
@@ -40,7 +67,7 @@ impl Ansicht {
                         }
                     }
                 });
-            if !self.liste {
+            if !self.liste && !self.raum {
                 if ui.button("−").on_hover_text("Verkleinern").clicked() {
                     self.zoom = (self.zoom / 1.2).max(0.35)
                 }
@@ -53,6 +80,41 @@ impl Ansicht {
                 }
             }
         });
+        if self.raum {
+            use ansicht3d::plan::Wahl;
+            let b = &p.bezug;
+            let rest = ui.clip_rect().bottom() - ui.cursor().min.y - 22.;
+            let groesse = rest
+                .min(ui.ctx().screen_rect().height() - 235.)
+                .clamp(194., 1400.);
+            let stand = (
+                b.projekt_id.as_str(),
+                p.raumkennung.as_str(),
+                b.revision.as_str(),
+                b.digest.as_str(),
+            );
+            match self
+                .fenster
+                .zeigen(ui, &p.raummodell, stand, p.aktiv, wahl.as_deref(), groesse)
+            {
+                Ok(Wahl::Objekt { token, ebene }) => {
+                    // Ergänzende Hüllflächen haben nicht immer einen Eintrag
+                    // in der 2D-Liste. Nie einen fremden Eintrag auswählen.
+                    let teil = p.teile.iter().find(|t| t.token == token);
+                    *wahl = teil.map(|t| t.token.clone());
+                    let ziel = teil.map_or(ebene, |t| t.geschoss);
+                    if ziel < p.ebenen.len() {
+                        p.aktiv = ziel;
+                    }
+                }
+                Ok(Wahl::Leer) => *wahl = None,
+                Ok(Wahl::Unveraendert) => {}
+                Err(e) => {
+                    ui.colored_label(ui.visuals().error_fg_color, e);
+                }
+            }
+            return;
+        }
         let q = self.suchtext.to_lowercase();
         let idx = p
             .teile

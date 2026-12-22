@@ -1,5 +1,7 @@
 # KIONOV.survey
 
+[PLAN-Modell in 3D öffnen, schneiden und messen](docs/Plan3D.md)
+
 **Agentengesteuertes Scan-to-BIM** · Entwicklungsstand 0.1.0
 
 Öffne eine leere Zeichnung oder einen schreibgeschützten PLAN-Stand. Mit [dem KI-Agenten und dem Modellfenster](docs/Atelier.md) lassen sich fotografierte Grundrisse, Fotos und Videos zu bearbeitbaren Modellvorschlägen ausarbeiten. Das [räumliche Aufmaß](docs/Aufmass.md) registriert Kameras und Laserscans, prüft Kontrollmaße und bereitet eine objektbezogene PLAN-Rückgabe vor.

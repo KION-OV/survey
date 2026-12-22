@@ -282,6 +282,8 @@ impl Modell {
     }
     pub fn plan(&self) -> Plan {
         Plan {
+            raummodell: Default::default(),
+            raumkennung: String::new(),
             path: None,
             name: self.name.clone(),
             bezug: self.quelle(),

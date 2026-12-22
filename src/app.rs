@@ -214,6 +214,13 @@ impl App {
     fn melden(&mut self, text: impl Into<String>, fehler: bool) {
         self.hinweis = Some((text.into(), fehler))
     }
+    pub fn plan_3d(&mut self) {
+        if self.plan.raummodell.vorhanden() {
+            self.weg(Seite::Modell);
+            self.ansicht.liste = false;
+            self.ansicht.raum = true;
+        }
+    }
     fn weg(&mut self, z: Seite) {
         if z != self.seite {
             if z == Seite::Pruefung {
@@ -1414,7 +1421,7 @@ impl App {
         self.kopf(c);
         self.fuss(c);
         self.nav(c);
-        if self.seite == Seite::Modell && !self.ansicht.liste {
+        if self.seite == Seite::Modell && !self.ansicht.liste && !self.ansicht.raum {
             self.cad(c);
         } else {
             if !self.schmal && !matches!(self.seite, Seite::Pruefung | Seite::Uebergabe) {
@@ -1630,6 +1637,63 @@ mod tests {
         );
         frame.shapes.len()
     }
+    include!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/module/ansicht3d/tests/hilfen/auswahl.rs"
+    ));
+
+    #[test]
+    fn plan_3d_bauteil_ins_richtige_geschoss_und_zurueck() {
+        let c = Context::default();
+        let mut app = App::neu(&c, Plan::beispiel(), false, None);
+        let offen = app.offen();
+        app.plan_3d();
+        assert!(app.ansicht.raum && !app.ansicht.liste);
+        for (w, h) in [(1440., 900.), (1280., 720.), (720., 620.)] {
+            for _ in 0..2 {
+                test_frame(&c, &mut app, w, h, vec![]);
+            }
+            let a = app
+                .ansicht
+                .fenster
+                .ansicht()
+                .expect("3D-Ansicht im Modellbereich");
+            let (pos, token) = sichtbares_bauteil(a, app.wahl.as_deref());
+            let ziel = app
+                .plan
+                .teile
+                .iter()
+                .find(|t| t.token == token)
+                .unwrap()
+                .geschoss;
+            for pressed in [true, false] {
+                let events = vec![
+                    Event::PointerMoved(pos),
+                    Event::PointerButton {
+                        pos,
+                        button: PointerButton::Primary,
+                        pressed,
+                        modifiers: Modifiers::NONE,
+                    },
+                ];
+                test_frame(&c, &mut app, w, h, events);
+            }
+            assert_eq!(app.wahl.as_ref(), Some(&token));
+            assert_eq!(app.plan.aktiv, ziel);
+            app.ansicht.raum = false;
+            test_frame(&c, &mut app, w, h, vec![]);
+            assert_eq!(app.wahl.as_ref(), Some(&token));
+            app.plan_3d();
+            test_frame(&c, &mut app, w, h, vec![]);
+            let a = app.ansicht.fenster.ansicht().unwrap();
+            assert_eq!(a.viewer.gruppe.as_ref(), Some(&token));
+        }
+        assert_eq!(app.offen(), offen);
+        app.plan.bezug.digest.push('0');
+        test_frame(&c, &mut app, 1280., 720., vec![]);
+        assert!(app.ansicht.fenster.ansicht().is_none());
+    }
+
     #[test]
     fn fenster_und_navigation() {
         for (w, h) in [(1440., 900.), (1280., 720.), (980., 680.), (720., 620.)] {
