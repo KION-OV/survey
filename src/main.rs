@@ -11,6 +11,7 @@ mod entwurf;
 mod fach;
 mod ki;
 mod kplan;
+mod modellblick;
 mod pilot;
 mod plan;
 mod planauftrag;
@@ -33,6 +34,7 @@ fn main() -> Result<(), String> {
 
 fn starten() -> Result<(), String> {
     let mut raum = false;
+    let mut fachansicht = false;
     let mut args = std::env::args_os().skip(1);
     let mut pfad = None;
     let mut einrichten = false;
@@ -75,6 +77,7 @@ fn starten() -> Result<(), String> {
     let mut unterlage = false;
     let mut pruefen = false;
     let mut beispiel = false;
+    let mut atelierhaus = false;
     let mut grat = false;
     let mut bild = None;
     let mut size = [1440., 900.];
@@ -112,6 +115,10 @@ fn starten() -> Result<(), String> {
             }
             Some("--ki-einrichten") => einrichten = true,
             Some("--3d") => sicht = atelier::zeichnung::Sicht::Raum,
+            Some("--fach-3d") => {
+                sicht = atelier::zeichnung::Sicht::Raum;
+                fachansicht = true;
+            }
             Some("--pruefstrahl") => strahl = true,
             Some("--auswahl-detail") => nah = true,
             Some("--fensterbefunde") => {
@@ -261,6 +268,7 @@ fn starten() -> Result<(), String> {
             Some("--uebergabe") => bereich = Some(app::Seite::Uebergabe),
             Some("--messlauf") => bereich = Some(app::Seite::Arbeit),
             Some("--beispiel") => beispiel = true,
+            Some("--atelierhaus") => atelierhaus = true,
             Some("--grat") => grat = true,
             Some("--plan-3d") => raum = true,
             Some("--cpu") => {}
@@ -283,7 +291,7 @@ fn starten() -> Result<(), String> {
                 size = [w as f32, h as f32]
             }
             Some("--help" | "-h") => {
-                println!("{} [Projekt.kplan | Aufmaß.survey.json] [--objekt Kennung [--auswahl-detail | --pruefstrahl]] [--3d | --fensterbefunde | --perspektive | --schnitt | --hoehen [--teil Name] [--azimut Grad]] [--ebene 0] [--blatt] [--check] [--messbuch | --uebergabe | --messlauf] [--ki-einrichten | --rechenwerkzeuge | --werkzeuge-pruefen] [--grat] [--size 1440x900] [--plan-3d] [--cpu] [--capture Ausgabe.png]\n[--lage] [--dachvergleich] [--osm] [--gelaende | --oberflaeche] [--original N] [--unterlage] [--begehung [--3d]] [--gegen Zweites.survey.json [--kameradetail N]] [--oeffnungsbericht Vergleich.json --paare 0/0,1/1 --radius 1.0]\n[--schatten --zeit JJJJ-MM-TTTHH:MM] [--freistellen | --eigenverschattung | --umfeld-einpassen] [--aufnahmezustand | --sonnenschutz-offen] [--ohne-wandannahmen | --mit-wandannahmen] [--ohne-fernhorizont] [--weitere-oberflaechen] [--schattenbericht Datei.json [--tagesgang]] [--schattenmodell Umfeld.glb|Sonne.png]\n--agent Auftrag.json Vorschlag.json [Aufmaß.survey.json]\n--ort Auftrag.json Kartendaten.json\n--aufnahme Auftrag.json Registrierung.json\n--entwurf Vorschlag.json Aufmaß.survey.json\n--plan-entwurf Aufmaß.survey.json Zeichnung.json\n--plan-raum | --plan-ansicht | --plan-umgebung | --plan-ansicht-umgebung Aufmaß.survey.json Modell.json\n--bild Aufmaß.survey.json Bild.png\n--perspektivbild Aufmaß.survey.json Perspektive.png\n--glb Aufmaß.survey.json Modell.glb\n--bericht Aufmaß.survey.json Prüfung.json",profil::NAME);
+                println!("{} [Projekt.kplan | Aufmaß.survey.json | --atelierhaus | --beispiel] [--objekt Kennung [--auswahl-detail | --pruefstrahl]] [--3d | --fach-3d | --fensterbefunde | --perspektive | --schnitt | --hoehen [--teil Name] [--azimut Grad]] [--ebene 0] [--blatt] [--check] [--messbuch | --uebergabe | --messlauf] [--ki-einrichten | --rechenwerkzeuge | --werkzeuge-pruefen] [--grat] [--size 1440x900] [--plan-3d] [--cpu] [--capture Ausgabe.png]\n[--lage] [--dachvergleich] [--osm] [--gelaende | --oberflaeche] [--original N] [--unterlage] [--begehung [--3d]] [--gegen Zweites.survey.json [--kameradetail N]] [--oeffnungsbericht Vergleich.json --paare 0/0,1/1 --radius 1.0]\n[--schatten --zeit JJJJ-MM-TTTHH:MM] [--freistellen | --eigenverschattung | --umfeld-einpassen] [--aufnahmezustand | --sonnenschutz-offen] [--ohne-wandannahmen | --mit-wandannahmen] [--ohne-fernhorizont] [--weitere-oberflaechen] [--schattenbericht Datei.json [--tagesgang]] [--schattenmodell Umfeld.glb|Sonne.png]\n--agent Auftrag.json Vorschlag.json [Aufmaß.survey.json]\n--ort Auftrag.json Kartendaten.json\n--aufnahme Auftrag.json Registrierung.json\n--entwurf Vorschlag.json Aufmaß.survey.json\n--plan-entwurf Aufmaß.survey.json Zeichnung.json\n--plan-raum | --plan-ansicht | --plan-umgebung | --plan-ansicht-umgebung Aufmaß.survey.json Modell.json\n--bild Aufmaß.survey.json Bild.png\n--perspektivbild Aufmaß.survey.json Perspektive.png\n--glb Aufmaß.survey.json Modell.glb\n--bericht Aufmaß.survey.json Prüfung.json",profil::NAME);
                 return Ok(());
             }
             _ if pfad.is_none()
@@ -301,7 +309,14 @@ fn starten() -> Result<(), String> {
     }
     let mut stand = None;
     let mut dateiname = None;
-    let quelle = if let Some(datei) = pfad {
+    if atelierhaus && (beispiel || pfad.is_some()) {
+        return Err("Das Atelierhaus separat öffnen.".into());
+    }
+    let quelle = if atelierhaus {
+        let (p, s) = entwurf::atelierhaus()?;
+        stand = Some(s);
+        p
+    } else if let Some(datei) = pfad {
         if datei
             .extension()
             .is_some_and(|s| s.eq_ignore_ascii_case("json"))
@@ -451,6 +466,19 @@ fn starten() -> Result<(), String> {
             }
         }
     }
+    let standard_3d = sicht == atelier::zeichnung::Sicht::Raum
+        && !fachansicht
+        && !schatten
+        && !fensterbefunde
+        && !perspektive
+        && relief.is_none()
+        && !lage
+        && original.is_none()
+        && zweite.is_none()
+        && !begehung;
+    if standard_3d && stand.is_none() {
+        raum = true;
+    }
     if raum {
         let b = &quelle.bezug;
         let g = quelle.raummodell.abgleichen(
@@ -466,7 +494,11 @@ fn starten() -> Result<(), String> {
     }
     if pruefen {
         if let Some(m) = stand.as_ref().and_then(|s| s.modell.as_ref()) {
-            println!("{}", m.uebersicht());
+            let mut bericht = m.uebersicht();
+            if standard_3d {
+                bericht["viewer"] = atelier::raum::gemeinsam::pruefen(m)?;
+            }
+            println!("{bericht}");
             return Ok(());
         }
         let d = fach::Fach::default();
@@ -593,6 +625,9 @@ fn starten() -> Result<(), String> {
             let mut app = app::App::neu(&cc.egui_ctx, quelle, grat, bild);
             app.dateiname = dateiname;
             app.startansicht(stand, sicht, ebene, panel);
+            #[cfg(feature = "produktfilm")]
+            if atelierhaus { app.produktfilm()?; }
+            if fachansicht {app.fachansicht();}
             if fensterbefunde {
                 app.fensterpruefung(true);
             }

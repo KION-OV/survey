@@ -115,6 +115,8 @@ pub struct Blatt {
     pub fenster: Option<(usize, f64)>,
     pub teilen: bool,
     pub ecken: bool,
+    pub(crate) gemeinsam: super::raum::gemeinsam::Aufmass,
+    pub(crate) fachansicht: bool,
     fest: Option<(Vec2, f32)>,
     bild: super::raum::RaumBild,
     bearbeiten: griffe::Editor,
@@ -150,6 +152,8 @@ impl Default for Blatt {
             fenster: None,
             teilen: false,
             ecken: false,
+            gemeinsam: Default::default(),
+            fachansicht: false,
             fest: None,
             bild: Default::default(),
             bearbeiten: Default::default(),
@@ -218,6 +222,7 @@ impl Blatt {
         (b.einzeln, b.dach_aus, b.schnitt, b.roh, b.keller)
     }
     pub fn fit(&mut self) {
+        self.gemeinsam.einpassen();
         self.bearbeiten.verwerfen();
         self.pruefblick = Default::default();
         self.zoom = 1.;
@@ -225,6 +230,10 @@ impl Blatt {
         self.fest = None;
     }
     pub fn ansicht(&mut self, s: Sicht) {
+        if s == Sicht::Raum {
+            self.prueffarben_setzen(false);
+            return;
+        }
         if s != Sicht::Raum {
             self.bild.prueffarben = false;
         }
@@ -1012,6 +1021,7 @@ impl Blatt {
         self.bild.prueffarben && self.sicht == Sicht::Raum && !self.mit_relief()
     }
     pub fn prueffarben_setzen(&mut self, an: bool) {
+        self.fachansicht = an;
         self.bild.prueffarben = an;
         self.bild.umgebung = Umgebung::Aus;
         self.bild.roh = false;
@@ -1030,6 +1040,7 @@ impl Blatt {
         self.bild.bildwinkel
     }
     pub fn perspektive(&mut self) {
+        self.fachansicht = true;
         self.bild.bildwinkel = 42.;
         self.bild.umgebung = Umgebung::Aus;
         self.sicht = Sicht::Raum;
@@ -1060,6 +1071,7 @@ impl Blatt {
         }
     }
     pub fn relief(&mut self, oberflaeche: bool) {
+        self.fachansicht = true;
         self.bild.prueffarben = false;
         if !self.mit_relief() {
             self.fit();
@@ -1095,6 +1107,7 @@ impl Blatt {
                 self.fit();
             }
             self.bild.umgebung = Umgebung::Aus;
+            self.fachansicht = false;
         }
         for (t, o) in [
             ("Gelände", Umgebung::Gelaende),
@@ -1171,6 +1184,7 @@ impl Blatt {
 // übernimmt Zeit, Standort und Ausnahmen explizit in die Projektdaten.
 impl Blatt {
     pub(crate) fn ausschnitt_setzen(&mut self, m: &Modell, ziel: super::raum::Blick) {
+        self.fachansicht = true;
         use super::raum::{
             schatten::{aussen, aussenseite},
             Blick,

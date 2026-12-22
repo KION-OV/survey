@@ -14,9 +14,27 @@ Du erkennst SURVEY in der Taskleiste am bernsteinfarbenen Scanrahmen mit Messpun
 
 Diese Bilder stammen aus dem Windows-Build. Die Größen bezeichnen logische Fenstermaße. Je nach Skalierung des Bildschirms hat die PNG-Datei mehr Pixel.
 
+### 3D-Modell
+
+Das frei gezeichnete Atelierhaus in der gemeinsamen 3D-Ansicht. Wähle eine Wand oder Öffnung und wechsle zur Kontrolle in den Schnitt.
+
+![Atelierhaus](Atelierhaus.webp)
+
+### Fachansicht
+
+Fenster F120 ist im ersten Obergeschoss gewählt. In der Fachansicht stehen Griffe an der Öffnung und am Dach zur Verfügung.
+
+![Fachansicht](Atelierhaus-Fachansicht.webp)
+
+### PLAN in 3D
+
+Das PLAN-Beispiel Campus Lindenhof. Die ausgewählte Wand ist dem Erdgeschoss zugeordnet. Die Quelldatei bleibt schreibgeschützt.
+
+![PLAN in 3D](Campus-Lindenhof.webp)
+
 ### Arbeitsplatz
 
-Das gezeichnete Beispiel „Atelierhaus“ mit zwei Geschossen in 3D. Rechts kannst du den KI-Agenten einrichten oder den lokalen Messassistenten öffnen.
+Frühere Ansicht des Atelierhauses mit dem seitlichen Bereich für den KI-Agenten. Die Fachansicht mit Bearbeitungsgriffen und Perspektive bleibt verfügbar.
 
 ![Arbeitsplatz](Arbeitsplatz.png)
 

@@ -3,6 +3,8 @@ mod agent;
 mod arbeitsplatz;
 mod belege;
 mod einrichtung;
+#[cfg(feature = "produktfilm")]
+mod produktfilm;
 mod pruefung;
 mod transfer;
 use crate::{
@@ -75,6 +77,7 @@ enum Aktion {
     Oeffnen(Datei),
     Pfad(PathBuf),
     Beispiel,
+    Atelierhaus,
     Schliessen,
 }
 struct Arbeit {
@@ -118,6 +121,7 @@ pub struct App {
     historie: Vec<Schritt>,
     wieder: Vec<Schritt>,
     ansicht: Ansicht,
+    messbilder: crate::spatial::Messbilder,
     suche: Suche,
     hinweis: Option<(String, bool)>,
     auftrag: Option<Arbeit>,
@@ -125,6 +129,8 @@ pub struct App {
     exit_ok: bool,
     pfad: Option<(Datei, String, Option<Aktion>)>,
     pub capture: Option<PathBuf>,
+    #[cfg(feature = "produktfilm")]
+    film: Option<produktfilm::Aufnahme>,
     frame: u32,
 }
 pub(crate) fn einstellung() -> Option<PathBuf> {
@@ -189,6 +195,7 @@ impl App {
             historie: Vec::new(),
             wieder: Vec::new(),
             ansicht: Ansicht::neu(),
+            messbilder: Default::default(),
             suche: Suche::default(),
             hinweis: None,
             auftrag: None,
@@ -196,6 +203,8 @@ impl App {
             exit_ok: false,
             pfad: None,
             capture,
+            #[cfg(feature = "produktfilm")]
+            film: None,
             frame: 0,
         }
     }
@@ -330,6 +339,7 @@ impl App {
         self.historie.clear();
         self.wieder.clear();
         self.ansicht = Ansicht::neu();
+        self.messbilder = Default::default();
         self.suche = Suche::default();
         self.weg(seite);
         self.letzte = seite;
@@ -357,6 +367,13 @@ impl App {
                 self.platz.panel = Panel::Eigenschaften;
             }
             Aktion::Beispiel => self.neuer_stand(Plan::beispiel()),
+            Aktion::Atelierhaus => match crate::entwurf::atelierhaus() {
+                Ok((plan, s)) => {
+                    self.neuer_stand(plan);
+                    self.startansicht(Some(s), crate::atelier::zeichnung::Sicht::Raum, None, false);
+                }
+                Err(e) => self.melden(e, true),
+            },
             Aktion::Schliessen => {
                 self.exit_ok = true;
                 c.send_viewport_cmd(ViewportCommand::Close)
@@ -746,7 +763,8 @@ impl App {
                                 ("Neues Aufmaß", Aktion::Neu),
                                 ("Öffnen …     Strg+O", Aktion::Oeffnen(Datei::Plan)),
                                 ("Kopie speichern unter …", Aktion::Oeffnen(Datei::Speichern)),
-                                ("Campus Lindenhof · Beispiel", Aktion::Beispiel),
+                                ("Atelierhaus · Aufmaßbeispiel", Aktion::Atelierhaus),
+                                ("Campus Lindenhof · PLAN-Beispiel", Aktion::Beispiel),
                             ] {
                                 if ui.button(s).clicked() {
                                     ui.close_menu();
@@ -852,10 +870,10 @@ impl App {
                     } else {
                         "Unverändert"
                     };
-                    let quelle = if self.stand.modell.is_some() {
-                        "Aufmaß · Entwurf"
-                    } else if p.bezug.beispiel {
+                    let quelle = if p.bezug.beispiel {
                         "Beispieldaten"
+                    } else if self.stand.modell.is_some() {
+                        "Aufmaß · Entwurf"
                     } else {
                         "KPLAN · nur lesen"
                     };
@@ -1250,7 +1268,7 @@ impl App {
                         });
                     }
                     let alt=self.stand.clone();
-                    self.stand.fach.zeigen(ui,&self.plan);
+                    self.stand.fach.zeigen(ui,&self.plan,&mut self.messbilder);
                     if self.stand!=alt{
                         self.stand.vorschlag=None;
                         if !(ui.input(|i|i.pointer.any_down())&&self.historie.last().is_some_and(|s|s.titel=="Fachwerte")&&self.gesichert!=alt){
@@ -1609,8 +1627,22 @@ impl App {
     }
 }
 impl eframe::App for App {
+    #[cfg(feature = "produktfilm")]
+    fn raw_input_hook(&mut self, _c: &Context, input: &mut RawInput) {
+        if let Some(film) = &mut self.film {
+            film.eingabe(input);
+        }
+    }
     fn update(&mut self, c: &Context, _: &mut eframe::Frame) {
         self.zeichnen(c);
+        #[cfg(feature = "produktfilm")]
+        if let Some(film) = &mut self.film {
+            if film.bild(c) {
+                self.exit_ok = true;
+                c.send_viewport_cmd(ViewportCommand::Close);
+            }
+            return;
+        }
         self.capture(c)
     }
 }
@@ -1641,6 +1673,80 @@ mod tests {
         env!("CARGO_MANIFEST_DIR"),
         "/module/ansicht3d/tests/hilfen/auswahl.rs"
     ));
+
+    #[test]
+    fn aufmass_3d_fenster_auswaehlen_bearbeiten_und_stand_wechseln() {
+        use crate::atelier::zeichnung::Sicht;
+        let c = Context::default();
+        let (p, s) = entwurf::atelierhaus().unwrap();
+        let mut app = App::neu(&c, p, false, None);
+        app.startansicht(Some(s), Sicht::Raum, None, false);
+        for (w, h) in [(1440., 900.), (1280., 720.), (720., 620.)] {
+            for _ in 0..2 {
+                test_frame(&c, &mut app, w, h, vec![]);
+            }
+            let a = app.platz.blatt.gemeinsam.ansicht_test();
+            let m = a.sichtbar();
+            let (bild, r) = a.viewer.bildstand(m).unwrap();
+            let szene = m.szene();
+            let index = ansicht3d::treffer::Index::neu(&szene);
+            let (pos, id) = (4..96)
+                .flat_map(|j| (4..96).map(move |i| (i, j)))
+                .find_map(|(i, j)| {
+                    let pos = r.lerp_inside(vec2(i as f32 / 100., j as f32 / 100.));
+                    let treffer = bild.hit(pos - r.min);
+                    let k = m.kennung(treffer)?;
+                    let id = k.id.strip_prefix("oeffnung/")?;
+                    let (nr, _, punkt) =
+                        index.punkt(&szene, bild, (pos - r.min) * bild.ss as f32, None, true);
+                    (punkt.is_some() && nr == treffer).then_some((pos, id.to_string()))
+                })
+                .expect("Sichtbare Öffnung");
+            let digest = a.paket().staende["survey"].pruefwert.clone();
+            for pressed in [true, false] {
+                test_frame(
+                    &c,
+                    &mut app,
+                    w,
+                    h,
+                    vec![
+                        Event::PointerMoved(pos),
+                        Event::PointerButton {
+                            pos,
+                            button: PointerButton::Primary,
+                            pressed,
+                            modifiers: Modifiers::NONE,
+                        },
+                    ],
+                );
+            }
+            let b = &app.platz.blatt;
+            let (i, j) = (b.wand.unwrap(), b.loch.unwrap());
+            let m = app.stand.modell.as_ref().unwrap();
+            assert_eq!(m.waende[i].oeffnungen[j].id, id);
+            assert_eq!(m.waende[i].ebene, b.ebene);
+            assert!(!app.offen());
+            app.platz.blatt.ansicht(Sicht::Schnitt);
+            test_frame(&c, &mut app, w, h, vec![]);
+            let alt = app.stand.clone();
+            let o = &mut app.stand.modell.as_mut().unwrap().waende[i].oeffnungen[j];
+            o.hoehe = Some(o.hoehe.unwrap() - 0.05);
+            app.merke(alt, "Höhe");
+            app.platz.blatt.ansicht(Sicht::Raum);
+            test_frame(&c, &mut app, w, h, vec![]);
+            let a = app.platz.blatt.gemeinsam.ansicht_test();
+            assert_ne!(a.paket().staende["survey"].pruefwert, digest);
+            assert_eq!(a.viewer.gruppe, Some(format!("oeffnung/{id}")));
+            app.rueck(false);
+            app.platz.panel = Panel::Zu;
+            test_frame(&c, &mut app, w, h, vec![]);
+            assert_eq!(
+                app.platz.blatt.gemeinsam.ansicht_test().paket().staende["survey"].pruefwert,
+                digest
+            );
+            assert!(!app.offen());
+        }
+    }
 
     #[test]
     fn plan_3d_bauteil_ins_richtige_geschoss_und_zurueck() {

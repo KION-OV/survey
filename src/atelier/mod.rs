@@ -126,6 +126,8 @@ impl Wand {
 #[serde(default, deny_unknown_fields)]
 pub struct Modell {
     pub name: String,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub beispiel: bool,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub adresse: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -205,6 +207,7 @@ impl Modell {
     pub fn referenz(p: &Plan) -> Self {
         let mut m = Self {
             name: p.name.clone(),
+            beispiel: p.bezug.beispiel,
             id: p.bezug.projekt_id.clone(),
             einheit: "m".into(),
             herkunft: if p.bezug.beispiel {
@@ -277,7 +280,7 @@ impl Modell {
             projekt_id: self.id.clone(),
             revision: "SURVEY · eigener Entwurf".into(),
             digest: format!("survey/1/{}", self.id),
-            beispiel: false,
+            beispiel: self.beispiel,
         }
     }
     pub fn plan(&self) -> Plan {

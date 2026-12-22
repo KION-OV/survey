@@ -11,6 +11,7 @@ pub(crate) mod dachvergleich;
 mod durchgang;
 pub(crate) mod fassade;
 pub(crate) mod fensterstand;
+pub(crate) mod gemeinsam;
 mod griffbild;
 mod hoehen;
 mod perspektive;
@@ -132,6 +133,10 @@ struct Szene {
     licht: [f32; 3],
     dreiecke: Vec<Dreieck>,
     bauteilnamen: Vec<String>,
+    /// Semantische Zuordnung der Körper parallel zu den Beschriftungen.
+    gruppen: Vec<gemeinsam::Gruppe>,
+    /// Keine Ersatzhöhen oder abgeleiteten Plattendicken in der Messansicht.
+    messansicht: bool,
     /// Im Körpernetz tragen Geschossplatten und Treppen dieselbe Flächenkennung.
     /// Die Gruppennummer trennt sie auch ohne Auswertung der Beschriftung.
     treppengruppen: Vec<(usize, u32)>,
@@ -402,6 +407,10 @@ impl Szene {
             if !sichtbar(k) {
                 continue;
             }
+            if self.messansicht && e.z.is_none() {
+                self.offen += usize::from(!e.kontur.is_empty());
+                continue;
+            }
             let Ok(platten) = m.platten(k) else {
                 self.offen += 1;
                 continue;
@@ -423,6 +432,8 @@ impl Szene {
                 } else {
                     &platte.staffel
                 };
+                self.gruppen
+                    .push(gemeinsam::Gruppe::Geschoss(k, platte.staffel.clone()));
                 self.bauteilnamen.push(format!(
                     "Geschossplatte · {}{}",
                     e.name,
@@ -437,7 +448,7 @@ impl Szene {
                     |_| z,
                     e.aufbau.as_ref().map_or_else(
                         || {
-                            if self.roh || k == 0 {
+                            if self.roh || self.messansicht || k == 0 {
                                 return 0.;
                             }
                             let e0 = &m.ebenen[k - 1];
@@ -477,11 +488,13 @@ impl Szene {
                 }
             }
         }
-        for t in m
+        for (i, t) in m
             .teilgeschosse
             .iter()
-            .filter(|t| sichtbar(t.ebene) && passt("") && m.teilbezug(t).is_none())
+            .enumerate()
+            .filter(|(_, t)| sichtbar(t.ebene) && passt("") && m.teilbezug(t).is_none())
         {
+            self.gruppen.push(gemeinsam::Gruppe::Teil(i));
             self.bauteilnamen.push(format!("Teilgeschoss · {}", t.name));
             self.koerper(
                 t.kontur.iter().map(|p| punkt(*p, t.z)).collect(),
@@ -498,6 +511,7 @@ impl Szene {
                 self.offen += 1;
                 continue;
             };
+            self.gruppen.push(gemeinsam::Gruppe::Treppe(i));
             self.bauteilnamen
                 .push(format!("Treppe {} · {}", i + 1, m.ebenen[t.ebene].name));
             self.treppengruppen
@@ -519,6 +533,7 @@ impl Szene {
             if !sichtbar(f.ebene) || !passt(&f.staffel) {
                 continue;
             }
+            self.gruppen.push(gemeinsam::Gruppe::Platte(i));
             self.bauteilnamen.push(format!("Platte {i} · {}", f.name));
             self.koerper(
                 f.kontur
@@ -536,7 +551,12 @@ impl Szene {
             if !sichtbar(w.ebene) || !passt(&w.staffel) {
                 continue;
             }
-            let z = m.wandfuss(w).unwrap_or(0.);
+            let fuss = m.wandfuss(w);
+            if self.messansicht && fuss.is_none() {
+                self.offen += 1;
+                continue;
+            }
+            let z = fuss.unwrap_or(0.);
             let Some(h) = m.wandhoehe(w) else {
                 self.offen += 1;
                 continue;
@@ -633,6 +653,9 @@ impl Szene {
                 }
             }
             for (j, o) in w.oeffnungen.iter().enumerate() {
+                if self.messansicht && self.roh {
+                    continue;
+                }
                 if let Some((s, g)) = o.bruestung.zip(o.hoehe) {
                     let top = if !o.weiter_in.is_empty() && !schnitt && !einzeln {
                         s + g
@@ -659,7 +682,7 @@ impl Szene {
                     );
                 }
             }
-            if einzeln && !schnitt {
+            if einzeln && !schnitt && !(self.messansicht && self.roh) {
                 for f in fortsetzungen {
                     let unten = &m.waende[f.wand];
                     let o = &unten.oeffnungen[f.loch];
@@ -749,6 +772,7 @@ impl Szene {
                     continue;
                 }
                 let beginn = self.dreiecke.len();
+                self.gruppen.push(gemeinsam::Gruppe::Dach(i));
                 self.bauteilnamen
                     .push(format!("Dach {} · {}", i + 1, d.art));
                 for (j, s) in d.seiten().into_iter().enumerate() {

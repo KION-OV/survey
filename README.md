@@ -1,12 +1,23 @@
 # KIONOV.survey
 
-[PLAN-Modell in 3D öffnen, schneiden und messen](docs/Plan3D.md)
+**Vom Aufmaß zum bearbeitbaren Bestandsmodell** · Windows x64 · Version 0.1.0
 
-**Agentengesteuertes Scan-to-BIM** · Entwicklungsstand 0.1.0
+[Windows-Paket laden](https://github.com/KION-OV/survey/releases/download/v0.1.0/KIONOV.survey-0.1.0-Windows-x64.zip) · [Produktvideo](https://github.com/KION-OV/survey/releases/download/v0.1.0/survey.mp4) · [Release und Prüfsummen](https://github.com/KION-OV/survey/releases/tag/v0.1.0)
 
 Öffne eine leere Zeichnung oder einen schreibgeschützten PLAN-Stand. Mit [dem KI-Agenten und dem Modellfenster](docs/Atelier.md) lassen sich fotografierte Grundrisse, Fotos und Videos zu bearbeitbaren Modellvorschlägen ausarbeiten. Das [räumliche Aufmaß](docs/Aufmass.md) registriert Kameras und Laserscans, prüft Kontrollmaße und bereitet eine objektbezogene PLAN-Rückgabe vor.
 
 [KI einrichten](docs/KI.md) · [Arbeitsablauf](#ausprobieren) · [Produktziel](docs/Produkt.md) · [Websitetext](docs/Website.md) · [Arbeitspakete](docs/Arbeitspakete.md) · [Design](docs/Design.md) · [PLAN und KI-Agent](docs/Anbindung.md)
+
+![Frei gezeichnetes Atelierhaus im 3D-Modell von KIONOV.survey](docs/Atelierhaus.webp)
+
+## In zwei Minuten ein Fenster prüfen
+
+1. Entpacke das ZIP und starte **KIONOV.survey.exe**. Das Windows-Paket ist nicht digital signiert. Die [Startanleitung](docs/Start-Windows.txt) liegt bei.
+2. Wähle **Ohne KI → Ohne KI weiter** oder richte deine bevorzugte Verbindung ein. Für das Beispiel genügen das Programm und die enthaltenen Daten.
+3. Öffne **Datei → Atelierhaus · Aufmaßbeispiel**. Drehe das Modell mit der linken Maustaste und wähle ein Fenster. Unter **Schnitt** siehst du die Öffnung in ihrer Wand. Ändere die Brüstung in den **Eigenschaften**. Mit **Strg+Z** nimmst du die Änderung zurück.
+4. Unter **3D → Ebenen** kannst du Bauteile ausblenden. **Messen** zeigt die Entfernung zweier Modellpunkte. Eine unabhängige Maßkontrolle erfasst du im Messbuch.
+
+Das Atelierhaus ist synthetisch. Für ein reales Projekt nutze **Datei → Neues Aufmaß** oder öffne eine vorhandene PLAN-Datei mit **Strg+O**. [3D im Aufmaß](docs/Ansicht3D.md) und [3D in PLAN](docs/Plan3D.md) nutzen die gemeinsame Ansicht von KIONOV.
 
 ## Vom ersten Aufmaß bis zur Bestandsänderung
 
@@ -17,9 +28,9 @@
 
 Unter **Fenster prüfen** siehst du die Bildbefunde direkt an den Öffnungen. [Verdeckte Wandabschnitte](docs/Atelier.md#verdeckte-wandabschnitte) lassen sich mit Blickrichtung für die Nachaufnahme markieren. Mit der **Bildlupe** kann der Agent Ausschnitte der ausgewählten Originale gezielt nachprüfen. Im Bildvergleich öffnest du dieselben Ausschnitte am Original. In den Eigenschaften kannst du [Fenster und Balkontüren mit unterschiedlichen Brüstungen](docs/Atelier.md#brüstungen-und-teilfelder) bearbeiten. Die [Balkontiefe](docs/Atelier.md#ausladung-der-balkone) lässt sich zusammen mit dem zugehörigen Geländer korrigieren. Die [Schattenstudie](docs/Atelier.md#sonne-und-schatten) verbindet das Aufmaß mit Gelände, Nachbarn und dem Berghorizont. Sie zeigt für jede beurteilbare Öffnung, welcher Anteil im Modell direkte Sonne erhält. Mit einem Prüfstrahl kannst du im Modell bis zum Hindernis zurückverfolgen, woher der Schatten kommt. Die Gegenprobe ohne angenommene Wanddicken zeigt, wie die Darstellungstiefe bei fehlendem Wandmaß die besonnte Fläche beeinflusst.
 
-## Starten
+## Aus dem Quelltext starten
 
-Benötigt werden ein aktuelles stabiles Rust mit Cargo, ein C-Compiler für das mitgelieferte SQLite und eine grafische Umgebung mit OpenGL. Unter Windows ist eine vollständige MSVC- oder GNU-Werkzeugkette möglich. Unter Linux sind die Entwicklungsdateien der verwendeten X11- oder Wayland-Umgebung nötig.
+Benötigt werden ein aktuelles stabiles Rust mit Cargo, ein C-Compiler für das mitgelieferte SQLite und eine grafische Umgebung für WGPU oder OpenGL. Unter Windows ist eine vollständige MSVC- oder GNU-Werkzeugkette möglich. Unter Linux sind die Entwicklungsdateien der verwendeten X11- oder Wayland-Umgebung nötig.
 
 ```sh
 git clone https://github.com/KION-OV/survey.git
@@ -27,7 +38,7 @@ cd survey
 cargo run --locked
 ```
 
-Der erste Build kann Pakete von crates.io laden. Mit vorhandenem Cargo-Cache lässt sich `--offline` ergänzen. SURVEY startet mit einem neuen, leeren Aufmaß. Zum Zeichnen und Prüfen gespeicherter Modelle genügen die Anwendung und die Projektdatei. Das synthetische Beispiel ist über **Datei** oder `--beispiel` erreichbar.
+Der erste Build kann Pakete von crates.io laden. Mit vorhandenem Cargo-Cache lässt sich `--offline` ergänzen. SURVEY startet mit einem neuen, leeren Aufmaß. Zum Zeichnen und Prüfen gespeicherter Modelle genügen die Anwendung und die Projektdatei. Die beiden Beispiele findest du unter **Datei**. Mit **--atelierhaus --3d** öffnest du das eigene Aufmaß, mit **--beispiel --plan-3d** das PLAN-Beispiel.
 
 ## KI einrichten
 
@@ -41,7 +52,7 @@ Wähle beim ersten Start **ChatGPT**, **Dieser Rechner**, **Modellserver** oder 
 
    Bei Bedarf kannst du [weitere Umrisse anbauen](docs/Atelier.md#angrenzende-flügel-und-gemeinsame-kanten), [Wandanschlüsse im Schnitt prüfen](docs/Atelier.md#wandanschlüsse-über-geschossgrenzen) und eine [doppelt erfasste Öffnung zurückstellen](docs/Atelier.md#dasselbe-motiv-an-zwei-wänden). Eine [Tür am Zwischenpodest](docs/Atelier.md#tür-am-zwischenpodest) kann sich über zwei Wände erstrecken. Im Schnitt siehst du die gesamte Öffnung. In den Eigenschaften lässt sich die Schwelle mit dem Gelände vergleichen. Du kannst dem Agenten auch einen Folgeauftrag geben. Übernimm den Vorschlag erst nach der Prüfung.
 
-4. Speichere das eigene Aufmaß als `.survey.json`. Unter **Datei** kannst du zwei getrennte Projekte vergleichen oder einen Prüfbericht schreiben. Unter **3D → Darstellung** stehen Parallelprojektion, Perspektive, PNG und GLB zur Verfügung. Mit öffentlichem Höhenraster kannst du Modell, Gelände und Oberfläche getrennt ansehen.
+4. Speichere das eigene Aufmaß als `.survey.json`. Unter **Datei** kannst du zwei getrennte Projekte vergleichen oder einen Prüfbericht schreiben. Wähle **3D → Darstellung → Fachansicht** für Bearbeitungsgriffe, Parallelprojektion, Perspektive, PNG und GLB. Mit öffentlichem Höhenraster kannst du Modell, Gelände und Oberfläche getrennt ansehen.
 
 5. Unter **Agent → Bildabgleich vorbereiten** kannst du [Aufnahmen und Modellkanten vergleichen](docs/Atelier.md#bildabgleich). Der KI-Agent prüft das Modell in den Originalen. Du siehst für jede Kamera die Passpunkte und die Abweichung an getrennten Kontrollpunkten. Zwei Durchgänge mit denselben Aufnahmen kannst du unter **Datei → Mit anderem Aufmaß vergleichen** nebeneinander prüfen.
 6. Im Menü **PLAN-Entwurf** kannst du ein [gemeinsames 3D-Paket mit Umgebung](docs/Atelier.md#gemeinsames-3d-paket) speichern. Darin bleiben versetzte Geschosse, Wandprofile, Öffnungen, Platten und Dachflächen bearbeitbar. Öffne das mitgelieferte **Bauteilverzeichnis** im Browser, um den Grundriss und den PLAN-Schlüssel zu einer Öffnung zu finden. Die klassische Zeichnung und die maßgeprüfte Rückgabe an ein bestehendes PLAN-Projekt bleiben eigene Wege.
@@ -83,4 +94,6 @@ Für die integrierten Python-Tests `SURVEY_PYTHON` und `SURVEY_SFM_PYTHON` wie i
 
 Die [Entwicklungsanleitung](docs/Entwicklung.md) beschreibt die Codebereiche, den optionalen Windows-Build und die Testdaten. [Design.html](docs/Design.html) nach dem Klonen direkt im Browser öffnen. Die Galerie enthält den laufenden Arbeitsplatz und 3 Entwurfsansichten. Die Anzeige auf GitHub funktioniert über [Design.md](docs/Design.md).
 
-Internes KIONOV-Projekt. [Hinweise zum übernommenen PLAN-Code](docs/Entwicklung.md#herkunft). Die mitgelieferten Schriften und Symbole behalten ihre jeweiligen [Lizenzhinweise](assets/).
+## Lizenz
+
+Für den Programmcode gilt die [GNU AGPL Version 3](LICENSE). [Herkunft von PLAN-Code und 3D-Bibliothek](docs/Entwicklung.md#herkunft). Die eingebetteten Schriften und Symbole behalten ihre [Lizenzhinweise](assets/). Stelle in öffentlichen Issues nur anonymisierte Beispiele bereit.

@@ -8,6 +8,8 @@ Aus [KIONOV.plan, Stand bf3fb6e](https://github.com/KION-OV/plan/tree/bf3fb6e9d3
 
 Die Raumermittlung in [konturen.rs](../src/atelier/konturen.rs) und [konturen/index.rs](../src/atelier/konturen/index.rs) basiert auf dem [Raumkern von KIONOV.plan, Stand 12652f9](https://github.com/KION-OV/plan/blob/12652f9c549eb67dea509a9561359e9116a51f41/Plan-Rust/src/raeume.rs). Die lokale Anpassung vom 20. Dezember 2026 nutzt die Achsen der tatsächlich übergebenen SURVEY-Wände und gleicht Beschriftungen je Ebene ab. Copyright © 2026 Dietmar Siegele und die Mitwirkenden von KIONOV.plan. Für die übernommenen Programmteile gilt die [GNU Affero General Public License Version 3](PLAN-Lizenz.txt) (AGPL-3.0-only).
 
+Die [gemeinsame 3D-Ansicht 0.2.1](../module/ansicht3d/README.md) liegt mit ihrer Lizenz, ihren Prüfwerten und dem [Versionsnachweis](../module/ansicht3d.json) im Repository. Der Build benötigt keinen benachbarten Checkout. Die Adapter für [eigene Aufmaße](../src/atelier/raum/gemeinsam.rs), [Messflächen](../src/spatial/messbild.rs) und [PLAN](../src/ansicht.rs) teilen die Darstellung. Die Fachansichten behalten ihre eigenen Kamera- und Messfunktionen.
+
 ## Code lesen
 
 | Datei | Aufgabe |
@@ -49,6 +51,20 @@ Der Windows-Test `windows_liest_alle_eingebetteten_symbolgroessen` gleicht die e
 [Einrichtungsdialog](../src/app/einrichtung.rs), [Verbindung und Benutzereinstellungen](../src/ki/mod.rs), [Auftragssteuerung](../src/atelier/agentenlauf/client.rs) und [HTTP-Adapter](../src/ki/modellserver.py) sind von den Projektdateien getrennt. Das [Aufmaßgespräch](../src/ki/dialog.py) ordnet Antworten den bekannten Werkzeugen zu. Für jeden Auftrag gilt ein fester, vor dem Absenden ausgewählter Zugang. Die Anmeldedaten sind in keinem Entwurfsformat enthalten.
 
 Die Prüfung `cargo test --locked modellanschluss_ohne_modell -- --ignored` nutzt ein synthetisches Bild und festgelegte HTTP-Antworten über einen zufälligen Loopback-Port. Sie prüft Modellliste, Textprobe, Aufmaßdialog, Modelländerung, Sperren und Begehung. Dafür muss Python mit Pillow installiert sein. Weder ein Modell noch eine ChatGPT-Sitzung sind erforderlich. Der Test belegt keine Erkennungsqualität und keine Kompatibilität mit einem bestimmten Server.
+
+## Windows-Paket erstellen
+
+1. Stelle eine Windows-x64-Toolchain mit Rust-Standardbibliothek und Python 3 bereit. Prüfe den gesperrten Stand wie in der [Startanleitung](../README.md#entwickeln-und-prüfen).
+2. Für den verteilten Build gelten die Standardfunktionen. Mit PowerShell lassen sich persönliche Pfade aus den Rust-Diagnosen entfernen. Das Aufnahmeprogramm für den Film wird separat gebaut.
+3. [Windows-Paket.py](../Werkzeuge/Windows-Paket.py) nimmt nur das Programm, das frei gezeichnete Atelierhaus, die Startanleitung und die Lizenzhinweise auf. Die Hinweise beruhen auf den lokalen Cargo-Paketen für Windows und der Rust-Standardbibliothek. Die allgemeinen Lizenztexte für BSL-1.0 und CC0-1.0 liegen in Werkzeuge. Vor der Weitergabe das entpackte Programm separat öffnen.
+
+~~~powershell
+$env:CARGO_ENCODED_RUSTFLAGS = @("--remap-path-prefix=$HOME=KIONOV","--remap-path-prefix=$HOME\.cargo=cargo","--remap-path-prefix=$PWD=survey") -join [char]31
+cargo build --locked --release
+python Werkzeuge/Windows-Paket.py dist
+~~~
+
+Das Skript verwendet einen vorhandenen gemeinsamen Cargo-Ordner, wenn CARGO_TARGET_DIR gesetzt ist. Die Ausgabe für Windows x64 wird mit dem Versionsstand aus Cargo.toml benannt. Für die Filmaufnahme gibt es eine [eigene Anleitung](Produktvideo.md).
 
 ## Lokale Tests
 

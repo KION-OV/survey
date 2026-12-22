@@ -5,6 +5,8 @@
 *.kplan
 *.kplan-*
 *.kplan.*
+*.survey.json
+!/beispiele/Atelierhaus.survey.json
 *.sqlite*
 *.db
 *.db-*

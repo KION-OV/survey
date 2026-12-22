@@ -222,7 +222,7 @@ impl Fach {
             ]
         }
     }
-    pub fn zeigen(&mut self, ui: &mut Ui, plan: &Plan) {
+    pub fn zeigen(&mut self, ui: &mut Ui, plan: &Plan, bilder: &mut crate::spatial::Messbilder) {
         let alt = self.clone();
         ui.horizontal_wrapped(|ui| {
             for (i, t) in TYPEN.iter().enumerate() {
@@ -317,7 +317,7 @@ impl Fach {
             if self.survey.detail {
                 self.pilot.show(ui, plan, self.aktiv);
             } else {
-                self.survey.show(ui, plan, &self.pilot, self.aktiv);
+                self.survey.show(ui, plan, &self.pilot, self.aktiv, bilder);
             }
         }
         if *self != alt {

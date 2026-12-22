@@ -2,7 +2,11 @@
 
 Öffne eine `.kplan`-Datei und wähle unter **PLAN-Modell** die Registerkarte **3D**. Der Klick auf ein Bauteil zeigt das zugehörige Geschoss. Wechsle zu **Grundriss** oder **Objekte**, um die Auswahl dort weiterzuverwenden. Dach- oder Deckenflächen ohne eigenen Listeneintrag bleiben in 3D ausgewählt. Ein Klick ins Leere hebt die Auswahl auf.
 
-Aus **Mein Aufmaß** oder dem **3D-Vergleich** führt **PLAN 3D** zum verknüpften Plan. Das Aufmaß, die Punktwolke und die Registrierung behalten ihren eigenen Raumbezug. Die Messung im PLAN-Modell beschreibt die übernommene Geometrie. Für die Abweichung vom Bestand ist der Vergleich mit den Messdaten maßgeblich.
+Für einen ersten Rundgang kannst du unter **Datei → Campus Lindenhof · PLAN-Beispiel** das enthaltene Modell öffnen und zu **3D** wechseln.
+
+![PLAN-Beispiel mit ausgewählter Wand im Erdgeschoss](Campus-Lindenhof.webp)
+
+Bei verknüpftem Aufmaß führt **PLAN 3D** zum Originalmodell. **3D** im Aufmaß zeigt den aktuellen Entwurf. Das Aufmaß, die Punktwolke und die Registrierung behalten ihren eigenen Raumbezug. Die Messung im PLAN-Modell beschreibt die übernommene Geometrie. Für die Abweichung vom Bestand ist der Vergleich mit den Messdaten maßgeblich.
 
 Zur Vermessung findest du weitere Informationen in der [3D-Ansicht für das Aufmaß](Ansicht3D.md).
 

@@ -3,7 +3,13 @@ name = "kionov-survey"
 version = "0.1.0"
 edition = "2021"
 publish = false
+license = "AGPL-3.0-only"
+repository = "https://github.com/KION-OV/survey"
 description = "KIONOV.survey · Agentengesteuertes Scan-to-BIM mit KIONOV.plan"
+
+[features]
+# Nur für die reproduzierbare Aufnahme der Bedienung am integrierten Beispiel.
+produktfilm = []
 
 [dependencies]
 ansicht3d = { package = "kionov-ansicht3d", path = "module/ansicht3d", version = "=0.2.1", features = ["nativ", "plan"] }

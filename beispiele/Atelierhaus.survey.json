@@ -1,0 +1,986 @@
+{
+  "format": "kionov.fach/1",
+  "modul": "survey",
+  "quelle": {
+    "projekt_id": "beispiel-atelierhaus",
+    "revision": "SURVEY · eigener Entwurf",
+    "digest": "survey/1/beispiel-atelierhaus",
+    "beispiel": true
+  },
+  "entwurf": {
+    "modell": {
+      "name": "Atelierhaus",
+      "id": "beispiel-atelierhaus",
+      "einheit": "m",
+      "herkunft": "Atelierhaus · synthetische Zeichnung",
+      "ebenen": [
+        {
+          "name": "EG",
+          "z": 0.0,
+          "hoehe": 2.86,
+          "kontur": [
+            [-0.175, -0.175],
+            [14.175, -0.175],
+            [14.175, 9.175],
+            [-0.175, 9.175]
+          ],
+          "aufbau": {
+            "roh": 0.16,
+            "aufbau": 0.08,
+            "belag": 0.01,
+            "estrich": 0.05,
+            "quelle": "Atelierhaus · synthetische Zeichnung"
+          },
+          "quelle": "Atelierhaus · synthetische Zeichnung"
+        },
+        {
+          "name": "1. OG",
+          "z": 3.1,
+          "hoehe": 2.86,
+          "kontur": [
+            [-0.175, -0.175],
+            [14.175, -0.175],
+            [14.175, 9.175],
+            [-0.175, 9.175]
+          ],
+          "aufbau": {
+            "roh": 0.16,
+            "aufbau": 0.08,
+            "belag": 0.01,
+            "estrich": 0.05,
+            "quelle": "Atelierhaus · synthetische Zeichnung"
+          },
+          "quelle": "Atelierhaus · synthetische Zeichnung"
+        }
+      ],
+      "waende": [
+        {
+          "id": "W00",
+          "ebene": 0,
+          "a": [0.0, 0.0],
+          "b": [14.0, 0.0],
+          "dicke": 0.35,
+          "hoehe": null,
+          "quelle": "Atelierhaus · synthetische Zeichnung",
+          "oeffnungen": [
+            {
+              "id": "F000",
+              "art": "Fenster",
+              "ab": 1.24,
+              "breite": 1.52,
+              "bruestung": 0.84,
+              "hoehe": 1.46,
+              "quelle": "Atelierhaus · synthetische Zeichnung",
+              "offen": []
+            },
+            {
+              "id": "F001",
+              "art": "Fenster",
+              "ab": 3.74,
+              "breite": 1.52,
+              "bruestung": 0.84,
+              "hoehe": 1.46,
+              "quelle": "Atelierhaus · synthetische Zeichnung",
+              "offen": []
+            },
+            {
+              "id": "F002",
+              "art": "Fenster",
+              "ab": 6.24,
+              "breite": 1.52,
+              "bruestung": 0.84,
+              "hoehe": 1.46,
+              "quelle": "Atelierhaus · synthetische Zeichnung",
+              "offen": []
+            },
+            {
+              "id": "F003",
+              "art": "Fenster",
+              "ab": 8.74,
+              "breite": 1.52,
+              "bruestung": 0.84,
+              "hoehe": 1.46,
+              "quelle": "Atelierhaus · synthetische Zeichnung",
+              "offen": []
+            },
+            {
+              "id": "F004",
+              "art": "Fenster",
+              "ab": 11.24,
+              "breite": 1.52,
+              "bruestung": 0.84,
+              "hoehe": 1.46,
+              "quelle": "Atelierhaus · synthetische Zeichnung",
+              "offen": []
+            }
+          ],
+          "offen": [],
+          "fixiert": false
+        },
+        {
+          "id": "W01",
+          "ebene": 0,
+          "a": [14.0, 0.0],
+          "b": [14.0, 9.0],
+          "dicke": 0.35,
+          "hoehe": null,
+          "quelle": "Atelierhaus · synthetische Zeichnung",
+          "oeffnungen": [
+            {
+              "id": "F010",
+              "art": "Fenster",
+              "ab": 0.89,
+              "breite": 1.52,
+              "bruestung": 0.84,
+              "hoehe": 1.46,
+              "quelle": "Atelierhaus · synthetische Zeichnung",
+              "offen": []
+            },
+            {
+              "id": "F011",
+              "art": "Fenster",
+              "ab": 3.74,
+              "breite": 1.52,
+              "bruestung": 0.84,
+              "hoehe": 1.46,
+              "quelle": "Atelierhaus · synthetische Zeichnung",
+              "offen": []
+            },
+            {
+              "id": "F012",
+              "art": "Fenster",
+              "ab": 6.59,
+              "breite": 1.52,
+              "bruestung": 0.84,
+              "hoehe": 1.46,
+              "quelle": "Atelierhaus · synthetische Zeichnung",
+              "offen": []
+            }
+          ],
+          "offen": [],
+          "fixiert": false
+        },
+        {
+          "id": "W02",
+          "ebene": 0,
+          "a": [14.0, 9.0],
+          "b": [0.0, 9.0],
+          "dicke": 0.35,
+          "hoehe": null,
+          "quelle": "Atelierhaus · synthetische Zeichnung",
+          "oeffnungen": [
+            {
+              "id": "F020",
+              "art": "Fenster",
+              "ab": 1.24,
+              "breite": 1.52,
+              "bruestung": 0.84,
+              "hoehe": 1.46,
+              "quelle": "Atelierhaus · synthetische Zeichnung",
+              "offen": []
+            },
+            {
+              "id": "F021",
+              "art": "Fenster",
+              "ab": 3.74,
+              "breite": 1.52,
+              "bruestung": 0.84,
+              "hoehe": 1.46,
+              "quelle": "Atelierhaus · synthetische Zeichnung",
+              "offen": []
+            },
+            {
+              "id": "T022",
+              "art": "Tür",
+              "ab": 6.32,
+              "breite": 1.36,
+              "bruestung": 0.0,
+              "hoehe": 2.3,
+              "anschlag": {
+                "band_b": true,
+                "umgekehrt": false
+              },
+              "quelle": "Atelierhaus · synthetische Zeichnung",
+              "offen": []
+            },
+            {
+              "id": "F023",
+              "art": "Fenster",
+              "ab": 8.74,
+              "breite": 1.52,
+              "bruestung": 0.84,
+              "hoehe": 1.46,
+              "quelle": "Atelierhaus · synthetische Zeichnung",
+              "offen": []
+            },
+            {
+              "id": "F024",
+              "art": "Fenster",
+              "ab": 11.24,
+              "breite": 1.52,
+              "bruestung": 0.84,
+              "hoehe": 1.46,
+              "quelle": "Atelierhaus · synthetische Zeichnung",
+              "offen": []
+            }
+          ],
+          "offen": [],
+          "fixiert": false
+        },
+        {
+          "id": "W03",
+          "ebene": 0,
+          "a": [0.0, 9.0],
+          "b": [0.0, 0.0],
+          "dicke": 0.35,
+          "hoehe": null,
+          "quelle": "Atelierhaus · synthetische Zeichnung",
+          "oeffnungen": [
+            {
+              "id": "F030",
+              "art": "Fenster",
+              "ab": 0.89,
+              "breite": 1.52,
+              "bruestung": 0.84,
+              "hoehe": 1.46,
+              "quelle": "Atelierhaus · synthetische Zeichnung",
+              "offen": []
+            },
+            {
+              "id": "F031",
+              "art": "Fenster",
+              "ab": 3.74,
+              "breite": 1.52,
+              "bruestung": 0.84,
+              "hoehe": 1.46,
+              "quelle": "Atelierhaus · synthetische Zeichnung",
+              "offen": []
+            },
+            {
+              "id": "F032",
+              "art": "Fenster",
+              "ab": 6.59,
+              "breite": 1.52,
+              "bruestung": 0.84,
+              "hoehe": 1.46,
+              "quelle": "Atelierhaus · synthetische Zeichnung",
+              "offen": []
+            }
+          ],
+          "offen": [],
+          "fixiert": false
+        },
+        {
+          "id": "W04",
+          "ebene": 0,
+          "a": [5.75, 0.0],
+          "b": [5.75, 9.0],
+          "dicke": 0.185,
+          "hoehe": null,
+          "quelle": "Atelierhaus · synthetische Zeichnung",
+          "oeffnungen": [
+            {
+              "id": "T040",
+              "art": "Tür",
+              "ab": 3.39,
+              "breite": 0.96,
+              "bruestung": 0.0,
+              "hoehe": 2.3,
+              "anschlag": {
+                "band_b": true,
+                "umgekehrt": false
+              },
+              "quelle": "Atelierhaus · synthetische Zeichnung",
+              "offen": []
+            },
+            {
+              "id": "T041",
+              "art": "Tür",
+              "ab": 5.02,
+              "breite": 0.96,
+              "bruestung": 0.0,
+              "hoehe": 2.3,
+              "anschlag": {
+                "band_b": true,
+                "umgekehrt": true
+              },
+              "quelle": "Atelierhaus · synthetische Zeichnung",
+              "offen": []
+            }
+          ],
+          "offen": [],
+          "fixiert": false
+        },
+        {
+          "id": "W05",
+          "ebene": 0,
+          "a": [8.25, 0.0],
+          "b": [8.25, 9.0],
+          "dicke": 0.185,
+          "hoehe": null,
+          "quelle": "Atelierhaus · synthetische Zeichnung",
+          "oeffnungen": [
+            {
+              "id": "T050",
+              "art": "Tür",
+              "ab": 3.39,
+              "breite": 0.96,
+              "bruestung": 0.0,
+              "hoehe": 2.3,
+              "anschlag": {
+                "band_b": true,
+                "umgekehrt": false
+              },
+              "quelle": "Atelierhaus · synthetische Zeichnung",
+              "offen": []
+            },
+            {
+              "id": "T051",
+              "art": "Tür",
+              "ab": 5.02,
+              "breite": 0.96,
+              "bruestung": 0.0,
+              "hoehe": 2.3,
+              "anschlag": {
+                "band_b": true,
+                "umgekehrt": true
+              },
+              "quelle": "Atelierhaus · synthetische Zeichnung",
+              "offen": []
+            }
+          ],
+          "offen": [],
+          "fixiert": false
+        },
+        {
+          "id": "W06",
+          "ebene": 0,
+          "a": [0.0, 4.5],
+          "b": [5.75, 4.5],
+          "dicke": 0.185,
+          "hoehe": null,
+          "quelle": "Atelierhaus · synthetische Zeichnung",
+          "oeffnungen": [],
+          "offen": [],
+          "fixiert": false
+        },
+        {
+          "id": "W07",
+          "ebene": 0,
+          "a": [8.25, 4.5],
+          "b": [14.0, 4.5],
+          "dicke": 0.185,
+          "hoehe": null,
+          "quelle": "Atelierhaus · synthetische Zeichnung",
+          "oeffnungen": [],
+          "offen": [],
+          "fixiert": false
+        },
+        {
+          "id": "W10",
+          "ebene": 1,
+          "a": [0.0, 0.0],
+          "b": [14.0, 0.0],
+          "dicke": 0.35,
+          "hoehe": null,
+          "quelle": "Atelierhaus · synthetische Zeichnung",
+          "oeffnungen": [
+            {
+              "id": "F100",
+              "art": "Fenster",
+              "ab": 1.24,
+              "breite": 1.52,
+              "bruestung": 0.84,
+              "hoehe": 1.46,
+              "quelle": "Atelierhaus · synthetische Zeichnung",
+              "offen": []
+            },
+            {
+              "id": "F101",
+              "art": "Fenster",
+              "ab": 3.74,
+              "breite": 1.52,
+              "bruestung": 0.84,
+              "hoehe": 1.46,
+              "quelle": "Atelierhaus · synthetische Zeichnung",
+              "offen": []
+            },
+            {
+              "id": "F102",
+              "art": "Fenster",
+              "ab": 6.24,
+              "breite": 1.52,
+              "bruestung": 0.84,
+              "hoehe": 1.46,
+              "quelle": "Atelierhaus · synthetische Zeichnung",
+              "offen": []
+            },
+            {
+              "id": "F103",
+              "art": "Fenster",
+              "ab": 8.74,
+              "breite": 1.52,
+              "bruestung": 0.84,
+              "hoehe": 1.46,
+              "quelle": "Atelierhaus · synthetische Zeichnung",
+              "offen": []
+            },
+            {
+              "id": "F104",
+              "art": "Fenster",
+              "ab": 11.24,
+              "breite": 1.52,
+              "bruestung": 0.84,
+              "hoehe": 1.46,
+              "quelle": "Atelierhaus · synthetische Zeichnung",
+              "offen": []
+            }
+          ],
+          "offen": [],
+          "fixiert": false
+        },
+        {
+          "id": "W11",
+          "ebene": 1,
+          "a": [14.0, 0.0],
+          "b": [14.0, 9.0],
+          "dicke": 0.35,
+          "hoehe": null,
+          "quelle": "Atelierhaus · synthetische Zeichnung",
+          "oeffnungen": [
+            {
+              "id": "F110",
+              "art": "Fenster",
+              "ab": 0.89,
+              "breite": 1.52,
+              "bruestung": 0.84,
+              "hoehe": 1.46,
+              "quelle": "Atelierhaus · synthetische Zeichnung",
+              "offen": []
+            },
+            {
+              "id": "F111",
+              "art": "Fenster",
+              "ab": 3.74,
+              "breite": 1.52,
+              "bruestung": 0.84,
+              "hoehe": 1.46,
+              "quelle": "Atelierhaus · synthetische Zeichnung",
+              "offen": []
+            },
+            {
+              "id": "F112",
+              "art": "Fenster",
+              "ab": 6.59,
+              "breite": 1.52,
+              "bruestung": 0.84,
+              "hoehe": 1.46,
+              "quelle": "Atelierhaus · synthetische Zeichnung",
+              "offen": []
+            }
+          ],
+          "offen": [],
+          "fixiert": false
+        },
+        {
+          "id": "W12",
+          "ebene": 1,
+          "a": [14.0, 9.0],
+          "b": [0.0, 9.0],
+          "dicke": 0.35,
+          "hoehe": null,
+          "quelle": "Atelierhaus · synthetische Zeichnung",
+          "oeffnungen": [
+            {
+              "id": "F120",
+              "art": "Fenster",
+              "ab": 1.24,
+              "breite": 1.52,
+              "bruestung": 0.84,
+              "hoehe": 1.46,
+              "quelle": "Atelierhaus · synthetische Zeichnung",
+              "offen": []
+            },
+            {
+              "id": "F121",
+              "art": "Fenster",
+              "ab": 3.74,
+              "breite": 1.52,
+              "bruestung": 0.84,
+              "hoehe": 1.46,
+              "quelle": "Atelierhaus · synthetische Zeichnung",
+              "offen": []
+            },
+            {
+              "id": "T122",
+              "art": "Tür",
+              "ab": 6.15,
+              "breite": 1.7,
+              "bruestung": 0.0,
+              "hoehe": 2.32,
+              "quelle": "Atelierhaus · synthetische Zeichnung",
+              "offen": []
+            },
+            {
+              "id": "F123",
+              "art": "Fenster",
+              "ab": 8.74,
+              "breite": 1.52,
+              "bruestung": 0.84,
+              "hoehe": 1.46,
+              "quelle": "Atelierhaus · synthetische Zeichnung",
+              "offen": []
+            },
+            {
+              "id": "F124",
+              "art": "Fenster",
+              "ab": 11.24,
+              "breite": 1.52,
+              "bruestung": 0.84,
+              "hoehe": 1.46,
+              "quelle": "Atelierhaus · synthetische Zeichnung",
+              "offen": []
+            }
+          ],
+          "offen": [],
+          "fixiert": false
+        },
+        {
+          "id": "W13",
+          "ebene": 1,
+          "a": [0.0, 9.0],
+          "b": [0.0, 0.0],
+          "dicke": 0.35,
+          "hoehe": null,
+          "quelle": "Atelierhaus · synthetische Zeichnung",
+          "oeffnungen": [
+            {
+              "id": "F130",
+              "art": "Fenster",
+              "ab": 0.89,
+              "breite": 1.52,
+              "bruestung": 0.84,
+              "hoehe": 1.46,
+              "quelle": "Atelierhaus · synthetische Zeichnung",
+              "offen": []
+            },
+            {
+              "id": "F131",
+              "art": "Fenster",
+              "ab": 3.74,
+              "breite": 1.52,
+              "bruestung": 0.84,
+              "hoehe": 1.46,
+              "quelle": "Atelierhaus · synthetische Zeichnung",
+              "offen": []
+            },
+            {
+              "id": "F132",
+              "art": "Fenster",
+              "ab": 6.59,
+              "breite": 1.52,
+              "bruestung": 0.84,
+              "hoehe": 1.46,
+              "quelle": "Atelierhaus · synthetische Zeichnung",
+              "offen": []
+            }
+          ],
+          "offen": [],
+          "fixiert": false
+        },
+        {
+          "id": "W14",
+          "ebene": 1,
+          "a": [5.75, 0.0],
+          "b": [5.75, 9.0],
+          "dicke": 0.185,
+          "hoehe": null,
+          "quelle": "Atelierhaus · synthetische Zeichnung",
+          "oeffnungen": [
+            {
+              "id": "T140",
+              "art": "Tür",
+              "ab": 3.39,
+              "breite": 0.96,
+              "bruestung": 0.0,
+              "hoehe": 2.3,
+              "anschlag": {
+                "band_b": true,
+                "umgekehrt": false
+              },
+              "quelle": "Atelierhaus · synthetische Zeichnung",
+              "offen": []
+            },
+            {
+              "id": "T141",
+              "art": "Tür",
+              "ab": 5.02,
+              "breite": 0.96,
+              "bruestung": 0.0,
+              "hoehe": 2.3,
+              "anschlag": {
+                "band_b": true,
+                "umgekehrt": true
+              },
+              "quelle": "Atelierhaus · synthetische Zeichnung",
+              "offen": []
+            }
+          ],
+          "offen": [],
+          "fixiert": false
+        },
+        {
+          "id": "W15",
+          "ebene": 1,
+          "a": [8.25, 0.0],
+          "b": [8.25, 9.0],
+          "dicke": 0.185,
+          "hoehe": null,
+          "quelle": "Atelierhaus · synthetische Zeichnung",
+          "oeffnungen": [
+            {
+              "id": "T150",
+              "art": "Tür",
+              "ab": 3.39,
+              "breite": 0.96,
+              "bruestung": 0.0,
+              "hoehe": 2.3,
+              "anschlag": {
+                "band_b": true,
+                "umgekehrt": false
+              },
+              "quelle": "Atelierhaus · synthetische Zeichnung",
+              "offen": []
+            },
+            {
+              "id": "T151",
+              "art": "Tür",
+              "ab": 5.02,
+              "breite": 0.96,
+              "bruestung": 0.0,
+              "hoehe": 2.3,
+              "anschlag": {
+                "band_b": true,
+                "umgekehrt": true
+              },
+              "quelle": "Atelierhaus · synthetische Zeichnung",
+              "offen": []
+            }
+          ],
+          "offen": [],
+          "fixiert": false
+        },
+        {
+          "id": "W16",
+          "ebene": 1,
+          "a": [0.0, 4.5],
+          "b": [5.75, 4.5],
+          "dicke": 0.185,
+          "hoehe": null,
+          "quelle": "Atelierhaus · synthetische Zeichnung",
+          "oeffnungen": [],
+          "offen": [],
+          "fixiert": false
+        },
+        {
+          "id": "W17",
+          "ebene": 1,
+          "a": [8.25, 4.5],
+          "b": [14.0, 4.5],
+          "dicke": 0.185,
+          "hoehe": null,
+          "quelle": "Atelierhaus · synthetische Zeichnung",
+          "oeffnungen": [],
+          "offen": [],
+          "fixiert": false
+        }
+      ],
+      "hinweise": [
+        "Alle Maße und Bauteile dieses Anschauungsbeispiels sind frei gezeichnet."
+      ],
+      "quellen": [],
+      "lauf": "",
+      "decke": 0.24,
+      "daecher": [
+        {
+          "oeffnungen": [
+            {
+              "a": [4.11, 6.45],
+              "b": [5.0600000000000005, 7.93],
+              "quelle": "Atelierhaus · synthetische Zeichnung",
+              "art": "Dachfenster"
+            },
+            {
+              "a": [8.94, 6.45],
+              "b": [9.889999999999999, 7.93],
+              "quelle": "Atelierhaus · synthetische Zeichnung",
+              "art": "Dachfenster"
+            }
+          ],
+          "art": "Walm",
+          "a": [-0.55, -0.55],
+          "b": [14.55, 9.55],
+          "traufe": 5.96,
+          "prozent": 36.0,
+          "dicke": 0.22,
+          "quelle": "Atelierhaus · synthetische Zeichnung"
+        }
+      ],
+      "raeume": [
+        {
+          "name": "Werkstatt",
+          "ebene": 0,
+          "mitte": [2.9, 2.25],
+          "flaeche": null,
+          "quelle": "Atelierhaus · synthetische Zeichnung"
+        },
+        {
+          "name": "Besprechung",
+          "ebene": 0,
+          "mitte": [11.1, 2.25],
+          "flaeche": null,
+          "quelle": "Atelierhaus · synthetische Zeichnung"
+        },
+        {
+          "name": "Atelier",
+          "ebene": 0,
+          "mitte": [2.9, 6.75],
+          "flaeche": null,
+          "quelle": "Atelierhaus · synthetische Zeichnung"
+        },
+        {
+          "name": "Büro",
+          "ebene": 0,
+          "mitte": [11.1, 6.75],
+          "flaeche": null,
+          "quelle": "Atelierhaus · synthetische Zeichnung"
+        },
+        {
+          "name": "Diele",
+          "ebene": 0,
+          "mitte": [7, 7.3],
+          "flaeche": null,
+          "quelle": "Atelierhaus · synthetische Zeichnung"
+        },
+        {
+          "name": "Werkstatt",
+          "ebene": 1,
+          "mitte": [2.9, 2.25],
+          "flaeche": null,
+          "quelle": "Atelierhaus · synthetische Zeichnung"
+        },
+        {
+          "name": "Besprechung",
+          "ebene": 1,
+          "mitte": [11.1, 2.25],
+          "flaeche": null,
+          "quelle": "Atelierhaus · synthetische Zeichnung"
+        },
+        {
+          "name": "Atelier",
+          "ebene": 1,
+          "mitte": [2.9, 6.75],
+          "flaeche": null,
+          "quelle": "Atelierhaus · synthetische Zeichnung"
+        },
+        {
+          "name": "Büro",
+          "ebene": 1,
+          "mitte": [11.1, 6.75],
+          "flaeche": null,
+          "quelle": "Atelierhaus · synthetische Zeichnung"
+        },
+        {
+          "name": "Diele",
+          "ebene": 1,
+          "mitte": [7, 7.3],
+          "flaeche": null,
+          "quelle": "Atelierhaus · synthetische Zeichnung"
+        }
+      ],
+      "flaechen": [
+        {
+          "name": "Balkon",
+          "ebene": 1,
+          "kontur": [
+            [3.06, 9.175],
+            [10.94, 9.175],
+            [10.94, 10.94],
+            [3.06, 10.94]
+          ],
+          "dicke": 0.19,
+          "z": 3.1,
+          "quelle": "Atelierhaus · synthetische Zeichnung"
+        }
+      ],
+      "treppen": [
+        {
+          "ebene": 0,
+          "linie": [
+            [6.45, 3.2],
+            [6.45, 0.82],
+            [7.55, 0.82],
+            [7.55, 3.2]
+          ],
+          "breite": 0.98,
+          "steigungen": 18,
+          "rand": 0.03,
+          "ueberdeckt": 0,
+          "quelle": "Atelierhaus · synthetische Zeichnung"
+        }
+      ],
+      "teilgeschosse": [],
+      "beispiel": true,
+      "ausbau": {
+        "putz": "#F3EDE0",
+        "dach": "#6D899A",
+        "rahmen": "#485F6B",
+        "glas": "#A4CBD7",
+        "metall": "#557787",
+        "decke": "#DEDCD0",
+        "holz": "#AC734B",
+        "blick": [32, 23],
+        "gruppen": [
+          {
+            "ids": [
+              "T122"
+            ],
+            "art": "Glas",
+            "felder": 2,
+            "quelle": "Atelierhaus · synthetische Zeichnung"
+          },
+          {
+            "ids": [
+              "T022"
+            ],
+            "farbe": "#BB865D",
+            "quelle": "Atelierhaus · synthetische Zeichnung"
+          },
+          {
+            "ids": [
+              "F021",
+              "F023"
+            ],
+            "oberlicht": true,
+            "quelle": "Atelierhaus · synthetische Zeichnung"
+          }
+        ],
+        "details": [
+          {
+            "name": "Balkongeländer",
+            "art": "Holzgeländer",
+            "punkte": [
+              [3.14, 9.18, 3.1],
+              [3.14, 10.85, 3.1],
+              [10.86, 10.85, 3.1],
+              [10.86, 9.18, 3.1]
+            ],
+            "ebene": 1,
+            "farbe": "#BC8355",
+            "quelle": "Atelierhaus · synthetische Zeichnung",
+            "breite": 0.061,
+            "hoehe": 1.04,
+            "abstand": 0.13
+          },
+          {
+            "name": "Stützen am Eingang",
+            "art": "Quader",
+            "punkte": [
+              [3.13, 10.7, 0.0],
+              [3.28, 10.85, 2.91]
+            ],
+            "ebene": 0,
+            "farbe": "#926344",
+            "quelle": "Atelierhaus · synthetische Zeichnung",
+            "versatz": [
+              [2.51, 0, 0],
+              [5.08, 0, 0],
+              [7.46, 0, 0]
+            ]
+          },
+          {
+            "name": "Podest",
+            "art": "Quader",
+            "punkte": [
+              [2.9, 9.175, -0.21],
+              [11.1, 11.18, -0.01]
+            ],
+            "ebene": 0,
+            "farbe": "#CEC9BB",
+            "quelle": "Atelierhaus · synthetische Zeichnung"
+          },
+          {
+            "name": "Antritt",
+            "art": "Quader",
+            "punkte": [
+              [5.67, 11.18, -0.25],
+              [8.33, 11.59, -0.13]
+            ],
+            "ebene": 0,
+            "farbe": "#A6A39C",
+            "quelle": "Atelierhaus · synthetische Zeichnung"
+          },
+          {
+            "name": "Fensterläden am Seitenflügel",
+            "art": "Quader",
+            "punkte": [
+              [14.18, 0.21, 0.76],
+              [14.27, 0.79, 2.37]
+            ],
+            "ebene": 0,
+            "farbe": "#BF8855",
+            "quelle": "Atelierhaus · synthetische Zeichnung",
+            "versatz": [
+              [0, 2.28, 0],
+              [0, 2.87, 0],
+              [0, 5.12, 0],
+              [0, 5.71, 0],
+              [0, 7.98, 0]
+            ]
+          },
+          {
+            "name": "Schornstein",
+            "art": "Quader",
+            "punkte": [
+              [3.55, 3.18, 6.66],
+              [4.19, 3.81, 8.41]
+            ],
+            "ebene": 1,
+            "farbe": "#DAD8CF",
+            "quelle": "Atelierhaus · synthetische Zeichnung",
+            "dach": true
+          },
+          {
+            "name": "Abdeckung",
+            "art": "Quader",
+            "punkte": [
+              [3.48, 3.11, 8.41],
+              [4.26, 3.88, 8.51]
+            ],
+            "ebene": 1,
+            "farbe": "#476171",
+            "quelle": "Atelierhaus · synthetische Zeichnung",
+            "dach": true
+          }
+        ]
+      }
+    },
+    "fach": {
+      "anzahl": [0, 0, 0],
+      "aktiv": [
+        false,
+        false,
+        false
+      ],
+      "lokal": true,
+      "weitere": 0,
+      "kontrolle": 0,
+      "modell": 0,
+      "toleranz": 0,
+      "auftrag": false
+    },
+    "notiz": "",
+    "markierung": null,
+    "vorschlag": null
+  }
+}

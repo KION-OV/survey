@@ -92,6 +92,27 @@ pub fn eigen(path: &Path) -> Result<Option<(Plan, Stand)>, String> {
     }
     Ok(None)
 }
+/// Derselbe frei gezeichnete Stand wie im Windows-Paket, ohne lokale Pfade.
+pub(crate) fn atelierhaus() -> Result<(Plan, Stand), String> {
+    let d: Datei = serde_json::from_str(include_str!("../beispiele/Atelierhaus.survey.json"))
+        .map_err(|e| e.to_string())?;
+    let m = d
+        .entwurf
+        .modell
+        .as_ref()
+        .ok_or("Das Beispiel enthält kein Aufmaß.")?;
+    if !d.quelle.beispiel
+        || d.quelle != m.quelle()
+        || d.format != "kionov.fach/1"
+        || d.modul != profil::ID
+        || !m.quellen.is_empty()
+    {
+        return Err("Das Beispiel braucht eine eigene Kennung ohne Aufnahmequellen.".into());
+    }
+    let p = m.plan();
+    pruefen(&p, &d.entwurf)?;
+    Ok((p, d.entwurf))
+}
 pub fn lesen(path: &Path, p: &Plan) -> Result<Stand, String> {
     let data = datei(path)?;
     if p.bezug != data.quelle {

@@ -403,6 +403,15 @@ impl App {
             return true;
         }
         let b = &mut self.platz.blatt;
+        if b.sicht == Sicht::Raum
+            && !b.fachansicht
+            && !b.teilen
+            && !self.platz.belege.aktiv
+            && !self.platz.karte.offen
+            && b.gemeinsam.abbrechen()
+        {
+            return true;
+        }
         if b.werkzeug != Werkzeug::Auswahl || b.mass.is_some() {
             b.werkzeug(Werkzeug::Auswahl);
             b.mass = None;
@@ -591,7 +600,7 @@ impl App {
             }
             Befehl::Eigenschaften => self.platz.panel = Panel::Eigenschaften,
             Befehl::Bild(s) => {
-                self.platz.blatt.ansicht(s);
+                self.ansicht_waehlen(s);
             }
             Befehl::Lage => self.lage_zeigen(false, false),
             Befehl::Sonne => self.schatten_zeigen(None, false, true),
@@ -624,11 +633,24 @@ impl App {
         if ui.button("Einpassen").clicked() {
             b.fit();
         }
+        let gemeinsam = b.sicht == Sicht::Raum
+            && !b.fachansicht
+            && !b.teilen
+            && !self.platz.belege.aktiv
+            && self.stand.modell.as_ref().is_some_and(|m| m.einheit == "m");
         if ui.button("+").clicked() {
-            b.zoom = (b.zoom * 1.25).min(120.)
+            if gemeinsam {
+                b.gemeinsam.zoom(1.25)
+            } else {
+                b.zoom = (b.zoom * 1.25).min(120.)
+            }
         }
         if ui.button("−").clicked() {
-            b.zoom = (b.zoom / 1.25).max(0.1)
+            if gemeinsam {
+                b.gemeinsam.zoom(0.8)
+            } else {
+                b.zoom = (b.zoom / 1.25).max(0.1)
+            }
         }
         if b.sicht == Sicht::Grundriss && ui.available_width() > 195. {
             if self.stand.modell.as_ref().is_none_or(|m| m.einheit == "m") {
@@ -953,6 +975,21 @@ impl App {
             }
         }
     }
+    fn ansicht_waehlen(&mut self, s: Sicht) {
+        if s == Sicht::Raum && self.stand.modell.is_none() && self.plan.raummodell.vorhanden() {
+            self.plan_3d();
+            return;
+        }
+        self.platz.karte.offen = false;
+        if s == Sicht::Raum && self.platz.belege.aktiv {
+            self.platz.belege.zu(&mut self.platz.blatt);
+        }
+        let b = &mut self.platz.blatt;
+        b.ansicht(s);
+        b.anker = None;
+        b.fenster = None;
+        b.werkzeug = Werkzeug::Auswahl;
+    }
     fn werkleiste(&mut self, c: &Context, breite_palette: bool) {
         let mini = c.available_rect().width() < 810.;
         let hat_bilder = !self.sichtbar().quellen.is_empty();
@@ -962,7 +999,7 @@ impl App {
             .show(c, |ui| {
                 kompakt(ui);
                 ui.horizontal_centered(|ui| {
-                    if self.plan.raummodell.vorhanden()
+                    if self.stand.modell.is_some() && self.plan.raummodell.vorhanden()
                         && taste(ui, if mini { "PLAN" } else { "PLAN 3D" }, false)
                     {
                         self.plan_3d();
@@ -978,12 +1015,7 @@ impl App {
                             name,
                             self.platz.blatt.sicht == s && !self.platz.karte.offen,
                         ) {
-                            self.platz.karte.offen = false;
-                            let b = &mut self.platz.blatt;
-                            b.ansicht(s);
-                            b.anker = None;
-                            b.fenster = None;
-                            b.werkzeug = Werkzeug::Auswahl;
+                            self.ansicht_waehlen(s);
                         }
                     }
                     if (self.sichtbar().ort.is_some() || self.stand.modell.is_some())
@@ -1031,11 +1063,31 @@ impl App {
                     }
                     if self.platz.blatt.sicht == Sicht::Raum && !self.platz.karte.offen {
                         ui.menu_button(if mini { "Ansicht" } else { "Darstellung" }, |ui| {
+                            let metrisch = self.stand.modell.is_some() && self.sichtbar().einheit=="m";
+                            let fach = self.platz.blatt.fachansicht || self.platz.blatt.teilen || self.platz.belege.aktiv;
+                            if metrisch {
+                                if ui.selectable_label(!fach, "3D-Modell · Schnitte und Messen").clicked() {
+                                    self.ansicht_waehlen(Sicht::Raum);
+                                    ui.close_menu();
+                                }
+                                if ui.selectable_label(fach, "Fachansicht · Griffe, Kamera und Export").clicked() {
+                                    self.ansicht_waehlen(Sicht::Raum);
+                                    self.platz.blatt.fachansicht = true;
+                                    ui.close_menu();
+                                }
+                                ui.separator();
+                            }
+                            if self.stand.modell.is_some() && ui.selectable_label(self.platz.blatt.prueffarben(),"Fensterbefunde").clicked() {
+                                self.fensterpruefung(true);
+                                ui.close_menu();
+                            }
                             if let Some([a, e]) =
                                 self.sichtbar().ausbau.as_ref().and_then(|a| a.blick)
                             {
                                 if ui.button("Prüfansicht").clicked() {
+                                    self.ansicht_waehlen(Sicht::Raum);
                                     let b = &mut self.platz.blatt;
+                                    b.fachansicht = true;
                                     b.drehung = (a as f32).to_radians();
                                     b.blick = (e as f32).to_radians().clamp(0.03, 1.55);
                                     b.fit();
@@ -1049,6 +1101,14 @@ impl App {
                             let da=crate::atelier::raum::relief::Umgebung::vorhanden(self.sichtbar());
                             if da || self.platz.blatt.mit_relief(){
                                 self.platz.blatt.reliefoptionen(ui,da);
+                            }
+                            if metrisch && !fach {
+                                if ui.button("Perspektive").clicked() {
+                                    self.perspektive_zeigen();
+                                    ui.close_menu();
+                                }
+                                ui.small("PNG und GLB in der Fachansicht speichern.");
+                                return;
                             }
                             self.platz.blatt.kameraoptionen(ui);
                             self.platz.blatt.raumoptionen(ui);
@@ -1281,14 +1341,14 @@ impl App {
                         if ui.available_width() > 225. {
                             let text = if self.sichtbar().einheit == "relativ" {
                                 "Relativ · Maßstab offen"
+                            } else if self.plan.bezug.beispiel {
+                                "Beispieldaten"
                             } else if self.stand.modell.is_some() {
                                 if self.platz.blatt.prueffarben() {
                                     "Fensterprüfung"
                                 } else {
                                     "Entwurf"
                                 }
-                            } else if self.plan.bezug.beispiel {
-                                "Beispieldaten"
                             } else {
                                 "PLAN · nur lesen"
                             };
@@ -1905,6 +1965,10 @@ impl App {
                                 edit && !preview,
                             );
                         });
+                } else if b.sicht == Sicht::Raum && !b.fachansicht && !b.teilen
+                    && !self.platz.belege.aktiv && self.stand.modell.is_some()
+                    && ansicht.as_ref().unwrap_or(&m).einheit == "m" {
+                    crate::atelier::raum::gemeinsam::Aufmass::zeigen(ui, b, ansicht.as_ref().unwrap_or(&m));
                 } else {
                     self.platz.belege.flaeche(
                         ui,
@@ -1968,6 +2032,9 @@ impl App {
             self.platz.karte.dach = dach;
             self.platz.karte.osm = osm;
         }
+    }
+    pub fn fachansicht(&mut self) {
+        self.platz.blatt.fachansicht = true;
     }
     pub fn fensterpruefung(&mut self, an: bool) {
         self.platz.karte_schliessen();

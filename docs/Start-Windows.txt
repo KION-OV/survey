@@ -1,0 +1,50 @@
+KIONOV.survey 0.1.0 für Windows x64
+
+Entpacke das ZIP vollständig in einen eigenen Ordner. Starte KIONOV.survey.exe.
+Diese Ausgabe ist nicht digital signiert. Die Prüfsummen findest du beim Release.
+https://github.com/KION-OV/survey/releases/tag/v0.1.0
+
+Erster Rundgang
+
+1. Wähle beim ersten Start „Ohne KI“ und „Ohne KI weiter“. Unter „Datei“
+   kannst du deine Wahl jederzeit ändern.
+2. Öffne unter „Datei“ das „Atelierhaus · Aufmaßbeispiel“. Das Haus ist
+   frei gezeichnet. Du findest das Projekt auch im Ordner Beispiele.
+3. Drehe mit der linken Maustaste, verschiebe mit der rechten und zoome
+   mit dem Mausrad. Unter „Ebenen“ kannst du das Dach ausblenden.
+4. Wähle ein Fenster. Öffne „Schnitt“ und kontrolliere Brüstung und Höhe.
+   Unter „Eigenschaften“ kannst du Maße bearbeiten. Strg+Z nimmt die
+   Änderung zurück. Speichere deinen Entwurf als neue .survey.json.
+5. Mit „Datei“ und „Neues Aufmaß“ beginnst du dein eigenes Projekt.
+   Strg+O öffnet ein gespeichertes Aufmaß oder ein PLAN-Projekt im Format 2.
+
+Messwerte und Annahmen
+
+Die 3D-Messung liefert Abstände im dargestellten Modell. Prüfe eigene
+Aufnahmen mit Maßstab, Einpassung und unabhängigen Kontrollmessungen.
+Für ein ausschließlich relatives Modell bleibt die metrische Ausgabe
+gesperrt. Fehlende Höhen oder Wanddicken müssen vor Ort geklärt werden.
+PLAN-Dateien werden nur gelesen. Für eine Änderung im Bestand ist ein
+passender PLAN-Entwurfsauftrag nötig.
+
+Optionale Funktionen
+
+Die Zeichnung, das Beispiel und die 3D-Ansicht starten ohne KI und ohne
+Python. Für Medien, Registrierung, Punktwolken und IFC stehen unter „Datei“
+die Rechenwerkzeuge bereit. Die Installation benötigt zusätzlichen
+Speicherplatz. Ein Download startet erst nach deiner Bestätigung.
+
+Für ChatGPT benötigst du die Codex CLI und eine gültige Anmeldung. Für
+eigene Modelle benötigst du einen laufenden kompatiblen Dienst. Ein
+KI-Auftrag kann Projektkontext und ausgewählte Anhänge an den gewählten
+Dienst übertragen. Prüfe die Auswahl vor dem Senden. Karten, Höhen und
+Online-Recherche benötigen eine Internetverbindung.
+
+Anleitung und Quelltext
+https://github.com/KION-OV/survey/tree/v0.1.0
+
+Probleme melden
+https://github.com/KION-OV/survey/issues
+
+Teile in öffentlichen Meldungen nur die Schritte zum Nachstellen und
+anonymisierte Beispieldaten. Lass Projektdateien und Zugangsdaten lokal.

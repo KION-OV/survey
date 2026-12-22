@@ -2,6 +2,8 @@
 pub(crate) mod bruecke;
 pub(crate) mod dialog;
 mod fusion;
+mod messbild;
+pub(crate) use messbild::Messbilder;
 mod messung;
 mod nachtrag;
 mod profilvergleich;
@@ -1581,7 +1583,14 @@ impl Survey {
             _ => Err("Unbekanntes Ergebnis".into()),
         }
     }
-    pub fn show(&mut self, ui: &mut Ui, p: &Plan, pilot: &Pilot, active: [bool; 3]) {
+    pub fn show(
+        &mut self,
+        ui: &mut Ui,
+        p: &Plan,
+        pilot: &Pilot,
+        active: [bool; 3],
+        bilder: &mut Messbilder,
+    ) {
         let root = Id::new(("spatial", &p.bezug.digest, &pilot.paths, active));
         let msg = root.with("message");
         let ctx = ui.ctx().clone();
@@ -2018,16 +2027,25 @@ impl Survey {
                     });
                 }
                 ui.push_id("Überlagerung", |ui| {
-                    canvas(
-                        ui,
-                        &self.fit.preview,
-                        &preview,
-                        if self.follow.is_empty() {
-                            usize::MAX
-                        } else {
-                            self.follow_face
-                        },
-                    );
+                    let auswahl = (!self.follow.is_empty()).then_some(self.follow_face);
+                    if self.fit.passed && self.consent {
+                        if let Some(n) =
+                            bilder
+                                .vorschau
+                                .zeigen(ui, p, &self.fit.preview, &preview, auswahl)
+                        {
+                            if !self.follow.is_empty() {
+                                self.follow_face = n;
+                            }
+                        }
+                    } else {
+                        canvas(
+                            ui,
+                            &self.fit.preview,
+                            &preview,
+                            auswahl.unwrap_or(usize::MAX),
+                        );
+                    }
                 });
                 if !self.follow.is_empty() {
                     ui.label("Nur die markierte Messfläche wird als Vergleich vorgeschlagen. Andere Bauteile bleiben erhalten.");
@@ -2111,7 +2129,14 @@ impl Survey {
             self.counts().1
         ));
         self.selected = self.selected.min(self.items.len().saturating_sub(1));
-        canvas(ui, &[], &self.items, self.selected);
+        ui.push_id("Messbauteile", |ui| {
+            if let Some(n) = bilder
+                .auswahl
+                .zeigen(ui, p, &[], &self.items, Some(self.selected))
+            {
+                self.selected = n;
+            }
+        });
         ui.horizontal_wrapped(|ui| {
             for (j, i) in self.items.iter().enumerate() {
                 ui.selectable_value(

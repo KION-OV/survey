@@ -952,7 +952,9 @@ impl App {
                     self.platz
                         .blatt
                         .ebene(p.ebenen.iter().position(|e| e.z == Some(0.)).unwrap_or(0));
-                    self.platz.blatt.sicht = crate::atelier::zeichnung::Sicht::Raum;
+                    self.platz
+                        .blatt
+                        .ansicht(crate::atelier::zeichnung::Sicht::Raum);
                 }
                 if let Some([az, el]) = p.ausbau.as_ref().and_then(|a| a.blick) {
                     self.platz.blatt.drehung = (az as f32).to_radians();
