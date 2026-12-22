@@ -11,6 +11,7 @@ mod entwurf;
 mod fach;
 mod ki;
 mod kplan;
+mod laufzeit;
 mod modellblick;
 mod pilot;
 mod plan;
@@ -593,6 +594,10 @@ fn starten() -> Result<(), String> {
         .with_inner_size(size)
         .with_min_inner_size([720., 620.])
         .with_icon(programmsymbol::fenster()?);
+    #[cfg(target_os = "linux")]
+    {
+        viewport = viewport.with_app_id("com.kionov.survey");
+    }
     if capture {
         viewport = viewport
             .with_active(false)

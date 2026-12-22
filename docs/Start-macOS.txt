@@ -1,0 +1,13 @@
+KIONOV.survey für macOS · Technische Vorschau für Apple Silicon
+
+Das ZIP enthält eine App für Apple Silicon. Die Ad-hoc-Signatur dient dem
+lokalen Build. Es gibt noch keine Apple Developer ID-Signatur und keine
+Notarisierung. Gatekeeper kann das Öffnen des Downloads blockieren. Für die
+reguläre Weitergabe ist eine signierte und notarisierte Ausgabe vorgesehen.
+
+Das synthetische Atelierhaus befindet sich im Ordner Beispiele. Die Auswahl
+„Ohne KI“ genügt zum Öffnen im Programm. Die optionalen Rechenwerkzeuge
+werden vom Benutzer getrennt eingerichtet. Der Standardordner liegt unter
+~/Library/Application Support/KionovSurvey.
+
+Prüfstand, Quelltext und Lizenzen liegen im Unterordner Lizenz.

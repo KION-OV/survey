@@ -952,7 +952,6 @@ impl Survey {
         self.plan_pruefung(p, req, &focus)?;
         planauftrag::rueckgabe(req, &p.bezug.digest, payload)
     }
-    #[cfg(windows)]
     fn check_pair(&self, p: &Plan, dir: &std::path::Path) -> Resultat<String> {
         let source = dir.join("Quellen.json");
         let model = dir.join("Bestand.ifc");
@@ -982,7 +981,6 @@ impl Survey {
             checked["count"]
         ))
     }
-    #[cfg(windows)]
     fn save_ifc(&self, p: &Plan) -> Resultat<String> {
         let Some(dir) = rfd::FileDialog::new().pick_folder() else {
             return Ok("Abgebrochen".into());
@@ -1670,7 +1668,6 @@ impl Survey {
         if let Some(e) = ui.data_mut(|d| d.remove_temp::<String>(root.with("ai-error"))) {
             report(Err(e));
         }
-        #[cfg(windows)]
         if !p.bezug.beispiel
             && p.path.is_some()
             && self.items.is_empty()
@@ -2358,7 +2355,6 @@ impl Survey {
             self.proposal = Value::Null;
             return;
         }
-        #[cfg(windows)]
         ui.horizontal_wrapped(|ui| {
             if ui.button("IFC und Manifest wieder einlesen").clicked() {
                 if let Some(dir) = rfd::FileDialog::new().pick_folder() {

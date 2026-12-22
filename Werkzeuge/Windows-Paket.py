@@ -3,58 +3,16 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
-import re
 import subprocess
 import zipfile
+
+from lizenzen import hinweise
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 def aufruf(*args):
     return subprocess.check_output(args, cwd=ROOT, encoding="utf-8").strip()
-
-
-def hinweise(pakete, rust):
-    text = [
-        "KIONOV.survey · Komponenten der Windows-Ausgabe und ihrer Werkzeuge",
-        "Versionen aus Cargo.lock. Die Lizenzangaben stammen aus den jeweiligen Paketen.",
-        "Die eingebettete SQLite-Bibliothek ist unter https://sqlite.org/copyright.html beschrieben.",
-        "Die optionalen lokalen Rechenwerkzeuge werden gesondert installiert.",
-        "",
-    ]
-    texte = {}
-
-    def verweis(name, inhalt):
-        inhalt = inhalt.strip()
-        if inhalt not in texte:
-            texte[inhalt] = len(texte) + 1
-        text.append(f"  {name} [{texte[inhalt]}]")
-
-    for p in sorted(pakete, key=lambda a: (a["name"], a["version"])):
-        if not p["source"]:
-            continue
-        name, version, lizenz = p["name"], p["version"], p["license"]
-        quelle = Path(p["manifest_path"]).parent
-        text.extend([f"{name} {version} · {lizenz}", f"https://crates.io/crates/{name}/{version}"])
-        dateien = [f for f in quelle.iterdir() if f.is_file() and
-                   re.match(r"^(unlicense|licen[cs]e|notice|copyright|copying)", f.name, re.I)]
-        if name == "epaint_default_fonts":
-            dateien.extend((quelle / "fonts").glob("*.txt"))
-        for f in sorted(dateien):
-            verweis(f.relative_to(quelle).as_posix(), f.read_text(encoding="utf-8-sig"))
-        if not dateien or name == "epaint_default_fonts":
-            if "Apache-2.0" in lizenz:
-                verweis("Apache-2.0", (rust / "licenses/Apache-2.0.txt").read_text(encoding="utf-8"))
-            elif lizenz == "BSL-1.0":
-                verweis("BSL-1.0", (ROOT / "Werkzeuge/Boost-1.0.txt").read_text(encoding="utf-8"))
-            elif lizenz == "CC0-1.0":
-                verweis("CC0-1.0", (ROOT / "Werkzeuge/CC0-1.0.txt").read_text(encoding="utf-8"))
-            else:
-                raise ValueError(f"{name} · Lizenztext prüfen")
-        text.append("")
-    for inhalt, n in texte.items():
-        text.extend([f"----- [{n}] -----", inhalt, ""])
-    return "\n".join(text).encode("utf-8-sig")
 
 
 def paket(ordner, exe):

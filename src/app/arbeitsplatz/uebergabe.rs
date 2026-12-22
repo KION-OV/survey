@@ -3,27 +3,60 @@ use super::*;
 use std::path::PathBuf;
 
 pub(super) fn programm(p: &std::path::Path) -> Result<PathBuf, String> {
+    #[cfg(target_os = "macos")]
+    let bundle;
+    #[cfg(target_os = "macos")]
+    let p = if p
+        .file_name()
+        .is_some_and(|s| s.eq_ignore_ascii_case("KIONOV.plan.app"))
+    {
+        let bin = p.join("Contents/MacOS");
+        bundle = ["KIONOV.plan", "kionov-plan"]
+            .into_iter()
+            .map(|name| bin.join(name))
+            .find(|f| f.is_file())
+            .ok_or("Im PLAN-Paket fehlt das Programm.")?;
+        bundle.as_path()
+    } else {
+        p
+    };
     let app = p
         .canonicalize()
         .map_err(|e| format!("PLAN-Programm prüfen. {e}"))?;
     if !app.is_file()
         || !app.file_name().and_then(|n| n.to_str()).is_some_and(|n| {
-            ["kionov-plan.exe", "kionov.plan.exe"]
-                .iter()
-                .any(|name| name.eq_ignore_ascii_case(n))
+            let namen = if cfg!(windows) {
+                ["kionov-plan.exe", "kionov.plan.exe"]
+            } else {
+                ["kionov-plan", "kionov.plan"]
+            };
+            namen.iter().any(|name| name.eq_ignore_ascii_case(n))
         })
     {
         return Err("Bitte die installierte Anwendung KIONOV.plan auswählen.".into());
     }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if app
+            .metadata()
+            .map_err(|e| e.to_string())?
+            .permissions()
+            .mode()
+            & 0o111
+            == 0
+        {
+            return Err("Diese PLAN-Datei ist nicht ausführbar.".into());
+        }
+    }
     Ok(app)
 }
 
-#[cfg(windows)]
 fn waehlen() -> Option<PathBuf> {
-    rfd::FileDialog::new()
-        .set_title("KIONOV.plan auswählen")
-        .add_filter("KIONOV.plan", &["exe"])
-        .pick_file()
+    let dialog = rfd::FileDialog::new().set_title("KIONOV.plan auswählen");
+    #[cfg(windows)]
+    let dialog = dialog.add_filter("KIONOV.plan", &["exe"]);
+    dialog.pick_file()
 }
 impl App {
     /// Ein im Gespräch vorgeschlagener Zwischenstand darf erst nach der
@@ -41,7 +74,6 @@ impl App {
                 ui.label(txt("Bitte zuerst den Vorschlag im Agenten übernehmen oder verwerfen.").color(WARNUNG));
                 return;
             }
-            #[cfg(windows)]
             if let Some(app)=self.platz.plan_programm.clone(){
                 if ui.small_button("Anderes PLAN-Programm wählen …").on_hover_text(app.display().to_string()).clicked(){
                     if let Some(p)=waehlen(){
@@ -52,10 +84,9 @@ impl App {
                     }
                 }
             }else{
-                ui.label(txt("Beim ersten Öffnen die installierte KIONOV.plan.exe auswählen."));
+                ui.label(txt("Beim ersten Öffnen die installierte Anwendung KIONOV.plan auswählen."));
             }
             let Some(m)=self.stand.modell.as_ref()else{return};
-            #[cfg(windows)]
             {
                 let offen=m.waende.iter().filter(|w|w.dicke.is_none()).count();
                 let fehlt=m.waende.iter().filter(|w|w.dicke.is_none()&&m.ausbau.as_ref().and_then(|a|a.stil(&w.id,"Wand",w.ebene).tiefe).is_none_or(|t|t<0.001)).count();
@@ -99,7 +130,6 @@ impl App {
             }
             if !m.staffeln.is_empty(){
                 ui.label(txt("Für klassische Wände jeden Teil einzeln übergeben. Im 3D-Paket bleiben alle Teile zusammen.").color(WARNUNG));
-                #[cfg(windows)]
                 let mut auftrag:Option<(String,bool)>=None;
                 let teile=std::iter::once("").chain(m.staffeln.iter().map(|s|s.name.as_str()));
                 ScrollArea::vertical().max_height((ui.ctx().screen_rect().height()-460.).max(96.)).show(ui,|ui|{
@@ -114,7 +144,6 @@ impl App {
                                 match crate::atelier::planexport::zeichnung(&t){
                                     Err(e)=>{ui.label(txt(e).color(WARNUNG));}
                                     Ok(_)=>{
-                                        #[cfg(windows)]
                                         ui.horizontal_wrapped(|ui|{
                                             if ui.button("Teil speichern …").clicked(){auftrag=Some((n.to_owned(),false));}
                                             if ui.button("In PLAN öffnen …").clicked(){auftrag=Some((n.to_owned(),true));}
@@ -126,7 +155,6 @@ impl App {
                         }
                     }
                 });
-                #[cfg(windows)]
                 if let Some((teil,start))=auftrag{ui.close_menu();self.plan_export(start,Some(&teil),None);}
                 return
             }
@@ -154,7 +182,6 @@ impl App {
                     return;
                 }
             }
-            #[cfg(windows)]
             {
                 ui.separator();
                 if ui.button("Zeichnung speichern …").clicked(){
@@ -169,7 +196,6 @@ impl App {
             }
         });
     }
-    #[cfg(windows)]
     fn plan_export(&mut self, oeffnen: bool, teil: Option<&str>, paket: Option<(bool, bool)>) {
         if self.platz.agent.vorschau(self.modell()).is_some() {
             return;
@@ -239,9 +265,11 @@ impl App {
         if let Some(dir) = exe.parent() {
             cmd.current_dir(dir);
         }
-        use std::os::windows::process::CommandExt;
-        // Nur das Fenster von PLAN. Kein Shell-Befehl und keine Zusatzargumente aus Projektdaten.
-        cmd.creation_flags(0x08000000);
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x08000000);
+        }
         match cmd.arg(&path).spawn() {
             Ok(mut kind) => {
                 std::thread::spawn(move || {

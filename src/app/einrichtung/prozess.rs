@@ -50,7 +50,17 @@ pub(super) fn programm(name: &Path) -> Option<PathBuf> {
         if !p.extension().is_some_and(|s| s.eq_ignore_ascii_case("exe")) {
             return None;
         }
-        (lokal(&p) && p.is_file()).then_some(p)
+        if !lokal(&p) || !p.is_file() {
+            return None;
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            if p.metadata().ok()?.permissions().mode() & 0o111 == 0 {
+                return None;
+            }
+        }
+        Some(p)
     };
     if name.is_absolute() {
         return finde(name.to_path_buf());
@@ -133,6 +143,8 @@ fn beenden(child: &mut Child) {
             }
         }
     }
+    #[cfg(unix)]
+    crate::laufzeit::gruppe_stoppen(child);
     let _ = child.kill();
     let _ = child.wait();
 }
@@ -201,6 +213,11 @@ pub(super) fn ausfuehren(
     sekunden: u64,
 ) -> Result<String, String> {
     weiter(stop)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        cmd.process_group(0);
+    }
     let mut kind = cmd
         .spawn()
         .map_err(|e| format!("Programm konnte nicht starten. {e}"))?;

@@ -6,7 +6,6 @@ use super::{
     wechsel::Vorschau,
 };
 use std::{
-    env,
     path::{Path, PathBuf},
     process::Command,
     sync::atomic::AtomicBool,
@@ -77,7 +76,7 @@ impl Start {
                 let mut cmd = isoliert(p, neu);
                 cmd.args(["-I", "-B", "-m", "venv"]).arg(&hilfe);
                 ausfuehren(&mut cmd, stop, 120)
-                    .map_err(|e| format!("Hilfsumgebung nicht anlegbar. Python mit venv und ensurepip oder uv.exe wählen. {e}"))?;
+                    .map_err(|e| format!("Hilfsumgebung nicht anlegbar. Python mit venv und ensurepip oder uv wählen. {e}"))?;
                 eigene_umgebung(&hilfe, None, stop)?;
                 let mut pip = isoliert(&hilfe.join(INTERPRETER), neu);
                 pip.args([
@@ -98,7 +97,15 @@ impl Start {
                 ]);
                 ausfuehren(&mut pip, stop, 180)
                     .map_err(|e| format!("uv konnte nicht bereitgestellt werden. {e}"))?;
-                let uv = hilfsprogramm("uv", &hilfe.join("Scripts/uv.exe"), stop)?;
+                let uv = hilfsprogramm(
+                    "uv",
+                    &hilfe.join(if cfg!(windows) {
+                        "Scripts/uv.exe"
+                    } else {
+                        "bin/uv"
+                    }),
+                    stop,
+                )?;
                 if UV_PAKET.strip_prefix("uv==") != Some(uv.version.as_str()) {
                     return Err(
                         "Die installierte uv-Version weicht von der bestätigten Version ab.".into(),
@@ -153,20 +160,20 @@ fn isoliert(exe: &Path, neu: &Path) -> Command {
         .env("LOCALAPPDATA", neu)
         .env("TEMP", neu)
         .env("TMP", neu)
-        .env("PIP_CONFIG_FILE", "NUL")
+        .env(
+            "PIP_CONFIG_FILE",
+            if cfg!(windows) { "NUL" } else { "/dev/null" },
+        )
         .env("NETRC", neu.join("ohne-anmeldung"))
         .env("UV_KEYRING_PROVIDER", "disabled")
         .env("UV_PYTHON_BIN_DIR", neu.join("bin"))
         .env("UV_HTTP_RETRIES", "1")
         .env("UV_HTTP_TIMEOUT", "45");
-    if let Some(basis) = env::var_os("LOCALAPPDATA").map(PathBuf::from) {
-        cmd.env("UV_CACHE_DIR", basis.join("uv/cache"));
+    if let Some(cache) = crate::laufzeit::uv_cache().filter(|p| super::prozess::lokal(p)) {
+        cmd.env("UV_CACHE_DIR", cache);
     }
-    if let Some(basis) = env::var_os("APPDATA")
-        .map(PathBuf::from)
-        .filter(|p| super::prozess::lokal(p))
-    {
-        cmd.env("UV_PYTHON_INSTALL_DIR", basis.join("uv/python"));
+    if let Some(install) = crate::laufzeit::uv_laufzeiten().filter(|p| super::prozess::lokal(p)) {
+        cmd.env("UV_PYTHON_INSTALL_DIR", install);
     }
     cmd
 }

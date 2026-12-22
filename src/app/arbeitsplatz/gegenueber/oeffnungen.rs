@@ -102,7 +102,6 @@ impl Auswahl {
                     gewaehlt=true;
                     ui.close_menu();
                 }
-                #[cfg(windows)]
                 if ui.button("Vergleich dieses Geschosspaars speichern …").clicked(){
                     if let Some(path)=rfd::FileDialog::new().set_title("Neue Vergleichsdatei")
                         .add_filter("JSON",&["json"]).set_file_name("Oeffnungsvergleich.json").save_file(){

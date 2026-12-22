@@ -136,7 +136,11 @@ def ingest(job):
                                size=len(world),sample=sample(world)))
         if any("observations" in r for r in files):
             require(len(views)>=3,"Mindestens drei scharfe, versetzte Aufnahmen erforderlich")
-            exe=os.environ.get("SURVEY_SFM_PYTHON",str(Path(sys.executable).parents[2]/"venv"/"Scripts"/"python.exe"))
+            exe=os.environ.get("SURVEY_SFM_PYTHON")
+            if not exe:
+                roots=Path(sys.executable).parents
+                require(len(roots)>2, "Zweites Python über SURVEY_SFM_PYTHON angeben")
+                exe=str(roots[2]/"venv"/("Scripts/python.exe" if os.name=="nt" else "bin/python"))
             task=subprocess.run([exe,"-I","-c",SFM,str(root)],stdout=subprocess.DEVNULL,
                                 stderr=subprocess.PIPE,timeout=3600)
             require(task.returncode==0,task.stderr.decode(errors="replace")[-700:] or "Bildabgleich fehlgeschlagen")

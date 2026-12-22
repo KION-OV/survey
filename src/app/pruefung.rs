@@ -1147,7 +1147,6 @@ impl App {
                     self.messung_abschliessen();
                     return;
                 }
-                #[cfg(windows)]
                 if let Some(p) = rfd::FileDialog::new()
                     .add_filter("Prüfbericht", &["json"])
                     .set_file_name("Prüfbericht.json")
@@ -1162,8 +1161,6 @@ impl App {
                         Err(e) => self.melden(e, true),
                     }
                 }
-                #[cfg(not(windows))]
-                self.melden("Prüfbericht über die Kommandozeile ausgeben.", true);
             }
         }
     }

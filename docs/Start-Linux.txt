@@ -1,0 +1,37 @@
+KIONOV.survey für Linux x86-64 · Prüfpaket
+
+Auf Ubuntu 24.04 mit grafischer Sitzung lässt sich das DEB-Paket über die
+Paketverwaltung installieren. Starte KIONOV.survey danach aus dem App-Menü.
+Das Paket richtet ausschließlich die Anwendung, das Symbol, die Dokumentation
+und das Beispiel ein. Es setzt einen Desktop mit Dateiauswahl über das
+XDG-Portal voraus. GNOME und KDE bieten dafür eigene Portal-Dienste an.
+
+Alternativ das tar.gz-Archiv entpacken und im Ordner KIONOV.survey den
+Befehl ./kionov-survey ausführen. Die portable Ausgabe setzt die gleichen
+Systembibliotheken voraus. Bei Problemen mit der 3D-Beschleunigung mit
+./kionov-survey --cpu starten. Dafür wird OpenGL benötigt.
+
+Erster Rundgang
+
+1. Im Einrichtungsdialog die gewünschte Verbindung auswählen. Das Beispiel
+   funktioniert mit „Ohne KI“. Die Verbindung ist unter Datei änderbar.
+2. Unter Datei das „Atelierhaus · Aufmaßbeispiel“ öffnen. Die Beispieldaten
+   sind synthetisch. Ein Fenster in 3D wählen und im Schnitt die Brüstung
+   bearbeiten. Strg+Z nimmt die Änderung zurück.
+3. Den Entwurf in einen eigenen Ordner speichern und mit Strg+O wieder
+   öffnen. Vor einer Übernahme ins Bestandsmodell Kontrollmaße im Messbuch
+   prüfen. Im Menü PLAN-Entwurf eine neue Zeichnung als JSON speichern.
+   Der Entwurf lässt sich auf einen Rechner mit KIONOV.plan übertragen.
+
+Eigene Aufnahmen
+
+Unter Datei → Rechenwerkzeuge zuerst den lokalen Stand prüfen. Zur
+Einrichtung ein vorhandenes uv oder Python 3 mit venv und ensurepip wählen.
+Downloads benötigen deine Bestätigung. SURVEY verwendet getrennte Ordner
+unter $XDG_DATA_HOME/KionovSurvey oder ~/.local/share/KionovSurvey.
+Mit SURVEY_PYTHON und SURVEY_SFM_PYTHON sind eigene absolute Pfade möglich.
+Für die Videowiedergabe ist ffplay optional. ChatGPT verwendet bei Bedarf
+die separat installierte Codex CLI. Vor dem Senden die Anhänge prüfen.
+
+Prüfstand, Quelltext und Lizenzen liegen im Unterordner Lizenz.
+Das Prüfpaket enthält keine persönliche Signatur des Herausgebers.

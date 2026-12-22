@@ -197,6 +197,11 @@ fn mit_fortschritt(
     if stop.load(Ordering::Relaxed) {
         return Err("Abgebrochen.".into());
     }
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        cmd.process_group(0);
+    }
     let mut child = cmd.stdin(Stdio::piped()).spawn().map_err(|e| {
         format!(
             "{} konnte nicht starten. {e}",
@@ -206,6 +211,8 @@ fn mit_fortschritt(
     let a = lesen(child.stdout.take().unwrap());
     let b = lesen(child.stderr.take().unwrap());
     let Some(mut pipe) = child.stdin.take() else {
+        #[cfg(unix)]
+        crate::laufzeit::gruppe_stoppen(&child);
         let _ = child.kill();
         let _ = child.wait();
         return Err("Eingabe nicht verfügbar.".into());
@@ -223,6 +230,8 @@ fn mit_fortschritt(
         }
         let abort = stop.load(Ordering::Relaxed);
         if abort || start.elapsed() > Duration::from_secs(dauer) {
+            #[cfg(unix)]
+            crate::laufzeit::gruppe_stoppen(&child);
             let _ = child.kill();
             let _ = child.wait();
             return Err(if abort {

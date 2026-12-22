@@ -66,7 +66,6 @@ fn datei(path: &Path) -> Result<Datei, String> {
     }
     Ok(data)
 }
-#[cfg(windows)]
 pub fn neu_zuordnen(path: &Path, p: &Plan) -> Result<(Bezug, Fach), String> {
     let data = datei(path)?;
     if p.bezug.beispiel

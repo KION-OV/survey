@@ -850,7 +850,6 @@ impl App {
                 ui.set_width(ui.available_width());
                 ui.label(title("Bestehendes Gebäude ändern",17.));
                 ui.label(txt("Öffne den aktuellen PLAN-Stand schreibgeschützt. Du kannst bestätigte Messreihen des gespeicherten Aufmaßes zuordnen und als Entwurf für den gewählten Auftrag vorbereiten."));
-                #[cfg(windows)]
                 if ui.add_enabled(!self.offen()&&self.dateiname.is_some(),Button::new("PLAN-Stand auswählen …")).on_disabled_hover_text("Zuerst das Aufmaß speichern.").clicked(){
                     if let Some(p)=rfd::FileDialog::new().add_filter("KIONOV.plan",&["kplan"]).pick_file(){
                         let w=self.stand.modell.as_ref().and_then(|m|self.platz.blatt.objekt(m)).map(|w|w.id.clone()).unwrap_or_default();
@@ -921,18 +920,12 @@ impl App {
                 self.melden("Messwand zugeordnet. Zielwand, Achse und Öffnungen prüfen. Es wurde nichts an PLAN übergeben.",false);
             }
             SchrittPlan::Quelle => {
-                #[cfg(windows)]
                 if let Some(p) = rfd::FileDialog::new()
                     .add_filter("Eigenes SURVEY-Aufmaß", &["json"])
                     .pick_file()
                 {
                     self.aufmass_zuordnen(p, String::new());
                 }
-                #[cfg(not(windows))]
-                self.melden(
-                    "Dateiauswahl für die Bestandszuordnung unter Windows verfügbar.",
-                    true,
-                );
             }
         }
     }

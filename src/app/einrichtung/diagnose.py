@@ -110,6 +110,6 @@ exe = Path(sys.executable)
 print(json.dumps(dict(
     python=list(sys.version_info[:3]), art=sys.implementation.name,
     bits=struct.calcsize("P") * 8, pfad=str(exe), umgebung=sys.prefix,
-    sfm=str(exe.parents[2] / "venv" / "Scripts" / "python.exe") if len(exe.parents) > 2 else None,
+    sfm=str(exe.parents[2] / "venv" / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python")) if len(exe.parents) > 2 else None,
     pakete=[pruefen(name) for name in sys.argv[1:]]
 )))

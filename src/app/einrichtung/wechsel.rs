@@ -90,8 +90,20 @@ fn bestand(p: &Path) -> Result<Option<Bestand>, String> {
         _ if marke.is_some() => None, // Auch eine beschädigte eigene Umgebung ist reparierbar.
         _ => return Err(format!("{} ist keine erkennbare Python-Umgebung. Den Ordner zuerst unter anderem Namen sichern und erneut prüfen.", p.display())),
     };
-    verzeichnis(&p.join("Scripts"))?;
-    let python = datei(&p.join(INTERPRETER))?
+    let exe = p.join(INTERPRETER);
+    verzeichnis(exe.parent().ok_or("Python-Ordner fehlt.")?)?;
+    #[cfg(windows)]
+    let meta = datei(&exe)?;
+    // uv legt bin/python unter Unix als Link an. Nur dessen Zeit erfassen,
+    // ohne dem Link zu folgen. Verzeichnislinks bleiben ausgeschlossen.
+    #[cfg(unix)]
+    let meta = match fs::symlink_metadata(&exe) {
+        Err(e) if e.kind() == ErrorKind::NotFound => None,
+        Err(e) => return Err(format!("{} prüfen. {e}", exe.display())),
+        Ok(m) if m.is_symlink() || m.is_file() => Some(m),
+        Ok(_) => return Err(format!("Ungültiger Python-Eintrag in {}", p.display())),
+    };
+    let python = meta
         .map(|m| m.modified())
         .transpose()
         .map_err(|e| e.to_string())?;
@@ -119,18 +131,14 @@ fn pfade(basis: &Path, vorgaben: [Option<PathBuf>; 2]) -> Result<(), String> {
 }
 
 pub(super) fn vorschau() -> Result<Vorschau, String> {
-    if !cfg!(windows) {
-        return Err("Die automatische Einrichtung ist für Windows verfügbar. Hier beide lokalen Python-Programme über SURVEY_PYTHON und SURVEY_SFM_PYTHON festlegen.".into());
-    }
-    let root = env::var_os("LOCALAPPDATA")
-        .map(PathBuf::from)
-        .ok_or("LOCALAPPDATA ist nicht gesetzt.")?;
+    let root = crate::laufzeit::daten().ok_or("Lokaler Benutzerordner fehlt.")?;
     let basis = root.join("KionovSurvey");
     pfade(
         &basis,
         ["SURVEY_PYTHON", "SURVEY_SFM_PYTHON"].map(|v| env::var_os(v).map(PathBuf::from)),
     )?;
-    if !verzeichnis(&root)? {
+    let vorhanden = verzeichnis(&root)?;
+    if !vorhanden && cfg!(windows) {
         return Err("Lokaler Benutzerordner fehlt.".into());
     }
     verzeichnis(&basis)?;
@@ -167,6 +175,17 @@ impl Vorschau {
     fn sperren(&self) -> Result<fs::File, String> {
         self.aktuell()?;
         if !verzeichnis(&self.basis)? {
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::DirBuilderExt;
+                let root = self.basis.parent().ok_or("Lokaler Benutzerordner fehlt.")?;
+                fs::DirBuilder::new()
+                    .recursive(true)
+                    .mode(0o700)
+                    .create(root)
+                    .map_err(|e| format!("Datenverzeichnis nicht anlegbar. {e}"))?;
+                verzeichnis(root)?;
+            }
             fs::create_dir(&self.basis)
                 .map_err(|e| format!("Benutzerordner nicht anlegbar. {e}"))?;
         }
@@ -387,6 +406,23 @@ mod tests {
                 erwartet
             );
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn nur_der_interpreter_darf_ein_link_sein() {
+        use std::os::unix::fs::symlink;
+        let ort = Ort::neu();
+        let basis = ort.0.join("Werkzeug");
+        let bin = basis.join("bin");
+        fs::create_dir_all(&bin).unwrap();
+        fs::write(basis.join("pyvenv.cfg"), "home = /usr/bin\n").unwrap();
+        let exe = basis.join(INTERPRETER);
+        symlink("/usr/bin/python3", &exe).unwrap();
+        assert!(bestand(&basis).unwrap().unwrap().python.is_some());
+        fs::rename(&bin, basis.join("alt")).unwrap();
+        symlink("alt", &bin).unwrap();
+        assert!(bestand(&basis).is_err());
     }
 
     #[test]

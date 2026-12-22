@@ -444,7 +444,6 @@ impl Bedienung {
                 reset = true;
                 self.meldung.clear();
             }
-            #[cfg(windows)]
             if ui
                 .add_enabled(ok, Button::new("Tagesbericht …"))
                 .on_hover_text("Einzelner Zeitpunkt und stündliche Werte als JSON")

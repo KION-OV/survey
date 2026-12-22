@@ -683,7 +683,6 @@ impl Agent {
     }
     fn dateien(&mut self, ui: &mut Ui, m: &Modell, ki: &Verbindung) {
         ui.horizontal_wrapped(|ui| {
-            #[cfg(windows)]
             if ki.bilder()
                 && (if self.quellen.is_empty() {
                     primary(ui, "Aufnahmen auswählen")

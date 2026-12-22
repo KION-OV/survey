@@ -28,6 +28,12 @@ Das Atelierhaus ist synthetisch. Für ein reales Projekt nutze **Datei → Neues
 
 Unter **Fenster prüfen** siehst du die Bildbefunde direkt an den Öffnungen. [Verdeckte Wandabschnitte](docs/Atelier.md#verdeckte-wandabschnitte) lassen sich mit Blickrichtung für die Nachaufnahme markieren. Mit der **Bildlupe** kann der Agent Ausschnitte der ausgewählten Originale gezielt nachprüfen. Im Bildvergleich öffnest du dieselben Ausschnitte am Original. In den Eigenschaften kannst du [Fenster und Balkontüren mit unterschiedlichen Brüstungen](docs/Atelier.md#brüstungen-und-teilfelder) bearbeiten. Die [Balkontiefe](docs/Atelier.md#ausladung-der-balkone) lässt sich zusammen mit dem zugehörigen Geländer korrigieren. Die [Schattenstudie](docs/Atelier.md#sonne-und-schatten) verbindet das Aufmaß mit Gelände, Nachbarn und dem Berghorizont. Sie zeigt für jede beurteilbare Öffnung, welcher Anteil im Modell direkte Sonne erhält. Mit einem Prüfstrahl kannst du im Modell bis zum Hindernis zurückverfolgen, woher der Schatten kommt. Die Gegenprobe ohne angenommene Wanddicken zeigt, wie die Darstellungstiefe bei fehlendem Wandmaß die besonnte Fläche beeinflusst.
 
+## Linux und macOS
+
+Die [Linux-Anleitung](docs/Start-Linux.txt) beschreibt das DEB-Paket für Ubuntu 24.04 x86-64 und das portable Archiv. SURVEY verwendet den Dateidialog des Desktops über das XDG-Portal. Für einen eigenen Messlauf die [Rechenwerkzeuge](docs/Werkzeuge.md) gesondert einrichten. Eine neue PLAN-Zeichnung kann auch auf einem Rechner ohne installierte PLAN-Anwendung gespeichert werden.
+
+Die [technische macOS-Vorschau](docs/Start-macOS.txt) ist für Apple Silicon vorgesehen. Die App hat noch keine Developer-ID-Signatur oder Notarisierung. Die [Desktop-Prüfung](.github/workflows/desktop.yml) baut beide Pakete getrennt von den veröffentlichten Releases.
+
 ## Aus dem Quelltext starten
 
 Benötigt werden ein aktuelles stabiles Rust mit Cargo, ein C-Compiler für das mitgelieferte SQLite und eine grafische Umgebung für WGPU oder OpenGL. Unter Windows ist eine vollständige MSVC- oder GNU-Werkzeugkette möglich. Unter Linux sind die Entwicklungsdateien der verwendeten X11- oder Wayland-Umgebung nötig.

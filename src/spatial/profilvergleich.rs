@@ -624,7 +624,6 @@ fn edit_station(ui: &mut Ui, r: &mut Station, i: &Item, p: &Plan) {
     }
 }
 
-#[cfg(any(test, windows))]
 fn save(
     p: &Plan,
     i: &Item,
@@ -719,7 +718,6 @@ pub(super) fn show(
  match calculated{
     Ok(text)=>{
         ui.label(text);
-        #[cfg(windows)]
         if !i.vergleich.points.is_empty()&&ui.button("Vergleich als Text speichern").clicked(){
             if let Some(path)=rfd::FileDialog::new().set_file_name("Profilvergleich.txt").save_file(){result=Some(save(p,i,runs,&path));}
         }

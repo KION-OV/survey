@@ -13,7 +13,7 @@ pub(super) const AUFGABE: [&str; 2] = [
     "Aufmaß, registrierte Quellen und IFC",
     "Räumliche Bildregistrierung",
 ];
-pub(super) const INTERPRETER: &str = "Scripts/python.exe";
+pub(super) use crate::laufzeit::INTERPRETER;
 const PAKETE: [&str; 2] = [
     include_str!("../../../requirements.txt"),
     "pycolmap==4.2.1\nnumpy==2.4.6",
@@ -306,9 +306,8 @@ pub(super) fn pruefen(
         _ => {
             // Bei einem kaputten ersten Interpreter den Standardbestand separat
             // prüfen, aber keinesfalls als tatsächlich aufgerufenen Pfad ausgeben.
-            let mut g = if let Some(basis) = env::var_os("LOCALAPPDATA")
-                .map(PathBuf::from)
-                .filter(|p| super::prozess::lokal(p))
+            let mut g = if let Some(basis) =
+                crate::laufzeit::daten().filter(|p| super::prozess::lokal(p))
             {
                 let ziel = basis.join("KionovSurvey").join(NAMEN[1]).join(INTERPRETER);
                 untersuchen(1, &ziel, "Nur Standardordner geprüft", None, stop).0

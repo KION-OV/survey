@@ -573,12 +573,14 @@ impl Survey {
             }
             if let Some(Err(e)) = &state.liste { ui.colored_label(crate::design::WARNUNG,e.as_str()); }
             #[cfg(not(windows))]
-            field(ui,"Pfad zur Rückgabe",&mut state.pfad);
+            field(ui,"Pfad zur Rückgabe (optional)",&mut state.pfad);
             if ui.button("PLAN-Entwurf erneut lesen …").clicked() {
                 #[cfg(windows)]
                 let datei = rfd::FileDialog::new().add_filter("PLAN-Entwurf",&["json"]).pick_file();
                 #[cfg(not(windows))]
-                let datei = Some(PathBuf::from(&state.pfad));
+                let datei = if state.pfad.trim().is_empty() {
+                    rfd::FileDialog::new().add_filter("PLAN-Entwurf", &["json"]).pick_file()
+                } else {Some(PathBuf::from(state.pfad.trim()))};
                 if let Some(path)=datei {
                     state.datei=None;
                     state.meldung=Some(current(p).and_then(|_|{
@@ -764,7 +766,7 @@ impl Survey {
                 );
             }
             #[cfg(not(windows))]
-            field(ui, "Ausgabeordner", &mut state.pfad);
+            field(ui, "Ausgabeordner (optional)", &mut state.pfad);
             if ui
                 .add_enabled(
                     v.bereit(),
@@ -779,7 +781,11 @@ impl Survey {
                 #[cfg(windows)]
                 let dir = rfd::FileDialog::new().pick_folder();
                 #[cfg(not(windows))]
-                let dir = Some(PathBuf::from(&state.pfad));
+                let dir = if state.pfad.trim().is_empty() {
+                    rfd::FileDialog::new().pick_folder()
+                } else {
+                    Some(PathBuf::from(state.pfad.trim()))
+                };
                 if let Some(dir) = dir {
                     ergebnis = Some(self.plan_speichern(p, &dir, v));
                 } else {

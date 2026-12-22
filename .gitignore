@@ -18,6 +18,7 @@
 *.dylib
 *.so
 *.pdb
+__pycache__/
 *.key
 *.pem
 *.pfx

@@ -20,9 +20,16 @@ serde_json = { version = "1", features = ["float_roundtrip"] }
 rusqlite = { version = "0.37", features = ["bundled"] }
 sha2 = "0.10"
 url = "2.5"
+rfd = { version = "0.15", default-features = false }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# Der Desktop stellt den Dateidialog über das Portal unter X11 und Wayland.
+rfd = { version = "0.15", default-features = false, features = ["xdg-portal", "async-std"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
 
 [target.'cfg(windows)'.dependencies]
-rfd = { version = "0.15", default-features = false }
 raw-window-handle = "0.6.2"
 windows-sys = { version = "0.61.2", features = [
     "Win32_Foundation",

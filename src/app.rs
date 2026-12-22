@@ -390,7 +390,14 @@ impl App {
                 c,
             ),
             Aktion::Oeffnen(art) => {
-                #[cfg(windows)]
+                // In minimalen X11-Sitzungen ohne Portal bleibt die Pfadeingabe verfügbar.
+                #[cfg(target_os = "linux")]
+                if std::env::var_os("DBUS_SESSION_BUS_ADDRESS").is_none()
+                    && std::env::var_os("XDG_RUNTIME_DIR").is_none()
+                {
+                    self.pfad = Some((art, String::new(), None));
+                    return;
+                }
                 {
                     let picker = rfd::FileDialog::new();
                     let pfad = match art {
@@ -408,10 +415,6 @@ impl App {
                     if let Some(path) = pfad {
                         self.datei(art, &path, c)
                     }
-                }
-                #[cfg(not(windows))]
-                {
-                    self.pfad = Some((art, String::new(), None));
                 }
             }
         }
@@ -441,8 +444,7 @@ impl App {
     fn sichern_und_weiter(&mut self, a: Aktion, c: &Context) {
         self.bestaetigung = None;
         self.sichern(c);
-        // Unter Windows kehrt der Dateidialog direkt zurück. Auf anderen
-        // Plattformen hat erst der nächste Dialog die Zielauswahl.
+        // Bei manueller Pfadeingabe liegt das Speicherziel erst im nächsten Dialog vor.
         if let Some((Datei::Speichern, _, danach)) = &mut self.pfad {
             *danach = Some(a);
         } else if !self.offen() && self.auftrag.is_none() {
@@ -771,7 +773,6 @@ impl App {
                                     self.anfordern(a, c)
                                 }
                             }
-                            #[cfg(windows)]
                             if self.stand.modell.is_some() {
                                 ui.separator();
                                 if ui.button("Mit anderem Aufmaß vergleichen …").clicked() {
@@ -1122,7 +1123,6 @@ impl App {
         match action {
             Some(Action::Undo) => self.rueck(false),
             Some(Action::Import) => {
-                #[cfg(windows)]
                 if let Some(files) = rfd::FileDialog::new()
                     .set_title("Aufnahmen für Scan-to-BIM")
                     .pick_files()
@@ -1290,7 +1290,6 @@ impl App {
                         ui.label(txt(format!("{} Wandhöhen, {} Dicken und {} Öffnungsmaße fehlen.",u["ohneWandhoehe"],u["ohneDicke"],u["ohneOeffnungshoehen"])));
                         ui.label(txt(crate::atelier::messbuch::kurz(m)));
                         for fehler in crate::atelier::bericht::treppen(m).iter().take(6){ui.label(txt(fehler).color(WARNUNG));}
-                        #[cfg(windows)]
                         if ui.button("Prüfbericht als JSON speichern …").clicked(){
                             if let Some(p)=rfd::FileDialog::new().add_filter("Prüfbericht",&["json"]).set_file_name("Prüfbericht.json").save_file(){
                                 let ergebnis=crate::atelier::agentenlauf::schreiben(&p,&crate::atelier::bericht::bericht(m));

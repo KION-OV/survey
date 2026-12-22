@@ -326,23 +326,23 @@ impl Dialog {
                         .wrap(),
                     );
                 } else {
-                    ui.label(txt("Ein lokales uv.exe auswählen. Alternativ Python mit venv und ensurepip bereitstellen.").color(WARNUNG));
+                    ui.label(txt("Ein lokales uv auswählen. Alternativ Python mit venv und ensurepip bereitstellen.").color(WARNUNG));
                 }
             }
         }
-        #[cfg(windows)]
-        if ui.button("Lokales uv.exe wählen …").clicked() {
-            if let Some(p) = rfd::FileDialog::new()
-                .add_filter("uv.exe", &["exe"])
-                .pick_file()
-            {
-                if p.file_name()
-                    .is_some_and(|s| s.eq_ignore_ascii_case("uv.exe"))
+        let name = if cfg!(windows) { "uv.exe" } else { "uv" };
+        if ui.button(format!("Lokales {name} wählen …")).clicked() {
+            let dialog = rfd::FileDialog::new().set_title("Lokales uv auswählen");
+            #[cfg(windows)]
+            let dialog = dialog.add_filter("uv.exe", &["exe"]);
+            if let Some(p) = dialog.pick_file() {
+                if p.file_name().is_some_and(|s| s.eq_ignore_ascii_case(name))
+                    && super::prozess::programm(&p).is_some()
                 {
                     self.wahl = Some(p);
                     return Some(Auftrag::Pruefen);
                 }
-                self.fehler = Some("Bitte das lokale Programm uv.exe auswählen.".into());
+                self.fehler = Some(format!("Bitte das ausführbare Programm {name} auswählen."));
             }
         }
         ui.label(txt(if self.offline {

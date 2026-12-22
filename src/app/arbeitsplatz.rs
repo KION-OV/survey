@@ -43,11 +43,8 @@ pub(super) struct Platz {
     luecken: sichtluecken::Editor,
     balkon: balkon::Editor,
     zuordnung: zuordnung::Editor,
-    #[cfg(windows)]
     plan_programm: Option<std::path::PathBuf>,
-    #[cfg(windows)]
     plan_optik: bool,
-    #[cfg(windows)]
     plan_ohne_umgebung: bool,
     neben: Option<gegenueber::Vergleich>,
     rundgang: Option<begehung::Ansicht>,
@@ -89,11 +86,8 @@ impl Platz {
             luecken: Default::default(),
             balkon: Default::default(),
             zuordnung: Default::default(),
-            #[cfg(windows)]
             plan_optik: false,
-            #[cfg(windows)]
             plan_ohne_umgebung: false,
-            #[cfg(windows)]
             plan_programm: std::env::var_os("SURVEY_PLAN_EXE")
                 .and_then(|v| uebergabe::programm(std::path::Path::new(&v)).ok()),
             neben: None,
@@ -1113,7 +1107,6 @@ impl App {
                             self.platz.blatt.kameraoptionen(ui);
                             self.platz.blatt.raumoptionen(ui);
                             ui.separator();
-                            #[cfg(windows)]
                             {
                                 if ui.add_enabled(!self.platz.blatt.mit_relief() || self.platz.blatt.sonne(),Button::new("Ansicht als PNG speichern …")).on_disabled_hover_text("Geodaten dienen nur der Kontrolle. Zuerst Modell ohne Umgebung auswählen.").clicked() {
                                     self.raumausgabe(false);
@@ -1200,7 +1193,6 @@ impl App {
                                 }
                             }
                             ui.separator();
-                            #[cfg(windows)]
                             if self.stand.modell.is_some()
                                 && self.platz.agent.vorschau(self.modell()).is_none()
                                 && ui.button("Planfoto hinzufügen …").clicked()
@@ -1721,7 +1713,6 @@ impl App {
         }else{ui.label(txt("Mit M zwei nachweisbare Punkte messen. Fixierte Wände vor einer Skalierung lösen."));}
     });
     }
-    #[cfg(windows)]
     fn raumausgabe(&mut self, glb: bool) {
         let ext = if glb { "glb" } else { "png" };
         if let Some(p) = rfd::FileDialog::new()

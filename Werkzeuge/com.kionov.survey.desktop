@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=KIONOV.survey
+Comment=Turn building surveys into editable BIM models
+Comment[de]=Aufmaße als bearbeitbare BIM-Modelle prüfen
+Comment[it]=Verifica i rilievi con modelli BIM modificabili
+Exec=/usr/bin/kionov-survey %f
+TryExec=/usr/bin/kionov-survey
+Icon=com.kionov.survey
+StartupWMClass=com.kionov.survey
+Terminal=false
+Categories=Graphics;Engineering;Science;

@@ -79,3 +79,16 @@ Die Sichtprobe in diesem Repository stammt aus der nativen Windows-Anwendung. Di
 Die erste Sichtung unter Aufnahmen zählt Dateiendungen. Das [räumliche Aufmaß](Aufmass.md) trennt Bildrekonstruktion, Einpassung und Bauteilbearbeitung. src/spatial.rs verwaltet den Arbeitsstand, src/spatial.py verarbeitet Messdaten, src/sfm.py führt COLMAP aus. Die [Einzelansicht](Wandpilot.md) bleibt für ebene Wandzuschnitte verfügbar. Die [neue Zeichnung](Atelier.md) startet leer. Die KI-Auswertung wird nur durch einen ausdrücklichen Auftrag ausgelöst. Modellbilder und öffentliche Raster ersetzen keine örtliche Maßkontrolle.
 
 Das Programm verwendet keine Telemetrie und benötigt für die lokalen Beispiele keinen Netzzugriff. Aus Quellstand und Nutzertexten können vertrauliche Daten in einem selbst gespeicherten Entwurf entstehen. Nur synthetische Testfälle in dieses Repository aufnehmen. Das betrifft auch Bildschirmfotos und Ausgaben der Kommandozeile.
+
+## Desktop-Pakete
+
+Der GitHub-Workflow `desktop.yml` nutzt getrennte Linux- und macOS-Rechner. Für einen eigenen Build im sauberen Git-Checkout mit der jeweiligen nativen Rust-Toolchain und der Komponente `rust-docs` wie folgt vorgehen. Die Linux-Ausgabe braucht zusätzlich `dpkg-deb`, die macOS-Ausgabe die Apple-Kommandozeilenwerkzeuge.
+
+```sh
+cargo build --locked --release
+python3 Werkzeuge/Unix-Paket.py dist/Desktop
+```
+
+Das Ziel muss leer sein. Die Pakete enthalten das synthetische Atelierhaus, die Einstiegshilfe und den Quellverweis auf den exakten Commit. Das erzeugte SHA256SUMS bezieht sich auf die Archive. Die Prüfung startet die entpackte Anwendung, prüft das Modell gegen das enthaltene Beispiel und erzeugt GLB, Messbericht und PLAN-Zeichnung in einem temporären Ordner. Unter Linux wird zusätzlich die Oberfläche über Xvfb geöffnet. Für die eigenen Versuche das Archiv entpacken und `Werkzeuge/Unix-Probe.py` mit dem entpackten Programmordner und einem leeren Ausgabeordner starten. Die Probe unter Linux benötigt Pillow, Xvfb, xauth und Mesa. Für die Fachtests mit synthetischen Aufnahmen `SURVEY_PYTHON` auf das eingerichtete Python 3.12 setzen. Die zweite Umgebung wird daneben gesucht.
+
+Der Workflow nutzt nur das Repository und synthetische Daten. Er erstellt weder einen Release noch eine Freigabe und lädt keine Projekte hoch.

@@ -1,0 +1,126 @@
+name: Desktop-Prüfpakete
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/linux-desktop]
+    paths:
+      - ".github/workflows/desktop.yml"
+      - "Cargo.*"
+      - "build.rs"
+      - "src/**"
+      - "module/**"
+      - "assets/**"
+      - "beispiele/Atelierhaus.survey.json"
+      - "Werkzeuge/**"
+      - "docs/Start-*.txt"
+      - "requirements.txt"
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    name: ${{ matrix.label }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            label: Linux-x86_64
+          - os: macos-15
+            label: macOS-arm64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    env:
+      CARGO_BUILD_JOBS: "1"
+      CARGO_INCREMENTAL: "0"
+      RUST_BACKTRACE: "short"
+      PYTHONUTF8: "1"
+      OMP_NUM_THREADS: "1"
+      OPENBLAS_NUM_THREADS: "1"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Geprüften Quellstand auschecken
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Grafische Linux-Sitzung vorbereiten
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get -qq update
+          sudo apt-get install -y --no-install-recommends xvfb xauth libegl1 libgl1-mesa-dri mesa-vulkan-drivers libxkbcommon-x11-0 libxcursor1 libxi6 libxrandr2 libwayland-client0 desktop-file-utils
+          desktop-file-validate Werkzeuge/com.kionov.survey.desktop
+
+      - name: Rust und Arbeitsordner
+        run: |
+          rustup toolchain install stable --profile minimal --component rustfmt,rust-docs
+          rustup default stable
+          rustc -vV
+          echo "CARGO_TARGET_DIR=$RUNNER_TEMP/build" >> "$GITHUB_ENV"
+          echo "RUSTFLAGS=--remap-path-prefix=$HOME=/builder --remap-path-prefix=$GITHUB_WORKSPACE=/survey" >> "$GITHUB_ENV"
+          echo "XDG_DATA_HOME=$RUNNER_TEMP/data" >> "$GITHUB_ENV"
+          echo "XDG_CONFIG_HOME=$RUNNER_TEMP/config" >> "$GITHUB_ENV"
+          echo "XDG_CACHE_HOME=$RUNNER_TEMP/cache" >> "$GITHUB_ENV"
+          cargo fmt --all -- --check
+
+      - name: Anwendung mit dem eingecheckten Cargo.lock bauen
+        run: cargo build --locked --release
+
+      - name: Prüfpaket ohne Release erzeugen
+        run: |
+          python3 Werkzeuge/Unix-Paket.py dist/Desktop
+          (cd dist/Desktop && shasum -a 256 -c SHA256SUMS)
+          mkdir -p "$RUNNER_TEMP/Rundgang"
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            tar -xzf dist/Desktop/*.tar.gz -C "$RUNNER_TEMP/Rundgang"
+            dpkg-deb --extract dist/Desktop/*.deb "$RUNNER_TEMP/Installiert"
+            cmp "$RUNNER_TEMP/Rundgang/KIONOV.survey/kionov-survey" "$RUNNER_TEMP/Installiert/usr/bin/kionov-survey"
+            dpkg-deb --info dist/Desktop/*.deb
+            ldd "$RUNNER_TEMP/Installiert/usr/bin/kionov-survey"
+            echo "PAKET=$RUNNER_TEMP/Rundgang/KIONOV.survey" >> "$GITHUB_ENV"
+          else
+            ditto -x -k dist/Desktop/*.zip "$RUNNER_TEMP/Rundgang"
+            codesign --verify --strict "$RUNNER_TEMP/Rundgang/Vorschau/KIONOV.survey.app"
+            echo "PAKET=$RUNNER_TEMP/Rundgang/Vorschau" >> "$GITHUB_ENV"
+          fi
+
+      - name: Rechenwerkzeuge im isolierten Runner einrichten
+        run: |
+          python3 -m venv "$RUNNER_TEMP/uv"
+          "$RUNNER_TEMP/uv/bin/python" -m pip install --only-binary=:all: --disable-pip-version-check uv==0.12.17
+          export PATH="$RUNNER_TEMP/uv/bin:$PATH"
+          echo "$RUNNER_TEMP/uv/bin" >> "$GITHUB_PATH"
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            basis="$XDG_DATA_HOME/KionovSurvey"
+          else
+            basis="$HOME/Library/Application Support/KionovSurvey"
+          fi
+          uv venv --python 3.12 --relocatable "$basis/tools312"
+          uv venv --python 3.11 --relocatable "$basis/venv"
+          uv pip install --only-binary :all: --python "$basis/tools312/bin/python" -r requirements.txt
+          uv pip install --only-binary :all: --python "$basis/venv/bin/python" pycolmap==4.2.1 numpy==2.4.6
+          "$CARGO_TARGET_DIR/release/kionov-survey" --werkzeuge-pruefen
+          echo "SURVEY_PYTHON=$basis/tools312/bin/python" >> "$GITHUB_ENV"
+
+      - name: Synthetisches Aufmaß, Rücknahme und Übergabe prüfen
+        run: cargo test --release --locked -- --test-threads=1
+
+      - name: Entpacktes Programm und Ausgaben prüfen
+        run: |
+          export LIBGL_ALWAYS_SOFTWARE=1
+          "$SURVEY_PYTHON" Werkzeuge/Unix-Probe.py "$PAKET" dist/Pruefung
+
+      - name: Geprüfte Dateien getrennt vom Release bereitstellen
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: KIONOV.survey-${{ matrix.label }}
+          path: |
+            dist/Desktop/
+            dist/Pruefung/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7

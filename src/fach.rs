@@ -282,7 +282,6 @@ impl Fach {
         band(ui, "Aufnahmen zuordnen");
         ui.label(txt("Dateien oder Ordner ablegen. Die Auswahl ersetzt die Quellenliste. Übernommene Bauteile bleiben erhalten. Entwürfe enthalten lokale Pfade und Messdaten."));
         ui.horizontal_wrapped(|ui| {
-            #[cfg(windows)]
             if ui.button("Dateien auswählen").clicked() {
                 if let Some(paths) = rfd::FileDialog::new()
                     .set_title("Aufnahmen für Scan-to-BIM")
@@ -299,7 +298,6 @@ impl Fach {
             }
         });
         if self.lokal {
-            #[cfg(windows)]
             if ui.button("Nachaufnahme ergänzen").clicked() {
                 if let Some(paths) = rfd::FileDialog::new().pick_files() {
                     let mut pilot = self.pilot.clone();

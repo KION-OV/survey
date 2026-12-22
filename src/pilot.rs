@@ -46,19 +46,8 @@ pub struct Report {
 type Answer = Result<Value, String>;
 type Task = Arc<Mutex<Option<Answer>>>;
 
-pub(crate) fn python() -> PathBuf {
-    std::env::var_os("SURVEY_PYTHON")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| {
-            let p = PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default())
-                .join("KionovSurvey/tools312/Scripts/python.exe");
-            if p.is_file() {
-                p
-            } else {
-                PathBuf::from("python3")
-            }
-        })
-}
+pub(crate) use crate::laufzeit::python;
+
 pub(crate) fn worker(job: Value) -> Answer {
     if job["action"] == "ai" {
         return Err("KI-Anfragen erfordern eine gewählte Verbindung.".into());
@@ -279,7 +268,6 @@ impl Pilot {
             json!({"request":req,"result":{"type":"survey.candidates","baseRevision":req["revisionId"],"undoRef":req["operationId"],"automaticApproval":false,"automaticPublication":false,"payload":data}}),
         )
     }
-    #[cfg(windows)]
     fn save(&self, p: &Plan, ifc: bool) -> Result<String, String> {
         let Some(dir) = rfd::FileDialog::new().pick_folder() else {
             return Ok("Abgebrochen".into());
@@ -546,7 +534,6 @@ impl Pilot {
                 &mut self.accepted,
                 "Wand und Öffnung in den lokalen Entwurf übernehmen",
             );
-            #[cfg(windows)]
             if self.accepted {
                 ui.label("Lokaler Ursprung · keine Freigabe. Das Quellenmanifest enthält Dateinamen und Messprotokoll.");
                 for (label, ifc) in [

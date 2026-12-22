@@ -286,7 +286,6 @@ impl Vergleich {
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null());
-        #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
             cmd.creation_flags(0x08000000);
@@ -332,7 +331,6 @@ impl Vergleich {
         }
         Ok(pfade)
     }
-    #[cfg(windows)]
     pub fn blatt(&mut self, b: &mut Blatt, m: &mut Modell) -> Result<(), String> {
         let Some(p) = rfd::FileDialog::new()
             .add_filter("Grundrissfoto", &["jpeg", "jpg", "png"])
@@ -792,7 +790,6 @@ impl Vergleich {
                 self.pan = Vec2::ZERO;
                 b.fit();
             }
-            #[cfg(windows)]
             if ui.button("Ordner wählen").clicked() {
                 if let Some(d) = rfd::FileDialog::new().pick_folder() {
                     self.ordner = Some(d);
