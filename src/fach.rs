@@ -280,6 +280,7 @@ impl Fach {
             }
         }
         band(ui, "Aufnahmen zuordnen");
+        crate::spatial::Survey::mobile(ui, plan, self);
         ui.label(txt("Dateien oder Ordner ablegen. Die Auswahl ersetzt die Quellenliste. Übernommene Bauteile bleiben erhalten. Entwürfe enthalten lokale Pfade und Messdaten."));
         ui.horizontal_wrapped(|ui| {
             if ui.button("Dateien auswählen").clicked() {

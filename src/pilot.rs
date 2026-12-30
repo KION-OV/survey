@@ -83,7 +83,7 @@ except Exception as error:
         include_str!("pilot.py")
     };
     let mut child = cmd
-        .args(["-I", "-c", code])
+        .args(["-B", "-I", "-c", code])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

@@ -1,0 +1,86 @@
+{
+  "request": {
+    "schemaVersion": "kionov.plan-handoff/1",
+    "source": "KIONOV.plan",
+    "appId": "survey",
+    "scope": "surveyArea",
+    "tool": "proposeElements",
+    "projectId": "Test",
+    "modelId": "Modell",
+    "operationId": "1",
+    "snapshotHash": "sha256:84c8f784158271d4e3d7aa62c5ce35b183869d97f7e300e3e9dd683a16441194",
+    "revisionId": "R",
+    "focus": []
+  },
+  "result": {
+    "type": "survey.candidates",
+    "baseRevision": "R",
+    "undoRef": "1",
+    "automaticApproval": false,
+    "automaticPublication": false,
+    "payload": {
+      "base": {
+        "projekt_id": "Test",
+        "revision": "R",
+        "beispiel": false,
+        "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "fixtureOnly": false,
+      "unit": "m",
+      "frame": "PLAN XYZ Z-up",
+      "project": "Test",
+      "runs": {
+        "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": {
+          "consent": true
+        }
+      },
+      "items": [
+        {
+          "kind": "Wand",
+          "id": "W",
+          "target": "",
+          "level": "EG",
+          "run": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "source": {
+            "geom": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              6.0,
+              3.0,
+              null
+            ]
+          },
+          "supplements": {},
+          "accepted": true,
+          "checked": true,
+          "witness": "synthetisch",
+          "geom": [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            6.0,
+            3.0,
+            0.2
+          ],
+          "holes": [
+            {
+              "id": "F",
+              "host": "W",
+              "kind": "Fenster",
+              "confirmed": true,
+              "rect": [
+                1.0,
+                1.0,
+                1.0,
+                1.0
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

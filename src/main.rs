@@ -5,6 +5,7 @@ mod ansicht;
 mod anzeige;
 mod app;
 mod atelier;
+mod aufnahme;
 mod auswertung;
 mod design;
 mod entwurf;

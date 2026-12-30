@@ -17,9 +17,9 @@ def digest(path):
 
 
 def frames(path):
-    if path.suffix.lower() == ".mp4":
+    if path.suffix.lower() in (".mp4",".mov",".webm"):
         import av
-        with av.open(str(path), format="mp4", options={"protocol_whitelist": "file"}) as video:
+        with av.open(str(path), format="webm" if path.suffix.lower()==".webm" else "mp4", options={"protocol_whitelist": "file"}) as video:
             stream = video.streams.video[0]
             start = None
             due = 0
@@ -36,7 +36,7 @@ def frames(path):
             if start is None:
                 raise ValueError("Keine Videobilder")
     else:
-        with Image.open(path, formats=["JPEG"]) as im:
+        with Image.open(path, formats=["JPEG","PNG"]) as im:
             exif = im.getexif()
             inner = exif.get_ifd(34665)
             yield np.asarray(ImageOps.exif_transpose(im).convert("L")), dict(

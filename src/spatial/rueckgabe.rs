@@ -460,6 +460,110 @@ mod tests {
             .iter()
             .any(|e| e.contains("überlagern")));
         i.holes[0].target = "F".into();
+        // Verdeckte Brüstung, Öffnungsachse von 5 m nach 4 m.
+        let mut verdeckt = i.clone();
+        verdeckt.holes[0].target.clear();
+        assert!(verdeckt.plan_window(0, &p, "W").is_err());
+        verdeckt = verdeckt.plan_window(0, &p, "F").unwrap().0;
+        let mut nachbar = i.holes[0].clone();
+        nachbar.id = "Nachbar".into();
+        nachbar.target.clear();
+        nachbar.rect[0] = 1.;
+        verdeckt.holes.push(nachbar.clone());
+        verdeckt.holes[0].rect[1] = 0.;
+        verdeckt.holes[0].confirmed = false;
+        verdeckt.holes[0].control.from_end = true;
+        verdeckt.holes[0].control.measured[0] = Some(0.9);
+        verdeckt.holes[0].sill = Some(Default::default());
+        let mobil = mobil::Mobil::default();
+        assert!(verdeckt.sill_preview(0, &mobil, None).is_err());
+        let read = |id: &str, mm| feld::Reading {
+            source: id.into(),
+            mm: Some(mm),
+            sigma: Some(1.),
+            mobile: None,
+        };
+        verdeckt.holes[0].sill = Some(feld::Pair {
+            value: read("L1", 900.),
+            control: read("L2", 902.),
+        });
+        let (mut measured, _) = verdeckt.sill_preview(0, &mobil, None).unwrap();
+        assert_eq!(measured.holes[0].rect, i.holes[0].rect);
+        assert_eq!(measured.holes[0].target, "F");
+        assert_eq!(measured.geom, i.geom);
+        assert_eq!(measured.holes[1], nachbar);
+        assert_eq!(measured.holes[0].control.measured[0], Some(0.9));
+        assert!(!measured.accepted && !measured.holes[0].confirmed);
+        assert!(!vergleich(&measured, &p).fehler.is_empty());
+        measured.holes[0]
+            .sill_check(measured.proof.tolerance)
+            .unwrap();
+        measured.holes[0].confirmed = true;
+        assert!(vergleich(&measured, &p).fehler.is_empty());
+
+        // Nur das nachgemessene Fenster und seine Wand gehen in die synthetische Teilmenge.
+        let mut pkg: Value = serde_json::from_slice(include_bytes!(
+            "../../beispiele/Synthetisch/survey.candidates.json"
+        ))
+        .unwrap();
+        let w = &mut pkg["result"]["payload"]["items"][0];
+        w["geom"] = json!(measured.geom);
+        w["target"] = json!(measured.target);
+        w["level"] = json!(measured.level);
+        let window = &measured.holes[0];
+        w["holes"][0]["rect"] = json!(window.rect);
+        w["holes"][0]["target"] = json!(window.target);
+        w["holes"][0]["confirmed"] = json!(window.confirmed);
+        w["holes"][0]["sill"] = json!(window.sill);
+        let issued = protokoll::Ausgabe::aus_paket(&pkg, "Test").unwrap();
+        let mut receipt: Value = serde_json::from_slice(include_bytes!(
+            "../../beispiele/Synthetisch/survey.receipt.json"
+        ))
+        .unwrap();
+        receipt["candidateHash"] = json!(issued.inhalt);
+        receipt["objects"][0]["token"] = json!(measured.target);
+        receipt["objects"][1]["token"] = json!(window.target);
+        let mut saved = Plan::beispiel();
+        saved.teile = std::mem::take(&mut p.teile);
+        saved.laibungen = p.laibungen.clone();
+        saved.bezug.projekt_id = "Test".into();
+        saved.raumkennung = "Modell".into();
+        saved.bezug.digest = "e".repeat(64);
+        saved.teile[1].a.y = 5.1;
+        saved.teile[1].b.y = 4.1;
+        let mut history = Survey::default();
+        for (rev, state) in [("R2", "applied"), ("R3", "changed"), ("R4", "undone")] {
+            saved.bezug.revision = rev.into();
+            receipt["currentRevisionId"] = json!(rev);
+            receipt["currentSnapshotHash"] = json!(planauftrag::snapshot(
+                "Test",
+                "Modell",
+                rev,
+                &saved.bezug.digest
+            ));
+            if state == "changed" {
+                saved.laibungen.insert("F".into(), (2, Some(0.94)));
+                assert!(history
+                    .zuordnen(&issued, &serde_json::to_vec(&receipt).unwrap(), &saved)
+                    .is_err());
+            }
+            if state == "undone" {
+                saved.teile[1].a.y = 5.;
+                saved.teile[1].b.y = 4.;
+                saved.laibungen = p.laibungen.clone();
+            }
+            receipt["objects"][1]["state"] = json!(state);
+            let bytes = serde_json::to_vec(&receipt).unwrap();
+            history.zuordnen(&issued, &bytes, &saved).unwrap();
+            history.zuordnen(&issued, &bytes, &saved).unwrap();
+        }
+        p.teile = saved.teile;
+        assert_eq!(history.empfang.len(), 3);
+        assert_eq!(measured.holes[1], nachbar);
+        review::turn(&mut measured);
+        assert!((measured.holes[0].rect[0] - 0.9).abs() < 1e-8);
+        assert!(!measured.holes[0].control.from_end);
+        assert_eq!(measured.holes[0].rect[1], 0.9);
         let v = vergleich(&i, &p);
         assert!(v.fehler.is_empty() && v.aenderung);
         assert!(v.zeilen.iter().any(|s| s.contains("+100.00")));

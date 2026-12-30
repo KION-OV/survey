@@ -89,6 +89,7 @@ fn prepare(
     scope: &[usize],
     proposal: &Value,
     last: Option<&str>,
+    plan_choice: Option<&str>,
 ) -> Resultat<Preview> {
     let tool = proposal["tool"].as_str().ok_or("Absicht unklar")?;
     let a = &proposal["args"];
@@ -116,6 +117,37 @@ fn prepare(
         return Err(
             "Du siehst die Beispielansicht. Welche eigenen Aufnahmen möchtest du einlesen?".into(),
         );
+    }
+    if tool == "coverage" {
+        let mut hints = s.mobil.advice();
+        if s.mobil.empty() {
+            hints = vec![s.advice()];
+        }
+        for i in &s.items {
+            for h in &i.holes {
+                if h.kind == "Fenster"
+                    && (!h.confirmed
+                        || h.control.measured[1].is_none()
+                        || h.sill_check(i.proof.tolerance).is_err())
+                {
+                    hints.insert(0,format!("{} · {} · Brüstung ab Fertigfußboden messen und unabhängig kontrollieren.",i.level,h.id));
+                }
+            }
+        }
+        let text = if hints.is_empty() {
+            "Überdeckung der Bilder sowie Passpunkte und unabhängige Kontrollpunkte im Messlauf prüfen.".into()
+        } else {
+            hints.into_iter().take(6).collect::<Vec<_>>().join("\n")
+        };
+        return Ok(apply(s, text));
+    }
+    if tool == "component" {
+        let label = s.part_advice(
+            p,
+            a["target"].as_str().unwrap_or_default(),
+            a["ordinal"].as_u64().unwrap_or_default() as usize,
+        )?;
+        return Ok(apply(s, label));
     }
     if matches!(tool, "reconstruct" | "register") {
         if !s.consent || s.origin.trim().is_empty() {
@@ -178,7 +210,25 @@ fn prepare(
     if kind == "wall" && s.items[ix].kind != "Wand" {
         return Err("Welche Wand im Aufmaß meinst du?".into());
     }
+    if matches!(tool, "sill" | "associate") && kind != "window" {
+        return Err("Welches Fenster an der ausgewählten Wand meinst du?".into());
+    }
     let (hole, gap) = target(&s, ix, kind, num)?;
+    if matches!(tool, "sill" | "associate") {
+        let n = hole.ok_or("Bitte ein Fenster auswählen.")?;
+        let (next, label) = if tool == "sill" {
+            s.items[ix].sill_preview(n, &s.mobil, s.runs.get(&s.items[ix].run))?
+        } else {
+            let token = plan_choice.ok_or(
+                "Welches vorhandene PLAN-Fenster soll ich zuordnen? Bitte im Modell auswählen.",
+            )?;
+            current(p)?;
+            s.items[ix].plan_window(n, p, token)?
+        };
+        s.selected = ix;
+        s.items[ix] = next;
+        return Ok(apply(s, label));
+    }
     s.selected = ix;
     let i = &mut s.items[ix];
     let mut label = format!("{} · {} · {}", i.level, i.kind, i.id);
@@ -310,6 +360,9 @@ fn prepare(
                                 .into(),
                         ),
                     };
+                if axis == 1 && o.sill.is_some() {
+                    return Err("Verdeckte Brüstung zuerst am Fenster nachmessen. Welche Messreihe und welche Kontrolle gelten?".into());
+                }
                 let old = o.rect[axis];
                 let new = adjust(old);
                 o.rect[axis] = new;
@@ -430,6 +483,8 @@ impl Dialog {
             .chain(std::iter::once(&p.bezug.projekt_id))
             .chain(s.runs.values().map(|r| &r.area))
             .chain(s.items.iter().map(|i| &i.id))
+            .chain(s.items.iter().flat_map(|i| i.holes.iter().map(|h| &h.id)))
+            .chain(p.teile.iter().map(|t| &t.token))
         {
             if name.chars().count() > 2 {
                 prompt = prompt.replace(name, "[Bereich]");
@@ -522,7 +577,7 @@ impl Dialog {
                     if v["tool"] != "ask" {
                         self.prior = Some(short.clone());
                     }
-                    match prepare(f, p, &self.scope, &v, last) {
+                    match prepare(f, p, &self.scope, &v, last, selection) {
                         Ok(preview) => {
                             self.answer(preview.label.clone(), short.to_string(), false);
                             self.preview = Some(preview);
@@ -725,20 +780,29 @@ mod tests {
             assert_eq!(proposal["tool"], "resurvey");
             assert_eq!(proposal["args"]["ordinal"], 2);
         }
-        let v = prepare(&f, &p, &[0], &proposal, None).unwrap();
+        assert!(prepare(
+            &f,
+            &p,
+            &[0],
+            &json!({"tool":"sill","args":{"target":"window","ordinal":0}}),
+            None,
+            None
+        )
+        .is_err());
+        let v = prepare(&f, &p, &[0], &proposal, None, None).unwrap();
         let Action::Apply(next) = v.action else {
             panic!()
         };
         assert_eq!(next.items[0].proof.station.unwrap()[0], 4.5);
         assert!(f.survey.items[0].proof.station.is_none());
         let mut q = json!({"tool":"correct","args":{"target":"window","ordinal":0,"field":"Links","mode":"add","value":0.02}});
-        assert!(prepare(&f, &p, &[0], &q, None).is_err());
+        assert!(prepare(&f, &p, &[0], &q, None, None).is_err());
         q["args"]["ordinal"] = json!(2);
-        let Action::Apply(after) = prepare(&f, &p, &[0], &q, None).unwrap().action else {
+        let Action::Apply(after) = prepare(&f, &p, &[0], &q, None, None).unwrap().action else {
             panic!()
         };
         assert_eq!(after.items[0].holes[0].rect[0], 4.02);
         f.survey.items[0].holes[0].locked = true;
-        assert!(prepare(&f, &p, &[0], &q, None).is_err());
+        assert!(prepare(&f, &p, &[0], &q, None, None).is_err());
     }
 }

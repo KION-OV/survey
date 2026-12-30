@@ -1,0 +1,693 @@
+//! Die Datei wird nur auf Wunsch geöffnet. Schlüssel und laufende Aufträge
+//! bleiben außerhalb des Fachentwurfs und seines Rückgängig-Verlaufs.
+use super::*;
+use crate::{
+    aufnahme::{
+        depot::{self, Progress},
+        transfer, Library, Role, Side, Study,
+    },
+    fach::Fach,
+};
+use zeroize::Zeroizing;
+
+#[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub(super) struct Mobil {
+    library: Library,
+    locations: BTreeMap<String, PathBuf>,
+    project: String,
+    room: String,
+}
+fn room(files: &[Value]) -> Option<(&str, &str)> {
+    let v = files.iter().find_map(|f| f.get("mobile"))?;
+    Some((v["project"].as_str()?, v["room"].as_str()?))
+}
+pub(super) fn same_area(a: &Run, b: &Run) -> bool {
+    match (room(&a.files), room(&b.files)) {
+        (None, None) => a.area.trim() == b.area.trim(),
+        (left, right) => left == right,
+    }
+}
+pub(super) fn conflicting_room(a: &Run, files: &[Value]) -> bool {
+    matches!((room(&a.files),room(files)),(Some(left),Some(right)) if left!=right)
+}
+fn supported(ext: &str) -> bool {
+    matches!(
+        ext,
+        "jpg" | "jpeg" | "png" | "mp4" | "mov" | "webm" | "xyz" | "las" | "e57"
+    )
+}
+impl Mobil {
+    pub fn empty(&self) -> bool {
+        self.library.is_empty()
+    }
+    pub fn validate(&self) -> Resultat<()> {
+        self.library.validate()?;
+        if !self.empty() && self.active().is_none() {
+            return Err("Mobilen Ort und Aufnahmeprojekt prüfen.".into());
+        }
+        Ok(())
+    }
+    fn latest(&self, id: &str) -> Option<&Study> {
+        self.library
+            .entries()
+            .iter()
+            .filter(|s| s.data.id == id)
+            .max_by_key(|s| s.data.revision)
+            .map(Arc::as_ref)
+    }
+    fn active(&self) -> Option<&Study> {
+        self.latest(&self.project)
+            .filter(|s| s.data.areas.iter().any(|a| a.id == self.room))
+    }
+    pub fn measures(&self) -> impl Iterator<Item = &crate::aufnahme::Measure> {
+        self.active()
+            .into_iter()
+            .flat_map(|s| s.data.controls.iter())
+            .filter(|c| c.area == self.room)
+    }
+    pub(super) fn check_place(&self, files: &[Value], pairs: &[&feld::Pair]) -> Resultat<()> {
+        let mut place = room(files);
+        for pair in pairs {
+            pair.current(self)?;
+            for reading in [&pair.value, &pair.control] {
+                let Some(c) = &reading.mobile else { continue };
+                let study = self
+                    .library
+                    .entries()
+                    .iter()
+                    .find(|s| s.data.controls.iter().any(|v| v.id == c.id))
+                    .ok_or("Aufnahmeprojekt fehlt.")?;
+                let here = (study.data.id.as_str(), c.area.as_str());
+                if place.is_some_and(|p| p != here) {
+                    return Err("Die mobilen Maße und die Messfläche müssen zum selben Projekt und Ort gehören.".into());
+                }
+                place = Some(here);
+            }
+        }
+        Ok(())
+    }
+    pub fn point(&self, id: &str) -> Option<&crate::aufnahme::Measure> {
+        self.library
+            .entries()
+            .iter()
+            .filter(|s| {
+                self.latest(&s.data.id)
+                    .is_some_and(|last| last.data.revision == s.data.revision)
+            })
+            .flat_map(|s| s.data.controls.iter())
+            .find(|m| m.id == id)
+    }
+    fn paths(&self) -> Resultat<Vec<PathBuf>> {
+        let s = self.active().ok_or("Ort fehlt.")?;
+        let mut files = vec![];
+        for f in s.data.captures.iter().filter(|f| f.area == self.room) {
+            if !supported(&f.ext) {
+                continue;
+            }
+            let hash = s.hashes.get(&f.id).ok_or("Prüfwert fehlt.")?;
+            let base = self.locations.get(hash).ok_or("Depot fehlt.")?;
+            files.push(depot::path(base, hash, &f.ext)?);
+        }
+        if files.len() > 4096 {
+            return Err("Mehr als 4096 Quellen. Ort aufteilen.".into());
+        }
+        Ok(files)
+    }
+    pub fn advice(&self) -> Vec<String> {
+        let mut todo = vec![];
+        let Some(s) = self.active() else {
+            return vec!["Zuerst ein Aufnahmeprojekt und den Ort wählen.".into()];
+        };
+        let files = s
+            .data
+            .captures
+            .iter()
+            .filter(|f| f.area == self.room)
+            .collect::<Vec<_>>();
+        for side in [Side::N, Side::E, Side::S, Side::W, Side::Up, Side::Down] {
+            if !files.iter().any(|f| f.side == side) {
+                todo.push(format!(
+                    "{} · Seite aus versetzten Positionen aufnehmen.",
+                    side.label()
+                ));
+            }
+        }
+        for f in files {
+            if f.sharpness.is_some_and(|x| x < 45.) {
+                todo.push(format!(
+                    "{} · {} hat wenig Kontur. Schärfe prüfen.",
+                    f.side.label(),
+                    f.name
+                ))
+            }
+            if !f.motion.iter().any(|m| m[1..4].iter().all(Option::is_some)) {
+                todo.push(format!(
+                    "{} · Orientierung offen. Bezugspunkt mit aufnehmen.",
+                    f.name
+                ))
+            }
+        }
+        if !self.measures().any(|m| m.role == Role::Control) {
+            todo.push("Unabhängige Kontrollstrecke messen.".into())
+        }
+        todo
+    }
+}
+enum Step {
+    Preview(transfer::Preview),
+    Ready(transfer::Receipt, PathBuf),
+}
+type Job = Arc<Mutex<Option<Resultat<Step>>>>;
+#[derive(Default)]
+struct Panel {
+    file: Option<PathBuf>,
+    pass: Zeroizing<String>,
+    preview: Option<transfer::Preview>,
+    pending: Option<Job>,
+    progress: Progress,
+    status: String,
+    base: String,
+}
+impl Drop for Panel {
+    fn drop(&mut self) {
+        self.progress.stop()
+    }
+}
+impl Panel {
+    fn run(
+        &mut self,
+        ctx: Context,
+        job: impl FnOnce(&Progress) -> Resultat<Step> + Send + 'static,
+    ) {
+        self.progress = Progress::default();
+        self.status.clear();
+        let p = self.progress.clone();
+        let result: Job = Default::default();
+        self.pending = Some(result.clone());
+        std::thread::spawn(move || {
+            let value = job(&p);
+            *result.lock().unwrap() = Some(value);
+            ctx.request_repaint();
+        });
+    }
+    fn ui(&mut self, ui: &mut Ui, f: &mut Fach, p: &Plan) {
+        if let Some(task) = self.pending.clone() {
+            let output = task.lock().unwrap().take();
+            if let Some(result) = output {
+                self.pending = None;
+                let result =
+                    self.progress
+                        .check()
+                        .and_then(|_| result)
+                        .and_then(|step| match step {
+                            Step::Preview(view) => {
+                                self.preview = Some(view);
+                                Ok(String::new())
+                            }
+                            Step::Ready(receipt, base) => {
+                                if self.base != sha(&f.survey.mobil) {
+                                    return Err(
+                                        "Aufnahmeauswahl geändert. Übernahme erneut starten."
+                                            .into(),
+                                    );
+                                }
+                                f.survey.accept_mobile(receipt, base)
+                            }
+                        });
+                self.status = result.unwrap_or_else(|e| e);
+            } else {
+                let (done, total) = self.progress.counts();
+                ui.spinner();
+                ui.label(format!("Aufnahme prüfen · {done} / {total} Byte"));
+                if ui.button("Abbrechen").clicked() {
+                    self.progress.stop()
+                }
+                ui.ctx()
+                    .request_repaint_after(std::time::Duration::from_millis(200));
+                return;
+            }
+        }
+        if !self.status.is_empty() {
+            ui.label(&self.status);
+        }
+        if let Some(v) = &self.preview {
+            let m = &v.data;
+            ui.strong(format!("{} · R{} → {}", m.name, m.revision, p.name));
+            for a in &m.areas {
+                ui.label(format!(
+                    "{} · {} Dateien",
+                    m.place(&a.id),
+                    m.captures.iter().filter(|c| c.area == a.id).count()
+                ));
+            }
+            for c in &m.controls {
+                ui.label(format!(
+                    "{} · {} – {} · {} ± {} mm",
+                    m.place(&c.area),
+                    c.a,
+                    c.b,
+                    c.mm,
+                    c.sigma
+                ));
+            }
+            ui.label("Die Originale werden lesbar im gewählten lokalen Ordner abgelegt. Rückgängig löst den Projektbezug und erhält die Belege.");
+            if ui.button("Depot wählen und lokal übernehmen …").clicked() {
+                if let Some(dir) = rfd::FileDialog::new().pick_folder() {
+                    let base = dir.join(format!("SURVEY-{}", sha(&p.bezug.projekt_id)));
+                    let v = self.preview.take().unwrap();
+                    self.base = sha(&f.survey.mobil);
+                    self.run(ui.ctx().clone(), move |pr| {
+                        v.stage(&base, pr).map(|r| Step::Ready(r, base))
+                    });
+                }
+            } else if ui.button("Vorschau verwerfen").clicked() {
+                self.preview = None;
+            }
+        } else if let Some(file) = self.file.clone() {
+            ui.label(file.display().to_string());
+            ui.add(
+                TextEdit::singleline(&mut *self.pass)
+                    .password(true)
+                    .hint_text("Passphrase der Aufnahme"),
+            );
+            if ui.button("Inhalt prüfen").clicked() {
+                let pass = std::mem::take(&mut self.pass);
+                self.file = None;
+                self.run(ui.ctx().clone(), move |pr| {
+                    transfer::preview(&file, pass, pr).map(Step::Preview)
+                });
+            } else if ui.button("Abbrechen").clicked() {
+                self.pass = Default::default();
+                self.file = None;
+            }
+        } else if ui.button("Mobile Aufnahme öffnen …").clicked() {
+            self.file = rfd::FileDialog::new()
+                .add_filter("Aufnahmeprojekt", &["kaufnahme"])
+                .pick_file();
+        }
+    }
+}
+impl Survey {
+    fn accept_mobile(&mut self, r: transfer::Receipt, base: PathBuf) -> Resultat<String> {
+        let mut next = self.mobil.clone();
+        let data = &r.entry.data;
+        if next
+            .latest(&data.id)
+            .is_some_and(|s| s.data.revision > data.revision)
+        {
+            return Err("Ältere Aufnahme. Der neuere Stand bleibt erhalten.".into());
+        }
+        let (lib, _) = next.library.with(r.entry.clone())?;
+        if lib == next.library {
+            return Ok("Aufnahme bereits vorhanden.".into());
+        }
+        if next.library.entries().iter().any(|s| {
+            s.data.id != data.id
+                && s.data
+                    .controls
+                    .iter()
+                    .any(|c| data.controls.iter().any(|m| m.id == c.id))
+        }) {
+            return Err("Messkennung gehört bereits zu einem anderen Projekt.".into());
+        }
+        if next.project != data.id || !data.areas.iter().any(|a| a.id == next.room) {
+            next.room = data.areas[0].id.clone();
+        }
+        next.project = data.id.clone();
+        next.library = lib;
+        for hash in r.entry.hashes.values() {
+            next.locations.insert(hash.clone(), base.clone());
+        }
+        next.validate()?;
+        let count = r.stage.publish()?;
+        self.mobil = next;
+        self.refresh_sources();
+        Ok(format!(
+            "{count} neue Dateien im Depot. Ort und Messlauf wählen. Fachentwurf speichern."
+        ))
+    }
+    fn room_report(&self, ui: &mut Ui) {
+        let m = &self.mobil;
+        let Some(s) = m.active() else { return };
+        ui.strong(format!(
+            "{} · R{} · {}",
+            s.data.name,
+            s.data.revision,
+            s.data.place(&m.room)
+        ));
+        let list = s
+            .data
+            .captures
+            .iter()
+            .filter(|f| f.area == m.room)
+            .collect::<Vec<_>>();
+        ui.horizontal_wrapped(|ui| {
+            for side in [Side::N, Side::E, Side::S, Side::W, Side::Up, Side::Down] {
+                let n = list.iter().filter(|f| f.side == side).count();
+                ui.colored_label(
+                    if n == 0 {
+                        crate::design::WARNUNG
+                    } else {
+                        crate::design::TEAL
+                    },
+                    format!("{} · {n}", side.label()),
+                );
+            }
+        });
+        ui.label("Richtungen sind Aufnahmehinweise. Ecken und Überdeckung in der mobilen Bildfolge und nach der Einpassung prüfen.");
+        let skipped = list.iter().filter(|f| !supported(&f.ext)).count();
+        if skipped > 0 {
+            ui.colored_label(crate::design::WARNUNG,format!("{skipped} Dateien nur im Depot. HEIC, HEIF, PLY und LAZ für den Messlauf separat konvertieren."));
+        }
+        room_map(ui, &self.capture, &self.fit, &m.project, &m.room);
+        let todo = m.advice();
+        if let Some(action) = todo.first() {
+            ui.strong(format!("Als Nächstes · {action}"));
+        }
+        ui.collapsing("Quellen und offene Belege", |ui| {
+            for msg in todo {
+                ui.label(msg);
+            }
+            for f in list {
+                ui.label(format!("{} · {} · {}", f.side.label(), f.name, f.ext));
+                if let Some(rec) = self
+                    .capture
+                    .files
+                    .iter()
+                    .find(|r| r["sha"] == s.hashes[&f.id])
+                {
+                    for obs in rec["observations"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter(|v| v.get("reason").is_some())
+                    {
+                        ui.label(format!(
+                            "{} · {} · {}",
+                            f.name,
+                            obs["seconds"]
+                                .as_f64()
+                                .map_or("Foto".into(), |t| format!("{t:.3} s")),
+                            obs["reason"]
+                        ));
+                    }
+                }
+            }
+        });
+        for c in m.measures() {
+            ui.label(format!(
+                "{} · {} – {} · {} ± {} mm · {}",
+                c.role.label(),
+                c.a,
+                c.b,
+                c.mm,
+                c.sigma,
+                c.evidence
+            ));
+        }
+    }
+    pub(crate) fn mobile(ui: &mut Ui, p: &Plan, f: &mut Fach) {
+        let id = ui.id().with(("aufnahme", &p.bezug.digest));
+        let panel = ui
+            .data_mut(|d| d.get_temp::<Arc<Mutex<Panel>>>(id))
+            .unwrap_or_default();
+        ui.collapsing("Mobiles Aufmaß · Räume und Belege", |ui| {
+            panel.lock().unwrap().ui(ui, f, p);
+            let m=&mut f.survey.mobil;
+            if m.empty(){return}
+            let mut choice=None;
+            ComboBox::from_id_salt("Ortswahl")
+                .selected_text(m.active().map_or(String::new(), |s| s.data.place(&m.room)))
+                .show_ui(ui, |ui| {
+                    for s in m.library.entries(){
+                        if !m.latest(&s.data.id).is_some_and(|last|last.data.revision==s.data.revision){continue}
+                        for a in &s.data.areas{
+                            let selected=m.project==s.data.id && m.room==a.id;
+                            let label=format!("{} · {}",s.data.name,s.data.place(&a.id));
+                            if ui.selectable_label(selected,label).clicked(){
+                                choice=Some((s.data.id.clone(),a.id.clone()));
+                            }
+                        }
+                    }
+                });
+            if let Some((project,room))=choice{
+                m.project=project;
+                m.room=room;
+            }
+            f.survey.room_report(ui);
+            let help="Ersetzt die aktuelle Auswahl und offene Passpunkte. Übernommene Bauteile bleiben erhalten.";
+            if ui.button("Ortsauswahl als Messlauf vorbereiten").on_hover_text(help).clicked(){
+                match f.survey.mobil.paths(){
+                    Ok(paths)=>{
+                        let m=&f.survey.mobil;
+                        let s=m.active().unwrap();
+                        let area=s.data.place(&m.room);
+                        let origin=format!("Mobil {} · Ort {} · R{}",m.project,m.room,s.data.revision);
+                        f.sichten(paths.iter().map(PathBuf::as_path));
+                        f.survey.detail=false;
+                        f.survey.area=area;
+                        f.survey.origin=origin;
+                    },
+                    Err(e)=>panel.lock().unwrap().status=e
+                }
+            }
+        });
+        ui.data_mut(|d| d.insert_temp(id, panel));
+    }
+    pub(crate) fn validate_mobile(&self) -> Resultat<()> {
+        self.mobil.validate()
+    }
+}
+
+impl Mobil {
+    pub(super) fn check_lines(&self, registration: &[Value], limit: f64) -> Resultat<()> {
+        for r in registration {
+            for d in r["distances"].as_array().into_iter().flatten() {
+                let Some(v) = d.get("mobile") else { continue };
+                let c: crate::aufnahme::Measure =
+                    serde_json::from_value(v.clone()).map_err(|_| "Kontrollstrecke unlesbar.")?;
+                if c.role != Role::Control
+                    || self.point(&c.id) != Some(&c)
+                    || d["label"] != c.id
+                    || d["measured"].as_f64() != Some(c.mm / 1000.)
+                    || c.sigma > limit * 1000.
+                {
+                    return Err(format!("{} – {} · Kontrollmaß geändert, Unsicherheit zu groß oder Zuordnung offen.",c.a,c.b));
+                }
+            }
+        }
+        Ok(())
+    }
+    // Der Depotname ist nur ein Hinweis. Der Worker liefert den Hash des gelesenen Originals.
+    pub(super) fn attach(&self, files: &mut [Value], paths: &[PathBuf]) -> Resultat<()> {
+        for file in files {
+            let Some(name) = file["file"].as_str() else {
+                continue;
+            };
+            let Some(path) = paths
+                .iter()
+                .find(|p| p.file_name().is_some_and(|s| s == name))
+            else {
+                continue;
+            };
+            let Some(hash) = path.file_stem().and_then(|v| v.to_str()) else {
+                continue;
+            };
+            if !self.locations.contains_key(hash) {
+                continue;
+            }
+            if file["sha"] != hash {
+                return Err("Mobile Quelle verändert. Original erneut einlesen.".into());
+            }
+            let s = self.active().ok_or("Mobilen Ort erneut auswählen.")?;
+            let f = s
+                .data
+                .captures
+                .iter()
+                .find(|f| f.area == self.room && s.hashes.get(&f.id).is_some_and(|h| h == hash))
+                .ok_or(
+                    "Dateiauswahl gehört zu einem anderen Aufnahmestand. Ort erneut vorbereiten.",
+                )?;
+            file["mobile"] = json!({"project":s.data.id,"revision":s.data.revision,"room":f.area,"capture":f.id,"side":f.side});
+        }
+        Ok(())
+    }
+    pub(super) fn verify_files(&self, files: &[Value]) -> Resultat<()> {
+        for file in files {
+            if let Some(meta) = file.get("mobile") {
+                let s = self
+                    .latest(meta["project"].as_str().unwrap_or_default())
+                    .ok_or("Aufnahmeprojekt fehlt.")?;
+                if !s.data.captures.iter().any(|f| {
+                    meta["capture"] == f.id
+                        && meta["room"] == f.area
+                        && meta["side"] == json!(f.side)
+                        && s.hashes.get(&f.id).is_some_and(|h| file["sha"] == *h)
+                }) {
+                    return Err(format!("{} · Quelle entfernt, ersetzt oder neu zugeordnet. Betroffenen Abschnitt neu einpassen.",file["file"]));
+                }
+            }
+        }
+        Ok(())
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn gleichartige_raeume_bleiben_getrennt() {
+        let mut a = Run {
+            area: "Büro".into(),
+            ..Default::default()
+        };
+        let mut b = a.clone();
+        assert!(same_area(&a, &b));
+        a.files
+            .push(json!({"mobile":{"project":"A","room":"1","revision":1}}));
+        assert!(!same_area(&a, &b));
+        b.files
+            .push(json!({"mobile":{"project":"A","room":"1","revision":2}}));
+        assert!(same_area(&a, &b));
+        b.files[0]["mobile"]["room"] = json!("2");
+        assert!(!same_area(&a, &b));
+        assert!(conflicting_room(&a, &b.files));
+    }
+    #[test]
+    fn browser_depot_und_fachentwurf() {
+        // Entsteht ausschließlich beim separaten Offline-Browserlauf.
+        let Some(path) = std::env::var_os("SURVEY_MOBIL_PROBE").map(PathBuf::from) else {
+            return;
+        };
+        let root = std::env::temp_dir().join(format!("synthetisch-mobil-{}", std::process::id()));
+        std::fs::create_dir(&root).unwrap();
+        let progress = Progress::default();
+        let v = transfer::preview(
+            &path,
+            Zeroizing::new("Nur für die lokale Probe · 3941".into()),
+            &progress,
+        )
+        .unwrap();
+        let room = v.data.controls[0].area.clone();
+        let mut s = Survey::default();
+        s.accept_mobile(
+            v.stage(&root.join("Probe"), &progress).unwrap(),
+            root.join("Probe"),
+        )
+        .unwrap();
+        s.mobil.room = room;
+        let files = s.mobil.paths().unwrap();
+        assert_eq!(files.len(), 1);
+        let mut rec = vec![
+            json!({"file":files[0].file_name().unwrap().to_str(),"sha":depot::digest(&std::fs::read(&files[0]).unwrap())}),
+        ];
+        s.mobil.attach(&mut rec, &files).unwrap();
+        assert!(rec[0].get("mobile").is_some());
+        let saved: Survey = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
+        assert_eq!(saved, s);
+        saved.mobil.verify_files(&rec).unwrap();
+        rec[0]["sha"] = json!("falsch");
+        assert!(saved.mobil.verify_files(&rec).is_err());
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+}
+
+fn room_map(ui: &mut Ui, capture: &Capture, fit: &Fit, project: &str, room: &str) {
+    let sides = ["n", "e", "s", "w"];
+    let mut views = BTreeMap::new();
+    for file in &capture.files {
+        if file["mobile"]["project"] != project || file["mobile"]["room"] != room {
+            continue;
+        }
+        let Some(side) = sides.iter().position(|v| file["mobile"]["side"] == *v) else {
+            continue;
+        };
+        for obs in file["observations"].as_array().into_iter().flatten() {
+            if let Some(view) = obs["view"].as_str() {
+                views.insert(view, side);
+            }
+        }
+    }
+    let mut registered = [0usize; 4];
+    let mut shared = [0u64; 4];
+    for g in &capture.groups {
+        for camera in g
+            .info
+            .get("cameras")
+            .and_then(Value::as_object)
+            .into_iter()
+            .flat_map(|x| x.values())
+        {
+            let Some(&i) = camera["view"].as_str().and_then(|v| views.get(v)) else {
+                continue;
+            };
+            registered[i] += 1;
+            for connection in camera["connections"].as_array().into_iter().flatten() {
+                let Some(&j) = connection["view"].as_str().and_then(|v| views.get(v)) else {
+                    continue;
+                };
+                if j == (i + 1) % 4 {
+                    shared[i] = shared[i].max(connection["shared"].as_u64().unwrap_or_default());
+                }
+            }
+        }
+    }
+    let (rect, _) =
+        ui.allocate_exact_size(vec2(ui.available_width().min(360.), 188.), Sense::hover());
+    let painter = ui.painter();
+    let center = rect.center();
+    let font = FontId::proportional(13.);
+    let origin = [
+        vec2(-61., -55.),
+        vec2(61., -55.),
+        vec2(61., 55.),
+        vec2(-61., 55.),
+    ];
+    for i in 0..4 {
+        let a = origin[i];
+        let b = origin[(i + 1) % 4];
+        let color = if registered[i] == 0 {
+            crate::design::WARNUNG
+        } else {
+            crate::design::TEAL
+        };
+        painter.line_segment([center + a, center + b], Stroke::new(3_f32, color));
+        painter.text(
+            center + (a + b) * 0.31,
+            Align2::CENTER_CENTER,
+            format!("{} {}", ["N", "O", "S", "W"][i], registered[i]),
+            font.clone(),
+            color,
+        );
+        let ok = shared[i] >= 12;
+        painter.text(
+            center + b * 1.28,
+            Align2::CENTER_CENTER,
+            format!("{} {}", ["NO", "SO", "SW", "NW"][i], shared[i]),
+            font.clone(),
+            if ok {
+                crate::design::TEAL
+            } else {
+                crate::design::WARNUNG
+            },
+        );
+    }
+    ui.small("Schema · registrierte Ansichten pro Seite. An jeder Ecke steht die höchste Zahl gemeinsamer 3D-Punkte eines benachbarten Bildpaars. Kein Nachweis der Ecke.");
+    if let Some(k) = shared.iter().position(|n| *n < 12) {
+        ui.label(format!("{} · weniger als 12 gemeinsame Punkte oder ohne Bildbezug. Beide Wände mit versetzten Zwischenbildern verbinden.",["Nordost","Südost","Südwest","Nordwest"][k]));
+    }
+    if capture
+        .files
+        .iter()
+        .any(|f| f["mobile"]["project"] == project && f["mobile"]["room"] == room)
+    {
+        for (i, r) in fit.registration.iter().enumerate() {
+            if let Some(overlap) = r["overlap"].as_f64() {
+                ui.label(format!(
+                    "Gruppe {} · räumliche Überdeckung {:.1} %",
+                    i + 1,
+                    overlap * 100.
+                ));
+            }
+        }
+    }
+}

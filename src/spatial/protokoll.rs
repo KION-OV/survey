@@ -282,7 +282,7 @@ impl Ausgabe {
     }
 }
 
-fn lesen(path: &Path) -> Resultat<Vec<u8>> {
+pub(super) fn lesen(path: &Path) -> Resultat<Vec<u8>> {
     let m = fs::symlink_metadata(path).map_err(|e| format!("{} · {e}", path.display()))?;
     if !m.is_file() || m.len() > MAX as u64 {
         return Err("Eine reguläre lokale Datei bis 32 MiB wählen.".into());
@@ -297,7 +297,7 @@ fn lesen(path: &Path) -> Resultat<Vec<u8>> {
     Ok(b)
 }
 
-fn neu(path: &Path, b: &[u8]) -> Resultat<()> {
+pub(super) fn neu(path: &Path, b: &[u8]) -> Resultat<()> {
     if b.len() > MAX {
         return Err("Datei größer als 32 MiB. Kleinere Teilmenge wählen.".into());
     }
@@ -656,6 +656,53 @@ mod tests {
             erneut_lesen(&root, "Test", &pfad).unwrap(),
             (a.clone(), true)
         );
+        let mut s = Survey::default();
+        let mut model = Plan::beispiel();
+        model.raumkennung = "Modell".into();
+        model.bezug.projekt_id = "Test".into();
+        let blob = include_bytes!("../../beispiele/Synthetisch/survey.receipt.json");
+        let fixture: Value = serde_json::from_slice(include_bytes!(
+            "../../beispiele/Synthetisch/survey.candidates.json"
+        ))
+        .unwrap();
+        assert_eq!(fixture, data);
+        s.zuordnen(&a, blob, &model).unwrap();
+        s.zuordnen(&a, blob, &model).unwrap();
+        assert_eq!(s.empfang.len(), 1);
+        let mut b: Value = serde_json::from_slice(blob).unwrap();
+        b["objects"][1]["state"] = json!("changed");
+        assert!(s
+            .zuordnen(&a, &serde_json::to_vec(&b).unwrap(), &model)
+            .is_err());
+        for (rev, state) in [("R3", "changed"), ("R4", "missing"), ("R5", "undone")] {
+            b["currentRevisionId"] = json!(rev);
+            b["currentSnapshotHash"] = json!(planauftrag::snapshot(
+                "Test",
+                "Modell",
+                rev,
+                &"e".repeat(64)
+            ));
+            b["objects"][1]["state"] = json!(state);
+            s.zuordnen(&a, &serde_json::to_vec(&b).unwrap(), &model)
+                .unwrap();
+        }
+        let s2: Survey = serde_json::from_value(json!(s)).unwrap();
+        assert_eq!(s2.empfang.len(), 4);
+        for (k, v) in [
+            ("operationId", "2"),
+            ("candidateHash", "falsch"),
+            ("projectId", "Test-B"),
+        ] {
+            let mut bad = b.clone();
+            bad[k] = json!(v);
+            assert!(s
+                .zuordnen(&a, &serde_json::to_vec(&bad).unwrap(), &model)
+                .is_err());
+        }
+        b["objects"][1]["token"] = b["objects"][0]["token"].clone();
+        assert!(s
+            .zuordnen(&a, &serde_json::to_vec(&b).unwrap(), &model)
+            .is_err());
         let mut neu = data.clone();
         neu["result"]["payload"]["items"][0]["holes"][0]["rect"][0] = json!(1.1);
         assert!(vorbereiten(&root, &Ausgabe::aus_paket(&neu, "Test").unwrap(), &liste).is_err());

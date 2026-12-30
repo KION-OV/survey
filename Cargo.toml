@@ -12,6 +12,8 @@ description = "KIONOV.survey · Agentengesteuertes Scan-to-BIM mit KIONOV.plan"
 produktfilm = []
 
 [dependencies]
+ring = "0.17"
+zeroize = "1"
 ansicht3d = { package = "kionov-ansicht3d", path = "module/ansicht3d", version = "=0.2.1", features = ["nativ", "plan"] }
 eframe = { version = "=0.31.1", default-features = false, features = ["glow", "default_fonts", "x11", "wayland"] }
 image = { version = "=0.25.10", default-features = false, features = ["png", "jpeg"] }

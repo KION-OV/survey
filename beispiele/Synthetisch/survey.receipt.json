@@ -1,0 +1,25 @@
+{
+  "schemaVersion": "kionov.survey-receipt/1",
+  "source": "KIONOV.plan",
+  "appId": "survey",
+  "projectId": "Test",
+  "modelId": "Modell",
+  "operationId": "1",
+  "snapshotHash": "sha256:84c8f784158271d4e3d7aa62c5ce35b183869d97f7e300e3e9dd683a16441194",
+  "revisionId": "R",
+  "candidateHash": "7bf5f7d9f6bd8a45182a4cbd875ddf16e1ae2b78f7fdea86cad0a88abeb837da",
+  "currentRevisionId": "R2",
+  "currentSnapshotHash": "sha256:4c4f9ef049c80c46e4c61f9557fb7ada4b66575a20cee59f9e615d432e396d1c",
+  "objects": [
+    {
+      "id": "W",
+      "token": "synthetisch-Wand",
+      "state": "applied"
+    },
+    {
+      "id": "F",
+      "token": "synthetisch-Fenster",
+      "state": "applied"
+    }
+  ]
+}

@@ -142,7 +142,14 @@ impl Survey {
     }
 
     pub(super) fn revision(&mut self, alt: crate::plan::Bezug, quelle: Survey) -> Resultat<String> {
-        if quelle.items.is_empty() {
+        if !self.items.is_empty()
+            || !self.parts.is_empty()
+            || !self.mobil.empty()
+            || !self.empfang.is_empty()
+        {
+            return Err("Aktueller Entwurf enthält bereits Aufnahmen, Bauteile oder Belege. Für die Neuzuordnung einen leeren Entwurf verwenden.".into());
+        }
+        if quelle.items.is_empty() && quelle.parts.is_empty() && quelle.mobil.empty() {
             return Err("Entwurf enthält keine räumlichen Bauteile.".into());
         }
         let mut ids = BTreeSet::new();
@@ -155,6 +162,12 @@ impl Survey {
                 }
             }
         }
+        self.parts = quelle.parts;
+        for b in &mut self.parts {
+            b.revision();
+        }
+        self.empfang = quelle.empfang;
+        self.mobil = quelle.mobil;
         self.migration = Some(json!(alt));
         self.items = quelle.items;
         self.seq = self.seq.max(quelle.seq);
@@ -563,7 +576,7 @@ impl Survey {
     pub(super) fn plan_verlauf(&mut self, ui: &mut Ui, p: &Plan) {
         let key = sitzung(p).with("verlauf");
         ui.collapsing("PLAN · Exportverlauf und lokale Rücknahme",|ui|{
-            ui.label("Nur lokal gespeicherte Entwürfe. Empfang und Übernahme sind offen. Eine Änderung in PLAN lässt sich nur dort über den Journalvorgang zurücknehmen.");
+            ui.label("Belege zeigen den gemeldeten Stand. Eine Freigabe ist damit nicht verbunden. Eine Änderung in PLAN lässt sich nur dort über den Journalvorgang zurücknehmen.");
             let mut state = ui.data_mut(|d| d.get_temp::<Verlauf>(key)).unwrap_or_default();
             let projekt = &p.bezug.projekt_id;
             if ui.button("Verlauf und Quellstand neu lesen").clicked() || state.liste.is_none() {
@@ -593,6 +606,17 @@ impl Survey {
                 }
             }
             if let Some((a,path)) = &state.datei {
+                if ui.button("PLAN-Importbeleg lesen …").clicked(){
+                    if let Some(file)=rfd::FileDialog::new().add_filter("survey.receipt.json",&["json"]).pick_file(){
+                        state.meldung=Some((||{
+                            current(p)?;
+                            let (neu,bericht)=protokoll::erneut_lesen(&protokoll::ort()?,projekt,path)?;
+                            if !bericht || neu!=**a || neu.modell()!=p.raumkennung {return Err("Modell, Export oder Messbericht nicht bestätigt.".into())}
+                            self.zuordnen(&neu,&protokoll::lesen(&file)?,p)
+                        })());
+                    }
+                }
+                self.empfang_ui(ui,p,a);
                 ui.label("Lokales Zurücksetzen übernimmt nur die angezeigten Maße. Prüfungen danach erneuern. Mit Strg+Z lässt sich der lokale Schritt rückgängig machen.");
                 if let Some(res) = ui.push_id(("gelesen",&a.inhalt),|ui|self.vergleichen(ui,p,a,Some(path))).inner {
                     state.meldung=Some(res);
@@ -608,6 +632,7 @@ impl Survey {
                         if !e.grund.is_empty() {
                             ui.label(format!("Erneute Ausgabe · {}\n{}",e.grund,e.vorgaenger.join("\n")));
                         }
+                        self.empfang_ui(ui,p,a);
                         let _ = self.vergleichen(ui,p,a,None);
                     });
                 }

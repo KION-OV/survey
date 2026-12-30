@@ -42,6 +42,7 @@ fn pruefen(p: &Plan, s: &Stand) -> Result<(), String> {
     if s.markierung.as_ref().is_some_and(|k| p.index(k).is_none()) {
         return Err("Die Objektkennung fehlt im geladenen Modell.".into());
     }
+    s.fach.survey.validate_mobile()?;
     if !s.fach.gueltig() {
         return Err("Fachwerte liegen außerhalb des unterstützten Bereichs.".into());
     }

@@ -1,0 +1,44 @@
+# Vom Aufnahmeort zum bearbeitbaren Bestand
+
+[Mobiler Einstieg](../Mobil/Aufmass.html) · [Bedienung und Grenzen](../Mobil/Lesen.md) · [KIONCAM1](../Mobil/Format.md) · [Räumlicher Messlauf](Aufmass.md) · [Rückgabe an PLAN](Planrueckgabe.md)
+
+## Aufnahmen und Räume
+
+In **Aufnahmen → Mobiles Aufmaß** eine verschlüsselte `.kaufnahme` öffnen, die Vorschau prüfen und ein lokales Depot wählen. Ortsnamen, Rollen, Messwerte, Unsicherheiten und Sensordaten bleiben im lokalen Fachentwurf. Die Passphrase wird nicht mitgespeichert. Im Unterordner `SURVEY-….Daten` liegen die lesbaren Originale nach Inhalt und Dateityp benannt. Der Speicherort muss lokale Dateiverknüpfungen unterstützen. Das Depot zusammen mit dem Fachentwurf schützen und sichern. Eine lokale Rücknahme entfernt keine Originale.
+
+Den gewünschten Ort als Messlauf vorbereiten. Das ersetzt die aktive Dateiauswahl und noch nicht gesicherte Passpunkte. Fotos (JPEG, PNG), Video (MP4, MOV, WebM bei lesbarem Codec) und Scans (XYZ, LAS, E57) einzeln oder gemeinsam wählen. Lokale PCD-Dateien lassen sich zusätzlich einlesen. HEIC, HEIF, PLY und LAZ bleiben im Depot. Die räumliche Verarbeitung dieser Formate ist offen. Einheit, Geschoss, Herkunft und Einwilligung prüfen. Für jeden Verband drei räumlich verteilte Passpunkte und mindestens einen eigenen Kontrollpunkt in PLAN-Koordinaten eintragen. Separate mobile Kontrollstrecken mit zwei weiteren Originalpunkten verbinden. Ein Kontrollmaß bestimmt weder den Maßstab noch die Lage.
+
+Die mobile Bildprüfung liefert Hinweise vor Ort. Am Desktop nennt das Schema registrierte Ansichten pro Richtung und gemeinsame 3D-Punkte benachbarter Ansichten. Das sind Hinweise auf Bildanschlüsse. Auch bei vielen Treffern kann die Ecke verdeckt sein. Das Schema ist kein maßhaltiger Raumumriss. Ohne Bildverband die Scanüberdeckung und Originalpunkte im Messlauf prüfen.
+
+Eine geänderte mobile Aufnahme unter derselben Projektkennung als höhere Revision einlesen. Geänderte Kontrollen oder entfernte und umgehängte Medien sperren abhängige Nachweise. Eine zusätzliche Aufnahme überschreibt keine frühere Entscheidung. Für die Nachmessung das Bauteil auswählen und **Nächste Aufnahme diesem Bauteil zuordnen** verwenden. Im Messvergleich nur die betroffene Öffnung auswählen. Strg+Z und Strg+Y für den lokalen Verlauf verwenden. Mit Strg+S den Fachentwurf sichern. Er ist an den geöffneten Quellstand gebunden.
+
+## Verdeckte Fensterbrüstung
+
+1. Die Sichtlücke am Original prüfen, als Öffnung bearbeiten und den Typ Fenster wählen. Den richtigen Wandanfang, die PLAN-Wand und das vorhandene PLAN-Fenster ausdrücklich zuordnen. Fehlende Breite und lichte Höhe getrennt messen. Der Suchbereich ist kein Feldmaß.
+2. Unter **Brüstung nachmessen** die Verdeckung markieren, falls sie noch nicht vermerkt ist. Am selben Fenster von Oberkante Fertigfußboden zur Unterkante der Öffnung messen. Eine zweite, unabhängige Messreihe erfassen. Mobile Detail- und Fertigungsmaße oder direkte Feldeingaben mit Beleg und Unsicherheit in mm verwenden. Die Kontrollrolle bleibt der zweiten Messreihe vorbehalten. Mobil zwei getrennte Strecken am selben Fenster bezeichnen, etwa links und rechts. Bei einem schrägen Verlauf die Abweichung klären.
+3. Die Vorschau zeigt Messwert und Abweichung. Der Entwurf verwendet die erste Messung. Die Kontrolle bleibt unabhängig. Sowohl der Betrag der Differenz als auch die quadratisch kombinierte Unsicherheit müssen innerhalb der gewählten Toleranz liegen. Die Unabhängigkeit der Messreihen ist vor Ort zu prüfen.
+4. Nur die Brüstung übernehmen. Lichte Höhe, Station, Wand und benachbarte Öffnungen bleiben erhalten. Die übrigen Kontrollmaße, die Randbelege und die Auswahl anschließend bestätigen. Beim Wenden der Wand wandert die linke Laibung an die Station Wandlänge minus alte Station minus Öffnungsbreite.
+5. Die PLAN-Teilmenge und den Vergleich prüfen. [Entwurf, Messbericht und späteren Importbeleg](Planrueckgabe.md) getrennt behandeln.
+
+## Weitere Bauteile
+
+Im räumlichen Aufmaß unter **Decken, Dächer, Treppen und sichtbare Anlagen** einen Vorschlag für jede belegte Teilfläche oder jedes sichtbare Gerät anlegen. Die Grundkante kann aus einer eingepassten Messfläche stammen. Kontrollkoordinaten separat eintragen. Das Formular verlangt Raum, Geschoss, sichtbare Grenzen, Quellen, Lageunsicherheit, Kontrollgrenze, Quermaß und Höhe mit eigenen Kontrollen. Ohne überprüfbare Angaben bleibt der Vorschlag offen. Verdeckte Anschlüsse, Leitungsverläufe und Schichten bleiben außerhalb der Messung.
+
+| Typ | Geometrie im Vorschlag |
+|---|---|
+| Decke | Rechteckige Unterseite, gemessene Spannweite und Dicke |
+| Dach | Eine ebene rechteckige Dachfläche mit horizontaler Traufe und gemessenem Anstieg Richtung B |
+| Treppe | Gerader Lauf mit gleichmäßigen Steigungen, Austritt am oberen Podest und unabhängig bestätigter Anzahl |
+| Anlage | Sichtbarer rechteckiger Geräteumriss mit nachgewiesener Tiefe und Höhe |
+
+Die 3D-Ansicht zeigt berechenbare Vorschläge. Eine Auswahl für die separate Datei verlangt die Prüfung der sichtbaren Grenzen. Fachliche Änderungen öffnen die Entscheidung erneut. Die Datei ist keine PLAN-Importbestätigung.
+
+### Datenvertrag für survey.components.json
+
+UTF-8-JSON mit `schemaVersion = kionov.survey-components/1`, `base` als SURVEY-Quellbezug, `modelId`, `frame = PLAN XYZ Z-up`, `unit = m`, `automaticApproval = false` und `items`. Jedes Element enthält die folgenden Daten.
+
+- `proposal` enthält die dauerhafte `id`, `kind`, `room`, `level`, `visible`, Lagebelege `source` und `check`, `axis` und `holdout` als [Ax, Ay, Az, Bx, By] in m, `sigma_mm`, `tolerance_mm`, `width` und `height` mit `value` und `control` (je Beleg, mm, sigma in mm, optionaler Mobilbezug), gegebenenfalls `steps` und `steps_check`, `reference` als Messflächen-ID und Prüfwert sowie `decision` als lokaler Auswahlprüfwert.
+- `geometry` enthält `length_m`, `width_m`, `height_m`, `angle_deg`, für Treppen `step_m` als [Auftritt, Steigung] und `faces` als Liste von vier XYZ-Punkten je Fläche. Die Breite zeigt in Richtung der um 90° gedrehten Achse A–B. Keine implizite Fortsetzung unsichtbarer Flächen.
+- `measurement` enthält bei einer verknüpften Messfläche den Lauf, die Quelldaten ohne lokale Pfadliste und die Registrierung. Bei reiner Feldmessung ist das Feld null.
+
+PLAN verarbeitet diese Datei noch nicht. Der bisherige Übergabevertrag für Wände und Öffnungen bleibt getrennt.

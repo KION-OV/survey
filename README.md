@@ -1,5 +1,8 @@
 # KIONOV.survey
 
+[Mobiles Aufmaß öffnen](Mobil/Aufmass.html) · [Räume, Nachmessung und Bauteile](docs/Bestandsaufnahme.md) · [PLAN-Rückgabe und Importbeleg](docs/Planrueckgabe.md)
+
+
 **Vom Aufmaß zum bearbeitbaren Bestandsmodell** · Windows x64 · Version 0.1.0
 
 [Windows-Paket laden](https://github.com/KION-OV/survey/releases/download/v0.1.0/KIONOV.survey-0.1.0-Windows-x64.zip) · [Release und Prüfsummen](https://github.com/KION-OV/survey/releases/tag/v0.1.0)

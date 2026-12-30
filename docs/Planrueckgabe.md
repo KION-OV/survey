@@ -24,3 +24,21 @@ Die Pfade zu eigenen Aufmaßen bleiben im lokalen Fachentwurf. Die Prüfung verw
 Nach erneutem Lesen lassen sich eine Wand aus der lokalen Auswahl nehmen, einzelne Öffnungen für PLAN zurückstellen oder spätere Maßänderungen einzeln auf den ausgegebenen Stand zurücksetzen. Die App prüft dafür unter anderem Quelle, Messlauf, Ziel, Wandrichtung, Fixierungen und abhängige Öffnungen. Geänderte Geometrie erneut kontrollieren. Strg+Z nimmt den lokalen Arbeitsschritt zurück. Strg+S sichert den Fachentwurf.
 
 Die ausgegebenen Dateien bleiben unverändert. CAD-Prüfung, Maßbindungen, Übernahme und Rücknahme einer übernommenen Änderung erfolgen in PLAN. Dort umfasst die Rücknahme den Journalvorgang mit seinen abhängigen Öffnungen. Änderungen im Ziel können sie verhindern. SURVEY erteilt keine Freigabe und schreibt nie in die `.kplan`.
+
+## PLAN-Importbeleg ausdrücklich lesen
+
+Unter **PLAN · Exportverlauf und lokale Rücknahme** den früheren `survey.candidates.json` über **PLAN-Entwurf erneut lesen** wählen. Dann **PLAN-Importbeleg lesen** und die von PLAN gespeicherte `survey.receipt.json` auswählen. SURVEY prüft das Paket, den persönlichen Vorgangsprüfwert, den lokalen Verlauf und den zugehörigen Messbericht erneut. Alte Ausgaben ohne Berichtsprüfwert bleiben vergleichbar, lassen sich hier aber nicht als geprüfter Empfang zuordnen.
+
+Der Beleg ist eine Meldung zu einem gespeicherten Stand. Er erteilt keine Rechte. Für den Vergleich mit dem Modell die zugehörige aktuelle `.kplan` öffnen. Bei einem anderen aktuellen Prüfwert erscheint die Meldung als historisch. Die Reihenfolge des Einlesens bestimmt keine neueste Revision. Ohne Eintrag für eine Kennung gilt nur der Export als belegt. Derselbe Beleg bleibt beim erneuten Lesen einmal vorhanden. Widersprüche ersetzen keine ältere Meldung. Die Belege beim Speichern im Fachentwurf sichern.
+
+| Feld | Prüfung |
+|---|---|
+| schemaVersion, source, appId | kionov.survey-receipt/1, KIONOV.plan, survey |
+| projectId, modelId, revisionId, snapshotHash, operationId | Exakt wie in request der geprüften Ausgabe |
+| candidateHash | SHA-256 als 64 kleine Hexzeichen über den vollständigen kompakten JSON-Wert entsprechend Ausgabe.inhalt in src/spatial/protokoll.rs. Für Rust den eingelesenen serde_json::Value mit serde_json::to_vec serialisieren. Der Hash der eingerückten Datei weicht ab. |
+| currentRevisionId, currentSnapshotHash | Gespeicherter aktueller PLAN-Stand, Prüfwert mit Präfix sha256: wie bei planauftrag::snapshot |
+| objects | Eindeutige SURVEY-id und dauerhafter PLAN-token je gemeldetem Objekt. state ist applied, changed, missing oder undone. |
+
+Bei passendem aktuellem Stand vergleicht SURVEY übernommene Wände und Öffnungen zusätzlich mit der Geometrie. Eine fehlende Kennung ist keine Rücknahme. Änderungen und Rücknahmen erfolgen ausschließlich in PLAN.
+
+Das [synthetische Paket](../beispiele/Synthetisch/survey.candidates.json) und der [synthetische Beleg](../beispiele/Synthetisch/survey.receipt.json) gehören zum Test des Exportverlaufs. Der Test erzeugt Vorgangsmarke und Bericht in einem temporären Verzeichnis. Die Beispiele enthalten keine echten Aufträge und können allein keine geprüfte Rückmeldung erzeugen.

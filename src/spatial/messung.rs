@@ -3,6 +3,8 @@ use super::*;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Default)]
 pub(super) struct Distance {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mobile: Option<crate::aufnahme::Measure>,
     pub group: usize,
     pub label: String,
     pub indices: [usize; 2],
@@ -53,6 +55,20 @@ pub(super) fn check(i: &Item) -> Resultat<()> {
         return Err("Für die Dicke eine eigene Kontrollkennung verwenden.".into());
     }
     for h in &i.holes {
+        if h.sill.is_some() && h.kind != "Fenster" {
+            return Err(format!("{} · Typ der verdeckten Öffnung klären.", h.id));
+        }
+        h.sill_check(i.proof.tolerance)?;
+        if let Some(pair) = &h.sill {
+            if same(&pair.control.source, &h.evidence)
+                || same(&pair.control.source, &i.proof.depth_ref)
+                || same(&pair.value.source, &h.control.reference)
+                || (!same(&pair.control.source, &h.control.reference)
+                    && !used.insert(norm(&pair.control.source)))
+            {
+                return Err("Brüstung braucht einen unabhängigen Kontrollbeleg.".into());
+            }
+        }
         let id = &h.control.reference;
         if id.trim().is_empty()
             || !used.insert(norm(id))
@@ -187,7 +203,39 @@ pub(super) fn controls(ui: &mut Ui, i: &mut Item) {
     }
 }
 
-pub(super) fn distances(ui: &mut Ui, lines: &mut Vec<Distance>, group: usize, size: usize) {
+pub(super) fn distances(
+    ui: &mut Ui,
+    lines: &mut Vec<Distance>,
+    group: usize,
+    size: usize,
+    m: &mobil::Mobil,
+) {
+    for c in m
+        .measures()
+        .filter(|c| c.role == crate::aufnahme::Role::Control)
+    {
+        if lines
+            .iter()
+            .any(|l| l.mobile.as_ref().is_some_and(|x| x.id == c.id))
+        {
+            continue;
+        }
+        if ui
+            .button(format!(
+                "Kontrolle zuordnen · {} – {} · {} ± {} mm",
+                c.a, c.b, c.mm, c.sigma
+            ))
+            .clicked()
+        {
+            lines.push(Distance {
+                group,
+                label: c.id.clone(),
+                measured: Some(c.mm / 1000.),
+                mobile: Some(c.clone()),
+                ..Default::default()
+            });
+        }
+    }
     if ui.button("Unabhängige Kontrollstrecke ergänzen").clicked() {
         lines.push(Distance {
             group,
@@ -201,7 +249,14 @@ pub(super) fn distances(ui: &mut Ui, lines: &mut Vec<Distance>, group: usize, si
         .filter(|(_, r)| r.group == group)
     {
         ui.push_id(("distance", n), |ui| {
-            field(ui, "Strecken-ID", &mut line.label);
+            if let Some(c) = &line.mobile {
+                ui.label(format!(
+                    "{} – {} · {} ± {} mm · {}",
+                    c.a, c.b, c.mm, c.sigma, c.evidence
+                ));
+            } else {
+                field(ui, "Strecken-ID", &mut line.label);
+            }
             ui.horizontal_wrapped(|ui| {
                 for (ix, title) in line.indices.iter_mut().zip(["Von #", "Bis #"]) {
                     ui.add(
@@ -210,7 +265,9 @@ pub(super) fn distances(ui: &mut Ui, lines: &mut Vec<Distance>, group: usize, si
                             .range(0..=size.saturating_sub(1)),
                     );
                 }
-                optional(ui, "Feldmaß in m", &mut line.measured);
+                if line.mobile.is_none() {
+                    optional(ui, "Feldmaß in m", &mut line.measured);
+                }
                 if ui.button("Strecke entfernen").clicked() {
                     remove = Some(n);
                 }
@@ -333,6 +390,19 @@ pub(super) fn item_text(i: &Item) -> String {
     );
     if bruecke::zeichnungsbeleg(i) {
         out.push_str(&bruecke::protokoll(i));
+    }
+    for h in &i.holes {
+        if let Some(pair) = &h.sill {
+            let _ = writeln!(
+                out,
+                "{} · Brüstung ab Fertigfußboden · {} ± {} mm · Kontrolle {} ± {} mm",
+                h.id,
+                pair.value.source,
+                pair.value.sigma.map_or("offen".into(), |x| x.to_string()),
+                pair.control.source,
+                pair.control.sigma.map_or("offen".into(), |x| x.to_string())
+            );
+        }
     }
     let summary = object_report(i);
     for section in

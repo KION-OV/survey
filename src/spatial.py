@@ -61,6 +61,33 @@ def projected_plane(path,xyz,unit):
                                 axes=axes.tolist(),translationM=shift.tolist())
 
 
+def links_by_view(cameras, tracks):
+    # Shared 3D points in adjacent registered views. Keep separate components separate.
+    # Limit storage to a linear pass over the track table.
+    ordered=sorted(cameras,key=lambda k:cameras[k]["view"])
+    if not ordered:
+        return
+    by_id=np.array([int(key) for key in ordered])
+    indices=np.argsort(by_id)
+    data=np.asarray(tracks)
+    shared=np.zeros(len(ordered),dtype=np.int64)
+    totals=np.zeros(len(ordered),dtype=np.int64)
+    if len(data):
+        # Each retained point occurs once per camera. Two adjacent views
+        # share a point exactly when their sorted rows touch at that point.
+        view=indices[np.searchsorted(by_id[indices],data[:,1])]
+        totals=np.bincount(view,minlength=len(ordered))
+        order=np.lexsort((view,data[:,0]))
+        rows=data[order,0]
+        views=view[order]
+        together=(rows[1:]==rows[:-1])&(views[1:]==views[:-1]+1)
+        shared=np.bincount(views[:-1][together],minlength=len(ordered))
+    for index,key in enumerate(ordered):
+        cameras[key]["connections"]=[dict(view=cameras[ordered[j]]["view"],
+            shared=int(shared[min(index,j)]),total=int(totals[index]))
+            for j in [index-1,index+1] if 0<=j<len(ordered)]
+
+
 def ingest(job):
     files, groups, views, last = [], [], {}, None
     with tempfile.TemporaryDirectory() as tmp:
@@ -96,11 +123,12 @@ def ingest(job):
                         continue
                     groups.append(dict(source=sha, station=i, key=store_cloud(points), metric=True,
                                        size=len(points), sample=sample(points)))
-            elif ext in (".jpg",".jpeg",".mp4"):
+            elif ext in (".jpg",".jpeg",".png",".mp4",".mov",".webm"):
+                video=ext in (".mp4",".mov",".webm")
                 rec["observations"] = []
                 last = None
                 for im, meta in frames(p):
-                    if ext==".mp4":
+                    if video:
                         start,end=job.get("window",[0,0])
                         require(start>=0 and (end==0 or end>start),"Videozeitraum prüfen")
                         if end and meta["seconds"]>end:
@@ -126,7 +154,7 @@ def ingest(job):
                     views[name]=sha
                     require(shutil.disk_usage(root).free>250_000_000,"Zu wenig Platz für Bildabgleich")
                     (folder/name).write_bytes(cv.imencode(".jpg",im,[cv.IMWRITE_JPEG_QUALITY,96])[1].tobytes())
-                require(any(m.get("view") for m in rec["observations"]) or ext!=".mp4","Video ohne scharfes Bild")
+                require(any(m.get("view") for m in rec["observations"]) or not video,"Video ohne scharfes Bild")
             else:
                 raise ValueError(f"{p.name} · JPEG, MP4, E57, PCD, LAS oder XYZ wählen")
             require(digest(p)==sha,"Quelle wurde während der Auswertung verändert")
@@ -141,13 +169,14 @@ def ingest(job):
                 roots=Path(sys.executable).parents
                 require(len(roots)>2, "Zweites Python über SURVEY_SFM_PYTHON angeben")
                 exe=str(roots[2]/"venv"/("Scripts/python.exe" if os.name=="nt" else "bin/python"))
-            task=subprocess.run([exe,"-I","-c",SFM,str(root)],stdout=subprocess.DEVNULL,
+            task=subprocess.run([exe,"-B","-I","-c",SFM,str(root)],stdout=subprocess.DEVNULL,
                                 stderr=subprocess.PIPE,timeout=3600)
             require(task.returncode==0,task.stderr.decode(errors="replace")[-700:] or "Bildabgleich fehlgeschlagen")
             for model in json.loads((root/"summary.json").read_text()):
                 k=model["index"]
                 points=np.load(root/f"{k}.npy")
                 tracks=np.load(root/f"{k}-tracks.npy")
+                links_by_view(model["cameras"],tracks)
                 for c in model["cameras"].values():
                     c["sha"]=views[c["view"]]
                 groups.append(dict(**model,key=store_cloud(points), tracks=store_cloud_raw(tracks),

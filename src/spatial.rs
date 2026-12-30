@@ -4,7 +4,11 @@ pub(crate) mod dialog;
 mod fusion;
 mod messbild;
 pub(crate) use messbild::Messbilder;
+mod bestand;
+mod empfang;
+mod feld;
 mod messung;
+mod mobil;
 mod nachtrag;
 mod profilvergleich;
 mod protokoll;
@@ -85,6 +89,8 @@ struct Fit {
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Default)]
 struct Hole {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    sill: Option<feld::Pair>,
     #[serde(default)]
     control: messung::Opening,
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -144,6 +150,14 @@ struct Run {
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Default)]
 pub struct Survey {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    parts: Vec<bestand::Part>,
+    #[serde(default)]
+    part: usize,
+    #[serde(default, skip_serializing_if = "mobil::Mobil::empty")]
+    mobil: mobil::Mobil,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    empfang: Vec<empfang::Beleg>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     aufmassquellen: BTreeMap<String, PathBuf>,
     // Nur die PLAN-Teilmenge. Messobjekte und IFC-Auswahl bleiben vollständig.
@@ -578,6 +592,11 @@ impl Survey {
     }
     pub fn ready(&self) -> bool {
         self.consent
+            && self.mobil.verify_files(&self.capture.files).is_ok()
+            && self
+                .mobil
+                .check_lines(&self.fit.registration, self.limit)
+                .is_ok()
             && self.fit.passed
             && self.items.iter().filter(|i| i.correcting).all(|i| {
                 i.id == self.follow
@@ -589,9 +608,15 @@ impl Survey {
             })
             && (self.follow.is_empty()
                 || self.fit.items.get(self.follow_face).is_some_and(|d| {
-                    self.items
-                        .iter()
-                        .any(|i| i.id == self.follow && i.kind == d.kind && i.level == self.level)
+                    self.items.iter().any(|i| {
+                        i.id == self.follow
+                            && i.kind == d.kind
+                            && i.level == self.level
+                            && !self
+                                .runs
+                                .get(&i.run)
+                                .is_some_and(|r| mobil::conflicting_room(r, &self.capture.files))
+                    })
                 }))
             && !self.fit.items.is_empty()
             && !self.witness.trim().is_empty()
@@ -599,6 +624,15 @@ impl Survey {
             && !self.level.is_empty()
     }
     pub fn advice(&self) -> String {
+        if self
+            .items
+            .iter()
+            .find(|i| i.id == self.follow)
+            .and_then(|i| self.runs.get(&i.run))
+            .is_some_and(|r| mobil::conflicting_room(r, &self.capture.files))
+        {
+            return "Die Nachmessung gehört zu einem anderen mobilen Ort. Ort oder Bauteil neu wählen.".into();
+        }
         if self.ready() {
             return format!(
                 "{} Flächen erkannt. Lücken sind ungeprüft. Geschützte Kanten bleiben erhalten.",
@@ -697,6 +731,10 @@ impl Survey {
                 !bruecke::zeichnungsbeleg(i)
                     && i.old_base.is_none()
                     && i.level == self.level
+                    && self
+                        .runs
+                        .get(&i.run)
+                        .is_some_and(|old| mobil::same_area(old, &run))
                     && i.kind == source.kind
                     && !matched.contains(&i.id)
                     && (0..3).all(|n| (a[n] - b[n]).abs() < 0.25)
@@ -834,6 +872,14 @@ impl Survey {
             }
         }
         for i in selected {
+            for h in &i.holes {
+                if let Some(pair) = &h.sill {
+                    self.mobil.check_place(
+                        self.runs.get(&i.run).map_or(&[], |r| r.files.as_slice()),
+                        &[pair],
+                    )?;
+                }
+            }
             bruecke::nachweis_pruefen(self, i)?;
             if !ifc {
                 i.plan_ready(p).map_err(|e| format!("{} · {e}", i.id))?;
@@ -885,6 +931,8 @@ impl Survey {
                 if sha(r) != *run_id {
                     return Err("Messlauf verändert".into());
                 }
+                self.mobil.verify_files(&r.files)?;
+                self.mobil.check_lines(&r.registration, r.limit)?;
                 r.verify()?;
                 let mut v = serde_json::to_value(r).unwrap();
                 v.as_object_mut().unwrap().remove("paths");
@@ -1323,11 +1371,7 @@ fn item_editor(ui: &mut Ui, p: &Plan, item: &mut Item) -> Option<String> {
                     obs["run"] = json!(key);
                     item.proof.unresolved.push(obs);
                 }
-                for h in &mut item.holes {
-                    if !h.locked {
-                        h.confirmed = false;
-                    }
-                }
+                // update() öffnet nur die tatsächlich ersetzten Laibungen.
             }
             if action == 3 {
                 if let Some((min, max)) = review::depth(item, &d) {
@@ -1407,6 +1451,7 @@ fn item_editor(ui: &mut Ui, p: &Plan, item: &mut Item) -> Option<String> {
                 if let Ok(mut rect) = serde_json::from_value::<[f64;4]>(record["rect"].clone()) {
                     fusion::luecken(&record,&mut rect);
                     item.holes.push(Hole {
+                        sill: (rect[3]==0.).then(feld::Pair::default),
                         id: format!("{}/R{}", item.id, &sha(&record)[..12]),
                         kind: "Öffnung".into(),
                         rect,
@@ -1447,6 +1492,7 @@ fn item_editor(ui: &mut Ui, p: &Plan, item: &mut Item) -> Option<String> {
                         });
                         if old_kind != h.kind {
                             h.target.clear();
+                            if h.kind=="Tür"{h.sill=None;}
                             h.confirmed = false;
                         }
                         review::hole_ui(ui, h, &item.target, p);
@@ -1467,7 +1513,7 @@ fn item_editor(ui: &mut Ui, p: &Plan, item: &mut Item) -> Option<String> {
                         }
                         ui.checkbox(
                             &mut h.confirmed,
-                            "Rand am Original belegt · keine Verdeckung",
+                            "Ränder durch Original oder Feldmessung belegt",
                         );
                     });
                 });
@@ -1548,10 +1594,19 @@ fn start(ui: &Ui, key: Id, job: Value) {
 }
 impl Survey {
     fn receive(&mut self, res: Value) -> Resultat<String> {
+        if !res["context"].is_null() && res["context"] != sha(self) {
+            return Err(
+                "Die Eingaben haben sich während der Berechnung geändert. Ergebnis verworfen."
+                    .into(),
+            );
+        }
         let data = res["value"].clone();
         match res["action"].as_str() {
             Some("capture") => {
-                self.capture = serde_json::from_value(data).map_err(|e| e.to_string())?;
+                let mut capture: Capture =
+                    serde_json::from_value(data).map_err(|e| e.to_string())?;
+                self.mobil.attach(&mut capture.files, &self.paths)?;
+                self.capture = capture;
                 self.refs.clear();
                 self.distances.clear();
                 self.fit = Default::default();
@@ -1559,6 +1614,10 @@ impl Survey {
             }
             Some("fit") => {
                 self.fit = serde_json::from_value(data).map_err(|e| e.to_string())?;
+                if let Err(e) = self.mobil.check_lines(&self.fit.registration, self.limit) {
+                    self.fit.passed = false;
+                    return Err(e);
+                }
                 self.follow_face = usize::MAX;
                 Ok(format!(
                     "{} Flächen · Kontrollstatus {}",
@@ -1571,9 +1630,6 @@ impl Survey {
                 ))
             }
             Some("joint") => {
-                if res["context"] != sha(self) {
-                    return Err("Entwurf verändert. Vergleich erneut starten.".into());
-                }
                 self.single(serde_json::from_value(data).map_err(|e| e.to_string())?)?;
                 Ok("Gemeinsame Auswertung am Bauteil prüfen.".into())
             }
@@ -1922,7 +1978,7 @@ impl Survey {
                 .count();
             ui.label(format!("{fit_count} Passpunkte · {check_count} unabhängige Kontrollpunkte · Koordinaten in m, auch Null ausdrücklich eintragen."));
             ui.label("Optionale 3D-Kontrollstrecke · zwei Originalpunkte außerhalb der Einpassung wählen.");
-            messung::distances(ui, &mut self.distances, group, g.size);
+            messung::distances(ui, &mut self.distances, group, g.size, &self.mobil);
             number(ui, "Kontrollgrenze in m", &mut self.limit);
             number(ui, "Ebenentoleranz in m", &mut self.resolution);
             field(ui, "Prüfperson, Datum, Messart", &mut self.witness);
@@ -2110,13 +2166,16 @@ impl Survey {
                 job = json!({"action":"fit","files":self.capture.files,"bounds":self.crop.then_some(self.bounds),"groups":self.capture.groups,"refs":self.refs,"distances":self.distances,"limit":self.limit,"resolution":self.resolution});
             }
             if ok {
+                job["context"] = json!(sha(self));
                 start(ui, root, job);
+                return;
             } else {
                 report(Err(
                     "Quellen, Einwilligung, Herkunft, Messkennungen, XYZ, Kontrollstrecken und Toleranzen prüfen.".into(),
                 ))
             }
         }
+        self.parts_ui(ui, p, bilder);
         if self.items.is_empty() && self.runs.is_empty() {
             return;
         }
@@ -2239,6 +2298,8 @@ impl Survey {
             self.level = self.items[i].level.clone();
             self.follow_face = usize::MAX;
         }
+        let run = self.runs.get(&self.items[i].run);
+        self.items[i].sill_ui(ui, &self.mobil, run);
         let applied = ui
             .push_id(&self.items[i].id.clone(), |ui| {
                 item_editor(ui, p, &mut self.items[i])
@@ -2417,7 +2478,7 @@ mod tests {
             return;
         };
         let mut fixtures = Command::new(exe)
-            .args(["-I", "-c", include_str!("spatial_test.py")])
+            .args(["-B", "-I", "-c", include_str!("spatial_test.py")])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()
@@ -2557,6 +2618,12 @@ mod tests {
             .find(|g| g["metric"] == false)
             .unwrap();
         assert!(group["size"].as_u64().unwrap() > 30);
+        assert!(group["cameras"]
+            .as_object()
+            .unwrap()
+            .values()
+            .flat_map(|c| c["connections"].as_array().unwrap())
+            .any(|link| link["shared"].as_u64().unwrap() > 0));
         let evidence=worker(json!({"action":"observe","group":group,"point":0,"files":result["files"],"paths":photos})).unwrap();
         assert!(evidence["image"].is_string());
         fixtures.stdin.take().unwrap().write_all(b"\n").unwrap();

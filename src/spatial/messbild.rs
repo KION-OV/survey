@@ -7,6 +7,7 @@ use eframe::egui::Ui;
 
 #[derive(Default)]
 pub(crate) struct Messbilder {
+    pub(super) bestand: Fenster<usize>,
     pub(super) vorschau: Messbild,
     pub(super) auswahl: Messbild,
 }
@@ -254,7 +255,7 @@ fn inhalt(punkte: &[[f64; 4]], teile: &[Item]) -> Result<Inhalt<usize>, String> 
     bild.hinweise.push("Orange markiert ungeprüfte Öffnungen. Die Auswahl im Bild ändert keine Nachweise oder Freigaben.".into());
     Ok(bild)
 }
-fn spiegeln(o: &mut Objekt) {
+pub(super) fn spiegeln(o: &mut Objekt) {
     for (p, _) in &mut o.dreiecke {
         *p = Herkunft::PlanYAbwaerts.dreieck(*p);
     }

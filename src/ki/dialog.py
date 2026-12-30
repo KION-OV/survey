@@ -5,10 +5,11 @@ import re
 import sys
 import unicodedata
 
-TOOLS=dict(Fotoaufnahmeposition="resurvey",Prüfen="inspect",Auswählen="select",Maßänderung="correct",
+TOOLS=dict(Aufnahmehilfe="coverage",Brüstungsnachmessung="sill",Bestandszuordnung="associate",Bauteilprüfung="component",
+           Fotoaufnahmeposition="resurvey",Prüfen="inspect",Auswählen="select",Maßänderung="correct",
            Wandwenden="turn",Fixieren="lock",Entsperren="unlock",Rekonstruieren="reconstruct",
            Einpassen="register",Modellieren="model",Rücknahme="undo",Rückfrage="ask")
-TARGETS=dict(Auswahl="selection",Wand="wall",Fenster="window",Tür="door",Öffnung="opening",
+TARGETS=dict(Decke="slab",Dach="roof",Treppe="stair",Anlage="plant",Auswahl="selection",Wand="wall",Fenster="window",Tür="door",Öffnung="opening",
              Sichtlücke="gap",Wandfuß="foot",Wandabschluss="top",Dicke="depth")
 FIELDS=("none","X","Y","Z","Winkel","Breite","Höhe","Dicke","Links","Brüstung")
 UNITS=("none","m","cm","mm","deg")
@@ -138,7 +139,12 @@ def assistant(job):
     def options(keys):
         return dict(type="string",enum=list(keys))
     rules=("Ordne dem aktuellen Anliegen im Gebäudeaufmaß die gewünschte Handlung und das genannte Objekt zu. "
-           "Bei Fragen zum geeigneten Blickpunkt oder fehlenden Bildbelegen ist die Handlung Fotoaufnahmeposition. "
+           "Für fehlende Belege oder den nächsten Schritt im Raum wähle Aufnahmehilfe. "
+           "Für eine konkrete Kameraposition wähle Fotoaufnahmeposition. "
+           "Ein verdecktes Fenster aus den erfassten Feldwerten aktualisieren heißt Brüstungsnachmessung. "
+           "Ein vorhandenes PLAN-Fenster zuordnen heißt Bestandszuordnung. In beiden Fällen ist das Objekt Fenster. "
+           "Für Decken, Dächer, Treppen oder sichtbare Anlagen nutze Bauteilprüfung. "
+           "Keine Freigabe und keine Veröffentlichung. "
            "Das Objekt ist das konkret genannte Bauteil im Satz. Die Auswahl ist nur der Kontext. "
            "Nummer aus dem zugehörigen Zahlwort als Ziffer übernehmen. Ohne Zahlwort 0. Berücksichtige Rückfragen und Korrekturen. "
            "Für fachfremde oder unklare Aufträge Rückfrage wählen.")
@@ -147,7 +153,7 @@ def assistant(job):
     require(type(intent["Nummer"]) is int and 0<=intent["Nummer"]<=999,"Ungültige Objektangabe")
     tool=TOOLS[intent["Handlung"]]
     args=dict(target=TARGETS[intent["Objekt"]],ordinal=intent["Nummer"])
-    if tool in ("select","resurvey","inspect","correct","turn","lock","unlock"):
+    if tool in ("select","resurvey","inspect","correct","turn","lock","unlock","sill","associate","component"):
         explicit=ordinals(job["prompt"])
         if len(explicit)>1 or any(n<1 or n>999 for n in explicit):
             return dict(tool="ask",args=dict(question="Welche einzelne Stelle soll ich zuerst bearbeiten, vom Wandanfang aus gezählt?"))
