@@ -1,0 +1,267 @@
+'use strict'
+const {chromium}=require('playwright')
+const assert=require('node:assert/strict'),os=require('node:os'),path=require('node:path'),fs=require('node:fs'),{pathToFileURL}=require('node:url')
+const url=pathToFileURL(path.resolve(__dirname,'Aufmass.html')).href
+const target=path.resolve(__dirname,'../target/mobil',process.argv.includes('--edge')?'Edge':'Chromium')
+fs.mkdirSync(target,{recursive:true})
+const bin=process.argv.includes('--edge')?'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe':path.join(os.homedir(),'AppData/Local/ms-playwright/chromium_headless_shell-1217/chrome-headless-shell-win64/chrome-headless-shell.exe')
+const pass='Nur für die lokale Probe · 3941'
+const proof={modus:'Offline · synthetische Dateien · Kamerasimulation ohne physisches Gerät',einstieg:url.split('/').pop(),ansichten:[],proben:[]}
+const log=(k,v=true)=>{proof.proben.push([k,v]);console.log(k,JSON.stringify(v).slice(0,200))}
+const fail=[]
+let shotFailure='',p,b
+async function start(fake=false){
+  b=await chromium.launch({executablePath:bin,args:fake?['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']:[]})
+  const ctx=await b.newContext({offline:true,viewport:{width:390,height:844},isMobile:true,hasTouch:true,acceptDownloads:true,reducedMotion:'reduce'})
+  if(fake&&process.argv.includes('--edge')){
+    // Lokaler künstlicher Bildstrom. Edge kann die Chromium-Testkamera in
+    // Dateiseiten sperren. Die Seite erhält keinen Zugriff auf ein Gerät.
+    await ctx.addInitScript(()=>{
+      Object.defineProperty(navigator.mediaDevices,'getUserMedia',{value:async()=>{
+        const c=document.createElement('canvas'),x=c.getContext('2d')
+        c.width=640;c.height=480
+        let tick=0
+        function refresh(){
+          x.fillStyle='#192e43';x.fillRect(0,0,c.width,c.height)
+          x.strokeStyle='#4cf';x.lineWidth=5
+          x.strokeRect(120+20*Math.sin(++tick*.12),110,270,240)
+          x.fillStyle='#fff';x.font='20px sans-serif';x.fillText('KIONOV '+tick,170,230)
+        }
+        refresh();setInterval(refresh,45)
+        return c.captureStream(20)
+      }})
+    })
+    log('Edge · lokaler Canvas-Teststrom statt Gerätekamera')
+  }
+  p=await ctx.newPage()
+  watch(p)
+  await p.goto(url)
+  await p.locator('[data-do="create"]').first().waitFor()
+  await p.evaluate(()=>document.fonts.ready)
+  return ctx
+}
+function watch(page){
+  page.setDefaultTimeout(16000)
+  page.on('pageerror',err=>{fail.push(err.message);console.error(err.message)})
+  page.on('console',m=>{if(m.type()==='error'&&!/NotAllowedError|Permission denied/.test(m.text()))console.error(m.text().slice(0,300))})
+  page.on('request',r=>{if(/^https?:/.test(r.url()))fail.push('Netzversuch '+r.url().slice(0,90))})
+}
+async function tap(a,u='',scope=''){
+  await p.locator(scope+' [data-do="'+a+'"]'+(u?'[data-id="'+u+'"]':'')).first().click()
+}
+async function nav(u){
+  if(await p.locator('#areas').isHidden())await tap('menu')
+  await tap('go',u,'#areas')
+  await p.locator('#areas [aria-current=page][data-id='+u+']').waitFor({state:'attached'})
+}
+const input=k=>p.locator('dialog [name='+k+']')
+const form=async v=>{for(const [k,s] of Object.entries(v))if(await input(k).evaluate(n=>n.matches('select')))await input(k).selectOption(s);else await input(k).fill(s)}
+const submit=async(ok=true)=>{
+  await p.locator('dialog [type=submit]').click()
+  if(ok)await p.locator('dialog').waitFor({state:'hidden'})
+  else {await p.locator('#issue').waitFor({state:'visible'});return p.locator('#issue').textContent()}
+}
+async function settle(){
+  await p.locator('[aria-busy=true]').waitFor({state:'detached'})
+  await p.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))))
+}
+async function snap(tag,w=390,h=844){
+  await p.setViewportSize({width:w,height:h});await settle()
+  const res=await p.evaluate(()=>{
+    const elements=['body','#workspace','.directions','header','footer','dialog[open]','.dbody','.actions']
+    return {weite:innerWidth,hoehe:innerHeight,ueberlauf:elements.flatMap(k=>[...document.querySelectorAll(k)].filter(e=>e.clientWidth&&e.scrollWidth-e.clientWidth>2).map(e=>k+':'+(e.scrollWidth-e.clientWidth))),
+      fehler:[...document.querySelectorAll('button:not([hidden]),input,select')].filter(e=>e.clientWidth&&e.scrollWidth-e.clientWidth>3&&!e.closest('input[type=file]')).map(e=>e.dataset.do||e.name||e.textContent.slice(0,12))}
+  })
+  proof.ansichten.push({tag,...res})
+  if(res.ueberlauf.length||res.fehler.length)console.warn(tag,JSON.stringify(res))
+  await p.screenshot({path:path.join(target,tag+'.png'),animations:'disabled'})
+}
+async function create(){
+  await tap('create');await form({name:'Wohnhaus am Hof'});await submit()
+  await p.locator('.face').waitFor()
+}
+async function evidence(){
+  return await p.evaluate(async()=>{
+    const db=await new Promise(r=>{const x=indexedDB.open('kionov-survey-aufnahme');x.onsuccess=()=>r(x.result)})
+    const read=n=>new Promise(r=>{const x=db.transaction(n).objectStore(n).getAll();x.onsuccess=()=>r(x.result)})
+    const projects=await read('projects'),blobs=await read('files'),pending=await read('pending'),parts=await read('parts')
+    db.close()
+    return {projects,blobs:blobs.map(b=>b.size),pending,parts:parts.length}
+  })
+}
+async function pick(files){
+  await p.locator('#filePick').setInputFiles(files)
+  await settle()
+}
+async function suite(){
+  const ctx=await start()
+  await snap('Start')
+  await create()
+  await snap('Fassade')
+  await tap('add-area');await form({kind:'level',name:'Erdgeschoss'});await submit()
+  await tap('add-area');await form({kind:'room',name:'Essen und Küche'});await submit()
+  await tap('side','e')
+  await p.locator('.directions [aria-pressed=true][data-id=e]').waitFor()
+  for(const [w,h] of [[320,568],[375,667],[390,844],[430,932],[720,640],[844,390],[1280,720],[1440,900]])await snap('Raum-'+w,w,h)
+  await snap('Aufnahme',390,844)
+  await tap('language')
+  await p.locator('html[lang=it]').waitFor({state:'attached'})
+  await snap('Ripresa',375,667)
+  await tap('language')
+  await p.locator('html[lang=de]').waitFor({state:'attached'})
+  await tap('camera');await settle()
+  assert.match(await p.locator('#message').textContent(),/Kein Kamerazugriff/)
+  log('Kamera abgelehnt, Datei bleibt verfügbar')
+  const imgs=await p.evaluate(()=>{
+    const c=document.createElement('canvas'),x=c.getContext('2d')
+    c.width=640;c.height=480
+    x.fillStyle='#98a8be';x.fillRect(0,0,640,480)
+    const flat=c.toDataURL('image/jpeg')
+    x.fillStyle='#cad3dd';x.fillRect(0,0,640,220)
+    x.fillStyle='#ecf1f3';x.fillRect(60,125,535,306)
+    x.fillStyle='#193448';x.beginPath();x.moveTo(32,131);x.lineTo(327,12);x.lineTo(614,131);x.fill()
+    x.fillRect(270,272,102,159)
+    for(let i=0;i<4;i++){x.fillRect(87+i*127,161,96,83);x.fillStyle='#5bacb4';x.fillRect(93+i*127,167,84,71);x.fillStyle='#193448'}
+    return [flat,c.toDataURL('image/png')]
+  })
+  const photo=(i,name)=>({name,mimeType:i?'image/png':'image/jpeg',buffer:Buffer.from(imgs[i].split(',')[1],'base64')})
+  const sharp=photo(1,'Ansicht Ost.png'),flat=photo(0,'Unscharf.jpg')
+  await tap('files');await pick([sharp,flat])
+  let state=await evidence(),q=state.projects[0],room=q.areas[2],outside=q.areas[0]
+  assert.equal(q.captures.length,2)
+  assert(q.captures[0].sharpness>45&&q.captures[1].sharpness<45)
+  assert.equal(q.captures[0].side,'e')
+  await tap('inspect');await settle()
+  assert.match(await p.locator('.suggestion').textContent(),/Unscharf.jpg.*möglicherweise unscharf/)
+  await tap('undo');await settle();assert.equal((await evidence()).blobs.length,1)
+  await tap('redo');await settle();assert.equal((await evidence()).blobs.length,2)
+  log('Konturvergleich',q.captures.map(f=>f.sharpness))
+  await tap('files');await pick(sharp)
+  assert.match(await p.locator('#message').textContent(),/schon als Beleg/)
+  await tap('files');await pick({name:'keine.jpg',mimeType:'image/jpeg',buffer:Buffer.from('defekt')})
+  assert.match(await p.locator('#message').textContent(),/Dateiinhalt/)
+  log('Duplikat und falsche Signatur verworfen')
+  await p.reload();await p.locator('.face').waitFor()
+  assert.match(await p.locator('.place').textContent(),/Essen und Küche/)
+  assert.equal((await evidence()).blobs.length,2)
+  log('Offline wieder geöffnet',q.captures.length)
+  await tap('measure')
+  const dims={a:'Laibung links',b:'Laibung rechts',mm:'1600,25',sigma:'2',evidence:'Laser L1 · Serie 2',image:q.captures[0].id}
+  await form(dims);await snap('Kontrolle');await submit()
+  await tap('measure');await form({...dims,a:dims.b,b:dims.a,role:'scale'})
+  assert.match(await submit(false),/Strecke ist schon/)
+  await tap('close')
+  log('Skalierung nicht als unabhängige Kontrolle doppelt erfasst')
+  await nav('files');await snap('Belege');await tap('evidence',q.captures[0].id)
+  assert(await input('area').isDisabled())
+  await snap('Beleg')
+  await tap('close');await tap('evidence',q.captures[1].id)
+  await form({area:outside.id,side:'w'});await submit()
+  await nav('capture')
+  await tap('add-area');await form({kind:'link',name:'Gartentür',parent:room.id,to:outside.id});await submit()
+  q=(await evidence()).projects[0]
+  assert.equal(q.captures[1].area,outside.id);assert.equal(q.areas.at(-1).to,outside.id)
+  log('Verschieben mit Sperre für verknüpfte Belege und Übergang')
+  await nav('export');await snap('Sichern')
+  await tap('encrypt');await form({pass,again:'abc'})
+  assert.match(await submit(false),/stimmen nicht/)
+  await form({again:pass})
+  const d=p.waitForEvent('download')
+  await submit();const download=await d
+  const to=path.join(target,'Probe.kaufnahme')
+  await download.saveAs(to)
+  const data=fs.readFileSync(to)
+  assert(!data.includes(Buffer.from('Wohnhaus'))&&data.slice(0,8).toString()==='KIONCAM1')
+  await tap('confirm');await p.locator('#workspace').getByText(/Kopie bestätigt/).waitFor()
+  log('Lokaler verschlüsselter Export in Bytes',data.length)
+  for(const mode of ['Kennwort','Tag','Kurz','Lang','Kopf','OK']){
+    await tap('restore')
+    let buffer=Buffer.from(data)
+    if(mode==='Tag')buffer[buffer.length-4]^=1
+    if(mode==='Kopf')buffer[13]^=1
+    if(mode==='Kurz')buffer=buffer.subarray(0,buffer.length-10)
+    if(mode==='Lang')buffer=Buffer.concat([buffer,Buffer.from('!')])
+    await input('backup').setInputFiles({name:'Probe.kaufnahme',mimeType:'application/octet-stream',buffer})
+    await form({pass:mode==='Kennwort'?pass+' x':pass})
+    if(mode==='OK')await submit()
+    else {
+      assert.match(await submit(false),/ungültig/);await tap('close')
+      assert.equal((await evidence()).projects.length,1)
+    }
+  }
+  state=await evidence()
+  assert.equal(state.projects.length,2);assert.equal(state.blobs.length,4)
+  assert.deepEqual(state.projects[0].captures,state.projects[1].captures)
+  assert.deepEqual(state.projects[0].controls,state.projects[1].controls)
+  log('Fünf Fehlerfälle ohne Teilimport und identische Wiederherstellung')
+  const other=await ctx.newPage();watch(other);await other.goto(url);await other.locator('.face').waitFor()
+  await tap('add-area');await form({kind:'site',name:'Garten',parent:'-'});await submit()
+  await other.locator('.heading [data-do=add-area]').click()
+  await other.locator('[name=name]').fill('Veraltete Fassung')
+  await other.locator('[type=submit]').click()
+  await other.locator('#issue').waitFor()
+  assert.match(await other.locator('#issue').textContent(),/anderen Fenster/)
+  await other.close();log('Gleichzeitige Bearbeitung erkannt')
+  await b.close()
+}
+async function camera(){
+  await start(true);await create();await tap('camera')
+  await p.locator('#camera').waitFor()
+  await p.waitForFunction(()=>document.querySelector('video')?.readyState>=2)
+  await tap('shoot');await settle()
+  assert.equal((await evidence()).projects[0].captures[0].source,'camera')
+  await tap('record');await p.locator('[data-do=stop]').waitFor()
+  await p.waitForTimeout(2250);await tap('stop')
+  await p.locator('[data-do=record]').waitFor();await settle()
+  let s=await evidence()
+  assert.equal(s.projects[0].captures.length,2);assert.equal(s.pending.length,0);assert.equal(s.parts,0)
+  log('Simulierte Kamera mit Foto und Video',s.projects[0].captures.map(f=>[f.ext,f.bytes]))
+  await tap('record');await p.locator('[data-do=stop]').waitFor()
+  const begin=Date.now()
+  do{await p.waitForTimeout(500);s=await evidence()}while(s.parts<2&&Date.now()-begin<13500)
+  log('Sekunden bis zu zwei gesicherten Videoblöcken',(Date.now()-begin)/1000)
+  s=await evidence();assert(s.parts>0)
+  const ctx=p.context()
+  const again=await ctx.newPage();watch(again)
+  const session=await ctx.newCDPSession(p)
+  await Promise.race([session.send('Page.crash').catch(()=>{}),new Promise(r=>setTimeout(r,2000))])
+  await p.close().catch(()=>{})
+  p=again
+  await p.goto(url);await p.locator('[data-do=resume]').waitFor()
+  await tap('resume');await settle()
+  s=await evidence()
+  assert.equal(s.projects[0].captures.at(-1).source,'recovered')
+  assert.equal(s.pending.length,0);assert.equal(s.parts,0)
+  log('Videoabschnitte nach Abbruch des Test-Tabs erhalten',s.projects[0].captures.at(-1).bytes)
+  await nav('files')
+  const last=s.projects[0].captures.at(-1)
+  await tap('evidence',last.id)
+  await p.waitForFunction(()=>document.querySelector('#preview video')?.readyState>=2||document.querySelector('#preview')?.textContent.includes('nicht lesbar'),null,{timeout:10000})
+  const video=await p.evaluate(()=>{const v=document.querySelector('#preview video');return v?[v.videoWidth,v.videoHeight,v.readyState]:null})
+  assert(video&&video[0]>0&&video[1]>0,'Kein dekodierbares Bild nach Wiederherstellung')
+  log('Bild aus wiederhergestelltem Video dekodiert',video)
+  await tap('close')
+  await nav('export');await tap('encrypt');await form({pass,again:pass})
+  const req=p.waitForEvent('download')
+  await submit()
+  await (await req).saveAs(path.join(target,'Kamera.kaufnahme'))
+  log('Verschlüsselte Kamera- und Videoprobe für den Desktop')
+}
+;(async()=>{
+  try{
+    if(!process.argv.includes('--camera'))await suite()
+    if(!process.argv.includes('--ohne-kamera'))await camera()
+    assert.deepEqual(fail,[])
+    const bad=proof.ansichten.filter(v=>v.ueberlauf.length||v.fehler.length)
+    assert.deepEqual(bad,[])
+    fs.writeFileSync(path.join(target,'Ergebnis.json'),JSON.stringify(proof,null,2))
+    console.log('OK · '+proof.ansichten.length+' Ansichten')
+  }catch(e){
+    console.error(e.message.slice(0,1300),e.stack.split('\n').filter(s=>s.includes('Pruefen.cjs')).join('\n'))
+    if(p&&!p.isClosed()){
+      await p.screenshot({path:path.join(target,'Letzter-Fehler.png'),timeout:6000}).catch(()=>{})
+      console.error(await p.locator('body').innerText({timeout:3000}).then(s=>s.slice(-540)).catch(()=>''))
+    }
+    process.exitCode=1
+  }finally{if(b)await b.close()}
+})()

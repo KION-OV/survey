@@ -1,0 +1,25 @@
+# Lokale Aufnahmeprojekte · Dateiformat 1
+
+Das Format ist eine Arbeitsdatei für den Austausch zwischen der mobilen Erfassung und dem Rust-Desktop. Belege, Ortsnamen und Messwerte sind verschlüsselt. Die Länge und der nachfolgende 48-Byte-Kopf sind lesbar. Die Anwendung leitet keinen Schlüssel aus den Kontodaten ab.
+
+## Header
+
+| Offset | Länge in Byte | Inhalt |
+|---:|---:|---|
+| 0 | 8 | ASCII KIONCAM1 |
+| 8 | 4 | Formatversion 1 |
+| 12 | 4 | PBKDF2-Runden 600.000 |
+| 16 | 4 | Blockgröße 1.048.576 |
+| 20 | 16 | Zufälliges Salz |
+| 36 | 8 | Zufälliger Präfix der Nonce |
+| 44 | 4 | Länge des verschlüsselten Manifests einschließlich Tag |
+
+Alle Kopfzahlen sind vorzeichenlose 32-Bit-Werte in Little Endian. Salz und Präfix werden bei jeder Ausgabe aus dem Zufallszahlengenerator der Plattform neu erzeugt. Die Passphrase besteht aus mindestens zwölf Zeichen, höchstens 1024 UTF-8-Bytes und wird unverändert ohne Trimmen oder Normalisieren als UTF-8 verwendet. Die Schlüsselableitung ist PBKDF2-HMAC-SHA-256 auf 32 Byte.
+
+Jeder Datensatz ist mit AES-256-GCM und einem 16-Byte-Tag authentifiziert. Die Nonce besteht aus dem Präfix und der 32-Bit-Datensatznummer in Big Endian. Die zusätzlichen authentifizierten Daten bestehen aus dem vollständigen Header und derselben Datensatznummer in Big Endian. Datensatz 0 enthält das UTF-8-Manifest als JSON. Ab Datensatz 1 folgen die Medien in Manifestreihenfolge. Pro Medium beginnt eine neue Blockfolge. Der Zähler läuft ohne Zurücksetzen über die gesamte Datei. Auch der letzte Block jedes Mediums hat einen eigenen Tag. Die Klartextlängen ergeben sich aus dem Manifest. Zusätzliche oder fehlende Bytes sind ein Fehler.
+
+## Lokale Übernahme
+
+Vor der ersten Modelländerung prüft die Anwendung Version und feste Parameter, entschlüsselt das Manifest und prüft Typen, IDs, Referenzen, Dateigrößen und Obergrenzen. Ein falsches Kennwort und ein ungültiges Tag lassen kein Teilprojekt entstehen. Das Original bleibt unverändert. Die Person sieht vor der Zuordnung die Orte, Messungen und Medienanzahl. Während der Übernahme werden Blöcke geprüft und ein SHA-256-Prüfwert über die Klartextbytes der jeweiligen Datei gebildet. Bei identischem Inhalt genügt eine Kopie im Depot. Dateinamen aus dem Manifest sind Anzeigetexte. Sie bestimmen keinen Speicherpfad.
+
+Die Verschlüsselung schützt die Übertragungsdatei. Beim Import legt das Desktopprogramm die bewusst übernommenen Medien im lokalen Projektdepot ab. Aufnahmegerät und Desktop benötigen deshalb den üblichen Schutz durch das eigene Betriebssystem und einen geeigneten Speicherort. Ein erfolgreiches Entschlüsseln belegt Integrität unter dem verwendeten Schlüssel, keine vermessungstechnische Richtigkeit und keine Identität des Absenders.

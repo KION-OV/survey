@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src '{{HASH}}'; style-src 'unsafe-inline'; font-src data:; img-src blob: data:; media-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#101b2c">
+<title>KIONOV.survey · Aufmaß</title>
+<link rel="icon" type="image/png" href="{{ICON}}">
+<style>{{CSS}}</style>
+</head>
+<body>
+<div class="k-app" id="board">
+<header>
+<button id="burger" data-do="menu" aria-label="Menü öffnen" aria-controls="areas"></button>
+<button class="brand" data-do="projects" aria-label="KIONOV.survey"><img alt="KIONOV" src="{{KIONOV}}"><span style="font-weight:400">.survey</span></button>
+<span id="headname"></span>
+<div class="tools">
+<button id="search" data-do="search"></button>
+<button id="lang" data-do="language">IT</button>
+<button id="help" data-do="about"></button>
+</div>
+</header>
+<nav id="areas" aria-label="Arbeitsbereiche"></nav>
+<button id="shade" data-do="menu" hidden aria-label="Menü schließen"></button>
+<main id="workspace" tabindex="-1" aria-live="off"><p>Lokales Aufmaß öffnen …</p></main>
+<footer id="state" role="status"></footer>
+</div>
+<div role="status" id="message" hidden></div>
+<dialog id="modal" aria-labelledby="modal-heading"></dialog>
+<input type="file" id="photoPick" accept="image/*" capture="environment" hidden>
+<input type="file" id="moviePick" accept="video/*" capture="environment" hidden>
+<input type="file" id="filePick" accept="image/jpeg,image/png,image/heic,image/heif,video/mp4,video/quicktime,video/webm,.e57,.las,.laz,.ply,.xyz" multiple hidden>
+<template id="licence"><pre>{{LICENCE}}</pre></template>
+<noscript>Für die lokale Erfassung JavaScript in diesem Browser zulassen.</noscript>
+<script>{{CODE}}</script>
+</body>
+</html>
