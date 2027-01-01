@@ -458,6 +458,22 @@ def overlap_reports(clouds,reports,limit):
                 covered[j][unseen]=nearest<limit
 
 
+def selection(points, focus, eps):
+    """Clip the search only. Never transfer an old wall height or thickness into a fit."""
+    origin=np.asarray(focus["geom"],dtype=float)
+    require(origin.shape==(7,) and np.isfinite(origin).all() and
+            min(origin[4:6])>0 and origin[6]>=0 and focus["id"], "Messziel prüfen")
+    angle=np.radians(origin[3])
+    horizontal=np.array([np.cos(angle),np.sin(angle),0])
+    lateral=np.array([-horizontal[1],horizontal[0],0])
+    delta=points-origin[:3]
+    x,y,z=delta@horizontal,delta@lateral,delta[:,2]
+    # The window is a search parameter. No unmeasured model depth is added.
+    margin=4*max(.04,2*eps)
+    return ((x>=-margin)&(x<=origin[4]+margin)&(z>=-margin)&(z<=origin[5]+margin)&
+            (y>=-margin)&(y<=origin[6]+margin))
+
+
 def register(job):
     require(0<job["limit"] and .001<=job["resolution"]<=.15,"Grenzwerte prüfen")
     distances=job.get("distances",[])
@@ -582,6 +598,14 @@ def register(job):
         require(keep.sum()>=30,"Zu wenige Punkte im gewählten Bereich")
         points,indices=points[keep],indices[keep]
     passed=all(r["maximum"]<=job["limit"] for r in reports)
+    if passed and job.get("focus"):
+        focus=job["focus"]
+        keep=selection(points,focus,job["resolution"])
+        require(keep.sum()>=30,"Zu wenige Punkte nahe der gewählten Wand. Ziel, Lage und Überdeckung prüfen.")
+        for k,r in enumerate(reports):
+            r["focus"]=dict(**focus,retained=int(np.count_nonzero(keep&(indices[:,0]==k))),
+                            marginM=4*max(.04,2*job["resolution"]))
+        points,indices=points[keep],indices[keep]
     candidates=[]
     if passed:
         scans=[]
@@ -605,6 +629,8 @@ def register(job):
             for obj in image_planes:
                 if not any(same_face(obj,other,job["resolution"]/2) for other in candidates):
                     candidates.append(obj)
+        if job.get("focus"):
+            candidates=[o for o in candidates if o["kind"]=="Wand"]
         fuse_surfaces(candidates,points,indices,sources,job["resolution"])
         for obj in candidates:
             obj["quality"]["controlMaxM"]=max(reports[e["group"]]["checkMax"] for e in obj["evidence"])
@@ -1278,8 +1304,21 @@ def resolve_openings(records,stats,eps):
                     if "ambiguous" not in entry["issues"]:
                         entry["issues"].append("ambiguous")
     for gap in records:
+        # Geometrical cues only. A floor-reaching gap never proves a door
+        # and a visible parapet does not prove a window or a clear opening.
+        l,s,w,h=gap["rect"]
+        rims=gap["rims"]
+        valid=[v["positionM"] is not None and v["uncertaintyM"] is not None for v in rims]
+        clear=not set(gap["issues"]).difference({"openRim","sampling"})
+        if clear and valid[0] and valid[1] and valid[3]:
+            if valid[2] and s>eps+rims[2]["uncertaintyM"]:
+                gap["typeHint"]="raised"
+            elif not valid[2] and s<=eps:
+                gap["typeHint"]="floor"
         if gap["issues"]:
             gap["retake"]=search_instruction(gap)
+            if gap.get("typeHint")=="floor":
+                gap["retake"]["action"]="Wandfuß, Schwelle und Fertigboden seitlich aufnehmen. Durchgang und Bodenbezug unabhängig messen."
             gap["openSides"]=[r["side"] for r in gap["rims"] if r["uncertaintyM"] is None]
             for line in gap["secondaryEdges"]:
                 if line["interior"] or "competingIndex" in line:

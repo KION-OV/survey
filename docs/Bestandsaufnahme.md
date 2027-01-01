@@ -12,6 +12,14 @@ Die mobile Bildprüfung liefert Hinweise vor Ort. Am Desktop nennt das Schema re
 
 Eine geänderte mobile Aufnahme unter derselben Projektkennung als höhere Revision einlesen. Geänderte Kontrollen oder entfernte und umgehängte Medien sperren abhängige Nachweise. Eine zusätzliche Aufnahme überschreibt keine frühere Entscheidung. Für die Nachmessung das Bauteil auswählen und **Nächste Aufnahme diesem Bauteil zuordnen** verwenden. Im Messvergleich nur die betroffene Öffnung auswählen. Strg+Z und Strg+Y für den lokalen Verlauf verwenden. Mit Strg+S den Fachentwurf sichern. Er ist an den geöffneten Quellstand gebunden.
 
+## Konturen und Nachaufnahmen
+
+Nach der Einpassung öffnet **Raumkonturen** die gemessenen Vorderseiten. Die Nummern verweisen auf bearbeitbare Messflächen. Rote Kreise kennzeichnen freie Wandenden. Die Verbindung zweier nicht paralleler Vorderseiten endet am berechneten Schnittpunkt. Sie verlängert eine gemessene Kante höchstens um den kleineren Wert aus Ebenentoleranz und Kontrollgrenze, maximal 150 mm. Die ursprüngliche Wand bleibt unverändert. Berechnet werden nur geschlossene Konturen mit gemeinsamem Höhenbereich im selben Abschnitt und Geschoss. Fläche und Umfang dienen dem Entwurf. Der separate Konturbericht `survey.outlines.json` enthält Eckpunkte in m und die zugehörigen Messläufe.
+
+In 3D kennzeichnen rote Kreuze ungeklärte Sichtlücken. Eine Lücke mit belegten Laibungen, Sturz und erhöhter Unterkante kann ein Fenster sein. Bei einer offenen Unterkante am Wandfuß bleibt der Durchgang ungeklärt. Die sichtbaren Kanten, den Typ und den Bezug zum Fertigfußboden vor Ort prüfen. Ein Suchradius beschreibt die örtliche Abtastung und die Abweichungen. Er ersetzt keine unabhängige Messung.
+
+Am Bauteil ein Aufnahmeziel festlegen. Bei einer neuen mobilen Revision am selben Ort **Nur zusätzliche Quellen vorbereiten** wählen. Die Einpassung prüft alle Passpunkte und Kontrollen. Die anschließende Flächensuche beschränkt sich auf das gewählte Bauteil und den angezeigten Suchrand. Für den Wandvergleich die bisherigen Messpunkte hinzunehmen. Geänderte Bezugsquellen zuerst korrigieren. Ein Wechsel des Ziels verwirft die zugeschnittene Vorschau.
+
 ## Verdeckte Fensterbrüstung
 
 1. Die Sichtlücke am Original prüfen, als Öffnung bearbeiten und den Typ Fenster wählen. Den richtigen Wandanfang, die PLAN-Wand und das vorhandene PLAN-Fenster ausdrücklich zuordnen. Fehlende Breite und lichte Höhe getrennt messen. Der Suchbereich ist kein Feldmaß.
@@ -42,3 +50,14 @@ UTF-8-JSON mit `schemaVersion = kionov.survey-components/1`, `base` als SURVEY-Q
 - `measurement` enthält bei einer verknüpften Messfläche den Lauf, die Quelldaten ohne lokale Pfadliste und die Registrierung. Bei reiner Feldmessung ist das Feld null.
 
 PLAN verarbeitet diese Datei noch nicht. Der bisherige Übergabevertrag für Wände und Öffnungen bleibt getrennt.
+
+### Detailaufmaß und erweiterte Ausgabe
+
+Lage und unabhängige Kontrolle zuerst in Metern eingeben. Die Detailreihen verwenden mm ab A im lokalen Achsensystem. Jede Ablesung hat einen eigenen Kontrollwert. Beide Reihen müssen für sich eine gültige Geometrie bilden. Die Vorschau folgt der Messung. Die Kontrolle verändert sie nicht.
+
+- **Decke** und **Dach** unterstützen eine umlaufende Außenkontur und getrennte, innenliegende Durchbrüche. Ohne eigene Außenkontur gelten die gemessenen rechteckigen Grenzen. Am geneigten Dach geben U und V die Grundrisskoordinaten an. Als First und Traufe erscheinen die beobachteten Kanten am oberen und unteren Ende. Nur eine vollständig sichtbare, gerade Giebelgaube mit waagerechtem First und zwei gleich hohen Traufen ist als Aufbau erfasst.
+- **Treppe** nimmt für einen geraden Lauf je Stufe die Station und die Höhe über A auf. Ein Podest wird ausdrücklich markiert. Jeder weitere Lauf erhält einen eigenen Bezug. Ohne Einzelreihe gilt das regelmäßige Modell mit unabhängig gezählter Stufenzahl.
+- **Fassade** nimmt sichtbare Laibungen mit Station, Unterkante, Breite, Höhe und vorzeichenbehaftetem Versatz auf. Für seitlich versetzte Fassadenflächen je Abschnitt eine eigene Achse messen.
+- **Leitung** erfasst einen geraden, sichtbaren, runden Abschnitt zwischen zwei gemessenen Achsenenden. Die sichtbare Länge wird gegen den Abstand der Endpunkte geprüft. Der Abschnitt hat offene Enden. Verdeckungen und Bögen unterbrechen die Erfassung.
+
+Bei Detailreihen, Fassaden und Leitungen steht in `survey.components.json` die Version `kionov.survey-components/2`. `proposal.profiles` enthält die geordneten Mess- und Kontrollwerte in mm. `geometry.faces` und `geometry.triangles` bilden zusammen die Geometrie in m. `geometry.measured` enthält je nach Typ Konturen, Nettofläche der Grundfläche oder Dachhaut ohne Aufbauten, First- und Traufkanten, Einzelstufen oder sichtbare Achsen. Ältere Vorschläge behalten Version 1. Keine der beiden Versionen gilt als PLAN-Importbeleg.

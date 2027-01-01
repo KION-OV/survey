@@ -173,6 +173,7 @@ impl Survey {
             || !i.pending.is_empty()
             || i.level != self.level
             || !self.fit.passed
+            || !self.focus_valid()
             || !self.consent
         {
             return Err(
@@ -190,6 +191,7 @@ impl Survey {
             if sha(run) != *key || !run.consent {
                 return Err("Messlauf verändert.".into());
             }
+            self.mobil.verify_files(&run.files)?;
             blocks.push(json!({"run":key,"files":run.files,"groups":run.groups,"registration":run.registration,"bounds":run.bounds}));
         }
         blocks.push(json!({"run":"new","files":self.capture.files,"groups":self.capture.groups,"registration":self.fit.registration,"bounds":self.crop.then_some(self.bounds)}));

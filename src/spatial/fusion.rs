@@ -211,6 +211,9 @@ fn randbeleg(ui: &mut Ui, rand: &Value, nr: usize) {
 /// Die Hinweise und Zielkoordinaten beziehen sich auf die Aufnahme. Der
 /// Messauftrag wird getrennt am aktuellen, gegebenenfalls gewendeten Bauteil angelegt.
 pub(super) fn befund(ui: &mut Ui, obs: &Value) {
+    if let Some(hint) = super::raum::hint(obs) {
+        ui.strong(hint);
+    }
     let auftrag = &obs["retake"];
     if let Some(grund) = auftrag["reason"].as_str() {
         ui.colored_label(WARNUNG, grund);

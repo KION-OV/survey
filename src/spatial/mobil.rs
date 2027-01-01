@@ -379,6 +379,42 @@ impl Survey {
             "{count} neue Dateien im Depot. Ort und Messlauf wählen. Fachentwurf speichern."
         ))
     }
+    fn additions(&self) -> Resultat<Vec<PathBuf>> {
+        let i = self
+            .items
+            .iter()
+            .find(|i| i.id == self.follow)
+            .ok_or("Zuerst ein Aufnahmeziel wählen.")?;
+        let source = self.runs.get(&i.run).ok_or("Der vorige Messlauf fehlt.")?;
+        if i.old_base.is_some() || !i.pending.is_empty() || i.correcting || i.level != self.level {
+            return Err("Zuerst Geschoss, Revision und offenen Vergleich klären.".into());
+        }
+        let m = &self.mobil;
+        if room(&source.files) != Some((&m.project, &m.room)) {
+            return Err("Das Aufnahmeziel gehört nicht zu diesem mobilen Ort.".into());
+        }
+        let mut hashes = BTreeSet::new();
+        for key in std::iter::once(&i.run).chain(i.supplements.keys()) {
+            let run = self.runs.get(key).ok_or("Vorige Messung fehlt.")?;
+            m.verify_files(&run.files)?;
+            hashes.extend(run.files.iter().filter_map(|v| v["sha"].as_str()));
+        }
+        let paths = m
+            .paths()?
+            .into_iter()
+            .filter(|p| {
+                p.file_stem()
+                    .and_then(|v| v.to_str())
+                    .is_some_and(|v| !hashes.contains(v))
+            })
+            .collect::<Vec<_>>();
+        if paths.is_empty() {
+            return Err(
+                "Für dieses Bauteil liegt keine weitere Aufnahme am gewählten Ort vor.".into(),
+            );
+        }
+        Ok(paths)
+    }
     fn room_report(&self, ui: &mut Ui) {
         let m = &self.mobil;
         let Some(s) = m.active() else { return };
@@ -498,8 +534,15 @@ impl Survey {
             }
             f.survey.room_report(ui);
             let help="Ersetzt die aktuelle Auswahl und offene Passpunkte. Übernommene Bauteile bleiben erhalten.";
-            if ui.button("Ortsauswahl als Messlauf vorbereiten").on_hover_text(help).clicked(){
-                match f.survey.mobil.paths(){
+            let full=ui.button("Ortsauswahl als Messlauf vorbereiten").on_hover_text(help).clicked();
+            let delta=if !f.survey.follow.is_empty(){
+                let id=&f.survey.follow;
+                ui.label(format!("{id} · Noch nicht verwendete Aufnahmen separat einpassen. Für den Wandvergleich bleiben die bisherigen Messpunkte erhalten."));
+                ui.button("Nur zusätzliche Quellen vorbereiten").on_hover_text(help).clicked()
+            }else{false};
+            if full||delta{
+                match if delta{f.survey.additions()}else{f.survey.mobil.paths()}{
+                    Ok(paths) if paths.is_empty()=>panel.status="Keine Aufnahmen an diesem Ort.".into(),
                     Ok(paths)=>{
                         let m=&f.survey.mobil;
                         let s=m.active().unwrap();
@@ -509,6 +552,7 @@ impl Survey {
                         f.survey.detail=false;
                         f.survey.area=area;
                         f.survey.origin=origin;
+                        panel.status=format!("{} Quellen vorbereitet. Einwilligung prüfen und Kontrollpunkte zuordnen.",paths.len());
                     },
                     Err(e)=>panel.status=e
                 }

@@ -3,6 +3,7 @@ pub(crate) mod bruecke;
 pub(crate) mod dialog;
 mod fusion;
 mod messbild;
+mod raum;
 pub(crate) use messbild::Messbilder;
 mod bestand;
 mod empfang;
@@ -591,8 +592,27 @@ impl Survey {
         self.consent = false;
         self.proposal = Value::Null;
     }
+    fn focus(&self) -> Option<Value> {
+        self.items
+            .iter()
+            .find(|i| {
+                i.id == self.follow && i.kind == "Wand" && !i.correcting && i.old_base.is_none()
+            })
+            .map(|i| json!({"id":i.id,"geom":i.geom,"level":i.level,"run":i.run}))
+    }
+    fn focus_valid(&self) -> bool {
+        let Some(stored) = self.fit.registration.first().and_then(|r| r.get("focus")) else {
+            return true;
+        };
+        self.focus().is_some_and(|target| {
+            ["id", "geom", "level", "run"]
+                .iter()
+                .all(|&key| stored[key] == target[key])
+        })
+    }
     pub fn ready(&self) -> bool {
         self.consent
+            && self.focus_valid()
             && self.mobil.verify_files(&self.capture.files).is_ok()
             && self
                 .mobil
@@ -1576,7 +1596,7 @@ fn item_editor(ui: &mut Ui, p: &Plan, item: &mut Item) -> Option<String> {
     }
     applied
 }
-fn start(ui: &Ui, key: Id, job: Value) {
+fn start(ui: &Ui, key: Id, job: Value, previous: Vec<Run>) {
     let t: Task = Default::default();
     ui.data_mut(|d| d.insert_temp(key, t.clone()));
     let ctx = ui.ctx().clone();
@@ -1587,7 +1607,10 @@ fn start(ui: &Ui, key: Id, job: Value) {
         if let Some(m) = job.as_object_mut() {
             m.remove("context");
         }
-        let res = crate::pilot::worker(job)
+        let res = previous
+            .iter()
+            .try_for_each(Run::verify)
+            .and_then(|_| crate::pilot::worker(job))
             .map(|data| json!({"action":action,"value":data,"context":context}));
         *t.lock().unwrap() = Some(res);
         ctx.request_repaint();
@@ -1620,6 +1643,10 @@ impl Survey {
                     return Err(e);
                 }
                 self.follow_face = usize::MAX;
+                if !self.focus_valid() {
+                    self.fit = Default::default();
+                    return Err("Messziel geändert. Erneut einpassen.".into());
+                }
                 Ok(format!(
                     "{} Flächen · Kontrollstatus {}",
                     self.fit.items.len(),
@@ -1803,6 +1830,10 @@ impl Survey {
                 });
         } else {
             self.follow.clear();
+        }
+        if !self.focus_valid() {
+            self.fit = Default::default();
+            self.follow_face = usize::MAX;
         }
         if let Some(base) = &self.migration {
             ui.label(format!(
@@ -2008,6 +2039,9 @@ impl Survey {
             {
                 self.fit = Default::default();
             }
+            if self.focus().is_some() {
+                ui.label(format!("{} · Alle Kontrollpunkte bleiben wirksam. Die Flächensuche ist auf die Wand und {:.0} mm Randbereich beschränkt.",self.follow,4000.0*(2.*self.resolution).max(0.04)));
+            }
             if ui.button("Einpassen und Flächen erkennen").clicked() {
                 launch = Some(json!({"action":"fit"}));
             }
@@ -2056,6 +2090,14 @@ impl Survey {
                     .map(|d| Item {
                         kind: d.kind.clone(),
                         geom: d.geom,
+                        source: d.clone(),
+                        proof: review::Proof {
+                            unresolved: d.quality["unresolved"]
+                                .as_array()
+                                .cloned()
+                                .unwrap_or_default(),
+                            ..Default::default()
+                        },
                         holes: d
                             .holes
                             .iter()
@@ -2081,7 +2123,12 @@ impl Survey {
                     });
                 }
                 ui.push_id("Überlagerung", |ui| {
-                    let auswahl = (!self.follow.is_empty()).then_some(self.follow_face);
+                    let auswahl = if self.follow.is_empty() {
+                        ui.data(|d| d.get_temp::<usize>(root.with("inspect")))
+                            .filter(|n| *n < preview.len())
+                    } else {
+                        Some(self.follow_face)
+                    };
                     if self.fit.passed && self.consent {
                         if let Some(n) =
                             bilder
@@ -2090,6 +2137,8 @@ impl Survey {
                         {
                             if !self.follow.is_empty() {
                                 self.follow_face = n;
+                            } else {
+                                ui.data_mut(|d| d.insert_temp(root.with("inspect"), n));
                             }
                         }
                     } else {
@@ -2101,6 +2150,17 @@ impl Survey {
                         );
                     }
                 });
+                if self.fit.passed && self.follow.is_empty() {
+                    if let Some(n) = raum::zeige(
+                        ui,
+                        &preview.iter().collect::<Vec<_>>(),
+                        self.resolution,
+                        self.limit,
+                        None,
+                    ) {
+                        ui.data_mut(|d| d.insert_temp(root.with("inspect"), n));
+                    }
+                }
                 if !self.follow.is_empty() {
                     ui.label("Nur die markierte Messfläche wird als Vergleich vorgeschlagen. Andere Bauteile bleiben erhalten.");
                     for (n, d) in self.fit.items.iter().enumerate() {
@@ -2164,11 +2224,18 @@ impl Survey {
                         .distances
                         .iter()
                         .all(|d| !d.label.trim().is_empty() && d.measured.is_some_and(|v| v > 0.));
-                job = json!({"action":"fit","files":self.capture.files,"bounds":self.crop.then_some(self.bounds),"groups":self.capture.groups,"refs":self.refs,"distances":self.distances,"limit":self.limit,"resolution":self.resolution});
+                job = json!({"action":"fit","focus":self.focus(),"files":self.capture.files,"bounds":self.crop.then_some(self.bounds),"groups":self.capture.groups,"refs":self.refs,"distances":self.distances,"limit":self.limit,"resolution":self.resolution});
             }
             if ok {
                 job["context"] = json!(sha(self));
-                start(ui, root, job);
+                let previous = job["blocks"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|b| self.runs.get(b["run"].as_str()?))
+                    .cloned()
+                    .collect();
+                start(ui, root, job, previous);
                 return;
             } else {
                 report(Err(
@@ -2203,6 +2270,9 @@ impl Survey {
                 );
             }
         });
+        if let Some(n) = self.raumstand(ui) {
+            self.selected = n;
+        }
         let mut undo = None;
         ui.collapsing("Messläufe und selektive Rücknahme", |ui| {
             for (key, run) in &self.runs {
@@ -2512,6 +2582,21 @@ mod tests {
                 < 1e-8
         );
         assert_eq!(fit["passed"], true);
+        let mut target = json!({"action":"fit","groups":capture["groups"],"refs":info["refs"],"limit":0.012,"resolution":0.014,
+            "focus":{"id":"W","geom":[0.,0.,0.,0.,5.,3.,0.]}});
+        let local = worker(target.clone()).unwrap();
+        assert_eq!(
+            local["registration"][0]["matrix"],
+            fit["registration"][0]["matrix"]
+        );
+        assert_eq!(local["items"].as_array().unwrap().len(), 1);
+        assert!(local["preview"].as_array().unwrap().iter().all(|pt| pt[2]
+            .as_f64()
+            .unwrap()
+            .abs()
+            < 0.17));
+        target["focus"]["geom"][1] = json!(100.);
+        assert!(worker(target).is_err());
         let mut s = Survey {
             capture: serde_json::from_value(capture).unwrap(),
             fit: serde_json::from_value(fit).unwrap(),

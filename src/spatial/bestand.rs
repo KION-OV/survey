@@ -3,12 +3,16 @@ use super::*;
 use crate::modellblick::{self, Inhalt, Wahl};
 use ansicht3d::bau;
 use feld::Pair;
+mod detail;
+use detail::{Feature, Profile};
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub(super) enum Art {
     Decke,
     Dach,
     Treppe,
     Anlage,
+    Leitung,
+    Fassade,
 }
 impl Art {
     fn labels(self) -> (&'static str, &'static str) {
@@ -17,6 +21,8 @@ impl Art {
             Self::Dach => ("Breite längs Traufe", "Anstieg bis First"),
             Self::Treppe => ("Laufbreite", "Geschosshöhe"),
             Self::Anlage => ("Sichtbare Tiefe", "Sichtbare Höhe"),
+            Self::Fassade => ("Maximale Laibungstiefe", "Fassadenhöhe"),
+            Self::Leitung => ("Außendurchmesser", "Sichtbare Achslänge"),
         }
     }
 }
@@ -39,6 +45,8 @@ pub(super) struct Part {
     steps_check: Option<f64>,
     reference: Option<(String, String)>,
     decision: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    profiles: Vec<Profile>,
 }
 #[derive(Serialize, Debug)]
 struct Shape {
@@ -48,6 +56,10 @@ struct Shape {
     angle_deg: f64,
     step_m: Option<[f64; 2]>,
     faces: Vec<[[f64; 3]; 4]>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    triangles: Vec<[[f64; 3]; 3]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    measured: Option<Value>,
 }
 fn point(a: &[Option<f64>; 5]) -> Resultat<[f64; 5]> {
     let mut v = [0.; 5];
@@ -85,12 +97,20 @@ impl Part {
             steps_check: None,
             reference: None,
             decision: None,
+            profiles: if kind == Art::Leitung {
+                vec![Profile::empty(Feature::Trasse)]
+            } else {
+                vec![]
+            },
         }
     }
     pub(super) fn revision(&mut self) {
         self.decision = None;
         self.holdout = [None; 5];
         self.check.clear();
+        for row in self.profiles.iter_mut().flat_map(|p| &mut p.rows) {
+            row.control = [None; 7];
+        }
     }
     pub(super) fn refresh(&mut self, m: &mobil::Mobil) {
         if self.width.current(m).is_err() || self.height.current(m).is_err() {
@@ -147,9 +167,12 @@ impl Part {
         self.height.current(m)?;
         let [w, wc] = self.width.check(limit)?;
         let [h, hc] = self.height.check(limit)?;
-        if [w, h, wc, hc, l, (b[3] - b[0]).hypot(b[4] - b[1])]
-            .into_iter()
-            .any(|d| d <= 0. || d > 10000.)
+        let lc = (b[3] - b[0]).hypot(b[4] - b[1]);
+        if [w, h, wc, hc].into_iter().any(|d| d <= 0. || d > 10000.)
+            || [l, lc]
+                .into_iter()
+                .any(|d| d > 10000. || self.kind != Art::Leitung && d < 1e-7)
+            || (l - lc).abs() * 1000. > limit + 1e-8
         {
             return Err("Nur positive Längen innerhalb des Messbereichs verwenden.".into());
         }
@@ -202,6 +225,7 @@ impl Part {
                 }
             }
             Art::Dach => faces.push(face(0., l, 0., h)),
+            Art::Fassade | Art::Leitung => {}
             Art::Treppe => {
                 let n = self
                     .steps
@@ -223,7 +247,7 @@ impl Part {
                 }
             }
         }
-        Ok(Shape {
+        let mut shape = Shape {
             length_m: l,
             width_m: w,
             height_m: h,
@@ -234,7 +258,18 @@ impl Part {
             },
             step_m,
             faces,
-        })
+            triangles: vec![],
+            measured: None,
+        };
+        if !self.profiles.is_empty() || matches!(self.kind, Art::Leitung | Art::Fassade) {
+            self.detail(b, wc, hc, limit, true, &mut shape)?;
+            self.detail(a, w, h, limit, false, &mut shape)?;
+        } else if self.kind == Art::Dach {
+            shape.measured = Some(
+                json!({"eaves_m":[[at(0.,0.,0.),at(0.,w,0.)]],"ridge_m":[[at(l,0.,h),at(l,w,h)]],"netSurface_m2":l.hypot(h)*w}),
+            );
+        }
+        Ok(shape)
     }
     fn edit(&mut self, ui: &mut Ui, p: &Plan, m: &mobil::Mobil, items: &[Item]) {
         let before = self.clone();
@@ -248,6 +283,9 @@ impl Part {
         field(ui, "Lagemessung · Quelle und Datum", &mut self.source);
         field(ui, "Unabhängiger Lagebeleg", &mut self.check);
         ui.label("A ist die untere linke Ecke. B liegt in Laufrichtung bzw. am First im Grundriss. Breite links der Achse in PLAN XYZ. Alle Koordinaten in m.");
+        if self.kind == Art::Leitung {
+            ui.label("Die Achse beginnt an A. Bei senkrechten Abschnitten haben A und B dieselben X- und Y-Koordinaten.");
+        }
         if self.kind == Art::Anlage {
             ui.colored_label(
                 crate::design::WARNUNG,
@@ -304,6 +342,7 @@ impl Part {
                 messung::optional(ui, "Kontrollzählung", &mut self.steps_check);
             });
         }
+        detail::edit(self, ui);
         if *self != before {
             self.decision = None;
         }
@@ -368,14 +407,17 @@ impl Survey {
             current(p)?;
         }
         let mut entries = vec![];
+        let mut extended = false;
         let mut ids = BTreeSet::new();
         let mut geometry = BTreeSet::new();
         for b in self.parts.iter().filter(|b| b.decision.is_some()) {
             let shape = self.part_shape(b, p)?;
+            extended |= shape.measured.is_some()
+                && (!b.profiles.is_empty() || matches!(b.kind, Art::Fassade | Art::Leitung));
             if b.id.trim().is_empty()
                 || b.decision.as_ref() != Some(&b.fingerprint())
                 || !ids.insert(&b.id)
-                || !geometry.insert(sha(&(&b.kind, &shape.faces)))
+                || !geometry.insert(sha(&(&b.kind, &shape.faces, &shape.triangles)))
             {
                 return Err(format!("{} · geänderte oder doppelte Auswahl.", b.id));
             }
@@ -386,14 +428,21 @@ impl Survey {
             return Err("Zuerst einen Vorschlag prüfen und auswählen.".into());
         }
         Ok(
-            json!({"schemaVersion":"kionov.survey-components/1","base":p.bezug,"modelId":p.raumkennung,"unit":"m","frame":"PLAN XYZ Z-up","automaticApproval":false,"items":entries}),
+            json!({"schemaVersion":if extended{"kionov.survey-components/2"}else{"kionov.survey-components/1"},"base":p.bezug,"modelId":p.raumkennung,"unit":"m","frame":"PLAN XYZ Z-up","automaticApproval":false,"items":entries}),
         )
     }
     pub(super) fn parts_ui(&mut self, ui: &mut Ui, p: &Plan, bilder: &mut Messbilder) {
         ui.collapsing("Decken, Dächer, Treppen und sichtbare Anlagen", |ui| {
             ui.label("Editierbare Bestandsvorschläge · eigene Ausgabe ohne PLAN-Import.");
             ui.horizontal_wrapped(|ui| {
-                for art in [Art::Decke, Art::Dach, Art::Treppe, Art::Anlage] {
+                for art in [
+                    Art::Decke,
+                    Art::Dach,
+                    Art::Treppe,
+                    Art::Anlage,
+                    Art::Leitung,
+                    Art::Fassade,
+                ] {
                     if ui.button(format!("{art:?} anlegen")).clicked() {
                         self.parts.push(Part::new(art, self));
                         self.part = self.parts.len() - 1;
@@ -437,6 +486,31 @@ impl Survey {
                         "Länge {:.4} m · Breite {:.4} m · Höhe {:.4} m · Neigung {:.2}°",
                         g.length_m, g.width_m, g.height_m, g.angle_deg
                     ));
+                    if let Some(v) = g.measured.as_ref() {
+                        if let Some(area) = v["netSurface_m2"].as_f64() {
+                            ui.label(format!(
+                                "Nettofläche ohne Durchbrüche und Aufbauten · {area:.3} m²"
+                            ));
+                        }
+                        if let Some(stairs) = v["steps"].as_array() {
+                            for (i, s) in stairs.iter().enumerate() {
+                                let rise = s["rise_m"].as_f64().unwrap() * 1000.;
+                                let depth = s["going_m"]
+                                    .as_f64()
+                                    .map(|d| format!("{:.1} mm", d * 1000.))
+                                    .unwrap_or_else(|| "Austritt".into());
+                                ui.label(format!(
+                                    "{} · Steigung {rise:.1} mm · {} {depth}",
+                                    i + 1,
+                                    if s["landing"] == true {
+                                        "Podest"
+                                    } else {
+                                        "Auftritt"
+                                    }
+                                ));
+                            }
+                        }
+                    }
                     if let Some([run, rise]) = g.step_m {
                         ui.label(format!(
                             "Auftritt {:.1} mm · Steigung {:.1} mm",
@@ -483,6 +557,9 @@ impl Survey {
                                     for f in &g.faces {
                                         bau::flaeche(&mut o, *f, [100, 173, 180]);
                                     }
+                                    for tri in &g.triangles {
+                                        o.dreiecke.push((*tri, [100, 173, 180]));
+                                    }
                                     messbild::spiegeln(&mut o);
                                     bild.teile.push((o, Some(j)));
                                 }
@@ -522,7 +599,7 @@ impl Survey {
 
 impl Survey {
     pub(super) fn part_advice(&mut self, p: &Plan, kind: &str, num: usize) -> Resultat<String> {
-        let art=match kind{"slab"=>Art::Decke,"roof"=>Art::Dach,"stair"=>Art::Treppe,"plant"=>Art::Anlage,_=>return Err("Meinst du eine Decke, eine Dachfläche, einen Treppenlauf oder ein sichtbares Gerät?".into())};
+        let art=match kind{"slab"=>Art::Decke,"roof"=>Art::Dach,"stair"=>Art::Treppe,"plant"=>Art::Anlage,"pipe"=>Art::Leitung,"facade"=>Art::Fassade,_=>return Err("Meinst du eine Decke, eine Dachfläche, eine Fassade, einen Treppenlauf, ein sichtbares Gerät oder eine sichtbare Leitung?".into())};
         let indices = self
             .parts
             .iter()
@@ -587,6 +664,83 @@ fn gemessene_oberflaechen_und_stufen() {
         p.kind = k;
         assert_eq!(p.shape(&m).unwrap().faces.len(), 6);
     }
+    let series = |kind, values: &[&[f64]]| Profile {
+        kind,
+        rows: values
+            .iter()
+            .map(|line| {
+                let mut r = detail::Reading::default();
+                for (n, v) in line.iter().enumerate() {
+                    r.measured[n] = Some(*v);
+                    r.control[n] = Some(*v);
+                }
+                r
+            })
+            .collect(),
+    };
+    p.kind = Art::Decke;
+    p.profiles = vec![
+        series(
+            Feature::Rand,
+            &[
+                &[0., 0.],
+                &[3000., 0.],
+                &[3000., 600.],
+                &[1500., 600.],
+                &[1500., 1100.],
+                &[0., 1100.],
+            ],
+        ),
+        series(
+            Feature::Ausschnitt,
+            &[&[200., 200.], &[600., 200.], &[600., 500.], &[200., 500.]],
+        ),
+    ];
+    let g = p.shape(&m).unwrap();
+    assert!(!g.triangles.is_empty() && g.faces.is_empty());
+    assert!((g.measured.unwrap()["netSurface_m2"].as_f64().unwrap() - 2.43).abs() < 1e-8);
+    p.profiles.push(p.profiles[1].clone());
+    assert!(p.shape(&m).is_err());
+    p.profiles.pop();
+    p.profiles[1].rows[2].control[1] = Some(514.);
+    assert!(p.shape(&m).is_err());
+    p.kind = Art::Dach;
+    p.profiles = vec![series(
+        Feature::Gaube,
+        &[&[400., 1300., 200., 950., 1400., 575., 1800.]],
+    )];
+    let g = p.shape(&m).unwrap();
+    assert_eq!(g.faces.len(), 8);
+    assert_eq!(g.measured.unwrap()["dormers"][0]["ridge_m"][1][2], 1.8);
+    p.kind = Art::Leitung;
+    p.height = pair(5000.);
+    p.width = pair(60.);
+    p.profiles = vec![series(Feature::Trasse, &[&[-4000.]])];
+    let g = p.shape(&m).unwrap();
+    assert_eq!(g.faces.len(), 32);
+    assert_eq!(g.measured.unwrap()["axis_m"][1][2], -4.);
+    p.kind = Art::Fassade;
+    p.width = pair(160.);
+    p.profiles = vec![series(
+        Feature::Laibung,
+        &[&[700., 900., 1000., 1300., 115.]],
+    )];
+    let g = p.shape(&m).unwrap();
+    assert!((g.measured.unwrap()["netSurface_m2"].as_f64().unwrap() - 13.7).abs() < 1e-8);
+    p.kind = Art::Treppe;
+    p.steps = Some(4.);
+    p.steps_check = p.steps;
+    p.height = pair(710.);
+    p.width = pair(950.);
+    p.profiles = vec![series(
+        Feature::Stufen,
+        &[&[0., 180.], &[300., 355.], &[2700., 530.], &[3000., 710.]],
+    )];
+    p.profiles[0].rows[1].landing = true;
+    let g = p.shape(&m).unwrap();
+    assert_eq!(g.faces.len(), 7);
+    assert!(g.step_m.is_none());
+    assert_eq!(g.measured.unwrap()["steps"][1]["landing"], true);
     p.holdout[0] = Some(1.01);
     assert!(p.shape(&m).is_err());
 }

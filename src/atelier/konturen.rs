@@ -498,13 +498,48 @@ fn label(poly: &[Pt], obstacles: &[(Pt, Pt)]) -> Option<Pt> {
 /// Einfache Räume ohne Löcher. Bei Überschreitung der Komplexitätsgrenzen
 /// wird die Erkennung für das Blatt ausgelassen, statt Teilmengen zu summieren.
 fn erkennen(doc: &[Item]) -> Vec<Raum> {
+    aus_kanten(doc, false)
+}
+
+// Eine Messfläche ist bereits die sichtbare Vorderkante. Kein Versatz um eine
+// angenommene halbe Wanddicke. Das Modell behält seine eigenen Prüfregeln.
+#[derive(Clone, Debug)]
+pub(crate) struct Messraum {
+    pub rand: Vec<[f64; 2]>,
+    pub flaeche: f64,
+    pub waende: Vec<usize>,
+}
+pub(crate) fn messraeume(kanten: &[[[f64; 2]; 2]]) -> Vec<Messraum> {
+    if kanten.len() > MAX_WALLS {
+        return vec![];
+    }
+    let item = kanten
+        .iter()
+        .enumerate()
+        .map(|(i, [a, b])| Item {
+            id: i as u32 + 1,
+            a: Pt::new(a[0], a[1]),
+            b: Pt::new(b[0], b[1]),
+            thick: 0.,
+        })
+        .collect::<Vec<_>>();
+    aus_kanten(&item, true)
+        .into_iter()
+        .map(|r| Messraum {
+            rand: r.punkte.iter().map(|v| [v.x, v.y]).collect(),
+            flaeche: r.flaeche,
+            waende: r.waende.into_iter().map(|n| n as usize - 1).collect(),
+        })
+        .collect()
+}
+fn aus_kanten(doc: &[Item], messung: bool) -> Vec<Raum> {
     let mut walls = Vec::new();
     for i in doc {
         if walls.len() >= MAX_WALLS
             || !i.a.dist(i.b).is_finite()
             || i.a.dist(i.b) <= EPS
             || !i.thick.is_finite()
-            || i.thick <= 0.
+            || (!messung && i.thick <= 0.)
             || [i.a.x, i.a.y, i.b.x, i.b.y]
                 .iter()
                 .any(|v| v.abs() > 100_000.)
@@ -579,7 +614,7 @@ fn collect(graph: &Graph) -> Option<Vec<Raum>> {
         }
         ids.sort_unstable();
         ids.dedup();
-        let inner = if obstacles.is_empty() {
+        let inner = if obstacles.is_empty() && half.iter().all(|h| *h > 0.) {
             inset(&poly, &half)
         } else {
             None

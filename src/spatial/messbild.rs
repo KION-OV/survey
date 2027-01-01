@@ -34,7 +34,11 @@ impl Messbild {
             ui.selectable_value(&mut self.fach, false, "3D-Modell");
             ui.selectable_value(&mut self.fach, true, "Fachansicht · Messlinien");
             if !self.fach {
-                ui.small("Abstände im Entwurf");
+                ui.small("Entwurf · Orange = Öffnung prüfen · rotes Kreuz = Sichtlücke");
+                if let Some(i) = auswahl.and_then(|n| teile.get(n)) {
+                    let (color, text) = super::raum::status(i);
+                    ui.colored_label(color, text);
+                }
             }
         });
         if self.fach {
@@ -130,7 +134,7 @@ fn inhalt(punkte: &[[f64; 4]], teile: &[Item]) -> Result<Inhalt<usize>, String> 
         let mut o = objekt(
             id.clone(),
             if wand { "Wände" } else { "Decken" },
-            format!("{name}{status}"),
+            format!("{name}{status} · {}", super::raum::status(i).1),
         );
         let (s, c) = grad.to_radians().sin_cos();
         // geom beginnt an der gemessenen Vorderseite bzw. Unterkante.
@@ -196,9 +200,37 @@ fn inhalt(punkte: &[[f64; 4]], teile: &[Item]) -> Result<Inhalt<usize>, String> 
             }
             bild.teile.push((rahmen, Some(n)));
         }
+        // Open sight lines are annotations in the measured plane, never voids.
+        for (k, gap) in i.proof.unresolved.iter().enumerate() {
+            let Ok([u, v, b, g]) = serde_json::from_value::<[f64; 4]>(gap["rect"].clone()) else {
+                continue;
+            };
+            if !wand || b <= 0. || g <= 0. || u + b <= 0. || v + g <= 0. || u >= w || v >= h {
+                continue;
+            }
+            let mut mark = objekt(
+                format!("{id}/sichtluecke/{k}"),
+                "Sichtlücken",
+                format!(
+                    "{name} · {}",
+                    gap["retake"]["action"]
+                        .as_str()
+                        .unwrap_or("Rand vor Ort prüfen")
+                ),
+            );
+            let corners = [[u, v], [u + b, v], [u + b, v + g], [u, v + g]]
+                .map(|[a, b]| cad.punkt(ort(a.clamp(0., w), b.clamp(0., h), 0.)));
+            for [j, l] in [[0, 1], [1, 2], [2, 3], [3, 0], [0, 2], [1, 3]] {
+                mark.linien
+                    .push(([corners[j], corners[l]], [196, 53, 32], 2.));
+            }
+            bild.teile.push((mark, Some(n)));
+        }
         schnitte.sort_by(f64::total_cmp);
         schnitte.dedup();
-        let farbe = if i.accepted {
+        let farbe = if !i.pending.is_empty() || i.correcting {
+            [234, 164, 147]
+        } else if i.accepted {
             [161, 210, 201]
         } else if wand {
             [235, 225, 199]
