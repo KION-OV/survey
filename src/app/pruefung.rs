@@ -1139,6 +1139,27 @@ impl App {
             }
         }
     }
+    pub(super) fn agent_messbuch(&mut self, z: Ziel, laden: bool) -> R<()> {
+        if self.messplatz.offen() {
+            return Err("Zuerst die offene Messung eintragen oder verwerfen.".into());
+        }
+        let m = self.stand.modell.as_ref().ok_or("Das Aufmaß fehlt.")?;
+        if self.platz.agent.vorschau(m).is_some() {
+            return Err("Bitte zuerst den Modellvorschlag abschließen.".into());
+        }
+        let mut f = Formular::neu(m, &Index::neu(m).ergebnis(&z).ok_or("Fenster fehlt.")?);
+        if laden {
+            let s = &self.stand.fach.survey;
+            let job = s.auftrag_zeichnung(m, &z)?;
+            let (b, w, spur) = s
+                .mobilwerte(&job)?
+                .ok_or("Das mobile Messpaar ist nicht mehr verfügbar.")?;
+            f.text.bruestung(&b, &w, spur);
+        }
+        self.messen(z);
+        self.messplatz.formular = Some(f);
+        Ok(())
+    }
     pub(super) fn messen(&mut self, z: Ziel) {
         self.weg(Seite::Pruefung);
         self.messplatz.waehlen(z);

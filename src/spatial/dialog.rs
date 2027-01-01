@@ -1,5 +1,7 @@
 //! Ephemeral conversation. Model suggestions are resolved locally against the current draft.
+pub(super) mod ort;
 use super::*;
+use crate::atelier::{messbuch::Ziel, Modell};
 use crate::{
     atelier::agentenlauf::{client, Denkstufe},
     fach::Fach,
@@ -8,9 +10,11 @@ use crate::{
 pub(crate) enum Action {
     Apply(Box<Survey>),
     Import,
+    Book(Ziel, bool),
     Undo,
 }
 struct Preview {
+    ticket: Option<auftrag::Auftrag>,
     action: Action,
     label: String,
     launch: Option<&'static str>,
@@ -34,6 +38,7 @@ pub(crate) struct Dialog {
     scope: Vec<usize>,
     message: String,
     prior: Option<Value>,
+    reference: Option<ort::Referenz>,
 }
 fn target(
     s: &Survey,
@@ -78,6 +83,7 @@ fn target(
 }
 fn apply(next: Survey, label: String) -> Preview {
     Preview {
+        ticket: None,
         action: Action::Apply(Box::new(next)),
         label,
         launch: None,
@@ -103,6 +109,7 @@ fn prepare(
     if tool == "undo" {
         let title = last.ok_or("Es gibt noch keinen rücknehmbaren Schritt.")?;
         return Ok(Preview {
+            ticket: None,
             action: Action::Undo,
             label: format!("Letzten Entwurfsschritt „{title}“ zurücknehmen?"),
             launch: None,
@@ -111,7 +118,7 @@ fn prepare(
     let mut s = f.survey.clone();
     s.detail = false;
     if tool == "reconstruct" && f.pilot.paths.is_empty() {
-        return Ok(Preview{action:Action::Import,label:"Fotos, Videos oder Scans lokal auswählen. Vor der Verarbeitung Herkunft und Einwilligung prüfen.".into(),launch:None});
+        return Ok(Preview{ticket:None,action:Action::Import,label:"Fotos, Videos oder Scans lokal auswählen. Vor der Verarbeitung Herkunft und Einwilligung prüfen.".into(),launch:None});
     }
     if !f.lokal {
         return Err(
@@ -123,14 +130,40 @@ fn prepare(
         if s.mobil.empty() {
             hints = vec![s.advice()];
         }
-        for i in &s.items {
-            for h in &i.holes {
+        let ix = scope
+            .iter()
+            .copied()
+            .find(|&n| n == s.selected)
+            .or_else(|| scope.first().copied());
+        if let Some(ix) = ix {
+            hints.splice(0..0, s.eckenhinweise(ix));
+        }
+        for &idx in scope {
+            let i = &s.items[idx];
+            for g in &i.proof.unresolved {
+                if let Some(hint) = g["retake"]["action"].as_str() {
+                    hints.insert(0, format!("{} · {hint}", i.id));
+                }
+            }
+            for (n, h) in i.holes.iter().enumerate() {
                 if h.kind == "Fenster"
                     && (!h.confirmed
                         || h.control.measured[1].is_none()
                         || h.sill_check(i.proof.tolerance).is_err())
                 {
-                    hints.insert(0,format!("{} · {} · Brüstung ab Fertigfußboden messen und unabhängig kontrollieren.",i.level,h.id));
+                    let text = match i
+                        .mobile_sill(n, &s.mobil, s.runs.get(&i.run))
+                        .and_then(|task| task.pair(&s.mobil))
+                    {
+                        Ok(Some(pair)) => format!(
+                            "Messpaar {} und {} im Aufmaß prüfen.",
+                            pair.value.source, pair.control.source
+                        ),
+                        _ => {
+                            "Brüstung ab Fertigfußboden messen und unabhängig kontrollieren.".into()
+                        }
+                    };
+                    hints.insert(0, format!("{} · {} · {text}", i.level, h.id));
                 }
             }
         }
@@ -140,6 +173,11 @@ fn prepare(
             hints.into_iter().take(6).collect::<Vec<_>>().join("\n")
         };
         return Ok(apply(s, text));
+    }
+    if tool == "incline" {
+        let nr = a["ordinal"].as_u64().unwrap_or_default() as usize;
+        let label = s.vorschlag_dach(nr)?;
+        return Ok(apply(s, label));
     }
     if tool == "component" {
         let label = s.part_advice(
@@ -210,14 +248,39 @@ fn prepare(
     if kind == "wall" && s.items[ix].kind != "Wand" {
         return Err("Welche Wand im Aufmaß meinst du?".into());
     }
-    if matches!(tool, "sill" | "associate") && kind != "window" {
+    if matches!(tool, "sill" | "associate" | "request") && kind != "window" {
         return Err("Welches Fenster an der ausgewählten Wand meinst du?".into());
     }
     let (hole, gap) = target(&s, ix, kind, num)?;
-    if matches!(tool, "sill" | "associate") {
+    if matches!(tool, "sill" | "associate" | "request") {
         let n = hole.ok_or("Bitte ein Fenster auswählen.")?;
-        let (next, label) = if tool == "sill" {
-            s.items[ix].sill_preview(n, &s.mobil, s.runs.get(&s.items[ix].run))?
+        let (next, label) = if tool != "associate" {
+            let item = &s.items[ix];
+            let run = s.runs.get(&item.run);
+            if let Some(r) = run {
+                r.verify()?;
+            }
+            let mut probe = item.clone();
+            if tool == "request" || !s.mobil.empty() {
+                let ticket = item.mobile_sill(n, &s.mobil, run)?;
+                let pair = ticket.pair(&s.mobil)?;
+                if tool == "request" || pair.is_none() && item.holes[n].sill.is_none() {
+                    let label=format!("{} · {} · {} · Unterkante ab Fertigfußboden und unabhängige Kontrolle am selben Fenster. Nur der Auftrag wird lokal gespeichert.",s.mobil.location(),item.id,item.holes[n].id);
+                    s.selected = ix;
+                    let mut v = apply(s, label);
+                    v.ticket = Some(ticket);
+                    return Ok(v);
+                }
+                if let Some(pair) = pair {
+                    if probe.holes[n].sill.as_ref().is_some_and(|prev| {
+                        prev != &pair && (prev.value.mm.is_some() || prev.control.mm.is_some())
+                    }) {
+                        return Err("Es liegen unterschiedliche Messungen vor. Bitte die Belege am Fenster vergleichen und die passende Messreihe wählen.".into());
+                    }
+                    probe.holes[n].sill = Some(pair);
+                }
+            }
+            probe.sill_preview(n, &s.mobil, run)?
         } else {
             let token = plan_choice.ok_or(
                 "Welches vorhandene PLAN-Fenster soll ich zuordnen? Bitte im Modell auswählen.",
@@ -449,9 +512,20 @@ impl Dialog {
         f: &Fach,
         selection: Option<&str>,
         last: Option<&str>,
+        zeichnung: Option<(&Modell, Option<&Ziel>)>,
     ) {
         let s = &f.survey;
         let mut prompt = std::mem::take(&mut self.input).trim().to_owned();
+        self.preview = None;
+        self.reference = match ort::benannt(&mut prompt, s, zeichnung.map(|t| t.0)) {
+            Ok(benannt) => benannt,
+            Err(e) => {
+                self.message = e;
+                self.prior = None;
+                self.reference = None;
+                return;
+            }
+        };
         let mut area = Vec::new();
         for (ix, i) in s.items.iter().enumerate() {
             if let Some(run) = s.runs.get(&i.run) {
@@ -471,7 +545,11 @@ impl Dialog {
         {
             self.scope = (0..s.items.len()).collect();
         }
-        if let Some(token) = selection.filter(|_| !explicit_area) {
+        if let Some(ort::Referenz::Aufnahme(ix, _)) = self.reference.as_ref() {
+            if !explicit_area {
+                self.scope = vec![*ix];
+            }
+        } else if let Some(token) = selection.filter(|_| !explicit_area) {
             if let Some(k) = self.scope.iter().copied().find(|k| {
                 s.items[*k].target == token || s.items[*k].holes.iter().any(|h| h.target == token)
             }) {
@@ -487,7 +565,7 @@ impl Dialog {
             .chain(p.teile.iter().map(|t| &t.token))
         {
             if name.chars().count() > 2 {
-                prompt = prompt.replace(name, "[Bereich]");
+                ort::ersetzen(&mut prompt, name, "[Bereich]");
             }
         }
         let selected = self
@@ -497,7 +575,8 @@ impl Dialog {
             .or_else(|| self.scope.first())
             .and_then(|k| s.items.get(*k));
         let state = json!({"selection":selected.map(|i|json!({"type":i.kind,"locked":i.locked,"depthMissing":i.geom[6]==0.,"gaps":i.proof.unresolved.len(),"windows":i.holes.iter().filter(|h|h.kind=="Fenster").count(),"doors":i.holes.iter().filter(|h|h.kind=="Tür").count()})),
- "sources":!f.pilot.paths.is_empty(),"aligned":s.fit.passed,"walls":self.scope.iter().filter(|ix|s.items[**ix].kind=="Wand").count(),"previous":self.prior});
+ "drawingWindow":matches!(self.reference,Some(ort::Referenz::Blatt(_)))||zeichnung.is_some_and(|(_,z)|matches!(z,Some(Ziel::Oeffnung(..)))),
+ "inclines":s.fit.slopes.len(),"mobile":!s.mobil.empty(),"sources":!f.pilot.paths.is_empty(),"aligned":s.fit.passed,"walls":self.scope.iter().filter(|ix|s.items[**ix].kind=="Wand").count(),"previous":self.prior});
         let history = self
             .turns
             .iter()
@@ -511,7 +590,7 @@ impl Dialog {
         if self.turns.len() > 8 {
             self.turns.remove(0);
         }
-        self.fingerprint = sha(&(f, selection, last));
+        self.fingerprint = sha(&(f, selection, last, zeichnung));
         self.preview = None;
         self.message.clear();
         let output: Task = Default::default();
@@ -544,11 +623,12 @@ impl Dialog {
         last: Option<&str>,
         ki: &Verbindung,
         stufe: Denkstufe,
+        zeichnung: Option<(&Modell, Option<&Ziel>)>,
     ) -> Option<Action> {
         let root = Id::new(("spatial", &p.bezug.digest, &f.pilot.paths, f.aktiv));
         let busy = ui.data_mut(|d| d.get_temp::<Task>(root)).is_some();
         if (self.preview.is_some() || self.pending.is_some())
-            && self.fingerprint != sha(&(f, selection, last))
+            && self.fingerprint != sha(&(f, selection, last, zeichnung))
         {
             self.pending = None;
             self.preview = None;
@@ -577,7 +657,16 @@ impl Dialog {
                     if v["tool"] != "ask" {
                         self.prior = Some(short.clone());
                     }
-                    match prepare(f, p, &self.scope, &v, last, selection) {
+                    match ort::vorbereiten(
+                        f,
+                        p,
+                        &self.scope,
+                        &v,
+                        last,
+                        selection,
+                        zeichnung,
+                        self.reference.as_ref(),
+                    ) {
                         Ok(preview) => {
                             self.answer(preview.label.clone(), short.to_string(), false);
                             self.preview = Some(preview);
@@ -646,7 +735,7 @@ impl Dialog {
             && ki.aktiv()
             && !self.input.trim().is_empty()
         {
-            self.send(ki, stufe, ui, p, f, selection, last);
+            self.send(ki, stufe, ui, p, f, selection, last, zeichnung);
             return None;
         }
         if let Some(v) = &self.preview {
@@ -662,13 +751,32 @@ impl Dialog {
                     }
                 }
             }
+            if let Some(ticket) = &v.ticket {
+                ui.add_enabled_ui(!busy && self.input.trim().is_empty(), |ui| ticket.save(ui));
+            }
+            let aktion = match &v.action {
+                Action::Book(_, true) => "Messpaar im Messbuch vorlegen",
+                Action::Book(_, false) => "Im Messbuch anzeigen",
+                _ if v.ticket.is_some() => "Im Aufmaß anzeigen",
+                _ => "Vorschlag anwenden",
+            };
             if ui
-                .add_enabled(
-                    !busy && self.input.trim().is_empty(),
-                    Button::new("Vorschlag anwenden"),
-                )
+                .add_enabled(!busy && self.input.trim().is_empty(), Button::new(aktion))
                 .clicked()
             {
+                if let Action::Apply(next) = &v.action {
+                    if let Err(e) = next.agentenstand(
+                        p,
+                        self.prior
+                            .as_ref()
+                            .and_then(|q| q["tool"].as_str())
+                            .unwrap_or_default(),
+                    ) {
+                        self.message = e;
+                        self.preview = None;
+                        return None;
+                    }
+                }
                 let v = self.preview.take().unwrap();
                 if let Some(action) = v.launch {
                     ui.data_mut(|d| {

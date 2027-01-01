@@ -405,3 +405,45 @@ fn offene_ecke_ist_kein_raum() {
     list[0].correcting = true;
     assert!(check(&list).loops.is_empty());
 }
+
+impl Survey {
+    pub(super) fn eckenhinweise(&self, n: usize) -> Vec<String> {
+        let Some(i) = self.items.get(n) else {
+            return vec![];
+        };
+        let Some(base) = self.runs.get(&i.run) else {
+            return vec![];
+        };
+        let rows = self
+            .items
+            .iter()
+            .filter(|j| {
+                j.level == i.level
+                    && j.old_base.is_none()
+                    && self
+                        .runs
+                        .get(&j.run)
+                        .is_some_and(|r| mobil::same_area(base, r))
+            })
+            .collect::<Vec<_>>();
+        let tol = rows
+            .iter()
+            .filter_map(|j| self.runs.get(&j.run))
+            .map(|r| r.limit.min(r.resolution))
+            .fold(0.15_f64, f64::min);
+        let area = study(&rows, tol);
+        let mut todo = vec![];
+        if area.conflict {
+            todo.push(format!("{} · Entgegengesetzte oder überlappende Messflächen vor dem Schließen des Raums prüfen.",base.area));
+        }
+        for face in &area.walls {
+            for (k, v) in face.join.iter().enumerate() {
+                if v.is_none() {
+                    let xy = if k == 0 { face.a } else { face.b };
+                    todo.push(format!("{} · {} · Ecke {} bei X {:.3} / Y {:.3} m aus zwei versetzten Positionen mit angrenzender Wand aufnehmen.",base.area,rows[face.index].id,if k==0{"A"}else{"B"},xy[0],xy[1]));
+                }
+            }
+        }
+        todo
+    }
+}

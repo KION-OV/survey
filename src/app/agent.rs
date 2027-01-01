@@ -930,6 +930,28 @@ enum Entscheid {
 impl App {
     pub(super) fn agent_panel(&mut self, ui: &mut Ui, m: &Modell, c: &Context) {
         let edit = self.stand.modell.is_some();
+        if edit
+            && self.platz.agent.job.is_none()
+            && self.platz.agent.vorschlag.is_none()
+            && self.platz.agent.folge.is_none()
+            && self.platz.agent.bereich == Bereich::Dialog
+        {
+            let mode = ui.id().with(("messgespraech", &m.id));
+            let mut field = ui.data(|d| d.get_temp::<bool>(mode)).unwrap_or_default();
+            ui.horizontal_wrapped(|ui| {
+                ui.selectable_value(&mut field, false, "Modell");
+                ui.selectable_value(&mut field, true, "Aufnahme und Maße");
+            });
+            ui.data_mut(|d| d.insert_temp(mode, field));
+            if field {
+                ScrollArea::vertical().id_salt("messdialog").auto_shrink([false,false]).show(ui,|ui|{
+                    ui.set_width(ui.available_width());
+                    ui.label(txt("Beschreibe, was am Aufnahmeort fehlt oder welches Fenster du nachmessen willst. Eine Kennung oder die Auswahl im Modell genügt."));
+                    self.aufmass_dialog(ui,Some(m));
+                });
+                return;
+            }
+        }
         let ki = &self.ki;
         let a = &mut self.platz.agent;
         let alte_wahl = if a.job.is_some() {

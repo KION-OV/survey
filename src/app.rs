@@ -738,6 +738,59 @@ impl App {
             self.suchende(c)
         }
     }
+    fn aufmass_dialog(&mut self, ui: &mut Ui, modell: Option<&crate::atelier::Modell>) {
+        use crate::atelier::messbuch::Ziel;
+        let ziel = modell.and_then(|m| {
+            let b = &self.platz.blatt;
+            let wand = b.objekt(m)?;
+            Some(b.loch.and_then(|k| wand.oeffnungen.get(k)).map_or_else(
+                || Ziel::Wand(wand.id.clone()),
+                |o| Ziel::Oeffnung(wand.id.clone(), o.id.clone()),
+            ))
+        });
+        let last = self.historie.last().map(|s| s.titel.as_str());
+        let action = self.dialog.ui(
+            ui,
+            &self.plan,
+            &self.stand.fach,
+            self.wahl.as_deref(),
+            last,
+            &self.ki,
+            self.platz.agent.denkstufe,
+            modell.map(|m| (m, ziel.as_ref())),
+        );
+        use crate::spatial::dialog::Action;
+        match action {
+            Some(Action::Undo) => self.rueck(false),
+            Some(Action::Book(z, laden)) => {
+                if let Err(e) = self.agent_messbuch(z, laden) {
+                    self.melden(e, true);
+                }
+            }
+            Some(Action::Import) => {
+                if let Some(files) = rfd::FileDialog::new()
+                    .set_title("Aufnahmen für Scan-to-BIM")
+                    .pick_files()
+                {
+                    if !files.is_empty() {
+                        let alt = self.stand.clone();
+                        self.stand.fach.sichten(files.iter().map(|p| p.as_path()));
+                        self.stand.fach.survey.detail = false;
+                        self.merke(alt, "Aufnahmen sichten");
+                    }
+                }
+                self.weg(Seite::Arbeit);
+            }
+            Some(Action::Apply(next)) => {
+                let alt = self.stand.clone();
+                self.stand.fach.survey = *next;
+                self.stand.vorschlag = None;
+                self.merke(alt, "KI-Agent · Aufmaß");
+                self.weg(Seite::Arbeit);
+            }
+            None => (),
+        }
+    }
     fn seitenleiste(&mut self, ui: &mut Ui) {
         ui.set_width(ui.available_width());
         let demo = self.seite == Seite::Arbeit;
@@ -862,42 +915,8 @@ impl App {
             {
                 self.ki_oeffnen = true;
             }
-            let last = self.historie.last().map(|s| s.titel.as_str());
-            let action = self.dialog.ui(
-                ui,
-                &self.plan,
-                &self.stand.fach,
-                self.wahl.as_deref(),
-                last,
-                &self.ki,
-                self.platz.agent.denkstufe,
-            );
-            use crate::spatial::dialog::Action;
-            match action {
-                Some(Action::Undo) => self.rueck(false),
-                Some(Action::Import) => {
-                    if let Some(files) = rfd::FileDialog::new()
-                        .set_title("Aufnahmen für Scan-to-BIM")
-                        .pick_files()
-                    {
-                        if !files.is_empty() {
-                            let alt = self.stand.clone();
-                            self.stand.fach.sichten(files.iter().map(|p| p.as_path()));
-                            self.stand.fach.survey.detail = false;
-                            self.merke(alt, "Aufnahmen sichten");
-                        }
-                    }
-                    self.weg(Seite::Arbeit);
-                }
-                Some(Action::Apply(next)) => {
-                    let alt = self.stand.clone();
-                    self.stand.fach.survey = *next;
-                    self.stand.vorschlag = None;
-                    self.merke(alt, "KI-Agent · Aufmaß");
-                    self.weg(Seite::Arbeit);
-                }
-                None => (),
-            }
+            let modell = self.stand.modell.clone();
+            self.aufmass_dialog(ui, modell.as_ref());
             ui.add_space(4.);
             if primary(
                 ui,

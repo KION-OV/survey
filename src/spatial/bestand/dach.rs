@@ -279,3 +279,52 @@ fn dachrand_ist_auch_wandrand() {
     b.slope.as_mut().unwrap().patch.axis[0] += 0.4;
     assert!(b.slope.as_ref().unwrap().verify(&b, false).is_err());
 }
+
+impl Survey {
+    pub(in crate::spatial) fn vorschlag_dach(&mut self, nr: usize) -> Resultat<String> {
+        let len = self.fit.slopes.len();
+        if len == 0 || !self.fit.passed {
+            return Err(
+                "Keine ausreichend belegte Schrägfläche. Welche Aufnahme soll ich einpassen?"
+                    .into(),
+            );
+        }
+        if nr > len || nr == 0 && len != 1 {
+            return Err(format!(
+                "Es gibt {len} Schrägflächen. Welche Nummer aus der Vorschau gehört zum Dach?"
+            ));
+        }
+        let k = nr.saturating_sub(1);
+        let b = self.slope_part(k)?;
+        let text=format!("{} · {} · {}. Als Dach zur Kontrolle vorlegen. Traufe, First, Unsicherheiten und unabhängige Maße bleiben offen.",b.level,b.room,self.fit.slopes[k].summary());
+        self.part = self.parts.len();
+        self.parts.push(b);
+        Ok(text)
+    }
+    pub(in crate::spatial) fn agentenstand(&self, p: &Plan, tool: &str) -> Resultat<()> {
+        if p.path.is_some() {
+            current(p)?;
+        }
+        if matches!(tool, "sill" | "associate" | "request" | "correct" | "turn") {
+            let i = self
+                .items
+                .get(self.selected)
+                .ok_or("Das gewählte Bauteil fehlt.")?;
+            if let Some(run) = self.runs.get(&i.run) {
+                self.mobil.verify_files(&run.files)?;
+                if sha(run) != i.run {
+                    return Err("Messlauf verändert.".into());
+                }
+                run.verify()?;
+            }
+        } else if tool == "incline" {
+            let part = self.parts.get(self.part).ok_or("Dachentwurf fehlt.")?;
+            self.part_sources(part, p, true)?;
+        } else if tool == "model" {
+            let run = self.fit_run();
+            run.verify()?;
+            self.mobil.verify_files(&run.files)?;
+        }
+        Ok(())
+    }
+}

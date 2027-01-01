@@ -716,6 +716,7 @@ mod tests {
         assert_eq!(saved, s);
         saved.mobil.verify_files(&rec).unwrap();
         saved.messbuch_mobil_probe();
+        dialog::ort::fensterprobe(&saved);
         rec[0]["sha"] = json!("falsch");
         assert!(saved.mobil.verify_files(&rec).is_err());
         std::fs::remove_dir_all(&root).unwrap();
