@@ -3,7 +3,10 @@ use super::*;
 use crate::modellblick::{self, Inhalt, Wahl};
 use ansicht3d::bau;
 use feld::Pair;
+mod dach;
 mod detail;
+mod ifc;
+pub(super) use dach::Incline;
 use detail::{Feature, Profile};
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub(super) enum Art {
@@ -28,6 +31,8 @@ impl Art {
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub(super) struct Part {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    slope: Option<Box<dach::Trace>>,
     id: String,
     kind: Art,
     room: String,
@@ -82,6 +87,7 @@ impl Part {
         Self {
             id,
             kind,
+            slope: None,
             room: s.area.clone(),
             level: s.level.clone(),
             source: String::new(),
@@ -302,32 +308,36 @@ impl Part {
                 });
             });
         }
-        ComboBox::from_id_salt("bezugsflaeche")
-            .selected_text(
-                self.reference
-                    .as_ref()
-                    .map_or("Feldaufmaß", |r| r.0.as_str()),
-            )
-            .show_ui(ui, |ui| {
-                ui.selectable_value(&mut self.reference, None, "Feldaufmaß");
-                for i in items
-                    .iter()
-                    .filter(|i| i.level == self.level && i.old_base.is_none())
-                {
-                    if ui
-                        .selectable_label(
-                            false,
-                            format!("{} · {} · Lage aus Messfläche", i.kind, i.id),
-                        )
-                        .clicked()
+        if let Some(trace) = &self.slope {
+            trace.explain(ui);
+        } else {
+            ComboBox::from_id_salt("bezugsflaeche")
+                .selected_text(
+                    self.reference
+                        .as_ref()
+                        .map_or("Feldaufmaß", |r| r.0.as_str()),
+                )
+                .show_ui(ui, |ui| {
+                    ui.selectable_value(&mut self.reference, None, "Feldaufmaß");
+                    for i in items
+                        .iter()
+                        .filter(|i| i.level == self.level && i.old_base.is_none())
                     {
-                        let [x, y, z, angle, l, ..] = i.geom;
-                        let (sn, cs) = angle.to_radians().sin_cos();
-                        self.axis = [x, y, z, x + l * cs, y + l * sn].map(Some);
-                        self.reference = Some((i.id.clone(), dependency(i)));
+                        if ui
+                            .selectable_label(
+                                false,
+                                format!("{} · {} · Lage aus Messfläche", i.kind, i.id),
+                            )
+                            .clicked()
+                        {
+                            let [x, y, z, angle, l, ..] = i.geom;
+                            let (sn, cs) = angle.to_radians().sin_cos();
+                            self.axis = [x, y, z, x + l * cs, y + l * sn].map(Some);
+                            self.reference = Some((i.id.clone(), dependency(i)));
+                        }
                     }
-                }
-            });
+                });
+        }
         ui.horizontal_wrapped(|ui| {
             messung::optional(ui, "Lage ± mm", &mut self.sigma_mm);
             messung::optional(ui, "Grenze mm", &mut self.tolerance_mm);
@@ -356,6 +366,12 @@ impl Survey {
         let mut files: &[Value] = &[];
         if !p.ebenen.contains(&b.level) {
             return Err("Geschoss fehlt.".into());
+        }
+        if let Some(trace) = &b.slope {
+            let run = trace.verify(b, verify)?;
+            files = &run.files;
+            self.mobil.verify_files(files)?;
+            self.mobil.check_lines(&run.registration, run.limit)?;
         }
         if let Some((id, hash)) = &b.reference {
             let i = self
@@ -422,7 +438,18 @@ impl Survey {
                 return Err(format!("{} · geänderte oder doppelte Auswahl.", b.id));
             }
             let source=b.reference.as_ref().and_then(|(id,_)|self.items.iter().find(|i|i.id==*id)).map(|i|json!({"run":i.run,"sources":self.runs[&i.run].files,"registration":self.runs[&i.run].registration}));
-            entries.push(json!({"proposal":b,"geometry":shape,"measurement":source}));
+            let mut proposal = serde_json::to_value(b).map_err(|e| e.to_string())?;
+            let measurement = if let Some(trace) = &b.slope {
+                extended = true;
+                proposal
+                    .as_object_mut()
+                    .ok_or("Ungültiger Entwurf.")?
+                    .remove("slope");
+                Some(trace.exported())
+            } else {
+                source
+            };
+            entries.push(json!({"proposal":proposal,"geometry":shape,"measurement":measurement}));
         }
         if entries.is_empty() {
             return Err("Zuerst einen Vorschlag prüfen und auswählen.".into());
@@ -574,6 +601,7 @@ impl Survey {
                     }
                 }
             }
+            self.bestand_ifc(ui, p);
             let id = ui.id().with("ausgabe");
             if ui.button("Bestandsvorschläge speichern …").clicked() {
                 let status = self.parts_package(p).and_then(|data| {
@@ -678,6 +706,13 @@ fn gemessene_oberflaechen_und_stufen() {
             })
             .collect(),
     };
+    let mut exported = Vec::new();
+    let mut add = |p: &Part| {
+        let mut b = p.clone();
+        b.id = format!("Test-{:?}", b.kind);
+        exported.push(json!({"proposal":b,"geometry":b.shape(&m).unwrap()}));
+    };
+    add(&p);
     p.kind = Art::Decke;
     p.profiles = vec![
         series(
@@ -696,6 +731,7 @@ fn gemessene_oberflaechen_und_stufen() {
             &[&[200., 200.], &[600., 200.], &[600., 500.], &[200., 500.]],
         ),
     ];
+    add(&p);
     let g = p.shape(&m).unwrap();
     assert!(!g.triangles.is_empty() && g.faces.is_empty());
     assert!((g.measured.unwrap()["netSurface_m2"].as_f64().unwrap() - 2.43).abs() < 1e-8);
@@ -709,6 +745,7 @@ fn gemessene_oberflaechen_und_stufen() {
         Feature::Gaube,
         &[&[400., 1300., 200., 950., 1400., 575., 1800.]],
     )];
+    add(&p);
     let g = p.shape(&m).unwrap();
     assert_eq!(g.faces.len(), 8);
     assert_eq!(g.measured.unwrap()["dormers"][0]["ridge_m"][1][2], 1.8);
@@ -716,6 +753,7 @@ fn gemessene_oberflaechen_und_stufen() {
     p.height = pair(5000.);
     p.width = pair(60.);
     p.profiles = vec![series(Feature::Trasse, &[&[-4000.]])];
+    add(&p);
     let g = p.shape(&m).unwrap();
     assert_eq!(g.faces.len(), 32);
     assert_eq!(g.measured.unwrap()["axis_m"][1][2], -4.);
@@ -725,6 +763,7 @@ fn gemessene_oberflaechen_und_stufen() {
         Feature::Laibung,
         &[&[700., 900., 1000., 1300., 115.]],
     )];
+    add(&p);
     let g = p.shape(&m).unwrap();
     assert!((g.measured.unwrap()["netSurface_m2"].as_f64().unwrap() - 13.7).abs() < 1e-8);
     p.kind = Art::Treppe;
@@ -737,10 +776,13 @@ fn gemessene_oberflaechen_und_stufen() {
         &[&[0., 180.], &[300., 355.], &[2700., 530.], &[3000., 710.]],
     )];
     p.profiles[0].rows[1].landing = true;
+    add(&p);
     let g = p.shape(&m).unwrap();
     assert_eq!(g.faces.len(), 7);
     assert!(g.step_m.is_none());
     assert_eq!(g.measured.unwrap()["steps"][1]["landing"], true);
+    assert_eq!(exported.len(), 6);
+    ifc::probe(exported);
     p.holdout[0] = Some(1.01);
     assert!(p.shape(&m).is_err());
 }

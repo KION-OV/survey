@@ -85,6 +85,8 @@ struct Detection {
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Default)]
 struct Fit {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    slopes: Vec<bestand::Incline>,
     registration: Vec<Value>,
     passed: bool,
     preview: Vec<[f64; 4]>,
@@ -690,13 +692,16 @@ impl Survey {
         if !self.ready() {
             return;
         }
+        self.commit_run(self.fit_run());
+    }
+    fn fit_run(&self) -> Run {
         let mut groups = Vec::new();
         for group in &self.capture.groups {
             let mut g = serde_json::to_value(group).unwrap();
             g.as_object_mut().unwrap().remove("sample");
             groups.push(g)
         }
-        let run = Run {
+        Run {
             field: None,
             level: self.level.clone(),
             bounds: self.crop.then_some(self.bounds),
@@ -710,8 +715,7 @@ impl Survey {
             resolution: self.resolution,
             witness: self.witness.clone(),
             consent: self.consent,
-        };
-        self.commit_run(run);
+        }
     }
     fn commit_run(&mut self, run: Run) {
         let key = sha(&run);
@@ -2194,6 +2198,9 @@ impl Survey {
                             });
                         }
                     });
+                }
+                if let Some(result) = self.slope_ui(ui, p, bilder, &preview) {
+                    report(result);
                 }
                 ui.label(self.advice());
                 if self.ready()

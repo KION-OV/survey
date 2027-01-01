@@ -607,7 +607,12 @@ def register(job):
                             marginM=4*max(.04,2*job["resolution"]))
         points,indices=points[keep],indices[keep]
     candidates=[]
+    slopes=[]
     if passed:
+        available=np.ones(len(points),dtype=bool)
+        if not job.get("focus"):
+            slopes,on_slope=inclined_surfaces(points,indices,job["resolution"],reports)
+            available=~on_slope
         scans=[]
         for k,g in enumerate(job["groups"]):
             if g.get("planes"):
@@ -621,10 +626,10 @@ def register(job):
                 scans.append(k)
         # Sparse triangulations can corroborate edges but must not punch holes in scans.
         if scans:
-            use=np.isin(indices[:,0],scans)
+            use=available&np.isin(indices[:,0],scans)
             candidates.extend(segment(points[use],indices[use],job["resolution"]))
         if any(not g["metric"] for g in job["groups"]):
-            use=np.isin(indices[:,0],[k for k,g in enumerate(job["groups"]) if not g["metric"]])
+            use=available&np.isin(indices[:,0],[k for k,g in enumerate(job["groups"]) if not g["metric"]])
             image_planes=segment(points[use],indices[use],job["resolution"])
             for obj in image_planes:
                 if not any(same_face(obj,other,job["resolution"]/2) for other in candidates):
@@ -636,7 +641,7 @@ def register(job):
             obj["quality"]["controlMaxM"]=max(reports[e["group"]]["checkMax"] for e in obj["evidence"])
             obj["quality"]["alternatives"]=[j for j,other in enumerate(candidates)
                 if obj is not other and same_face(obj,other,job["resolution"])]
-    return dict(registration=reports,passed=passed,items=candidates,preview=sample(points,3500))
+    return dict(registration=reports,passed=passed,items=candidates,slopes=slopes,preview=sample(points,3500))
 
 
 def same_face(first,second,eps):
@@ -719,6 +724,116 @@ def face_candidate(points,refs,eps,span,matrix):
                 evidence=[dict(group=int(refs[0,0]),source=span["source"],count=len(points),
                                indices=refs[:32,1].tolist(),normal=normal.tolist(),
                                tiltDeg=float(np.degrees(np.arccos(np.clip(abs(normal[2] if slab else vertical[2]),0,1)))))])
+
+
+def inclined_surfaces(points, refs, eps, reports):
+    """Estimate *observed* inclined patches. A plane by itself is not a roof.
+    Do not turn strips of a wall or edge points into a ridge. Work on a capped
+    sample for hypothesis generation and check source indices at full resolution.
+    """
+    from scipy.spatial import cKDTree
+    n=len(points)
+    used=np.zeros(n,dtype=bool)
+    interior=np.zeros(n,dtype=bool)
+    if n<64:
+        return [],used
+    rng=np.random.default_rng(907)
+    subset=rng.choice(n, min(n,40000),replace=False)
+    sample=points[subset]
+    tree=cKDTree(sample)
+    neighbors=sample[tree.query(sample,k=14,workers=1)[1]]
+    local=neighbors-neighbors.mean(axis=1,keepdims=True)
+    cov=np.swapaxes(local,1,2)@local
+    vals,vecs=np.linalg.eigh(cov)
+    normals=vecs[:,:,0]
+    normals*=np.where(normals[:,2:]<0,-1.,1.)
+    # Suppress edges, duplicate measurements and near-vertical/horizontal faces.
+    valid=((vals[:,1]>np.maximum(vals[:,2]*.035,1e-10))&
+           (vals[:,0]<vals[:,1]*.075)&
+           (normals[:,2]>.26)&(normals[:,2]<.996))
+    del neighbors,local,tree,cov,vals,vecs
+    found=[]
+    for _ in range(18):
+        rows=np.flatnonzero(valid)
+        if len(rows)<40: break
+        sub=rows if len(rows)<4000 else rng.choice(rows,4000,replace=False)
+        choose=rng.choice(rows,min(80,len(rows)),replace=False)
+        v=normals[choose]
+        offsets=(sample[choose]*v).sum(axis=1)
+        scores=np.sum((np.abs(sample[sub]@v.T-offsets)<eps)&(normals[sub]@v.T>.98),axis=0)
+        k=choose[np.argmax(scores)]
+        same=(np.abs((sample[rows]-sample[k])@normals[k])<eps)&(normals[rows]@normals[k]>.98)
+        group=rows[same]
+        valid[group]=False
+        if len(group)<40: continue
+        near=sample[group]
+        center=near.mean(axis=0)
+        normal=np.linalg.eigh(np.cov((near-center).T))[1][:,0]
+        if normal[2]<0: normal=-normal
+        if not .26<normal[2]<.996: continue
+        up=-normal[:2]/np.linalg.norm(normal[:2])
+        across=np.array([-up[1],up[0]])
+        # Split separated stretches in both directions. The coarse orientation
+        # only partitions neighbours. Refit each continuous patch individually.
+        pieces=[group]
+        for direction in (up,across):
+            split=[]
+            for g in pieces:
+                seq=g[np.argsort(sample[g,:2]@direction)]
+                gaps=np.where(np.diff(sample[seq,:2]@direction)>.7)[0]+1
+                split.extend(z for z in np.split(seq,gaps) if len(z)>=40)
+            pieces=split
+        for g in pieces:
+            near=sample[g]
+            center=near.mean(axis=0)
+            normal=np.linalg.eigh(np.cov((near-center).T))[1][:,0]
+            if normal[2]<0: normal=-normal
+            if not .26<normal[2]<.996: continue
+            up=-normal[:2]/np.linalg.norm(normal[:2])
+            across=np.array([-up[1],up[0]])
+            uv=np.column_stack([up,across])
+            hull=(near[:,:2]-center[:2])@uv
+            span=np.ptp(hull,axis=0)
+            if np.min(span)<max(.5,8*eps):continue
+            # Bound expansion at the edges. Do not extrapolate to an unmeasured
+            # intersection with another plane or an assumed storey height.
+            low,high=hull.min(0)-.30,hull.max(0)+.30
+            mask=np.flatnonzero(~used&(np.abs(points@normal-center@normal)<=eps))
+            st=(points[mask,:2]-center[:2])@uv
+            mask=mask[np.all((st>=low)&(st<=high),axis=1)]
+            if len(mask)<64: continue
+            plane=points[mask]
+            st=(plane[:,:2]-center[:2])@uv
+            left,bottom=st.min(0)
+            length,width=np.ptp(st,axis=0)
+            rise=length*np.linalg.norm(normal[:2])/normal[2]
+            if min(length,width)<.55 or rise<max(.18,eps*6):continue
+            grid=np.histogram2d(st[:,0],st[:,1],bins=10)[0]
+            covered=grid>0
+            if covered.mean()<.6 or min(covered.sum(0).min(),covered.sum(1).min())<3:continue
+            if not all(covered[i:i+2,j:j+2].any() for i in (0,8) for j in (0,8)):continue
+            base=center[:2]+uv@[left,bottom]
+            tip=base+up*length
+            z=center[2]+left*rise/length
+            error=float(np.percentile(abs((plane-center)@normal),95))
+            evidence=[]
+            rows=refs[mask]
+            for group in np.unique(rows[:,0]):
+                rr=rows[rows[:,0]==group,1]
+                shown=rr[np.linspace(0,len(rr)-1,min(len(rr),32),dtype=int)]
+                evidence.append(dict(group=int(group),count=len(rr),indices=shown.tolist()))
+            control=max(reports[e["group"]]["checkMax"] for e in evidence)
+            found.append(dict(axis=[*base,z,*tip],width=width,rise=rise,
+                              angle=float(np.degrees(np.arctan2(rise,length))),
+                              coverage=float(covered.mean()),error=error,control=control,
+                              evidence=evidence))
+            used[mask]=True
+            # A shared edge is still evidence for the wall below the plane.
+            border=np.minimum(st-st.min(0),st.max(0)-st)
+            interior[mask[np.all(border>max(.06,3*eps),axis=1)]]=True
+            valid[used[subset]]=False
+            if len(found)==16: return found,interior
+    return found,interior
 
 
 def segment(points,refs,eps):
@@ -899,8 +1014,110 @@ def check_model(job):
     return dict(count=len(seen))
 
 
+def component_mesh(geom):
+    """Reuse the checked surfaces. Never cap pipes, openings or unobserved faces."""
+    coords=[]
+    lookup={}
+    faces=[]
+    unique=set()
+    def index(p):
+        key=tuple(float(v) for v in p)
+        require(len(key)==3 and np.isfinite(key).all(),"Ungültige Koordinate")
+        if key not in lookup:
+            coords.append(key)
+            lookup[key]=len(coords)
+        return lookup[key]
+    def triangle(a,b,c):
+        f=[index(a),index(b),index(c)]
+        key=tuple(sorted(f))
+        require(len(set(f))==3 and key not in unique,"Doppelte oder entartete Dreiecksfläche")
+        unique.add(key)
+        faces.append(f)
+    for quad in geom.get("faces",[]):
+        a,b,c,d=quad
+        triangle(a,b,c)
+        triangle(a,c,d)
+    for t in geom.get("triangles",[]):
+        triangle(*t)
+    require(faces and len(faces)<=500000,"Leeres oder zu großes Flächennetz")
+    v=np.asarray(coords)[np.asarray(faces)-1]
+    require(np.all(np.linalg.norm(np.cross(v[:,1]-v[:,0],v[:,2]-v[:,0]),axis=1)>1.e-12),
+            "Dreiecksfläche ohne messbare Ausdehnung")
+    return coords,faces
+
+
+def components_ifc(job):
+    """Export a reference model with permanent product GUIDs, in metres in PLAN XYZ."""
+    import ifcopenshell as ifc
+    import ifcopenshell.api as api
+    from ifcopenshell.util import element,placement,unit
+    import uuid
+    types={"Decke":"IfcSlab","Dach":"IfcRoof","Treppe":"IfcStair",
+           "Anlage":"IfcBuildingElementProxy","Leitung":"IfcPipeSegment",
+           "Fassade":"IfcBuildingElementProxy"}
+    model=ifc.file(schema="IFC4")
+    def create(kind,name):
+        obj=api.run("root.create_entity",model,ifc_class=kind,name=name)
+        text=json.dumps(["kionov-survey",job["project"],kind,name],ensure_ascii=False,separators=(",",":"))
+        obj.GlobalId=ifc.guid.compress(uuid.uuid5(uuid.NAMESPACE_URL,text).hex)
+        return obj
+    def child(parent,kind,name):
+        obj=create(kind,name)
+        api.run("aggregate.assign_object",model,products=[obj],relating_object=parent)
+        return obj
+    project=create("IfcProject","SURVEY")
+    api.run("unit.assign_unit",model,units=[api.run("unit.add_si_unit",model,unit_type="LENGTHUNIT")])
+    context=api.run("context.add_context",model,context_type="Model")
+    body=api.run("context.add_context",model,context_type="Model",context_identifier="Body",target_view="MODEL_VIEW",parent=context)
+    building=child(child(project,"IfcSite","Site"),"IfcBuilding","Building")
+    storeys,ids,expected={},{},{}
+    for row in job["items"]:
+        name,kind,level=row["id"],row["kind"],row["level"]
+        require(kind in types and name and name not in ids and level,"Bauteilkennung oder Geschoss prüfen")
+        if level not in storeys: storeys[level]=child(building,"IfcBuildingStorey",level)
+        obj=create(types[kind],name)
+        obj.ObjectType="SURVEY "+kind
+        obj.Tag=name
+        api.run("spatial.assign_container",model,products=[obj],relating_structure=storeys[level])
+        api.run("geometry.edit_object_placement",model,product=obj,matrix=np.eye(4))
+        coord,faces=component_mesh(row["geometry"])
+        positions=model.create_entity("IfcCartesianPointList3D",CoordList=coord)
+        # Closed is optional. Measured faces alone do not attest a closed volume.
+        mesh=model.create_entity("IfcTriangulatedFaceSet",Coordinates=positions,CoordIndex=faces)
+        rep=model.create_entity("IfcShapeRepresentation",ContextOfItems=body,RepresentationIdentifier="Body",RepresentationType="Tessellation",Items=[mesh])
+        api.run("geometry.assign_representation",model,product=obj,representation=rep)
+        prop=api.run("pset.add_pset",model,product=obj,name="KIONOV_Survey")
+        data={"SurveyId":name,"Kind":kind,"EvidenceSHA256":row["record"],"Approval":False,
+              "ObservedSurfacesOnly":True,"UncertaintyMm":float(row["uncertainty"]),
+              "ToleranceMm":float(row["tolerance"])}
+        api.run("pset.edit_pset",model,pset=prop,properties=dict(data))
+        ids[name]=obj.GlobalId
+        expected[name]=(types[kind],coord,faces,level,data)
+    require(ids and len(set(ids.values()))==len(ids),"Doppelte IFC-Kennung")
+    text=model.to_string()
+    back=ifc.file.from_string(text)
+    require(unit.calculate_unit_scale(back)==1. and len(back.by_type("IfcElement"))==len(ids),
+            "Einheit oder Bauteilanzahl hat sich beim IFC-Austausch geändert")
+    counts={}
+    for name,guid in ids.items():
+        obj=back.by_guid(guid)
+        kind,coords,faces,level,data=expected[name]
+        require(obj.is_a()==kind and obj.Tag==name and element.get_container(obj).Name==level,"IFC-Zuordnung abweichend")
+        actual=element.get_psets(obj,psets_only=True)["KIONOV_Survey"]
+        require(all(actual.get(k)==v for k,v in data.items()),"IFC-Bezug oder Unsicherheit abweichend")
+        rep,=obj.Representation.Representations
+        mesh,=rep.Items
+        loc=placement.get_local_placement(obj.ObjectPlacement)
+        points=np.asarray(mesh.Coordinates.CoordList)@loc[:3,:3].T+loc[:3,3]
+        require(mesh.is_a("IfcTriangulatedFaceSet") and mesh.Closed is None and
+                np.array_equal(mesh.CoordIndex,faces) and np.allclose(points,coords,rtol=0.,atol=1.e-8),
+                "IFC-Fläche, Öffnung oder Lage weicht vom geprüften Vorschlag ab")
+        counts[name]=len(faces)
+    return dict(text=text,ids=ids,triangles=counts)
+
+
 def spatial(job):
-    return {"joint":joint,"check_model":check_model,"capture":ingest,"fit":register,"observe":observe,"ifc":export_model}[job["action"]](job)
+    return {"components_ifc":components_ifc,"joint":joint,"check_model":check_model,"capture":ingest,"fit":register,"observe":observe,"ifc":export_model}[job["action"]](job)
 
 def supported_interval(values, cross, tolerance):
     """Estimate the envelope from repeated edge samples, retaining the raw extremes."""

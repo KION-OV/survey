@@ -8,6 +8,7 @@ use eframe::egui::Ui;
 #[derive(Default)]
 pub(crate) struct Messbilder {
     pub(super) bestand: Fenster<usize>,
+    pub(super) dach: Fenster<usize>,
     pub(super) vorschau: Messbild,
     pub(super) auswahl: Messbild,
 }
@@ -71,7 +72,7 @@ impl Messbild {
     }
 }
 
-fn inhalt(punkte: &[[f64; 4]], teile: &[Item]) -> Result<Inhalt<usize>, String> {
+pub(super) fn inhalt(punkte: &[[f64; 4]], teile: &[Item]) -> Result<Inhalt<usize>, String> {
     let mut bild = Inhalt::default();
     let cad = Herkunft::PlanYAbwaerts;
     if !punkte.is_empty() {
