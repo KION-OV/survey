@@ -4,7 +4,7 @@
 
 | Einsatz | Python unter `%LOCALAPPDATA%\KionovSurvey` |
 |---|---|
-| Registrierte Fotos und Videos, Kamerapassung, Höhenraster, E57, PCD, LAS, XYZ, IFC4 und Übergabeschema | `tools312\Scripts\python.exe` · CPython 3.12 mit 64 Bit und [festgelegten Paketen](../requirements.txt) |
+| Registrierte Fotos einschließlich HEIC und HEIF, Videos, Kamerapassung, Höhenraster, E57, PCD, LAS, LAZ, PLY, XYZ, IFC4 und Übergabeschema | `tools312\Scripts\python.exe` · CPython 3.12 mit 64 Bit und [festgelegten Paketen](../requirements.txt) |
 | Räumliche Registrierung mit CPU | `venv\Scripts\python.exe` · CPython 3.11 mit 64 Bit, pycolmap 4.2.1 und NumPy 2.4.6 |
 
 Die Prüfung verwendet Import- und Funktionsproben im Speicher, zum Beispiel JPEG, Kameraoperationen, Punktabgleich und eine IFC4-Rückleseprobe. Ob sich eine bestimmte Aufnahme dekodieren und einpassen lässt, bleibt bis zum Messlauf offen. **Abspielen** braucht separat ffplay im Suchpfad.

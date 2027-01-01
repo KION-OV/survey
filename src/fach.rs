@@ -7,7 +7,7 @@ use std::path::Path;
 const TYPEN: [&str; 3] = ["Fotos", "Videos", "Laserscans"];
 pub(crate) fn quelle(p: &Path) -> Option<usize> {
     match p.extension()?.to_str()?.to_ascii_lowercase().as_str() {
-        "jpg" | "jpeg" | "heic" | "png" | "tif" | "tiff" | "webp" | "dng" => Some(0),
+        "jpg" | "jpeg" | "heic" | "heif" | "png" | "tif" | "tiff" | "webp" | "dng" => Some(0),
         "mp4" | "mov" | "m4v" | "mkv" | "avi" | "webm" => Some(1),
         "e57" | "las" | "laz" | "xyz" | "pts" | "ply" | "ptx" | "pcd" => Some(2),
         _ => None,
@@ -245,7 +245,7 @@ impl Fach {
         ui.horizontal_wrapped(|ui|{
             let dateien=if hat_quellen{"Dateien neu wählen …"}else{"Dateien auswählen …"};
             if ui.add(Button::new(bold(dateien,13.).color(WHITE)).fill(INK).min_size(vec2(0.,32.))).on_hover_text("Fotos, Videos oder Laserscans auswählen. Ersetzt die Quellenliste und offene Passpunkte.").clicked(){
-                if let Some(paths)=rfd::FileDialog::new().set_title("Aufnahmen für Scan-to-BIM").add_filter("Fotos, Videos und Laserscans",&["jpg","jpeg","heic","png","tif","tiff","webp","dng","mp4","mov","m4v","mkv","avi","webm","e57","las","laz","xyz","pts","ply","ptx","pcd"]).pick_files(){
+                if let Some(paths)=rfd::FileDialog::new().set_title("Aufnahmen für Scan-to-BIM").add_filter("Fotos, Videos und Laserscans",&["jpg","jpeg","heic","heif","png","tif","tiff","webp","dng","mp4","mov","m4v","mkv","avi","webm","e57","las","laz","xyz","pts","ply","ptx","pcd"]).pick_files(){
                     self.sichten(paths.iter().map(|p|p.as_path()));
                 }
             }

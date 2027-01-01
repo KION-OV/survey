@@ -30,7 +30,10 @@ pub(super) fn pakete(i: usize) -> impl Iterator<Item = &'static str> {
 fn einsatz(name: &str) -> &'static str {
     match name {
         "pypcd4" => "PCD",
-        "laspy" => "LAS",
+        "laspy" => "LAS und LAZ",
+        "lazrs" => "LAZ entpacken",
+        "plyfile" => "PLY-Punkte",
+        "pillow-heif" => "HEIC- und HEIF-Fotos",
         "pye57" => "E57",
         "numpy" => "Punkte und Matrizen",
         "Pillow" => "Fotos und Ausrichtung",

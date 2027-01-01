@@ -16,6 +16,22 @@ with tempfile.TemporaryDirectory() as work:
     keep=~((x>1)&(x<2.1)&(z>.9)&(z<2.25))
     points=np.vstack([np.column_stack([x[keep],z[keep]*0+y,z[keep]]) for y in range(0,27,3)])
     np.savetxt(folder/"a.xyz",points)
+    # Different containers for the same measured vertices, including nonzero LAS offsets.
+    from plyfile import PlyData,PlyElement
+    import laspy
+    from PIL import Image
+    from pillow_heif import register_heif_opener
+    register_heif_opener()
+    raw=np.rint(points[:400]*1000)
+    vertices=np.empty(len(raw),dtype=[(k,'f8') for k in "zxy"])
+    for k,key in enumerate("xyz"):
+        vertices[key]=raw[:,k]
+    PlyData([PlyElement.describe(vertices,"vertex")],byte_order=">").write(folder/"c.ply")
+    las=laspy.create(point_format=3)
+    las.header.offsets=np.array([100.,200.,-50.])
+    las.header.scales=np.ones(3)*.125
+    las.xyz=raw
+    las.write(folder/"c.laz",laz_backend=laspy.LazBackend.Lazrs)
     refs=[]
     with pye57.E57(str(folder/"b.e57"),mode="w") as file:
         for i in [1,2]:
@@ -34,6 +50,8 @@ with tempfile.TemporaryDirectory() as work:
         stream.pix_fmt="yuv420p"
         for i in range(9):
             view=np.vstack([a[:,i*stride:i*stride+1000] for a,stride in zip(layers,[21,33,45,58])])
+            if i==3:
+                Image.fromarray(view).convert("RGB").save(folder/"c.heic",format="HEIF",quality=95)
             if i%2==0:
                 (folder/f"{i}.jpg").write_bytes(cv.imencode(".jpg",view)[1].tobytes())
             video.mux(stream.encode(av.VideoFrame.from_ndarray(view,format="gray")))

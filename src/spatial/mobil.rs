@@ -33,7 +33,19 @@ pub(super) fn conflicting_room(a: &Run, files: &[Value]) -> bool {
 fn supported(ext: &str) -> bool {
     matches!(
         ext,
-        "jpg" | "jpeg" | "png" | "mp4" | "mov" | "webm" | "xyz" | "las" | "e57"
+        "jpg"
+            | "jpeg"
+            | "png"
+            | "heic"
+            | "heif"
+            | "mp4"
+            | "mov"
+            | "webm"
+            | "xyz"
+            | "las"
+            | "laz"
+            | "ply"
+            | "e57"
     )
 }
 impl Mobil {
@@ -398,7 +410,10 @@ impl Survey {
         ui.label("Richtungen sind Aufnahmehinweise. Ecken und Überdeckung in der mobilen Bildfolge und nach der Einpassung prüfen.");
         let skipped = list.iter().filter(|f| !supported(&f.ext)).count();
         if skipped > 0 {
-            ui.colored_label(crate::design::WARNUNG,format!("{skipped} Dateien nur im Depot. HEIC, HEIF, PLY und LAZ für den Messlauf separat konvertieren."));
+            ui.colored_label(
+                crate::design::WARNUNG,
+                format!("{skipped} Dateien nur im Depot. Das Format vor dem Messlauf prüfen."),
+            );
         }
         room_map(ui, &self.capture, &self.fit, &m.project, &m.room);
         let todo = m.advice();

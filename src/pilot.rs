@@ -366,7 +366,7 @@ impl Pilot {
             "Einwilligung für diese lokale Verarbeitung liegt vor",
         );
         ui.horizontal_wrapped(|ui| {
-            ui.label("XYZ · PCD · LAS");
+            ui.label("XYZ · PCD · LAS · LAZ · PLY");
             for s in ["m", "mm"] {
                 ui.selectable_value(&mut self.unit, s.into(), s);
             }

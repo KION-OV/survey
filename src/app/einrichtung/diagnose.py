@@ -55,6 +55,21 @@ def funktion(paket):
     elif paket == "laspy":
         import laspy
         laspy.read, laspy.LasData.xyz
+    elif paket == "lazrs":
+        import laspy
+        if not laspy.LazBackend.Lazrs.is_available():
+            raise ImportError
+    elif paket == "plyfile":
+        from plyfile import PlyData
+        buf = io.BytesIO(b"ply\nformat ascii 1.0\nelement vertex 1\nproperty float x\nproperty float y\nproperty float z\nend_header\n1 2 3\n")
+        if PlyData.read(buf)["vertex"]["z"][0] != 3:
+            raise ArithmeticError
+    elif paket == "pillow-heif":
+        from pillow_heif import register_heif_opener, libheif_info
+        from PIL import Image
+        register_heif_opener()
+        if not libheif_info()["decoders"] or "HEIF" not in Image.OPEN:
+            raise ImportError
     elif paket == "pye57":
         import pye57
         pye57.E57.read_scan

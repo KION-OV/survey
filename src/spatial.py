@@ -109,7 +109,7 @@ def ingest(job):
             rec = dict(file=p.name, sha=sha)
             files.append(rec)
             ext = p.suffix.lower()
-            if ext in (".xyz",".e57",".pcd",".las"):
+            if ext in SCANS:
                 rec["unit"] = "m" if ext==".e57" else job["unit"]
                 for i, points in enumerate(stations(p,job["unit"])):
                     size = np.linalg.norm(np.ptp(points,axis=0))
@@ -123,8 +123,8 @@ def ingest(job):
                         continue
                     groups.append(dict(source=sha, station=i, key=store_cloud(points), metric=True,
                                        size=len(points), sample=sample(points)))
-            elif ext in (".jpg",".jpeg",".png",".mp4",".mov",".webm"):
-                video=ext in (".mp4",".mov",".webm")
+            elif ext in PHOTOS+VIDEO:
+                video=ext in VIDEO
                 rec["observations"] = []
                 last = None
                 for im, meta in frames(p):
@@ -156,7 +156,7 @@ def ingest(job):
                     (folder/name).write_bytes(cv.imencode(".jpg",im,[cv.IMWRITE_JPEG_QUALITY,96])[1].tobytes())
                 require(any(m.get("view") for m in rec["observations"]) or not video,"Video ohne scharfes Bild")
             else:
-                raise ValueError(f"{p.name} · JPEG, MP4, E57, PCD, LAS oder XYZ wählen")
+                raise ValueError(f"{p.name} · {FORMATS} wählen")
             require(digest(p)==sha,"Quelle wurde während der Auswertung verändert")
         if projected:
             world=np.concatenate(projected)

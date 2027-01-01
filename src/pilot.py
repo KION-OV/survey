@@ -16,8 +16,14 @@ def digest(path):
         return hashlib.file_digest(file, "sha256").hexdigest()
 
 
+SCANS = (".xyz", ".e57", ".pcd", ".las", ".laz", ".ply")
+PHOTOS = (".jpg", ".jpeg", ".png", ".heic", ".heif")
+VIDEO = (".mp4", ".mov", ".webm")
+FORMATS = "JPEG, PNG, HEIC/HEIF, MP4, MOV, WebM, E57, PCD, LAS, LAZ, PLY oder XYZ"
+
+
 def frames(path):
-    if path.suffix.lower() in (".mp4",".mov",".webm"):
+    if path.suffix.lower() in VIDEO:
         import av
         with av.open(str(path), format="webm" if path.suffix.lower()==".webm" else "mp4", options={"protocol_whitelist": "file"}) as video:
             stream = video.streams.video[0]
@@ -36,11 +42,22 @@ def frames(path):
             if start is None:
                 raise ValueError("Keine Videobilder")
     else:
-        with Image.open(path, formats=["JPEG","PNG"]) as im:
+        heif = path.suffix.lower() in (".heic", ".heif")
+        if heif:
+            try:
+                from pillow_heif import register_heif_opener
+            except ImportError as err:
+                raise ValueError("HEIC/HEIF · Rechenwerkzeuge um pillow-heif ergänzen") from err
+            register_heif_opener()
+        # libheif resolves irot/imir on the primary image and normalizes EXIF.
+        # Auxiliary depth or burst images are not independent observations.
+        with Image.open(path, formats=["HEIF"] if heif else ["JPEG","PNG"]) as im:
             exif = im.getexif()
             inner = exif.get_ifd(34665)
-            yield np.asarray(ImageOps.exif_transpose(im).convert("L")), dict(
-                camera=exif.get(272), orientation=exif.get(274), captured=inner.get(36867),
+            orientation = im.info.get("original_orientation") or exif.get(274)
+            pixels = im if heif else ImageOps.exif_transpose(im)
+            yield np.asarray(pixels.convert("L")), dict(
+                camera=exif.get(272), orientation=orientation, captured=inner.get(36867),
                 focalMm=float(inner[37386]) if inner.get(37386) else None)
 
 
@@ -93,17 +110,39 @@ class Registration:
 
 
 def stations(path, unit):
-    if path.suffix.lower() in (".pcd", ".las"):
+    if path.suffix.lower() in (".pcd", ".las", ".laz", ".ply"):
         if unit not in ("m", "mm"):
             raise ValueError("Einheit der Punktwolke wählen")
         if path.suffix.lower()==".pcd":
             from pypcd4 import PointCloud
             cloud=PointCloud.from_path(path)
             xyz=cloud.numpy(("x","y","z")).astype(float)
+        elif path.suffix.lower()==".ply":
+            try:
+                from plyfile import PlyData
+            except ImportError as err:
+                raise ValueError("PLY · Rechenwerkzeuge um plyfile ergänzen") from err
+            # Keep original vertex order. Do not sample mesh faces as measurements.
+            with path.open("rb") as file:
+                ply=PlyData.read(file)
+                if "vertex" not in ply:
+                    raise ValueError("PLY · Punktliste vertex fehlt")
+                v=ply["vertex"].data
+                if any(k not in v.dtype.names or v[k].dtype.kind not in "iuf" for k in "xyz"):
+                    raise ValueError("PLY · x, y und z als einzelne Zahlen je Punkt erforderlich")
+                xyz=np.column_stack([v[k] for k in "xyz"]).astype(np.float64,copy=False)
         else:
             import laspy
-            xyz=laspy.read(path).xyz
-        yield xyz/(1000 if unit=="mm" else 1)
+            with laspy.open(path,laz_backend=laspy.LazBackend.Lazrs) as source:
+                if source.header.are_points_compressed and not laspy.LazBackend.Lazrs.is_available():
+                    raise ValueError("LAZ · Rechenwerkzeuge um lazrs ergänzen")
+                cloud=source.read()
+                if len(cloud.points)!=source.header.point_count:
+                    raise ValueError("LAS/LAZ · Punktfolge unvollständig")
+                xyz=cloud.xyz
+        if not len(xyz) or not np.isfinite(xyz).all():
+            raise ValueError(f"{path.name} · Punktfolge leer oder nicht endlich")
+        yield xyz/1000 if unit=="mm" else xyz
     elif path.suffix.lower() == ".e57":
         import pye57
         data = pye57.E57(str(path))
@@ -157,8 +196,8 @@ def analyze(job):
     reg = Registration()
     rows, scans, files = [], [], []
     for path in map(Path, job["paths"]):
-        if path.suffix.lower() not in (".jpeg", ".jpg", ".mp4", ".xyz", ".e57", ".pcd", ".las"):
-            raise ValueError(f"{path.name} · nur JPEG, MP4, E57, PCD, LAS oder XYZ")
+        if path.suffix.lower() not in SCANS+PHOTOS+VIDEO:
+            raise ValueError(f"{path.name} · {FORMATS} wählen")
         if not path.is_file():
             raise ValueError(f"{path.name} fehlt")
         sha = digest(path)
@@ -166,7 +205,7 @@ def analyze(job):
             rows.append(dict(file=path.name, sha=sha, status="Duplikat"))
             continue
         files.append(sha)
-        if path.suffix.lower() in (".xyz", ".e57", ".pcd", ".las"):
+        if path.suffix.lower() in SCANS:
             for i, points in enumerate(stations(path, job["unit"])):
                 raster, meta = plane(points)
                 scans.append((raster, meta))

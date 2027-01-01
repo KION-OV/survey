@@ -1824,7 +1824,7 @@ impl Survey {
         }
         field(ui, "Herkunft", &mut self.origin);
         ui.horizontal_wrapped(|ui| {
-            ui.label("XYZ · PCD · LAS");
+            ui.label("XYZ · PCD · LAS · LAZ · PLY");
             for s in ["m", "mm"] {
                 ui.selectable_value(&mut self.unit, s.to_string(), s);
             }
@@ -2609,9 +2609,21 @@ mod tests {
             .step_by(2)
             .map(|i| root.join(format!("{i}.jpg")))
             .collect::<Vec<_>>();
+        let clouds = [root.join("c.laz"), root.join("c.ply")];
+        let scan = worker(json!({"action":"capture","paths":clouds,"unit":"mm"})).unwrap();
+        assert_eq!(scan["groups"][0]["size"], 400);
+        assert_eq!(scan["groups"][0]["key"], scan["groups"][1]["key"]);
+        assert_eq!(scan["groups"][1]["sample"][1], json!([1., 0.04, 0., 0.]));
+        photos.push(root.join("c.heic"));
         photos.push(root.join("tour.mp4"));
         photos.push(root.join("a.xyz"));
         let result = worker(json!({"action":"capture","paths":photos,"unit":"m"})).unwrap();
+        assert!(
+            result["files"][5]["observations"][0]["sharpness"]
+                .as_f64()
+                .unwrap()
+                > 12.
+        );
         let group = result["groups"]
             .as_array()
             .unwrap()

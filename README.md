@@ -88,7 +88,7 @@ Wähle beim ersten Start **ChatGPT**, **Dieser Rechner**, **Modellserver** oder 
 
 **Eigene Aufnahmen**
 
-Für die Registrierung und das Aufmaß unter **Aufnahmen** das räumliche Aufmaß wählen. Die [lokalen Werkzeuge](docs/Aufmass.md) verarbeiten JPEG, MP4, E57, PCD, LAS und XYZ. Für eine frontal zugeschnittene Wand gibt es zusätzlich die [Einzelansicht](docs/Wandpilot.md). Beispielmaße sind synthetisch.
+Für die Registrierung und das Aufmaß unter **Aufnahmen** das räumliche Aufmaß wählen. Die [lokalen Werkzeuge](docs/Aufmass.md) verarbeiten JPEG, PNG, HEIC/HEIF, MP4, MOV, WebM, E57, PCD, LAS, LAZ, PLY und XYZ. Für eine frontal zugeschnittene Wand gibt es zusätzlich die [Einzelansicht](docs/Wandpilot.md). Beispielmaße sind synthetisch.
 
 Die Messwerkzeuge arbeiten auch ohne KI. Für Gespräche im Aufmaß und in der Zeichnung gilt dieselbe [Verbindung](docs/KI.md). Die Schnellprüfung nutzt lokale Regeln. Es gibt keine automatische PLAN-Freigabe oder Veröffentlichung.
 
