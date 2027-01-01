@@ -226,17 +226,257 @@ impl Survey {
                     "Anderer aktueller PLAN-Stand. Nur historische Meldung.",
                 );
             }
-            let states: BTreeMap<_, _> = b.objects.iter().map(|o| (o.id.as_str(), o)).collect();
-            for id in ziele(a).keys() {
-                if let Some(o) = states.get(id) {
-                    ui.label(format!("{id} → {} · {}", o.token, o.state.text()));
-                } else {
-                    ui.label(format!("{id} · nur exportiert, ohne Importnachweis"));
-                }
-            }
+            b.objektliste(ui, a);
         }
         if !found {
             ui.label("Nur exportiert · kein geprüfter Importbeleg.");
         }
+    }
+}
+
+// Dieselben Prüfungen für den kurzen Weg und für ältere Entwürfe im Verlauf.
+// Nur die ausdrücklich gewählte Belegdatei und feste Dateinamen aus dem
+// Ausgabeverzeichnis lesen. Keine Pfade oder Aktionen aus dem JSON übernehmen.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct Vorschau {
+    beleg: Beleg,
+    belegpfad: PathBuf,
+    paketpfad: PathBuf,
+    ausgabe: Ausgabe,
+    basis: crate::plan::Bezug,
+    bytes: Vec<u8>,
+}
+impl Survey {
+    fn beleg_lesen(
+        &self,
+        p: &Plan,
+        root: &std::path::Path,
+        paketpfad: PathBuf,
+        belegpfad: PathBuf,
+    ) -> Resultat<Vorschau> {
+        current(p)?;
+        let (ausgabe, protokolliert) =
+            protokoll::erneut_lesen(root, &p.bezug.projekt_id, &paketpfad)?;
+        if !protokolliert || ausgabe.modell() != p.raumkennung {
+            return Err("Modell, Export oder Messbericht nicht bestätigt.".into());
+        }
+        let bytes = protokoll::lesen(&belegpfad)?;
+        let mut probe = Survey {
+            empfang: self.empfang.clone(),
+            ..Default::default()
+        };
+        let vorher = probe.empfang.len();
+        probe.zuordnen(&ausgabe, &bytes, p)?;
+        if vorher == probe.empfang.len() {
+            return Err("Dieser Beleg liegt bereits vor.".into());
+        }
+        Ok(Vorschau {
+            beleg: probe.empfang.pop().ok_or("Kein Beleg vorhanden.")?,
+            belegpfad,
+            paketpfad,
+            ausgabe,
+            basis: p.bezug.clone(),
+            bytes,
+        })
+    }
+    fn beleg_merken(&mut self, p: &Plan, root: &std::path::Path, x: &Vorschau) -> Resultat<String> {
+        let jetzt = self.beleg_lesen(p, root, x.paketpfad.clone(), x.belegpfad.clone())?;
+        if *x != jetzt {
+            return Err("Dateien oder Modellstand geändert. Beleg nochmals prüfen.".into());
+        }
+        self.zuordnen(&x.ausgabe, &x.bytes, p)
+    }
+    pub(super) fn beleg_dialog(
+        &mut self,
+        ui: &mut Ui,
+        p: &Plan,
+        id: Id,
+        paket: Option<&std::path::Path>,
+    ) {
+        if p.path.is_none() || p.bezug.beispiel {
+            return;
+        }
+        let mut auswahl = ui.data_mut(|d| d.get_temp::<Arc<Vorschau>>(id));
+        let info = id.with("status");
+        if ui.button("PLAN-Importbeleg prüfen …").on_hover_text("survey.receipt.json auswählen. SURVEY prüft Rückgabepaket, Messbericht und den gespeicherten PLAN-Stand.").clicked() {
+            auswahl=None;
+            ui.data_mut(|d| d.remove::<Resultat<String>>(info));
+            if let Some(beleg)=rfd::FileDialog::new().add_filter("survey.receipt.json",&["json"]).pick_file() {
+                let nebenan=beleg.with_file_name(protokoll::DATEI);
+                let datei=paket.map(PathBuf::from).or_else(||nebenan.is_file().then_some(nebenan))
+                    .or_else(||rfd::FileDialog::new().set_title("Zugehöriges Rückgabepaket mit Messbericht auswählen")
+                    .add_filter("survey.candidates.json",&["json"]).pick_file());
+                if let Some(datei)=datei {
+                    match protokoll::ort().and_then(|root|self.beleg_lesen(p,&root,datei,beleg)) {
+                        Ok(x)=>auswahl=Some(Arc::new(x)),
+                        Err(e)=>ui.data_mut(|d| d.insert_temp(info,Resultat::<String>::Err(e)))
+                    }
+                }
+            }
+        }
+        if let Some(x) = auswahl.clone() {
+            ui.group(|ui| {
+                ui.strong("PLAN-Rückmeldung prüfen");
+                ui.label(format!(
+                    "{} · {} → {}",
+                    x.ausgabe.op(),
+                    x.beleg.revision_id,
+                    x.beleg.current_revision_id
+                ));
+                ui.label(format!(
+                    "{} · {}",
+                    x.paketpfad.display(),
+                    x.belegpfad.display()
+                ));
+                if x.beleg.passt(p) {
+                    ui.label("Die Meldung passt zum geöffneten Modellstand.");
+                } else {
+                    ui.colored_label(
+                        crate::design::WARNUNG,
+                        "Anderer aktueller PLAN-Stand. Nur historische Meldung.",
+                    );
+                }
+                x.beleg.objektliste(ui, &x.ausgabe);
+                ui.label("Nur im Fachentwurf vermerken. Keine Modelländerung oder Freigabe.");
+                ui.horizontal_wrapped(|ui| {
+                    if ui
+                        .button(if x.beleg.passt(p) {
+                            "Beleg zuordnen"
+                        } else {
+                            "Als historischen Beleg ablegen"
+                        })
+                        .clicked()
+                    {
+                        let ergebnis =
+                            protokoll::ort().and_then(|root| self.beleg_merken(p, &root, &x));
+                        ui.data_mut(|d| d.insert_temp(info, ergebnis));
+                        auswahl = None;
+                    }
+                    if ui.button("Abbrechen").clicked() {
+                        auswahl = None;
+                    }
+                });
+            });
+        }
+        if let Some(res) = ui.data_mut(|d| d.get_temp::<Resultat<String>>(info)) {
+            match res {
+                Ok(t) => {
+                    ui.label(t);
+                }
+                Err(e) => {
+                    ui.colored_label(crate::design::WARNUNG, e);
+                }
+            }
+        }
+        ui.data_mut(|d| {
+            if let Some(x) = auswahl {
+                d.insert_temp(id, x)
+            } else {
+                d.remove::<Arc<Vorschau>>(id)
+            }
+        });
+    }
+}
+impl Beleg {
+    fn objektliste(&self, ui: &mut Ui, a: &Ausgabe) {
+        let states: BTreeMap<_, _> = self.objects.iter().map(|o| (o.id.as_str(), o)).collect();
+        for id in ziele(a).keys() {
+            if let Some(o) = states.get(id) {
+                ui.label(format!("{id} → {} · {}", o.token, o.state.text()));
+            } else {
+                ui.label(format!("{id} · nur exportiert, ohne Importnachweis"));
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+    #[test]
+    #[ignore = "Benötigt vier synthetische, in PLAN gespeicherte Stände und deren Belege"]
+    fn gespeicherte_plan_staende_mit_belegen() {
+        let dir = PathBuf::from(std::env::var_os("SURVEY_PLAN_PROBE").expect("SURVEY_PLAN_PROBE"));
+        let test = std::env::temp_dir().join(format!(
+            "survey-interop-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir(&test).unwrap();
+        let loc = test.join("persoenlich");
+        let export = test.join("Ausgabe");
+        fs::create_dir(&export).unwrap();
+        let open = |n| Plan::oeffnen(&dir.join(format!("Stand-{n}.kplan")), &false.into()).unwrap();
+        let p = open(1);
+        let id = &p.bezug.projekt_id;
+        let v: Value =
+            serde_json::from_slice(&protokoll::lesen(&dir.join(protokoll::DATEI)).unwrap())
+                .unwrap();
+        let a = Ausgabe::aus_paket(&v, id).unwrap();
+        assert_eq!(a.bezug, p.bezug);
+        let vorschau = protokoll::vorbereiten(&loc, &a, &[]).unwrap();
+        protokoll::schreiben(
+            &loc,
+            &export,
+            id,
+            &v,
+            &vorschau,
+            "Synthetische Schnittstellenprüfung".into(),
+            || current(&p),
+        )
+        .unwrap();
+        let paket = export.join(protokoll::DATEI);
+        let mut s = Survey::default();
+        for (n, pfad, state) in [
+            (2, "", Status::Applied),
+            (3, "Aenderung", Status::Changed),
+            (4, "Ruecknahme", Status::Undone),
+        ] {
+            let model = open(n);
+            let f = dir.join(pfad).join("survey.receipt.json");
+            let x = s
+                .beleg_lesen(&model, &loc, paket.clone(), f.clone())
+                .unwrap();
+            assert!(x.beleg.passt(&model));
+            assert!(!x.beleg.passt(&p));
+            assert_eq!(
+                x.beleg
+                    .objects
+                    .iter()
+                    .find(|o| o.id == "F")
+                    .map(|o| o.state),
+                Some(state)
+            );
+            assert_eq!(s.empfang.len(), n - 2);
+            if n == 2 {
+                let mut fake: Value = serde_json::from_slice(&x.bytes).unwrap();
+                fake["objects"][1]["token"] = json!("item/1");
+                assert!(s
+                    .zuordnen(&a, &serde_json::to_vec(&fake).unwrap(), &model)
+                    .is_err());
+                assert!(s.beleg_merken(&p, &loc, &x).is_err());
+                assert!(s.empfang.is_empty());
+            }
+            s.beleg_merken(&model, &loc, &x).unwrap();
+            assert!(s
+                .beleg_lesen(&model, &loc, paket.clone(), f.clone())
+                .is_err());
+            assert_eq!(s.empfang.len(), n - 1);
+        }
+        let copy: Survey = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
+        assert_eq!(copy.empfang, s.empfang);
+        let h = Survey::default();
+        let pfad = dir.join("survey.receipt.json");
+        let past = h
+            .beleg_lesen(&open(4), &loc, paket.clone(), pfad.clone())
+            .unwrap();
+        assert!(!past.beleg.passt(&open(4)));
+        fs::write(export.join("Messbericht.txt"), "Geändert").unwrap();
+        assert!(h.beleg_lesen(&open(2), &loc, paket, pfad).is_err());
+        fs::remove_dir_all(&test).unwrap();
     }
 }

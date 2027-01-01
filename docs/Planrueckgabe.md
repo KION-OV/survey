@@ -27,7 +27,9 @@ Die ausgegebenen Dateien bleiben unverändert. CAD-Prüfung, Maßbindungen, Übe
 
 ## PLAN-Importbeleg ausdrücklich lesen
 
-Unter **PLAN · Exportverlauf und lokale Rücknahme** den früheren `survey.candidates.json` über **PLAN-Entwurf erneut lesen** wählen. Dann **PLAN-Importbeleg lesen** und die von PLAN gespeicherte `survey.receipt.json` auswählen. SURVEY prüft das Paket, den persönlichen Vorgangsprüfwert, den lokalen Verlauf und den zugehörigen Messbericht erneut. Alte Ausgaben ohne Berichtsprüfwert bleiben vergleichbar, lassen sich hier aber nicht als geprüfter Empfang zuordnen.
+In der Rückgabe **PLAN-Importbeleg prüfen** wählen und die von PLAN gespeicherte `survey.receipt.json` öffnen. Liegen `survey.candidates.json` und `Messbericht.txt` im selben Ordner, prüft SURVEY die drei Dateien zusammen. Bei getrennter Ablage fragt SURVEY nach dem Rückgabepaket oder verwendet das bereits über **PLAN-Entwurf erneut lesen** gewählte Paket. Die Vorschau zeigt beide Pfade und für jedes Objekt den gemeldeten Stand. Vor **Beleg zuordnen** oder **Als historischen Beleg ablegen** die Kennungen und die Revision kontrollieren. Bei einer Änderung zwischen Vorschau und Bestätigung wird der Vorgang gestoppt. Erst das Speichern des Fachentwurfs hält den Beleg dauerhaft fest.
+
+SURVEY prüft das Paket, den persönlichen Vorgangsprüfwert, den lokalen Verlauf und den zugehörigen Messbericht erneut. Alte Ausgaben ohne Berichtsprüfwert bleiben vergleichbar, lassen sich hier aber nicht als geprüfter Empfang zuordnen.
 
 Der Beleg ist eine Meldung zu einem gespeicherten Stand. Er erteilt keine Rechte. Für den Vergleich mit dem Modell die zugehörige aktuelle `.kplan` öffnen. Bei einem anderen aktuellen Prüfwert erscheint die Meldung als historisch. Die Reihenfolge des Einlesens bestimmt keine neueste Revision. Ohne Eintrag für eine Kennung gilt nur der Export als belegt. Derselbe Beleg bleibt beim erneuten Lesen einmal vorhanden. Widersprüche ersetzen keine ältere Meldung. Die Belege beim Speichern im Fachentwurf sichern.
 
@@ -42,3 +44,7 @@ Der Beleg ist eine Meldung zu einem gespeicherten Stand. Er erteilt keine Rechte
 Bei passendem aktuellem Stand vergleicht SURVEY übernommene Wände und Öffnungen zusätzlich mit der Geometrie. Eine fehlende Kennung ist keine Rücknahme. Änderungen und Rücknahmen erfolgen ausschließlich in PLAN.
 
 Das [synthetische Paket](../beispiele/Synthetisch/survey.candidates.json) und der [synthetische Beleg](../beispiele/Synthetisch/survey.receipt.json) gehören zum Test des Exportverlaufs. Der Test erzeugt Vorgangsmarke und Bericht in einem temporären Verzeichnis. Die Beispiele enthalten keine echten Aufträge und können allein keine geprüfte Rückmeldung erzeugen.
+
+### Prüfung mit gespeicherten Ständen aus PLAN
+
+Für die gesonderte Schnittstellenprüfung zeigt `SURVEY_PLAN_PROBE` auf einen Ordner mit synthetischen `Stand-1.kplan` bis `Stand-4.kplan`, dem Rückgabepaket sowie den PLAN-Belegen im Ordner selbst, in `Aenderung` und in `Ruecknahme`. Der Fall verwendet die Wand W und das Fenster F. `cargo test --locked gespeicherte_plan_staende_mit_belegen -- --ignored` baut den persönlichen Exportverlauf und den Testbericht in einem temporären Verzeichnis auf. Die gespeicherten Modelle und Belege bleiben unverändert. Der Test umfasst auch eine nachträgliche Änderung des Berichts, wiederholtes Einlesen, falsche Zielkennung, historischen Stand und einen Modellwechsel während der Vorschau. Die Bedienung in PLAN und die Aufnahme an einem realen Gebäude sind eigene Prüfungen.

@@ -575,6 +575,10 @@ impl Survey {
 
     pub(super) fn plan_verlauf(&mut self, ui: &mut Ui, p: &Plan) {
         let key = sitzung(p).with("verlauf");
+        let ausgewählt = ui
+            .data_mut(|d| d.get_temp::<Verlauf>(key))
+            .and_then(|v| v.datei.map(|(_, path)| path));
+        self.beleg_dialog(ui, p, key.with("beleg"), ausgewählt.as_deref());
         ui.collapsing("PLAN · Exportverlauf und lokale Rücknahme",|ui|{
             ui.label("Belege zeigen den gemeldeten Stand. Eine Freigabe ist damit nicht verbunden. Eine Änderung in PLAN lässt sich nur dort über den Journalvorgang zurücknehmen.");
             let mut state = ui.data_mut(|d| d.get_temp::<Verlauf>(key)).unwrap_or_default();
@@ -606,16 +610,6 @@ impl Survey {
                 }
             }
             if let Some((a,path)) = &state.datei {
-                if ui.button("PLAN-Importbeleg lesen …").clicked(){
-                    if let Some(file)=rfd::FileDialog::new().add_filter("survey.receipt.json",&["json"]).pick_file(){
-                        state.meldung=Some((||{
-                            current(p)?;
-                            let (neu,bericht)=protokoll::erneut_lesen(&protokoll::ort()?,projekt,path)?;
-                            if !bericht || neu!=**a || neu.modell()!=p.raumkennung {return Err("Modell, Export oder Messbericht nicht bestätigt.".into())}
-                            self.zuordnen(&neu,&protokoll::lesen(&file)?,p)
-                        })());
-                    }
-                }
                 self.empfang_ui(ui,p,a);
                 ui.label("Lokales Zurücksetzen übernimmt nur die angezeigten Maße. Prüfungen danach erneuern. Mit Strg+Z lässt sich der lokale Schritt rückgängig machen.");
                 if let Some(res) = ui.push_id(("gelesen",&a.inhalt),|ui|self.vergleichen(ui,p,a,Some(path))).inner {
