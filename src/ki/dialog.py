@@ -21,77 +21,197 @@ def require(ok,message):
         raise ValueError(message)
 
 
+# Das Sprachmodell ordnet die Aufgabe zu. Ein Wert muss sich vollständig
+# und eindeutig im Text der fragenden Person nachweisen lassen.
+_SMALL = {
+    "de": "null eins zwei drei vier fünf sechs sieben acht neun zehn elf zwölf dreizehn vierzehn fünfzehn sechzehn siebzehn achtzehn neunzehn",
+    "it": "zero uno due tre quattro cinque sei sette otto nove dieci undici dodici tredici quattordici quindici sedici diciassette diciotto diciannove",
+    "en": "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen",
+}
+_TENS = {
+    "de": "zwanzig dreißig vierzig fünfzig sechzig siebzig achtzig neunzig",
+    "it": "venti trenta quaranta cinquanta sessanta settanta ottanta novanta",
+    "en": "twenty thirty forty fifty sixty seventy eighty ninety",
+}
+_NUMBERS = {}
+for lang, seq in _SMALL.items():
+    digits = seq.split()
+    table = {name: n for n, name in enumerate(digits)}
+    for n, t in enumerate(_TENS[lang].casefold().split(), 2):
+        table[t] = 10 * n
+        for k, unit in enumerate(digits[1:10], 1):
+            if lang == "de":
+                word = ("ein" if k == 1 else unit) + "und" + t
+            elif lang == "it" and k in (1, 8):
+                word = t[:-1] + unit
+            else:
+                word = t + unit
+            table[word] = n * 10 + k
+    _NUMBERS[lang] = table
+_NUMBERS["de"].update(ein=1, eine=1, einen=1, einem=1, einer=1, zwo=2)
+_NUMBERS["it"].update(un=1, una=1)
+_HUNDRED = {"de": "hundert", "it": "cento", "en": "hundred"}
+_THOUSAND = {"de": "tausend", "it": "mila", "en": "thousand"}
+
+
+def _integer(s, lang, max_scale=1000):
+    table = _NUMBERS[lang]
+    if s in table:
+        return table[s]
+    if lang == "it":
+        s = s.replace("mille", "unomila")
+        # centottanta, duecentotto
+        s = re.sub(r"cent(?=ott)", "cento", s)
+    for scale, sep in ((1000, _THOUSAND[lang]), (100, _HUNDRED[lang])):
+        if scale > max_scale or sep not in s:
+            continue
+        lead, tail = s.split(sep, 1)
+        if not lead and lang == "en":
+            raise ValueError()
+        count = _integer(lead, lang, scale // 10) if lead else 1
+        if not 0 < count < (1000 if scale == 1000 else 10):
+            raise ValueError()
+        if lang == "en" and tail.startswith("and"):
+            tail = tail[3:]
+            if not tail:
+                raise ValueError()
+        rest = _integer(tail, lang, scale // 10) if tail else 0
+        if rest >= scale:
+            raise ValueError()
+        return count * scale + rest
+    raise ValueError()
+
+
 def german_number(text):
-    """Check a quoted number independently of the model, including compounds."""
-    word=re.sub(r"[\s-]","",text.casefold())
-    if re.fullmatch(r"\d+(?:[.,]\d+)?",word):
-        return float(word.replace(",","."))
-    words="null eins zwei drei vier fünf sechs sieben acht neun zehn elf zwölf dreizehn vierzehn fünfzehn sechzehn siebzehn achtzehn neunzehn".split()
-    values={name:n for n,name in enumerate(words)}
-    values.update(ein=1,eine=1,einen=1,einem=1,einer=1,zwo=2,halb=.5,halben=.5,anderthalb=1.5)
-    for n,name in enumerate("zwanzig dreißig vierzig fünfzig sechzig siebzig achtzig neunzig".split(),2):
-        values[name.casefold()]=10*n
-    for seq in ("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen",
-                "zero uno due tre quattro cinque sei sette otto nove dieci undici dodici tredici quattordici quindici sedici diciassette diciotto diciannove"):
-        values.update({word:i for i,word in enumerate(seq.split())})
-    for seq in ("twenty thirty forty fifty sixty seventy eighty ninety","venti trenta quaranta cinquanta sessanta settanta ottanta novanta"):
-        for n,t in enumerate(seq.split(),2):
-            values[t]=10*n
-            units=("one two three four five six seven eight nine" if seq.startswith("twenty") else "uno due tre quattro cinque sei sette otto nove")
-            for k,part in enumerate(units.split(),1):
-                prefix=t[:-1] if part in ("uno","otto") else t
-                values[prefix+part]=n*10+k
-    values.update(un=1,una=1,half=.5,mezzo=.5)
-    def parse(s):
-        if s in values:
-            return values[s]
-        for sep,factor in (("tausend",1000),("hundert",100),("und",1)):
-            if sep in s:
-                a,b=s.split(sep,1)
-                if sep=="und" and not (a and b):
-                    raise ValueError()
-                return (parse(a) if a else 1)*factor+(parse(b) if b else 0)
+    """Einen vollständigen deutschen, italienischen oder englischen Wert lesen."""
+    raw = unicodedata.normalize("NFC", text).strip().casefold().replace("tré", "tre")
+    if re.fullmatch(r"[+-]?\d+(?:[.,]\d+)?", raw):
+        if len(raw) > 24:
+            raise ValueError()
+        return float(raw.replace(",", "."))
+    if not raw or len(raw)>150 or re.search(r"\d|[^\w\s-]", raw):
         raise ValueError()
-    whole,sep,frac=re.sub(r"point|virgola","komma",word).partition("komma")
-    v=parse(whole)
-    if sep:
-        zeros=0
-        while frac.startswith("null"):
-            zeros+=1
-            frac=frac[4:]
-        if frac:
-            v+=float("0."+"0"*zeros+str(parse(frac)))
-    return v
+    half = {"halb": .5, "halben": .5, "halbe": .5, "anderthalb": 1.5,
+            "eineinhalb": 1.5, "half": .5, "half a": .5, "mezzo": .5, "mezza": .5}
+    if raw in half:
+        return half[raw]
+    simple = re.sub(r"[\s-]", "", raw)
+    for lang, sep in (("de", "komma"), ("it", "virgola"), ("en", "point")):
+        whole, marker, frac = simple.partition(sep)
+        try:
+            v = _integer(whole, lang)
+            if not marker:
+                return v
+            if not frac:
+                raise ValueError()
+            # Dezimalstellen können einzeln oder als ein Zahlwort vorliegen.
+            digits = _SMALL[lang].split()[:10]
+            part = frac
+            decimals = ""
+            while part:
+                found = next((i for i, d in enumerate(digits) if part.startswith(d)), None)
+                if found is None:
+                    break
+                decimals += str(found)
+                part = part[len(digits[found]):]
+            if part:
+                decimals = str(_integer(frac, lang))
+            if len(decimals)>12:
+                raise ValueError()
+            return float(f"{v}.{decimals}")
+        except ValueError:
+            continue
+    raise ValueError()
 
 
-def quantity(history,unit):
-    # The parser is only a postcondition for proposed changes, never an intent gate.
-    pat=r"(?<!\w)([+-]?\d+(?:[.,]\d+)?|(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)[ -](?:one|two|three|four|five|six|seven|eight|nine)|[a-zäöüß]+(?:\s+(?:komma|point|virgola)\s+[a-zäöüß]+)?)\s*(mm|millimeter[ns]?|millimetres?|millimetr[oi]|cm|zentimeter[n]?|centimet(?:ers?|res?|r[oi])|m|meter[ns]?|metres?|metr[oi]|grad[oi]?|degrees?|°)(?!\w)"
-    for message in reversed(history):
-        values=[]
-        for match in re.finditer(pat,unicodedata.normalize("NFC",message).casefold()):
-            word,u=match.groups()
-            try:
-                x=german_number(word)
-            except ValueError:
+_UNITS_RE = re.compile(
+    r"(?<![^\W\d_])(mm|millimeter[ns]?|millimetres?|millimetr[oi]|cm|zentimeter[n]?|"
+    r"centimet(?:ers?|res?|r[oi])|m|meter[ns]?|metres?|metr[oi]|grad[oi]?|degrees?|°)(?!\w)"
+)
+_JOIN = {"komma", "point", "virgola", "and", "und", "e", "a", "or", "oder", "oppure", "o",
+         "to", "bis", "between", "zwischen", "tra", "fra", "minus", "meno", "plus", "più", "negative",
+         "hundred", "thousand", "hundert", "tausend", "cento", "mila", "mille", "half"}
+
+
+def _amount(prefix):
+    # Kein letztes Bruchstück aus einer zusammengesetzten oder beschädigten
+    # Angabe übernehmen. Insbesondere 1/2, 1 200, 1,2.3 und 2–3 offen lassen.
+    words = list(re.finditer(r"\d+(?:[.,]\d+)?|[^\W\d_]+(?:-[^\W\d_]+)*|[^\s]", prefix))
+    if not words:
+        return None
+    start = end = len(words)-1
+    while start > 0 and end-start < 22:
+        word = words[start-1].group()
+        if word in ("+", "-", "−", "–", "±", "/", "×", "…", "÷", "—"):
+            if word in ("+", "-", "−") and start == end and words[end].group()[0].isdigit():
+                start -= 1
                 continue
-            if word.startswith("-"):
-                x=-x
-            u={"millimeter":"mm","zentimeter":"cm","meter":"m","grad":"deg","°":"deg"}.get(u.rstrip("n"),u)
-            if u.startswith("milli"): u="mm"
-            elif u.startswith("centi"): u="cm"
-            elif u.startswith("met"): u="m"
-            elif u.startswith(("grad","degree")): u="deg"
-            values.append((x,u))
-        if values:
-            if len(values)!=1 or unit not in ("none",values[0][1]):
-                return None
-            x,u=values[0]
-            if math.isfinite(x):
-                return x*dict(mm=.001,cm=.01,m=1,deg=1)[u],u
-            return None
-    return None
+            raise ValueError()
+        if word in (",", ".", ":"):
+            if start > 1 and words[start-2].group()[0].isdigit():
+                raise ValueError()
+            break
+        if word in _JOIN:
+            start -= 1
+            continue
+        # Eine Kennung wie F120 ist keine zweite Maßzahl.
+        if word[0].isdigit() and start > 1 and words[start-2].end() == words[start-1].start() and words[start-2].group()[-1].isalpha():
+            break
+        try:
+            german_number(word)
+        except ValueError:
+            break
+        start -= 1
+    if end-start >= 22:
+        raise ValueError()
+    # Einleitende Präposition, Artikel und Konjunktion sind kein Teil einer
+    # Zahl. Nur ganz am Anfang überspringen, nie zwischen zwei Zahlen.
+    if start < end and words[start].group() in ("to", "a", "and", "und", "e"):
+        start += 1
+    if start == end and start > 0 and words[start-1].end() == words[start].start() and words[start-1].group()[-1].isalnum():
+        raise ValueError()
+    value = prefix[words[start].start():].strip().replace("−","-")
+    return german_number(value)
 
+
+def quantity(history, unit):
+    for message in reversed(history):
+        text = unicodedata.normalize("NFC", message).casefold()
+        matches = list(_UNITS_RE.finditer(text))
+        if not matches:
+            # Neue Zahlen ohne eindeutige Einheit widersprechen einem
+            # möglichen alten Wert aus der offenen Rückfrage.
+            if re.search(r"(?<!\w)\d", text):
+                return None
+            for part in re.findall(r"[^\W\d_]+", text):
+                try:
+                    german_number(part)
+                except ValueError:
+                    continue
+                return None
+            continue
+        if len(matches) != 1:
+            return None
+        match = matches[0]
+        u = match.group()
+        if u.startswith("milli"):
+            u = "mm"
+        elif u.startswith(("centi", "zenti")):
+            u = "cm"
+        elif u.startswith("met"):
+            u = "m"
+        elif u.startswith(("grad", "degree", "°")):
+            u = "deg"
+        if unit not in ("none", u):
+            return None
+        try:
+            x = _amount(text[:match.start()].rstrip())
+        except ValueError:
+            return None
+        if x is None or not math.isfinite(x):
+            return None
+        return x * dict(mm=.001, cm=.01, m=1, deg=1)[u], u
+    return None
 
 class Rueckfrage(Exception):
     pass
@@ -151,6 +271,8 @@ def ordinals(text):
             continue
         stem=re.sub(r"e[rnms]?$","",part)
         irregular={"erst":1,"dritt":3,"siebt":7,"acht":8}
+        if part == "acht":
+            continue
         if stem in irregular:
             values.append(irregular[stem])
         elif stem.endswith("t"):
@@ -208,7 +330,7 @@ def assistant(job):
         if history and history[-1].get("pending"):
             sources.insert(0,history[-1]["user"])
         amount=quantity(sources,args["unit"])
-        if not amount or args["field"]=="none" or (args["field"]=="Winkel")!=(amount[1]=="deg"):
+        if not amount or (amount[0] < 0 and args["mode"]!="set") or args["field"]=="none" or (args["field"]=="Winkel")!=(amount[1]=="deg"):
             return dict(tool="ask",args=dict(question="Welches einzelne Maß soll ich ändern und um wie viel oder auf welchen Wert? Bitte die Einheit dazusagen."))
         args["value"],args["unit"]=amount
     return dict(tool=tool,args=args)

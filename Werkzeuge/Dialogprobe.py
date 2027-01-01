@@ -33,6 +33,25 @@ def main():
     ]:
         v = probe(frage, "Maßänderung", field="Links", unit="cm", mode="add")
         assert v["tool"] == "ask", (frage, v)
+    for text, value in [
+        ("Die zweite Öffnung um einhundertfünf Zentimeter verschieben.", 105),
+        ("Move the second opening by one hundred and five centimetres.", 105),
+        ("Sposta la seconda apertura di centocinque centimetri.", 105),
+        ("Die zweite Öffnung um acht Zentimeter verschieben.", 8),
+        ("Move the second opening by twenty-five centimetres.", 25),
+        ("Sposta la seconda apertura di ventitré centimetri.", 23),
+        ("Sposta la seconda apertura di uno virgola zero cinque centimetri.", 1.05),
+        ("Move the second opening by one point zero five centimetres.", 1.05),
+    ]:
+        v = probe(text, "Maßänderung", field="Links", unit="cm", mode="add")
+        assert v["tool"] == "correct" and v["args"]["ordinal"] == 2, (text, v)
+        assert abs(v["args"]["value"] - value / 100) < 1e-10, (text, v)
+    for text in ["2 oder 3 cm", "one or two cm", "tre oppure quattro cm",
+                 "1/2 cm", "2–3 cm", "25 +/- 2 cm", "1.2.3 cm", "1 000 cm",
+                 "minus 5 cm", "-5 cm", "twelve hundred and five cm", "3 ft 2 in"]:
+        v = probe(text, "Maßänderung", field="Links", unit="cm", mode="subtract")
+        assert v["tool"] == "ask", (text, v)
+    assert dialog["quantity"](["40 cm", "Nein, doch 41."], "cm") is None
     assert probe("Die Brüstung ist verdeckt.", "Nachmessauftrag")["tool"] == "request"
     assert probe("Die neue Messung ist da.", "Brüstungsnachmessung")["tool"] == "sill"
     assert probe("Verwende die erste Dachschräge.", "Schrägfläche", "Dach")["tool"] == "incline"
