@@ -87,9 +87,9 @@ pub fn style(ctx: &Context) {
         s.text_styles.insert(TextStyle::Button, sem(13.));
     });
 }
-const ACTIVE: Color32 = Color32::from_rgb(34, 56, 80);
-const LINE: Color32 = Color32::from_rgb(45, 65, 84);
-const ON_DARK: Color32 = Color32::from_rgb(222, 232, 241);
+pub(crate) const ACTIVE: Color32 = Color32::from_rgb(34, 56, 80);
+pub(crate) const LINE: Color32 = Color32::from_rgb(45, 65, 84);
+pub(crate) const ON_DARK: Color32 = Color32::from_rgb(222, 232, 241);
 pub const QUIET: Color32 = Color32::from_rgb(157, 181, 200);
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, serde::Serialize, serde::Deserialize)]
@@ -182,27 +182,36 @@ impl Workspace {
             ),
         }
     }
-    pub fn brand(&self, ui: &mut Ui, product: &str, grat: bool) {
-        let p = ui.painter();
-        let font = FontId::new(21., FontFamily::Name("Brand".into()));
-        let mut size = p.layout_no_wrap(product.into(), font.clone(), INK).size();
-        if !grat {
-            size.x += 129.;
-        }
-        size.y = 44.;
-        let (r, _) = ui.allocate_exact_size(size, Sense::hover());
+    pub fn brand(&self, ui: &mut Ui, product: &str, grat: bool, klein: bool) -> Response {
+        let font = FontId::proportional(if klein { 18. } else { 23. });
+        let breite = if grat {
+            0.
+        } else if klein {
+            99.
+        } else {
+            126.
+        };
+        let text = ui.painter().layout_no_wrap(product.into(), font, INK);
+        let (r, a) = ui.allocate_exact_size(vec2(breite + text.size().x, 36.), Sense::click());
         if !grat {
             ui.painter().image(
                 self.logo.id(),
-                Rect::from_center_size(r.left_center() + vec2(63., 0.), vec2(126., 28.)),
+                Rect::from_center_size(
+                    r.left_center() + vec2(breite * 0.5, 0.),
+                    vec2(breite, breite * 28. / 126.),
+                ),
                 Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)),
                 WHITE,
             );
         }
-        ui.painter()
-            .text(r.right_center(), Align2::RIGHT_CENTER, product, font, INK);
+        ui.painter().galley(
+            r.left_center() + vec2(breite, -text.size().y * 0.5),
+            text,
+            INK,
+        );
+        access(a, "Projektstand", None).on_hover_text("Projektstand öffnen")
     }
-    fn icon(&self, p: &Painter, q: Pos2, i: usize, size: f32, color: Color32) {
+    pub(crate) fn icon(&self, p: &Painter, q: Pos2, i: usize, size: f32, color: Color32) {
         let uv = pos2((i % 8) as f32 / 8., (i / 8) as f32 / 3.);
         p.image(
             self.sprites.id(),
@@ -212,8 +221,8 @@ impl Workspace {
         );
     }
     pub fn control(&self, ui: &mut Ui, icon: usize, title: &str, active: bool) -> Response {
-        let (r, a) = ui.allocate_exact_size(Vec2::splat(44.), Sense::click());
-        if a.hovered() || active {
+        let (r, a) = ui.allocate_exact_size(Vec2::splat(36.), Sense::click());
+        if a.hovered() || a.has_focus() || active {
             ui.painter()
                 .rect_filled(r, 9, if active { SOFT } else { PAPER });
         }
@@ -236,7 +245,14 @@ impl Workspace {
             r,
             9,
             PAPER,
-            Stroke::new(1f32, if a.hovered() { TEAL } else { EDGE }),
+            Stroke::new(
+                1f32,
+                if a.hovered() || a.has_focus() {
+                    TEAL
+                } else {
+                    EDGE
+                },
+            ),
             StrokeKind::Inside,
         );
         self.icon(p, r.left_center() + vec2(18., 0.), 1, 17., SUB);
@@ -261,12 +277,12 @@ impl Workspace {
         access(a, "Befehl oder Bauteil suchen", None)
     }
     pub fn destination(&self, ui: &mut Ui, link: Link, active: bool, text: bool) -> Response {
-        let row = 44.;
+        let row = 42.;
         let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), row), Sense::hover());
         let a = ui.interact(r, Id::new(("KIONOV-Bereich", link.id)), Sense::click());
         let p = ui.painter();
         let ink = if active { WHITE } else { ON_DARK };
-        if active || a.hovered() {
+        if active || a.hovered() || a.has_focus() {
             p.rect_filled(r, 9, if active { ACTIVE } else { LINE });
         }
         if active {

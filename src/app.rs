@@ -1,11 +1,14 @@
 //! Arbeitsoberfläche der Fachanwendung. Quelle, Entwurf und Navigation leben getrennt.
 mod agent;
 mod arbeitsplatz;
+#[cfg(test)]
+mod bedienung;
 mod belege;
 mod einrichtung;
 #[cfg(feature = "produktfilm")]
 mod produktfilm;
 mod pruefung;
+mod rahmen;
 mod transfer;
 use crate::{
     ansicht::Ansicht,
@@ -44,6 +47,7 @@ fn bauteilzahl(waende: usize, oeffnungen: usize) -> String {
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Seite {
+    Start,
     Arbeit,
     Modell,
     Pruefung,
@@ -55,6 +59,7 @@ pub enum Seite {
 impl Seite {
     fn titel(self) -> &'static str {
         match self {
+            Self::Start => "Projekt starten",
             Self::Arbeit => TITEL,
             Self::Modell => "Modell aus KIONOV.plan",
             Self::Pruefung => "Messbuch",
@@ -74,6 +79,7 @@ enum Datei {
 #[derive(Clone)]
 enum Aktion {
     Neu,
+    Sichern,
     Oeffnen(Datei),
     Pfad(PathBuf),
     Beispiel,
@@ -107,6 +113,8 @@ pub struct App {
     dialog: crate::spatial::dialog::Dialog,
     ui: Workspace,
     menu: Menu,
+    ordnung: rahmen::Anordnung,
+    gemerkt: Option<rahmen::Anordnung>,
     grat: bool,
     schmal: bool,
     details: bool,
@@ -116,12 +124,15 @@ pub struct App {
     stand: Stand,
     gesichert: Stand,
     pub(crate) dateiname: Option<PathBuf>,
-    sichern_nach_eingabe: bool,
+    nach_eingabe: Option<Aktion>,
+    eingabefokus: bool,
     wahl: Option<String>,
     historie: Vec<Schritt>,
     wieder: Vec<Schritt>,
     ansicht: Ansicht,
     messbilder: crate::spatial::Messbilder,
+    mobil: crate::spatial::Aufnahme,
+    fachpanel: Panel,
     suche: Suche,
     hinweis: Option<(String, bool)>,
     auftrag: Option<Arbeit>,
@@ -162,6 +173,7 @@ impl App {
                 menu = serde_json::from_slice(&b).unwrap_or_default()
             }
         }
+        let gemerkt = rahmen::Anordnung::lesen(capture.is_none() && !cfg!(test));
         let seite = Seite::Modell;
         let wahl = startziel(&p);
         let mut basis = Stand::default();
@@ -181,6 +193,8 @@ impl App {
             dialog: Default::default(),
             ui: Workspace::new(c),
             menu,
+            ordnung: gemerkt.clone().unwrap_or_default(),
+            gemerkt,
             grat,
             seite,
             letzte: seite,
@@ -190,12 +204,15 @@ impl App {
             stand: basis.clone(),
             gesichert: basis,
             dateiname: None,
-            sichern_nach_eingabe: false,
+            nach_eingabe: None,
+            eingabefokus: false,
             wahl,
             historie: Vec::new(),
             wieder: Vec::new(),
             ansicht: Ansicht::neu(),
             messbilder: Default::default(),
+            mobil: Default::default(),
+            fachpanel: Panel::Eigenschaften,
             suche: Suche::default(),
             hinweis: None,
             auftrag: None,
@@ -223,6 +240,26 @@ impl App {
     fn melden(&mut self, text: impl Into<String>, fehler: bool) {
         self.hinweis = Some((text.into(), fehler))
     }
+    pub(crate) fn startfenster(
+        &mut self,
+        tabelle: bool,
+        detail: bool,
+        drei: bool,
+        frei: [bool; 2],
+    ) {
+        if tabelle {
+            self.ordnung.frei[0] = frei[0];
+        }
+        if detail {
+            self.ordnung.frei[1] = frei[1];
+        }
+        self.ordnung.tabelle |= tabelle;
+        self.ordnung.detail |= detail;
+        self.ordnung.drei |= drei;
+        if self.ordnung.drei {
+            self.platz.blatt.teilen = false;
+        }
+    }
     pub fn plan_3d(&mut self) {
         if self.plan.raummodell.vorhanden() {
             self.weg(Seite::Modell);
@@ -232,6 +269,9 @@ impl App {
     }
     fn weg(&mut self, z: Seite) {
         if z != self.seite {
+            if self.fachpanel == Panel::Agent && matches!(z, Seite::Uebergabe | Seite::Pruefung) {
+                self.fachpanel = Panel::Eigenschaften;
+            }
             if z == Seite::Pruefung {
                 self.messauswahl();
             }
@@ -248,6 +288,7 @@ impl App {
         if self.stand == vorher {
             return;
         }
+        self.bestand_abgleichen(&vorher);
         if self.historie.len() == 80 {
             self.historie.remove(0);
         }
@@ -262,12 +303,18 @@ impl App {
             self.messung_abschliessen();
             return;
         }
+        let kennung = self.aktuelle_wahl();
         let s = if redo {
             self.wieder.pop()
         } else {
             self.historie.pop()
         };
         if let Some(s) = s {
+            if self.platz.blatt.werkzeug != crate::atelier::zeichnung::Werkzeug::Auswahl {
+                self.platz
+                    .blatt
+                    .werkzeug(crate::atelier::zeichnung::Werkzeug::Auswahl);
+            }
             self.messplatz.aktualisieren();
             self.transfer.aktualisieren();
             let vorher = std::mem::replace(&mut self.stand, s.vorher);
@@ -276,6 +323,8 @@ impl App {
             {
                 self.platz.agent.adresse_zuruecksetzen();
             }
+            self.bestand_abgleichen(&vorher);
+            self.auswahl_wiederherstellen(kennung.as_deref());
             let name = s.titel;
             self.melden(
                 format!(
@@ -302,6 +351,8 @@ impl App {
     fn empfehlung(&self) -> String {
         if self.seite == Seite::Arbeit {
             self.stand.fach.empfehlung()
+        } else if let Some(m) = &self.stand.modell {
+            crate::atelier::messbuch::kurz(m)
         } else {
             fach::pruefe(&self.plan)
         }
@@ -323,7 +374,12 @@ impl App {
     fn neuer_stand(&mut self, p: Plan) {
         let seite = Seite::Modell;
         self.wahl = startziel(&p);
+        let teilen = self.platz.blatt.teilen;
         self.platz = Platz::new(&p);
+        if self.ordnung.kontext_zu {
+            self.platz.panel = Panel::Zu;
+        }
+        self.platz.blatt.teilen = teilen && !self.ordnung.drei;
         self.messplatz = Default::default();
         self.transfer = Default::default();
         self.platz.agent.verbindungswechsel(&self.ki);
@@ -335,16 +391,40 @@ impl App {
         }
         self.gesichert = self.stand.clone();
         self.dateiname = None;
-        self.sichern_nach_eingabe = false;
+        self.nach_eingabe = None;
         self.historie.clear();
         self.wieder.clear();
         self.ansicht = Ansicht::neu();
         self.messbilder = Default::default();
+        self.mobil = Default::default();
+        self.fachpanel = Panel::Eigenschaften;
         self.suche = Suche::default();
         self.weg(seite);
         self.letzte = seite;
     }
+    /// Ein aktives Maß wird erst beim Fokusverlust eingetragen. Erst nach
+    /// diesem Zeichenlauf steht fest, ob ein Entwurf ungesicherte Änderungen hat.
+    fn nach_eingabe(&mut self, aktion: Aktion, c: &Context) {
+        if let Some(id) = c.memory(|m| m.focused()) {
+            c.memory_mut(|m| m.surrender_focus(id));
+        }
+        self.nach_eingabe = Some(aktion);
+    }
     fn anfordern(&mut self, aktion: Aktion, c: &Context) {
+        if self.platz.blatt.mass_offen() {
+            if self.seite != Seite::Modell {
+                self.weg(Seite::Modell);
+            }
+            self.melden(
+                "Das Maß am Zeiger zuerst mit der Eingabetaste setzen oder mit Esc verwerfen.",
+                true,
+            );
+            return;
+        }
+        if matches!(aktion, Aktion::Sichern) {
+            self.sichern(c);
+            return;
+        }
         if self.messplatz.offen() && matches!(aktion, Aktion::Oeffnen(Datei::Speichern)) {
             self.messung_abschliessen();
             return;
@@ -364,13 +444,19 @@ impl App {
             Aktion::Neu => {
                 let m = crate::atelier::Modell::neu();
                 self.lade_modell(m);
-                self.platz.panel = Panel::Eigenschaften;
             }
+            Aktion::Sichern => self.sichern(c),
             Aktion::Beispiel => self.neuer_stand(Plan::beispiel()),
             Aktion::Atelierhaus => match crate::entwurf::atelierhaus() {
                 Ok((plan, s)) => {
                     self.neuer_stand(plan);
-                    self.startansicht(Some(s), crate::atelier::zeichnung::Sicht::Raum, None, false);
+                    use crate::atelier::zeichnung::Sicht;
+                    let sicht = if self.ordnung.drei || self.ordnung.geteilt {
+                        Sicht::Grundriss
+                    } else {
+                        Sicht::Raum
+                    };
+                    self.startansicht(Some(s), sicht, None, true);
                 }
                 Err(e) => self.melden(e, true),
             },
@@ -566,6 +652,7 @@ impl App {
     }
     fn suchstart(&mut self, c: &Context) {
         self.suche.focus = c.memory(|m| m.focused());
+        self.suche.wort.clear();
         self.suche.offen = true;
         self.suche.neu = true;
         self.suche.treffer = 0;
@@ -596,6 +683,7 @@ impl App {
             ));
         }
         for (titel, z) in [
+            ("Projekt starten", Seite::Start),
             (BEREICH, Seite::Arbeit),
             ("Projektstand", Seite::Projekt),
             (self.modellname(), Seite::Modell),
@@ -625,15 +713,16 @@ impl App {
     fn suche(&mut self, c: &Context) {
         let response = Modal::new(Id::new("Suchdialog")).show(c, |ui| {
             ui.set_width((c.screen_rect().width() - 70.).clamp(240., 500.));
-            ui.label(title("Im Projekt suchen", 20.));
+            ui.label(title("Befehl oder Bauteil", 20.));
             ui.label(txt(
                 "Bereich, Kennung oder Objektart · ↑↓ wählen · Eingabe öffnen · Esc zurück",
             ));
             let edit = ui.add_sized(
                 [ui.available_width(), 40.],
                 TextEdit::singleline(&mut self.suche.wort)
-                    .hint_text("z. B. Wand, Projekt oder UZ-04"),
+                    .hint_text("Befehl, Bereich, Geschoss oder Kennung"),
             );
+            let sprung = self.suche.neu || edit.changed();
             if self.suche.neu {
                 edit.request_focus();
                 self.suche.neu = false;
@@ -641,555 +730,205 @@ impl App {
             if edit.changed() {
                 self.suche.treffer = 0;
             }
-            let hit = self.treffer();
-            let n = (hit.len() + self.befehle().len()).max(1);
-            if c.input(|i| i.key_pressed(Key::ArrowDown)) {
-                self.suche.treffer = (self.suche.treffer + 1) % n
-            }
-            if c.input(|i| i.key_pressed(Key::ArrowUp)) {
-                self.suche.treffer = (self.suche.treffer + n - 1) % n
-            }
-            if hit.is_empty() && self.befehle().is_empty() {
-                ui.label("Keine Treffer. Verkürze die Eingabe oder suche nach einer Objektart.");
-            }
-            let mut action = None;
-            let befehl = self.suchbefehl(ui, c, hit.len());
-            ScrollArea::vertical()
-                .max_height(c.screen_rect().height() - 230.)
-                .show(ui, |ui| {
-                    for (i, (s, z, idx)) in hit.iter().enumerate() {
-                        let sel = i == self.suche.treffer;
-                        let a =
-                            ui.add_sized([ui.available_width(), 38.], SelectableLabel::new(sel, s));
-                        if sel {
-                            a.scroll_to_me(None);
-                        }
-                        if a.clicked() || sel && c.input(|q| q.key_pressed(Key::Enter)) {
-                            action = Some((*z, *idx));
-                        }
-                    }
-                });
-            if befehl {
+            if self.suchbefehl(ui, c, sprung) {
                 self.suchende(c);
-                return;
-            }
-            if let Some((z, index)) = action {
-                if let Some(i) = index {
-                    let e = &self.plan.teile[i];
-                    self.wahl = Some(e.token.clone());
-                    self.plan.aktiv = e.geschoss;
-                    self.ansicht.zoom = 1.;
-                    self.ansicht.verschiebung = Vec2::ZERO;
-                    self.platz.blatt.ebene(e.geschoss);
-                    let k = self.platz.basis.waende.iter().position(|w| {
-                        w.id == e.token || w.oeffnungen.iter().any(|o| o.id == e.token)
-                    });
-                    self.platz.blatt.wahl(k, None);
-                    self.ansicht.liste = false
-                }
-                self.weg(z);
-                self.suchende(c)
             }
         });
         if response.should_close() {
             self.suchende(c)
         }
     }
-    fn kopf(&mut self, c: &Context) {
-        let breite = c.screen_rect().width();
-        TopBottomPanel::top("kopf")
-            .exact_height(60.)
-            .frame(
-                Frame::new()
-                    .fill(WHITE)
-                    .inner_margin(Margin::symmetric(12, 0)),
-            )
-            .show(c, |ui| {
-                ui.horizontal_centered(|ui| {
-                    ui.set_height(59.);
-                    if self
-                        .ui
-                        .control(ui, 0, "Navigation wechseln", false)
-                        .clicked()
-                    {
-                        self.menu = self.menumodus(c).next(breite, false);
-                        if !cfg!(test) && self.capture.is_none() {
-                            if let Some(p) = einstellung() {
-                                let saved =
-                                    std::fs::create_dir_all(p.parent().unwrap()).and_then(|_| {
-                                        std::fs::write(&p, serde_json::to_vec(&self.menu)?)
-                                    });
-                                if saved.is_err() {
-                                    self.melden("Menü nur für dieses Fenster geändert.", true)
-                                }
-                            }
-                        }
-                    }
-                    self.ui
-                        .brand(ui, if self.grat { ID } else { ZUSATZ }, self.grat);
-                    ui.add_space(if breite > 1050. { 24. } else { 4. });
-                    if self
-                        .ui
-                        .search(ui, ((breite - 850.) * 0.72).clamp(40., 382.))
-                        .clicked()
-                    {
-                        self.suchstart(c)
-                    }
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if ui
-                            .button(if breite < 860. {
-                                "Sichern"
-                            } else {
-                                "Speichern"
-                            })
-                            .on_hover_text("Entwurf lokal speichern · Strg+S")
-                            .clicked()
-                        {
-                            self.sichern_nach_eingabe = true;
-                        }
-                        ui.menu_button("Datei", |ui| {
-                            if ui.button("Rechenwerkzeuge …").clicked() {
-                                self.rechenwerkzeuge_einrichten();
-                                ui.close_menu();
-                            }
-                            if ui
-                                .button("KI einrichten …")
-                                .on_hover_text(self.ki.empfaenger())
-                                .clicked()
-                            {
-                                self.ki_oeffnen = true;
-                                ui.close_menu();
-                            }
-                            ui.separator();
-                            for (s, a) in [
-                                ("Neues Aufmaß", Aktion::Neu),
-                                ("Öffnen …     Strg+O", Aktion::Oeffnen(Datei::Plan)),
-                                ("Kopie speichern unter …", Aktion::Oeffnen(Datei::Speichern)),
-                                ("Atelierhaus · Aufmaßbeispiel", Aktion::Atelierhaus),
-                                ("Campus Lindenhof · PLAN-Beispiel", Aktion::Beispiel),
-                            ] {
-                                if ui.button(s).clicked() {
-                                    ui.close_menu();
-                                    self.anfordern(a, c)
-                                }
-                            }
-                            if self.stand.modell.is_some() {
-                                ui.separator();
-                                if ui.button("Mit anderem Aufmaß vergleichen …").clicked() {
-                                    ui.close_menu();
-                                    if let Some(path) = rfd::FileDialog::new()
-                                        .add_filter("SURVEY-Entwurf", &["json"])
-                                        .pick_file()
-                                    {
-                                        match entwurf::eigen(&path) {
-                                            Ok(Some((_, s))) if s.modell.is_some() => {
-                                                self.vergleichen(s.modell.unwrap())
-                                            }
-                                            Err(e) => self.melden(e, true),
-                                            _ => self.melden(
-                                                "Zum Vergleich ein eigenständiges Aufmaß wählen.",
-                                                true,
-                                            ),
-                                        }
-                                    }
-                                }
-                                if ui.button("Prüfbericht speichern …").clicked() {
-                                    ui.close_menu();
-                                    if let (Some(m), Some(path)) = (
-                                        &self.stand.modell,
-                                        rfd::FileDialog::new()
-                                            .add_filter("Prüfbericht", &["json"])
-                                            .set_file_name("Prüfbericht.json")
-                                            .save_file(),
-                                    ) {
-                                        let wert = crate::atelier::bericht::bericht(m);
-                                        match crate::atelier::agentenlauf::schreiben(&path, &wert) {
-                                            Ok(_) => self.melden(
-                                                "Prüfbericht zum aktuellen Entwurf gespeichert.",
-                                                false,
-                                            ),
-                                            Err(e) => self.melden(e, true),
-                                        }
-                                    }
-                                }
-                            }
-                        });
-                        if self.schmal
-                            && !matches!(
-                                self.seite,
-                                Seite::Modell | Seite::Pruefung | Seite::Uebergabe
-                            )
-                            && ui
-                                .button(if self.details { "Zurück" } else { "Details" })
-                                .clicked()
-                        {
-                            self.details = !self.details
-                        }
-                        if breite >= 1060. {
-                            let text = format!(
-                                "{}  ·  {}",
-                                self.plan.name,
-                                if self.offen() {
-                                    "Entwurf •"
-                                } else {
-                                    &self.plan.bezug.revision
-                                }
-                            );
-                            if ui
-                                .add(
-                                    Label::new(RichText::new(text).font(sem(13.)).color(TEAL))
-                                        .truncate()
-                                        .sense(Sense::click()),
-                                )
-                                .on_hover_text("Projektstand anzeigen")
-                                .clicked()
-                            {
-                                self.weg(Seite::Projekt)
-                            }
-                        }
-                    });
-                });
-            });
-    }
-    fn fuss(&mut self, c: &Context) {
-        TopBottomPanel::bottom("status")
-            .exact_height(34.)
-            .frame(
-                Frame::new()
-                    .fill(WHITE)
-                    .inner_margin(Margin::symmetric(16, 0)),
-            )
-            .show(c, |ui| {
-                ui.horizontal_centered(|ui| {
-                    let p = &self.plan;
-                    let status = if self.offen() {
-                        "Ungesicherter Entwurf"
-                    } else if self.dateiname.is_some() {
-                        "Lokal gesichert"
-                    } else if self.stand.modell.is_some() {
-                        "Neu"
-                    } else {
-                        "Unverändert"
-                    };
-                    let quelle = if p.bezug.beispiel {
-                        "Beispieldaten"
-                    } else if self.stand.modell.is_some() {
-                        "Aufmaß · Entwurf"
-                    } else {
-                        "KPLAN · nur lesen"
-                    };
-                    ui.label(RichText::new(quelle).font(sem(12.)).color(TEAL));
-                    ui.separator();
-                    ui.label(if self.offen() {
-                        txt(status).color(WARNUNG)
-                    } else {
-                        txt(status)
-                    });
-                    ui.separator();
-                    ui.add(
-                        Label::new(txt(format!(
-                            "{}   /   {}   /   {}",
-                            p.name, p.bezug.revision, p.ebenen[p.aktiv]
-                        )))
-                        .truncate(),
-                    );
-                    if !self.schmal {
-                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            if self.seite == Seite::Modell {
-                                self.blatt_status(ui);
-                            } else {
-                                ui.label(txt("Lokale Projektdatei"));
-                            }
-                        });
-                    }
-                });
-            });
-    }
-    fn nav(&mut self, c: &Context) {
-        let mode = self.menumodus(c);
-        if mode == Menu::Aus {
-            if c.screen_rect().width() < 980. {
-                TopBottomPanel::top("einklappen")
-                    .exact_height(46.)
-                    .frame(
-                        Frame::new()
-                            .fill(NAVY)
-                            .inner_margin(Margin::symmetric(12, 0)),
-                    )
-                    .show(c, |ui| {
-                        ui.horizontal_centered(|ui| {
-                            ui.menu_button(RichText::new("Bereiche").color(INK), |ui| {
-                                for (s, z) in [
-                                    ("Projektstand", Seite::Projekt),
-                                    (self.modellname(), Seite::Modell),
-                                    (BEREICH, Seite::Arbeit),
-                                    ("Messbuch", Seite::Pruefung),
-                                    ("Übergabe", Seite::Uebergabe),
-                                    ("Verlauf", Seite::Verlauf),
-                                    ("Hilfe", Seite::Hilfe),
-                                ] {
-                                    if ui.selectable_label(z == self.seite, s).clicked() {
-                                        self.weg(z);
-                                        ui.close_menu()
-                                    }
-                                }
-                            });
-                            ui.label(
-                                RichText::new(if self.details {
-                                    "Auswahl und KI-Agent"
-                                } else if self.seite == Seite::Modell {
-                                    self.modellname()
-                                } else {
-                                    self.seite.titel()
-                                })
-                                .font(sem(13.))
-                                .color(WHITE),
-                            );
-                        });
-                    });
-            }
-            return;
-        }
-        let text = mode == Menu::Text;
-        SidePanel::left("bereiche")
-            .resizable(false)
-            .exact_width(mode.width())
-            .frame(
-                Frame::new()
-                    .fill(NAVY)
-                    .inner_margin(Margin::symmetric(12, 18)),
-            )
-            .show(c, |ui| {
-                ScrollArea::vertical().id_salt("nav").show(ui, |ui| {
-                    let groups: [(&str, &[(Seite, &'static str, &'static str, usize)]); 3] = [
-                        (
-                            "PROJEKT",
-                            &[
-                                (Seite::Projekt, "projekt", "Projektstand", 2),
-                                (Seite::Modell, "modell", self.modellname(), 4),
-                            ],
-                        ),
-                        (
-                            GRUPPE,
-                            &[
-                                (Seite::Arbeit, ID, BEREICH, SYMBOL),
-                                (Seite::Pruefung, "messbuch", "Messbuch", 6),
-                                (Seite::Uebergabe, "uebergabe", "Übergabe", 7),
-                            ],
-                        ),
-                        (
-                            "ARBEIT",
-                            &[
-                                (Seite::Verlauf, "verlauf", "Verlauf", 10),
-                                (Seite::Hilfe, "hilfe", "Hilfe", 9),
-                            ],
-                        ),
-                    ];
-                    for (group, links) in groups {
-                        if text {
-                            ui.horizontal(|ui| {
-                                ui.add_space(10.);
-                                ui.label(
-                                    RichText::new(group.to_uppercase())
-                                        .font(sem(11.5))
-                                        .color(QUIET),
-                                );
-                            });
-                        }
-                        for &(z, id, title, icon) in links {
-                            if self
-                                .ui
-                                .destination(
-                                    ui,
-                                    crate::design::Link { id, title, icon },
-                                    z == self.seite,
-                                    text,
-                                )
-                                .clicked()
-                            {
-                                self.weg(z)
-                            }
-                        }
-                        ui.add_space(19.);
-                    }
-                });
-            });
-    }
     fn seitenleiste(&mut self, ui: &mut Ui) {
         ui.set_width(ui.available_width());
-        ui.label(RichText::new("AUSWAHL").font(sem(11.5)).color(SUB));
         let demo = self.seite == Seite::Arbeit;
-        if demo {
-            ui.label(title(OBJEKT, 19.));
-            ui.label(txt(QUELLE));
-            ui.add_space(6.);
-            for (name, value) in self.stand.fach.fakten() {
-                textzeile(ui, name, &value);
+        let agent = self.seite == Seite::Modell || self.fachpanel == Panel::Agent;
+        if !agent {
+            if demo {
+                ui.label(title(OBJEKT, 19.));
+                ui.label(txt(QUELLE));
+                ui.add_space(6.);
+                for (name, value) in self.stand.fach.fakten() {
+                    textzeile(ui, name, &value);
+                }
+            } else if let Some(v) = self.auswahl() {
+                ui.label(title(&v.art, 20.));
+                ui.label(txt(&v.token));
+                textzeile(ui, "Ebene", &self.plan.ebenentext(v.geschoss));
+                if v.laenge() > 0. && v.art != "Decke" {
+                    textzeile(ui, "Länge", &format!("{} m", zahl(v.laenge(), 3)));
+                }
+                if v.dicke > 0. {
+                    textzeile(
+                        ui,
+                        "Breite / Dicke",
+                        &format!("{} mm", zahl(1000. * v.dicke, 0)),
+                    );
+                }
+                if v.hoehe > 0. {
+                    textzeile(ui, "Höhe", &format!("{} m", zahl(v.hoehe, 2)));
+                }
+                if let Some(host) = &v.bezug {
+                    textzeile(ui, "Wand", host)
+                }
+            } else {
+                ui.label(title("Projekt", 19.));
+                ui.label(&self.plan.name);
             }
-        } else if let Some(v) = self.auswahl() {
-            ui.label(title(&v.art, 20.));
-            ui.label(txt(&v.token));
-            textzeile(ui, "Ebene", &self.plan.ebenentext(v.geschoss));
-            if v.laenge() > 0. && v.art != "Decke" {
-                textzeile(ui, "Länge", &format!("{} m", zahl(v.laenge(), 3)));
-            }
-            if v.dicke > 0. {
+            if let Some(m) = &self.stand.modell {
+                textzeile(ui, "Quelle", &crate::ki::anzeigen(&m.herkunft));
+                if let Some(ebene) = m.ebenen.get(self.platz.blatt.ebene) {
+                    textzeile(ui, "Geschoss", &ebene.name);
+                }
+                if let Some(id) = self.aktuelle_wahl() {
+                    textzeile(ui, "Auswahl", &id);
+                }
+            } else {
                 textzeile(
                     ui,
-                    "Breite / Dicke",
-                    &format!("{} mm", zahl(1000. * v.dicke, 0)),
+                    "Quelle",
+                    &format!("PLAN · {}", self.plan.bezug.revision),
                 );
             }
-            if v.hoehe > 0. {
-                textzeile(ui, "Höhe", &format!("{} m", zahl(v.hoehe, 2)));
-            }
-            if let Some(host) = &v.bezug {
-                textzeile(ui, "Wand", host)
-            }
-        } else {
-            ui.label(title("Projekt", 19.));
-            ui.label(&self.plan.name);
-        }
-        textzeile(
-            ui,
-            "Quelle",
-            &format!("PLAN · {}", self.plan.bezug.revision),
-        );
-        ui.add_space(6.);
-        ui.separator();
-        ui.add_space(7.);
-        ui.horizontal(|ui| {
-            let (r, _) = ui.allocate_exact_size(vec2(21., 21.), Sense::hover());
-            for (at, radius) in [
-                (r.center() + vec2(-2., 2.), 8.),
-                (r.right_top() + vec2(-4., 4.), 3.8),
-            ] {
-                for i in 0..4 {
-                    let a = Vec2::angled(std::f32::consts::FRAC_PI_2 * i as f32);
-                    let b = a.rot90();
-                    ui.painter().add(Shape::convex_polygon(
-                        vec![
-                            at,
-                            at + radius * a,
-                            at + (a + b) * radius * 0.26,
-                            at + radius * b,
-                        ],
-                        TEAL,
-                        Stroke::NONE,
-                    ));
+            ui.separator();
+            if demo {
+                ui.label(bold("Nächster Schritt", 14.));
+                ui.label(self.empfehlung());
+                if ui.button("Rechenwerkzeuge …").clicked() {
+                    self.rechenwerkzeuge_einrichten();
                 }
+                if ui.button("Zuordnung prüfen").clicked() {
+                    self.weg(Seite::Uebergabe);
+                }
+                ui.label(txt(
+                    "Aufnahmen bleiben lokal. Entwürfe enthalten Dateipfade und Messdaten.",
+                ));
+            } else if let Some(m) = &self.stand.modell {
+                ui.label(txt(crate::atelier::messbuch::kurz(m)));
+                if ui.button("Im Modell ansehen").clicked() {
+                    self.weg(Seite::Modell);
+                }
+            } else {
+                ui.label(fach::pruefe(&self.plan));
             }
-            ui.label(title("KI-Agent", 19.));
-            ui.label(txt("Schnellprüfung · lokale Regeln"));
-        });
-        let frage = if demo {
-            AUFTRAG
         } else {
-            "Welche Daten aus PLAN kann ich hier verwenden?"
-        };
-        Frame::new()
-            .fill(PAPER)
-            .corner_radius(10)
-            .inner_margin(12)
-            .show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.label(bold(frage, 13.));
-            });
-        let hint = if demo {
-            self.empfehlung()
-        } else {
-            fach::pruefe(&self.plan)
-        };
-        ui.add_space(3.);
-        ui.label(&hint);
-        if ui
-            .button("KI einrichten …")
-            .on_hover_text(self.ki.empfaenger())
-            .clicked()
-        {
-            self.ki_oeffnen = true;
-        }
-        let last = self.historie.last().map(|s| s.titel.as_str());
-        let action = self.dialog.ui(
-            ui,
-            &self.plan,
-            &self.stand.fach,
-            self.wahl.as_deref(),
-            last,
-            &self.ki,
-            self.platz.agent.denkstufe,
-        );
-        use crate::spatial::dialog::Action;
-        match action {
-            Some(Action::Undo) => self.rueck(false),
-            Some(Action::Import) => {
-                if let Some(files) = rfd::FileDialog::new()
-                    .set_title("Aufnahmen für Scan-to-BIM")
-                    .pick_files()
-                {
-                    if !files.is_empty() {
-                        let alt = self.stand.clone();
-                        self.stand.fach.sichten(files.iter().map(|p| p.as_path()));
-                        self.stand.fach.survey.detail = false;
-                        self.merke(alt, "Aufnahmen sichten");
+            ui.horizontal(|ui| {
+                let (r, _) = ui.allocate_exact_size(vec2(21., 21.), Sense::hover());
+                for (at, radius) in [
+                    (r.center() + vec2(-2., 2.), 8.),
+                    (r.right_top() + vec2(-4., 4.), 3.8),
+                ] {
+                    for i in 0..4 {
+                        let a = Vec2::angled(std::f32::consts::FRAC_PI_2 * i as f32);
+                        let b = a.rot90();
+                        ui.painter().add(Shape::convex_polygon(
+                            vec![
+                                at,
+                                at + radius * a,
+                                at + (a + b) * radius * 0.26,
+                                at + radius * b,
+                            ],
+                            TEAL,
+                            Stroke::NONE,
+                        ));
                     }
                 }
-                self.weg(Seite::Arbeit);
-            }
-            Some(Action::Apply(next)) => {
-                let alt = self.stand.clone();
-                self.stand.fach.survey = *next;
-                self.stand.vorschlag = None;
-                self.merke(alt, "KI-Agent · Aufmaß");
-                self.weg(Seite::Arbeit);
-            }
-            None => (),
-        }
-        ui.add_space(4.);
-        if primary(
-            ui,
-            if demo && self.stand.fach.bereit() {
-                "Vorschlag übernehmen"
-            } else if demo {
-                AKTION
+                ui.label(title("KI-Agent", 19.));
+                ui.label(txt("Schnellprüfung · lokale Regeln"));
+            });
+            let frage = if demo {
+                AUFTRAG
             } else {
-                "Prüfhinweis vormerken"
-            },
-        )
-        .clicked()
-        {
-            if demo || !self.plan.bezug.beispiel {
-                self.pruefvorschlag()
-            } else {
-                let alt = self.stand.clone();
-                self.stand.vorschlag = Some(hint);
-                self.stand.markierung = self.wahl.clone();
-                self.merke(alt, "Lokale Regel · Modellhinweis");
-            }
-        }
-        ui.horizontal_wrapped(|ui| {
+                if self.stand.modell.is_some() {
+                    "Welche Maße sind noch offen?"
+                } else {
+                    "Welche Daten aus PLAN kann ich hier verwenden?"
+                }
+            };
+            Frame::new()
+                .fill(PAPER)
+                .corner_radius(10)
+                .inner_margin(12)
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.label(bold(frage, 13.));
+                });
+            let hint = self.empfehlung();
+            ui.add_space(3.);
+            ui.label(&hint);
             if ui
-                .add_enabled(!self.historie.is_empty(), Button::new("Rückgängig"))
-                .on_hover_text("Letzten Schritt rückgängig machen")
+                .button("KI einrichten …")
+                .on_hover_text(self.ki.empfaenger())
                 .clicked()
             {
-                self.rueck(false)
+                self.ki_oeffnen = true;
             }
-            if ui
-                .add_enabled(!self.wieder.is_empty(), Button::new("Wiederholen"))
-                .clicked()
+            let last = self.historie.last().map(|s| s.titel.as_str());
+            let action = self.dialog.ui(
+                ui,
+                &self.plan,
+                &self.stand.fach,
+                self.wahl.as_deref(),
+                last,
+                &self.ki,
+                self.platz.agent.denkstufe,
+            );
+            use crate::spatial::dialog::Action;
+            match action {
+                Some(Action::Undo) => self.rueck(false),
+                Some(Action::Import) => {
+                    if let Some(files) = rfd::FileDialog::new()
+                        .set_title("Aufnahmen für Scan-to-BIM")
+                        .pick_files()
+                    {
+                        if !files.is_empty() {
+                            let alt = self.stand.clone();
+                            self.stand.fach.sichten(files.iter().map(|p| p.as_path()));
+                            self.stand.fach.survey.detail = false;
+                            self.merke(alt, "Aufnahmen sichten");
+                        }
+                    }
+                    self.weg(Seite::Arbeit);
+                }
+                Some(Action::Apply(next)) => {
+                    let alt = self.stand.clone();
+                    self.stand.fach.survey = *next;
+                    self.stand.vorschlag = None;
+                    self.merke(alt, "KI-Agent · Aufmaß");
+                    self.weg(Seite::Arbeit);
+                }
+                None => (),
+            }
+            ui.add_space(4.);
+            if primary(
+                ui,
+                if demo && self.stand.fach.bereit() {
+                    "Vorschlag übernehmen"
+                } else if demo {
+                    AKTION
+                } else {
+                    "Prüfhinweis vormerken"
+                },
+            )
+            .clicked()
             {
-                self.rueck(true)
+                if demo || !self.plan.bezug.beispiel || self.stand.modell.is_some() {
+                    self.pruefvorschlag()
+                } else {
+                    let alt = self.stand.clone();
+                    self.stand.vorschlag = Some(hint);
+                    self.stand.markierung = self.wahl.clone();
+                    self.merke(alt, "Lokale Regel · Modellhinweis");
+                }
             }
-        });
-        if let Some(t) = &self.stand.vorschlag {
-            ui.label(RichText::new("Im Entwurf").font(sem(13.)).color(GUT));
-            ui.label(txt(t));
-        }
-        ui.label(txt(
+            if let Some(t) = &self.stand.vorschlag {
+                ui.label(RichText::new("Im Entwurf").font(sem(13.)).color(GUT));
+                ui.label(txt(t));
+            }
+            ui.label(txt(
             "Die Schnellprüfung folgt lokalen Regeln. Für Gespräche gilt die unter „KI einrichten“ gewählte Verbindung.",
         ));
-        ui.separator();
+            ui.separator();
+        }
         ui.add_space(3.);
         ui.label(bold("Eigene Notiz", 14.));
         let alt = self.stand.clone();
@@ -1238,37 +977,17 @@ impl App {
             self.uebergabeseite(ui, c);
             return;
         }
-        ui.label(txt(format!(
-            "{}    /    {}",
-            self.plan.name,
-            if self.stand.modell.is_some() {
-                "Eigenes Aufmaß"
-            } else if self.plan.bezug.beispiel {
-                "Beispielprojekt"
-            } else {
-                "KIONOV.plan"
-            }
-        )));
-        let headline = if seite == Seite::Arbeit && !self.plan.bezug.beispiel {
-            BEREICH
-        } else {
-            seite.titel()
-        };
-        ui.label(title(headline, if self.schmal { 24. } else { 29. }));
-        ui.add_space(10.);
+        if seite != Seite::Arbeit {
+            ui.label(title(seite.titel(), 22.));
+            ui.add_space(4.);
+        }
         card().show(ui,|ui|{
             ui.set_width(ui.available_width());
             match seite{
-                Seite::Pruefung|Seite::Uebergabe=>unreachable!(),
+                Seite::Start|Seite::Pruefung|Seite::Uebergabe|Seite::Modell=>unreachable!(),
                 Seite::Arbeit=>{
-                    if !self.plan.bezug.beispiel{
-                        ui.horizontal_wrapped(|ui|{
-                            if ui.button(if self.stand.modell.is_some(){"Messflächen im Modell zuordnen"}else{"Übergabe und Verlauf"}).clicked(){self.weg(Seite::Uebergabe);}
-                            if ui.button("Rechenwerkzeuge …").clicked(){self.rechenwerkzeuge_einrichten();}
-                        });
-                    }
                     let alt=self.stand.clone();
-                    self.stand.fach.zeigen(ui,&self.plan,&mut self.messbilder);
+                    self.stand.fach.zeigen(ui,&self.plan,&mut self.messbilder,&mut self.mobil);
                     if self.stand!=alt{
                         self.stand.vorschlag=None;
                         if !(ui.input(|i|i.pointer.any_down())&&self.historie.last().is_some_and(|s|s.titel=="Fachwerte")&&self.gesichert!=alt){
@@ -1277,7 +996,7 @@ impl App {
                     }
                     ui.add_space(6.);ui.label(txt(GRENZE));
                 }
-                Seite::Modell=>self.ansicht.zeichnen(ui,&mut self.plan,&mut self.wahl),
+
                 Seite::Projekt=>{
                     ui.label(title(&self.plan.name,21.));
                     if let Some(m)=&self.stand.modell{
@@ -1329,29 +1048,28 @@ impl App {
                 Seite::Verlauf=>{
                     ui.label("Die letzten 80 lokalen Änderungen bleiben bis zum Projektwechsel oder Schließen verfügbar.");
                     if self.historie.is_empty(){ui.label(txt("Bisher gibt es keine Änderungen im Verlauf."));}
-                    for (i,s) in self.historie.iter().enumerate().rev(){ui.separator();ui.label(format!("{:02}    {}",i+1,s.titel));}
-                    if ui.button("Zurück zur Arbeit").clicked(){self.weg(Seite::Arbeit)}
+                    for i in (0..self.historie.len()).rev(){ui.separator();ui.label(format!("{:02}    {}",i+1,self.verlaufszeile(i)));}
+                    if ui.button("Zurück").clicked(){self.weg(self.letzte)}
                 }
                 Seite::Hilfe=>{
                     ui.label(title(NAME,20.));ui.label(KURZ);band(ui,"Bedienung");
                     for a in ["Strg+K findet Werkzeuge und Bauteile. Wähle mit den Pfeiltasten und bestätige mit Eingabe. Esc führt zurück.",
+                    "Strg+Alt+1 bis 4 wechseln zwischen Modell, Aufnahmen, Messbuch und Übergabe. Alt+Pfeil links führt zur vorherigen Auswahl.",
+                    "Im Modell öffnen Strg+Alt+T die Tabelle und Strg+Alt+D das Detail. Wähle eine Zeile oder einen Eintrag im Projektbaum. Doppelklick öffnet das zugehörige Messbuch oder die Eigenschaften.",
+                    "Unter Bereiche kannst du die Anordnung merken. Im Zweitfenster bringt Strg+Enter die Tabelle oder das Detail zum Modell zurück.",
                     "Strg+O öffnet ein eigenes Aufmaß (.survey.json) oder eine PLAN-Datei (.kplan). Für einen gebundenen Fachentwurf zuerst denselben PLAN-Stand öffnen.",
                     "Strg+S speichert das Aufmaß. Beim Fortschreiben bleibt der letzte Stand im Ordner SURVEY-Verlauf erhalten. Strg+Z nimmt einen Schritt zurück, Strg+Y wiederholt ihn.",
                     "Im Messbuch vergleichst du Zeichnung, Messung und unabhängige Kontrolle. Erst die Vorschau zeigt, was eine Änderung bewirkt. Unter Übergabe verbindest du Aufmaß und Messlauf oder bereitest den Entwurf für PLAN vor.",
                     "Ziehe Bilder oder Videos auf deine Zeichenfläche. Strg+J öffnet den KI-Agenten. Anhänge und Auftrag kannst du vor dem Senden prüfen.",
                     "Im Grundriss wählst du ein Geschoss. In 3D drehst du mit der linken Maustaste und zoomst mit dem Mausrad. Pos1 passt das Modell ein.",
+                    "Im metrischen Aufmaß zeichnet W eine Wand. Klicke den Anfang an, zeige die Richtung und tippe die Länge in m, cm oder mm. Tab wechselt zu Winkel und Höhe. Eingabe setzt den Punkt.",
+                    "Mit F oder T zeigst du auf die Wand und tippst die Breite. Tab wechselt zur Mitte ab A. Alternativ klickst du beide Laibungen an. Mit V kannst du die Maßzahlen der Auswahl direkt anklicken.",
                     "Unter Lage vergleichst du den Entwurf mit der Karte. Original zeigt das zugehörige Bild. Die Belege kannst du in einem Ordner Belege neben dem Aufmaß ablegen."]{ui.label(a);}
                     band(ui,"Daten und Grenzen");ui.label(GRENZE);ui.label("Unter Datei → KI einrichten wählst du den Empfänger für Aufträge, Modellkontext und ausgewählte Belege. Internet steuert bei ChatGPT die Websuche und die öffentlichen Geodienste. Bei eigenen Modellen kannst du den Kartenabruf separat einschalten. Keine automatische Freigabe.");
                     if ui.button("Zurück").clicked(){self.weg(self.letzte)}
                 }
             }
         });
-        if self.schmal {
-            ui.add_space(10.);
-            if primary(ui, "Auswahl und KI-Agent anzeigen").clicked() {
-                self.details = true
-            }
-        }
     }
     fn zeichnen(&mut self, c: &Context) {
         self.import();
@@ -1359,10 +1077,16 @@ impl App {
             self.synchronisieren();
         }
         self.schmal = c.screen_rect().width() < 1090.;
-        if c.input(|i| i.viewport().close_requested()) && !self.exit_ok && self.offen() {
+        if c.input(|i| i.viewport().close_requested())
+            && !self.exit_ok
+            && (self.offen()
+                || self.platz.blatt.mass_offen()
+                || self.seite == Seite::Modell && self.eingabefokus)
+        {
             c.send_viewport_cmd(ViewportCommand::CancelClose);
             self.einrichtung = None;
-            self.bestaetigung = Some(Aktion::Schliessen);
+            self.suche.offen = false;
+            self.nach_eingabe(Aktion::Schliessen, c);
         }
         // Einige Zeichenwerkzeuge lesen die Tastatur direkt. Während der Einrichtung
         // gehören auch Eingabetaste, Einfügen und Esc allein dem Dialog.
@@ -1376,6 +1100,9 @@ impl App {
             || self.bestaetigung.is_some()
             || self.auftrag.is_some();
         if !block {
+            if !c.wants_keyboard_input() {
+                self.raumtasten(c);
+            }
             let command = |k| c.input_mut(|i| i.consume_key(Modifiers::COMMAND, k));
             if command(Key::J) {
                 self.agent_oeffnen();
@@ -1383,14 +1110,14 @@ impl App {
             if command(Key::K) {
                 self.suchstart(c)
             }
+            if command(Key::N) {
+                self.nach_eingabe(Aktion::Neu, c);
+            }
             if command(Key::O) {
-                self.anfordern(Aktion::Oeffnen(Datei::Plan), c)
+                self.nach_eingabe(Aktion::Oeffnen(Datei::Plan), c)
             }
             if command(Key::S) {
-                if let Some(id) = c.memory(|m| m.focused()) {
-                    c.memory_mut(|m| m.surrender_focus(id));
-                }
-                self.sichern_nach_eingabe = true;
+                self.nach_eingabe(Aktion::Sichern, c);
             }
             if !c.wants_keyboard_input() {
                 if command(Key::Z) {
@@ -1403,8 +1130,17 @@ impl App {
             if c.input(|i| i.key_pressed(Key::F1)) {
                 self.weg(Seite::Hilfe)
             }
-            if c.input(|i| i.key_pressed(Key::Escape)) {
-                if self.seite == Seite::Modell && self.abbruch(c) {
+            // egui löst den Fokus schon vor dem Zeichenlauf. Esc gehört
+            // zuerst dem vorher aktiven Eingabefeld oder dem Popup.
+            if c.input(|i| i.key_pressed(Key::Escape))
+                && !self.eingabefokus
+                && !c.wants_keyboard_input()
+                && !c.memory(|m| m.any_popup_open())
+            {
+                if self.seite == Seite::Start {
+                    self.weg(Seite::Modell);
+                } else if self.seite == Seite::Arbeit && !self.details && self.mobil.abbrechen() {
+                } else if self.seite == Seite::Modell && self.abbruch(c) {
                 } else if self.details {
                     self.details = false
                 } else if self.hinweis.is_some() {
@@ -1425,35 +1161,64 @@ impl App {
                     ext.eq_ignore_ascii_case("kplan") || ext.eq_ignore_ascii_case("json")
                 })
             });
-            if let Some(p) = projekt {
-                self.anfordern(Aktion::Pfad(p.to_owned()), c)
+            if let Some(p) = drop.iter().find(|p| {
+                p.extension()
+                    .is_some_and(|s| s.eq_ignore_ascii_case("kaufnahme"))
+            }) {
+                self.weg(Seite::Arbeit);
+                if drop.len() != 1 {
+                    self.melden("Ein mobiles Projekt einzeln ablegen. Die aktuelle Auswahl bleibt erhalten.",true)
+                } else if let Err(e) = self.mobil.vorbereiten(p.to_owned()) {
+                    self.melden(e, true)
+                }
+            } else if let Some(p) = projekt {
+                self.nach_eingabe(Aktion::Pfad(p.to_owned()), c)
             } else if !drop.is_empty() && !self.bildablage(&drop) {
                 let alt = self.stand.clone();
-                self.stand.fach.sichten(drop.iter().map(|p| p.as_path()));
+                if self.stand.fach.lokal && self.stand.fach.hat_quellen() {
+                    self.stand.fach.ergaenzen(&drop);
+                } else {
+                    self.stand.fach.sichten(drop.iter().map(|p| p.as_path()));
+                }
                 self.stand.vorschlag = None;
                 self.merke(alt, "Aufnahmen sichten");
                 self.weg(Seite::Arbeit);
             }
         }
         self.kopf(c);
-        self.fuss(c);
         self.nav(c);
-        if self.seite == Seite::Modell && !self.ansicht.liste && !self.ansicht.raum {
+        self.fuss(c);
+        if self.seite == Seite::Modell {
             self.cad(c);
+        } else if self.seite == Seite::Start {
+            self.projektstart(c);
         } else {
-            if !self.schmal && !matches!(self.seite, Seite::Pruefung | Seite::Uebergabe) {
+            self.fachleiste(c);
+            if !self.schmal {
                 self.details = false;
-                SidePanel::right("auswahl")
-                    .resizable(false)
-                    .exact_width((c.screen_rect().width() * 0.247).clamp(340., 430.))
+            }
+            let seitenpanel = self.fachpanel == Panel::Agent
+                || self.fachpanel == Panel::Eigenschaften
+                    && !matches!(self.seite, Seite::Pruefung | Seite::Uebergabe);
+            if !self.schmal && seitenpanel {
+                let panel = if self.ordnung.eigenschaften_links {
+                    SidePanel::left("auswahl")
+                } else {
+                    SidePanel::right("auswahl")
+                };
+                panel
+                    .resizable(true)
+                    .default_width(340.)
+                    .width_range(268.0..=425.)
                     .frame(
                         Frame::new()
                             .fill(WHITE)
-                            .inner_margin(Margin::symmetric(20, 21)),
+                            .inner_margin(Margin::symmetric(15, 14)),
                     )
                     .show(c, |ui| {
+                        arbeitsplatz::kompakt(ui);
                         ScrollArea::vertical()
-                            .id_salt(("details", self.seite as u8))
+                            .id_salt(("details", self.seite as u8, self.fachpanel == Panel::Agent))
                             .auto_shrink([false, false])
                             .show(ui, |ui| self.seitenleiste(ui));
                     });
@@ -1462,7 +1227,7 @@ impl App {
                 .frame(
                     Frame::new()
                         .fill(PAPER)
-                        .inner_margin(if self.schmal { 12 } else { 22 }),
+                        .inner_margin(if self.schmal { 9 } else { 12 }),
                 )
                 .show(c, |ui| {
                     if let Some((text, err)) = self.hinweis.clone() {
@@ -1481,13 +1246,13 @@ impl App {
                             }));
                         });
                     }
+                    arbeitsplatz::kompakt(ui);
+                    ui.spacing_mut().item_spacing = vec2(6., 6.);
                     ScrollArea::vertical()
                         .id_salt(("arbeitsflaeche", self.seite as u8, self.details))
                         .auto_shrink([false, false])
                         .show(ui, |ui| {
-                            if self.details
-                                && !matches!(self.seite, Seite::Pruefung | Seite::Uebergabe)
-                            {
+                            if self.details && seitenpanel {
                                 self.seitenleiste(ui)
                             } else {
                                 self.inhalt(ui, c)
@@ -1495,8 +1260,8 @@ impl App {
                         });
                 });
         }
-        if std::mem::take(&mut self.sichern_nach_eingabe) {
-            self.sichern(c);
+        if let Some(aktion) = self.nach_eingabe.take() {
+            self.anfordern(aktion, c);
         }
         if self.suche.offen {
             self.suche(c)
@@ -1574,6 +1339,7 @@ impl App {
             c.input_mut(|i| i.events = events);
         }
         self.ki_dialog(c);
+        self.eingabefokus = c.wants_keyboard_input() || c.memory(|m| m.any_popup_open());
     }
     fn capture(&mut self, c: &Context) {
         let Some(path) = self.capture.as_ref() else {
@@ -1648,7 +1414,13 @@ impl eframe::App for App {
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn test_frame(ctx: &Context, app: &mut App, w: f32, h: f32, events: Vec<Event>) -> usize {
+    pub(super) fn test_frame(
+        ctx: &Context,
+        app: &mut App,
+        w: f32,
+        h: f32,
+        events: Vec<Event>,
+    ) -> usize {
         let frame = ctx.run(
             RawInput {
                 screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(w, h))),

@@ -1485,6 +1485,8 @@ mod tests {
                 );
             }
         };
+        let leiste = frame(&mut app, vec![]);
+        click(&mut app, leiste["Agent"]);
         frame(&mut app, vec![]);
         for stufe in [
             agentenlauf::Denkstufe::Max,

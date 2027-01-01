@@ -9,6 +9,7 @@ mod empfang;
 mod feld;
 mod messung;
 mod mobil;
+pub(crate) use mobil::Panel as Aufnahme;
 mod nachtrag;
 mod profilvergleich;
 mod protokoll;

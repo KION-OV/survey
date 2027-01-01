@@ -8,11 +8,12 @@ Erster Rundgang
 
 1. Wähle beim ersten Start „Ohne KI“ und „Ohne KI weiter“. Unter „Datei“
    kannst du deine Wahl jederzeit ändern.
-2. Öffne unter „Datei“ das „Atelierhaus · Aufmaßbeispiel“. Das Haus ist
-   frei gezeichnet. Du findest das Projekt auch im Ordner Beispiele.
+2. Wähle im Projektstart das „Atelierhaus“. Du erreichst das frei
+   gezeichnete Beispiel auch unter „Datei“ oder im Ordner Beispiele.
 3. Drehe mit der linken Maustaste, verschiebe mit der rechten und zoome
    mit dem Mausrad. Unter „Ebenen“ kannst du das Dach ausblenden.
-4. Wähle ein Fenster. Öffne „Schnitt“ und kontrolliere Brüstung und Höhe.
+4. Suche mit Strg+K nach F120 und drücke die Eingabetaste. Wähle
+   „Drei Ansichten“ oder „Schnitt“ und kontrolliere Brüstung und Höhe.
    Unter „Eigenschaften“ kannst du Maße bearbeiten. Strg+Z nimmt die
    Änderung zurück. Speichere deinen Entwurf als neue .survey.json.
 5. Mit „Datei“ und „Neues Aufmaß“ beginnst du dein eigenes Projekt.

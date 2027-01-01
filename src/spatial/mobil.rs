@@ -159,7 +159,8 @@ enum Step {
 }
 type Job = Arc<Mutex<Option<Resultat<Step>>>>;
 #[derive(Default)]
-struct Panel {
+pub(crate) struct Panel {
+    pub offen: bool,
     file: Option<PathBuf>,
     pass: Zeroizing<String>,
     preview: Option<transfer::Preview>,
@@ -174,6 +175,37 @@ impl Drop for Panel {
     }
 }
 impl Panel {
+    pub fn vorbereiten(&mut self, datei: PathBuf) -> Resultat<()> {
+        self.offen = true;
+        if self.pending.is_some() || self.preview.is_some() || self.file.is_some() {
+            return Err("Die offene Aufnahme zuerst prüfen oder abbrechen.".into());
+        }
+        self.status.clear();
+        self.file = Some(datei);
+        Ok(())
+    }
+    pub fn beschaeftigt(&self) -> bool {
+        self.pending.is_some()
+    }
+    pub fn datei_gewaehlt(&self) -> bool {
+        self.file.is_some() || self.preview.is_some() || self.beschaeftigt()
+    }
+    pub fn abbrechen(&mut self) -> bool {
+        if !self.offen {
+            return false;
+        }
+        if self.pending.is_some() {
+            self.progress.stop();
+        } else if self.datei_gewaehlt() {
+            self.file = None;
+            self.pass = Default::default();
+            self.preview = None;
+            self.status = "Aufnahme verworfen. Die Projektbelege bleiben erhalten.".into();
+        } else {
+            self.offen = false;
+        }
+        true
+    }
     fn run(
         &mut self,
         ctx: Context,
@@ -264,19 +296,28 @@ impl Panel {
                 self.preview = None;
             }
         } else if let Some(file) = self.file.clone() {
-            ui.label(file.display().to_string());
-            ui.add(
+            ui.label(crate::design::bold(
+                file.file_name().unwrap_or_default().to_string_lossy(),
+                14.,
+            ))
+            .on_hover_text(file.display().to_string());
+            ui.label(crate::design::txt("Passphrase eingeben, dann den Inhalt lokal prüfen. Erst die bestätigte Vorschau übernimmt Belege."));
+            let eingabe = ui.add(
                 TextEdit::singleline(&mut *self.pass)
                     .password(true)
                     .hint_text("Passphrase der Aufnahme"),
             );
-            if ui.button("Inhalt prüfen").clicked() {
+            if ui.button("Inhalt prüfen").clicked()
+                || (eingabe.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)))
+            {
                 let pass = std::mem::take(&mut self.pass);
                 self.file = None;
                 self.run(ui.ctx().clone(), move |pr| {
                     transfer::preview(&file, pass, pr).map(Step::Preview)
                 });
-            } else if ui.button("Abbrechen").clicked() {
+            } else if ui.button("Abbrechen").clicked()
+                || (eingabe.lost_focus() && ui.input(|i| i.key_pressed(Key::Escape)))
+            {
                 self.pass = Default::default();
                 self.file = None;
             }
@@ -406,13 +447,19 @@ impl Survey {
             ));
         }
     }
-    pub(crate) fn mobile(ui: &mut Ui, p: &Plan, f: &mut Fach) {
-        let id = ui.id().with(("aufnahme", &p.bezug.digest));
-        let panel = ui
-            .data_mut(|d| d.get_temp::<Arc<Mutex<Panel>>>(id))
-            .unwrap_or_default();
-        ui.collapsing("Mobiles Aufmaß · Räume und Belege", |ui| {
-            panel.lock().unwrap().ui(ui, f, p);
+    pub(crate) fn mobile(ui: &mut Ui, p: &Plan, f: &mut Fach, panel: &mut Panel) {
+        if !panel.offen && !panel.beschaeftigt() {
+            return;
+        }
+        Frame::new().fill(crate::design::PAPER).inner_margin(10).corner_radius(8).show(ui,|ui|{ui.set_width(ui.available_width());
+            ui.horizontal(|ui|{
+                ui.label(crate::design::bold("Mobiles Aufmaß",15.));
+                ui.label(crate::design::txt("Räume und Belege · .kaufnahme"));
+                ui.with_layout(Layout::right_to_left(Align::Center),|ui|{
+                    if !panel.beschaeftigt()&&ui.small_button("×").on_hover_text("Aufnahmebereich einklappen").clicked(){panel.offen=false;}
+                });
+            });
+            panel.ui(ui,f,p);
             let m=&mut f.survey.mobil;
             if m.empty(){return}
             let mut choice=None;
@@ -448,11 +495,10 @@ impl Survey {
                         f.survey.area=area;
                         f.survey.origin=origin;
                     },
-                    Err(e)=>panel.lock().unwrap().status=e
+                    Err(e)=>panel.status=e
                 }
             }
         });
-        ui.data_mut(|d| d.insert_temp(id, panel));
     }
     pub(crate) fn validate_mobile(&self) -> Resultat<()> {
         self.mobil.validate()

@@ -76,36 +76,62 @@ fn dachanschluss(ui: &mut Ui, m: &mut Modell, k: usize, edit: bool) {
     }
 }
 
-fn geometrie(ui: &mut Ui, m: &mut Modell, b: &mut Blatt, k: usize, edit: bool) {
+fn geometrie(ui: &mut Ui, m: &mut Modell, b: &mut Blatt, k: usize, edit: bool, detail: bool) {
     let einheit = if m.einheit == "m" { "m" } else { "rel." };
     if b.loch.is_none() && k < m.waende.len() {
         dachanschluss(ui, m, k, edit);
     }
     let fugenhoehe = m.waende.get(k).is_some_and(|w| m.wandfuge(w).is_some());
+    let hoehe = m.waende.get(k).and_then(|w| m.wandhoehe(w));
     let Some(w) = m.waende.get_mut(k) else { return };
-    ui.horizontal_wrapped(|ui| {
-        if ui.button("Projekt").clicked() {
-            b.wahl(None, None);
-        }
-        ui.label(txt("/"));
-        if ui
-            .selectable_label(b.loch.is_none(), RichText::new(&w.id).color(TEAL))
-            .clicked()
-        {
-            b.wahl(Some(k), None);
-        }
-        ui.label(txt(&m.ebenen[w.ebene].name));
-    });
     if edit {
-        ui.checkbox(&mut w.fixiert, "Wand und Öffnungen fixieren");
+        ui.horizontal_wrapped(|ui| {
+            ui.checkbox(&mut w.fixiert, "Wand fixieren")
+                .on_hover_text("Schützt die Wand und alle ihre Öffnungen vor Änderungen.");
+            if ui.small_button("Zum Projekt").clicked() {
+                b.wahl(None, None);
+            }
+        });
     } else {
         ui.label(txt("Schreibgeschützte Quelle"));
     }
     let mut loeschen = false;
+    let feld = |ui: &mut Ui, name: &str, v: &mut Option<f64>| wertfeld(ui, name, v, einheit == "m");
+    let zahlfeld = |ui: &mut Ui, name: &str, v: &mut f64| pflichtwert(ui, name, v, einheit == "m");
     ui.add_enabled_ui(edit && !w.fixiert, |ui| {
+            let spalte=((ui.available_width()-12.)*0.49).clamp(92.,173.);
             if let Some(j) = b.loch.filter(|j| *j < w.oeffnungen.len()) {
+                let laenge=w.laenge();
                 let o = &mut w.oeffnungen[j];
-                gruppe(ui, &format!("{} · {einheit}", o.id));
+                gruppe(ui,&format!("ABMESSUNGEN · {einheit}"));
+                Grid::new(("öffnung", &o.id)).min_col_width(spalte).spacing(vec2(10.,3.)).show(ui,|ui|{
+                    zahlfeld(ui,"Breite",&mut o.breite);
+                    feld(ui,"Höhe",&mut o.hoehe);
+                    feld(ui,"Brüstung",&mut o.bruestung);
+                    ui.label(txt("Sturz"));
+                    ui.label(bold(metrisch(o.bruestung.zip(o.hoehe).map(|(z,h)|z+h)),13.));
+                    ui.end_row();
+                });
+                gruppe(ui,&format!("LAGE · {einheit}"));
+                Grid::new(("lage",&o.id)).min_col_width(spalte).spacing(vec2(10.,3.)).show(ui,|ui|{
+                    zahlfeld(ui,"Abstand ab A",&mut o.ab);
+                    ui.label(txt("Abstand ab B"));
+                    let rest=o.masskette(laenge).map(|[_, _, b]| b);
+                    ui.label(bold(metrisch(rest),13.));
+                    ui.end_row();
+                    ui.label(txt("In Wand"));
+                    if ui.link(format!("{} · {} {einheit}",w.id,zahl(laenge,2))).on_hover_text("Zugehörige Wand auswählen").clicked(){b.wahl(Some(k),None);}
+                    ui.end_row();
+                    if einheit=="m"{
+                        if let Some(h)=o.hoehe.filter(|h|*h>0.&&o.breite>0.){
+                            ui.label(txt("Öffnungsfläche"));
+                            ui.label(bold(format!("{} m²",zahl(h*o.breite,3)),13.)).on_hover_text("Breite × Höhe in der Zeichnung");
+                            ui.end_row();
+                        }
+                    }
+                });
+                gruppe(ui,"ÖFFNUNG");
+                let vorher=o.art.clone();
                 ui.horizontal_wrapped(|ui| {
                     for n in ["Fenster", "Tür", "Tor", "Öffnung"] {
                         ui.selectable_value(&mut o.art, n.to_string(), n);
@@ -114,7 +140,7 @@ fn geometrie(ui: &mut Ui, m: &mut Modell, b: &mut Blatt, k: usize, edit: bool) {
                 if o.art=="Tor" {
                     ui.checkbox(&mut o.plan_als_tuer,"In PLAN vereinfacht als Tür zeichnen")
                         .on_hover_text("In SURVEY bleibt das Tor erhalten. In einer neuen PLAN-Zeichnung erscheint es als Tür mit symbolischem Anschlag.");
-                }else{o.plan_als_tuer=false;}
+                }else if vorher!=o.art {o.plan_als_tuer=false;}
                 if o.art=="Tür" {
                     if let Some(a)=&mut o.anschlag {
                         ui.horizontal_wrapped(|ui|{
@@ -129,23 +155,28 @@ fn geometrie(ui: &mut Ui, m: &mut Modell, b: &mut Blatt, k: usize, edit: bool) {
                         ui.label(txt("Anschlag offen. PLAN stellt eine Tür immer mit einem Anschlag dar.").color(WARNUNG));
                         if ui.button("Anschlag festlegen").clicked(){o.anschlag=Some(Default::default());}
                     }
-                }else{o.anschlag=None;}
-                Grid::new(("öffnung", &o.id))
-                    .spacing(vec2(12., 6.))
-                    .show(ui, |ui| {
-                        zahlfeld(ui, "Abstand ab A", &mut o.ab);
-                        zahlfeld(ui, "Breite", &mut o.breite);
-                        feld(ui, "Brüstung", &mut o.bruestung);
-                        feld(ui, "Höhe", &mut o.hoehe);
-                    });
+                }else if vorher!=o.art {o.anschlag=None;}
+                if detail {
+                    let id=o.id.clone();
+                    if let Some(n) = super::ansichten::wanddetail(ui,hoehe,w,&id) {
+                        b.wahl(Some(k), Some(n));
+                    }
+                }
+                let o=&mut w.oeffnungen[j];
                 beleg(ui, &mut o.quelle, &mut o.offen);
-                if ui.button("Öffnung entfernen").clicked() {
+                ui.menu_button("Öffnung entfernen …",|ui|{
+                    ui.label(format!("{} aus {} entfernen?",o.id,w.id));
+                    if ui.button("Entfernen").clicked(){loeschen=true; ui.close_menu();}
+                    if ui.button("Abbrechen").clicked(){ui.close_menu();}
+                });
+                if loeschen{
                     w.oeffnungen.remove(j);
-                    b.loch = None;
+                    b.loch=None;loeschen=false;
                 }
             } else {
                 gruppe(ui, &format!("WAND · {einheit}"));
                 Grid::new(("wand", &w.id))
+                    .min_col_width(spalte)
                     .spacing(vec2(12., 6.))
                     .show(ui, |ui| {
                         zahlfeld(ui, "A · X", &mut w.a[0]);
@@ -174,12 +205,11 @@ fn geometrie(ui: &mut Ui, m: &mut Modell, b: &mut Blatt, k: usize, edit: bool) {
                     w.drehen();
                 }
                 beleg(ui, &mut w.quelle, &mut w.offen);
-                loeschen = ui
-                    .button(format!(
-                        "Wand und {} Öffnungen entfernen",
-                        w.oeffnungen.len()
-                    ))
-                    .clicked();
+                ui.menu_button("Wand entfernen …",|ui|{
+                    ui.label(format!("{} mit {} Öffnungen entfernen?",w.id,w.oeffnungen.len()));
+                    if ui.button("Entfernen").clicked(){loeschen=true;ui.close_menu();}
+                    if ui.button("Abbrechen").clicked(){ui.close_menu();}
+                });
             }
         });
     if loeschen {
@@ -195,7 +225,7 @@ fn geometrie(ui: &mut Ui, m: &mut Modell, b: &mut Blatt, k: usize, edit: bool) {
         if ui
             .selectable_label(
                 b.loch == Some(j),
-                format!("{} · {} · {:.2} {}", o.id, o.art, o.breite, einheit),
+                format!("{} · {} · {} {einheit}", o.id, o.art, zahl(o.breite, 2)),
             )
             .clicked()
         {
@@ -298,9 +328,6 @@ impl App {
             return false;
         };
         let o = b.loch.and_then(|j| w.oeffnungen.get(j));
-        let z = o
-            .map(|o| Ziel::Oeffnung(w.id.clone(), o.id.clone()))
-            .unwrap_or_else(|| Ziel::Wand(w.id.clone()));
         let key = (w.id.clone(), o.map(|o| o.id.clone()));
         let kontext = &mut self.platz.kontext;
         if kontext.zuletzt.as_ref() != Some(&key) {
@@ -317,86 +344,66 @@ impl App {
         let quelle = o.and_then(|o| m.fensterpruefung(&o.id));
         let bild = quelle.and_then(|t| t.bilder.first()).copied();
         let sicht = o.and_then(|o| Sichtbefund::fuer(m, w, o));
-        let name = o
-            .map(|o| format!("{} {}", o.art, o.id))
-            .unwrap_or_else(|| format!("Wand {}", w.id));
         ui.horizontal_wrapped(|ui| {
-            ui.label(title(&name, 17.));
+            ui.label(txt(&m.ebenen[w.ebene].name));
+            if let Some(o) = o {
+                ui.label(txt(format!("· {} · {}", w.id, o.art)));
+            }
+            if !w.staffel.is_empty() {
+                ui.label(txt(&w.staffel));
+            }
             if let Some(s) = sicht {
-                ui.label(bold(format!("■ {}", s.text()), 12.).color(s.farbe()))
+                let bildbefund = if s == Sichtbefund::Ungeprueft {
+                    "Kein Sichtbefund"
+                } else {
+                    s.text()
+                };
+                ui.label(bold(format!("■ {bildbefund}"), 12.).color(s.farbe()))
                     .on_hover_text("Sichtbefund am Bild. Die Maßkontrolle ist davon unabhängig.");
             }
         });
-        if let Some(o) = o {
-            ui.label(txt(format!(
-                "{} · {} · {}",
-                w.id,
-                m.ebenen[w.ebene].name,
-                if w.staffel.is_empty() {
-                    "Hauptebene"
-                } else {
-                    &w.staffel
-                }
-            )));
-            ui.label(
-                bold(
-                    format!(
-                        "Brüstung {}  ·  Sturz {} {}",
-                        metrisch(o.bruestung),
-                        metrisch(o.bruestung.zip(o.hoehe).map(|(z, h)| z + h)),
-                        m.einheit
-                    ),
-                    13.,
-                )
-                .color(INK),
-            );
-            ui.label(txt(format!(
-                "Breite {}  ·  Höhe {} {}",
-                metrisch(Some(o.breite)),
-                metrisch(o.hoehe),
-                m.einheit
-            )));
-        } else {
-            ui.label(txt(format!(
-                "{} · Länge {} {} · Dicke {}",
-                m.ebenen[w.ebene].name,
-                metrisch(Some(w.laenge())),
-                m.einheit,
-                metrisch(w.dicke)
-            )));
-        }
-        let status = Index::neu(m).ergebnis(&z);
+        let index = Index::neu(m);
+        let status = match o {
+            Some(o) => index.ergebnis(&Ziel::Oeffnung(w.id.clone(), o.id.clone())),
+            None => index.wandpruefung(&w.id),
+        };
         if let Some(p) = status.as_ref().filter(|_| edit) {
-            let t = if let Some(v) = p.fehler() {
-                if let Some(o) = o {
-                    if o.bruestung.is_none() {
-                        "Brüstung vor Ort messen".to_string()
-                    } else if p.stand() == Status::Annahme {
-                        "Bildannahme · Brüstung und Kanten nachmessen".to_string()
-                    } else if matches!(p.stand(), Status::Unbelegt) {
-                        "Unabhängige Maßkontrolle fehlt".to_string()
-                    } else {
-                        v.trim_start_matches(&p.ziel.titel())
-                            .trim_start_matches(" · ")
-                            .to_owned()
-                    }
+            let stand = p.stand();
+            let text = if stand == Status::Geprueft {
+                if o.is_some() {
+                    format!("Alle {} Öffnungsmaße geprüft", p.erledigt())
                 } else {
-                    v.trim_start_matches(&p.ziel.titel())
-                        .trim_start_matches(" · ")
-                        .to_owned()
+                    "Wandmaße, Dicke und Lage geprüft".into()
                 }
+            } else if stand == Status::Fehlt && o.is_some_and(|o| o.bruestung.is_none()) {
+                "Brüstung vor Ort messen".into()
+            } else if p.status.iter().all(|s| *s == stand) && o.is_some() {
+                format!("{} · alle {} Maße", stand.text(), p.status.len())
             } else {
-                format!("Alle {} Maße geprüft", p.erledigt())
+                let name = p
+                    .status
+                    .iter()
+                    .position(|s| *s == stand)
+                    .and_then(|i| p.ziel.namen().get(i))
+                    .copied()
+                    .unwrap_or("Maß");
+                format!("{name} · {}", stand.text())
             };
-            ui.label(txt(t).color(super::super::pruefung::farbe(p.stand())))
-                .on_hover_text(p.stand().schritt());
+            ui.label(txt(text).color(super::super::pruefung::farbe(stand)))
+                .on_hover_text(stand.schritt());
         }
         let mut messen = None;
         let mut original = false;
         let mut weitergehen = false;
         ui.horizontal_wrapped(|ui| {
-            if edit && primary(ui, "Maße prüfen").clicked() {
-                messen = Some(z);
+            if let Some(p) = status.filter(|_| edit) {
+                if ui
+                    .add(aktionstaste("Maße prüfen"))
+                    .on_hover_text(p.ziel.titel())
+                    .clicked()
+                {
+                    messen = Some(p.ziel);
+                }
             }
             if !m.quellen.is_empty()
                 && ui
@@ -474,7 +481,20 @@ impl App {
                         }
                     });
                 }
-                geometrie(ui, m, &mut self.platz.blatt, k, edit);
+                geometrie(ui, m, &mut self.platz.blatt, k, edit, !self.ordnung.detail);
+                if !self.ordnung.detail && self.platz.blatt.loch.is_none() {
+                    let b = &self.platz.blatt;
+                    if let Some(w) = b.objekt(m) {
+                        let id = b
+                            .loch
+                            .and_then(|i| w.oeffnungen.get(i))
+                            .map_or(&w.id, |o| &o.id);
+                        gruppe(ui, "WANDANSICHT · A NACH B");
+                        if let Some(n) = super::ansichten::wanddetail(ui, m.wandhoehe(w), w, id) {
+                            self.platz.blatt.wahl(Some(k), Some(n));
+                        }
+                    }
+                }
                 true
             }
             2 => {

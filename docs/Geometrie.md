@@ -14,6 +14,17 @@ Bei verdeckten oder dicht beieinanderliegenden Griffen drehe die Ansicht, zoome 
 
 **Strg+Z** nimmt den gesamten Schritt zurück, **Strg+Y** stellt ihn wieder her. Speichere den Entwurf mit **Strg+S**. Beim Projektwechsel oder Schließen kannst du direkt im Dialog speichern. Offene Eingaben im Messbuch führen zuerst zur Vorschau. Wenn du die Dateiauswahl abbrichst oder die Datei inzwischen geändert wurde, bleibt der aktuelle Entwurf geöffnet. Unter **Eigenschaften → Projekt** bleiben die Änderungen als Hinweise nachvollziehbar. Bestehende Belege bleiben erhalten. Geänderte Geometrie ist vor der Übergabe erneut zu prüfen.
 
+## Direkt im Grundriss zeichnen
+
+Bewege den Zeiger über die Zeichenfläche des eigenen metrischen Aufmaßes. Die Maße an der Maus sind Entwurfswerte. Messung und unabhängige Kontrolle trägst du im [Messbuch](Messbuch.md) ein.
+
+- **W** aktiviert das Wandwerkzeug. Klicke den Anfang an, zeige die Richtung und tippe die Länge in m, cm oder mm. Mit **Tab** wechselst du zwischen Länge, Winkel und Höhe. **Umschalt+Tab** wechselt zurück. **Eingabe** setzt den nächsten Punkt. Eine ausdrücklich eingetragene Höhe gilt auch für die folgenden Wände im selben Zug.
+- Mit `3;2` gibst du X und Y ab dem letzten Punkt an. `=3;2` bezeichnet die absolute Position. `3,5<90` zeichnet ab dem Startpunkt eine 3,50 m lange Wand in positiver Y-Richtung. Im Blatt wächst X nach rechts und Y nach unten.
+- Für **F** oder **T** zeigst du auf die Wand und tippst die Breite. **Tab** wechselt zur Mitte ab Wandanfang A. Lässt du dieses Feld leer, bestimmt die Zeigerposition die Mitte. Prüfe die Vorschau und bestätige mit **Eingabe**. Alternativ klickst du beide Laibungen wie bisher einzeln an. Bei der Eingabe über Breite und Mitte bleiben Anschlag, Höhe und Brüstung offen.
+- **Entf** leert das aktive Feld. **Esc** verwirft die Eingabe, ein weiteres **Esc** beendet das Werkzeug. Bevor du speicherst oder das Projekt wechselst, bestätige oder verwerfe das getippte Maß. In den Eigenschaften von Wand, Öffnung und Geschoss kannst du ebenfalls m, cm oder mm verwenden.
+
+Mit **V** wählst du ein Bauteil. Klicke eine Maßzahl im Grundriss an. Die äußeren Zahlen versetzen die Öffnung bei gleicher Breite, jeweils vom angegebenen Ende A oder B aus. Die mittlere Zahl ändert die Breite bei fester erster Laibung. Prüfe, welche Kante sich in der Vorschau bewegt. Auch die Länge und Höhe der Wand lassen sich im Schnitt über die Maßzahlen öffnen.
+
 ## Wandkopf und Anschlüsse
 
 Unter **Eigenschaften → Bearbeiten → Wandkopf** kannst du eine Wand an die Dachflächen ihres Gebäudeteils anschließen. Bei einer allgemeinen Dachbindung im obersten Geschoss erklärt der Dialog vor dem Lösen einer einzelnen Bindung, wie er die übrigen Zuordnungen erhält. Eine an ein Dach gebundene Wand lässt sich nicht als rechteckige Korrektur an ein vorhandenes PLAN-Gebäude zurückgeben. Die vorhandene Profilwand kannst du im Messlauf vergleichen.

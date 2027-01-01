@@ -14,6 +14,40 @@ Du erkennst SURVEY in der Taskleiste am bernsteinfarbenen Scanrahmen mit Messpun
 
 Diese Bilder stammen aus dem Windows-Build. Die Größen bezeichnen logische Fenstermaße. Je nach Skalierung des Bildschirms hat die PNG-Datei mehr Pixel.
 
+### Modellarbeitsplatz
+
+Fenster F120 liegt im ersten Obergeschoss des synthetischen Atelierhauses. In Grundriss, Wandansicht, 3D, Eigenschaften und Modellwerten ist dieselbe Öffnung in W12 ausgewählt. Alle 334 Einzelmaße des Beispiels sind noch ohne unabhängige Prüfung.
+
+![Modellarbeitsplatz](Modellarbeitsplatz.png)
+
+### Projekt starten
+
+Beginne mit Aufnahmen, einem mobilen Aufmaß oder einer eigenen Zeichnung. Unter Datei kannst du die Auswahl später wieder öffnen.
+
+![Projekt starten](Projektstart.png)
+
+### Modellwerte bei 720 × 620
+
+Auch auf dem kleinen Bildschirm bleiben das gewählte Fenster und sein Prüfstand sichtbar. Über den Filter kannst du alle Spalten anzeigen. Mit der Eingabetaste wechselst du von der Tabellenzeile zum Messbuch.
+
+![Modellwerte bei 720 × 620](Modellwerte-schmal.png)
+
+### Detail bei 1280 × 720
+
+Das Detail zeigt die Öffnung mit ihren Nachbarn und den beiden Abständen zum Wandende. Über Zweitfenster lassen sich die Modellwerte und das Detail separat öffnen.
+
+![Detail bei 1280 × 720](Detailansicht.png)
+
+### Messbuch
+
+Das Messbuch öffnet die Auswahl aus dem Modell. Messwert, Kontrollmaß und ihre Belege sind unabhängig von der Zeichnung. Die Einträge im Beispiel bleiben offen.
+
+![Messbuch](Messbuch-F120.png)
+
+## Frühere Ansichten
+
+Die folgenden Bilder dokumentieren den bisherigen Stand der Oberfläche.
+
 ### 3D-Modell
 
 Das frei gezeichnete Atelierhaus in der gemeinsamen 3D-Ansicht. Wähle eine Wand oder Öffnung und wechsle zur Kontrolle in den Schnitt.

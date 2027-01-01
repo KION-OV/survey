@@ -13,7 +13,9 @@
 
 [KI einrichten](docs/KI.md) · [Arbeitsablauf](#ausprobieren) · [Produktziel](docs/Produkt.md) · [Websitetext](docs/Website.md) · [Arbeitspakete](docs/Arbeitspakete.md) · [Design](docs/Design.md) · [PLAN und KI-Agent](docs/Anbindung.md)
 
-![Frei gezeichnetes Atelierhaus im 3D-Modell von KIONOV.survey](docs/Atelierhaus.webp)
+Der [Arbeitsplatz im Quellstand](#im-modell-arbeiten) folgt der Bedienung von PLAN. Das verlinkte Windows-Paket 0.1.0 zeigt noch die frühere Oberfläche.
+
+![Fenster F120 in Grundriss, Wandansicht, 3D und Modellwerten](docs/Modellarbeitsplatz.png)
 
 ## In zwei Minuten ein Fenster prüfen
 
@@ -31,7 +33,7 @@ Das Atelierhaus ist synthetisch. Für ein reales Projekt nutze **Datei → Neues
 3. [Korrigiere Bauteile im Modell](docs/Geometrie.md). Erfasse im [Messbuch](docs/Messbuch.md) die Messung, die unabhängige Kontrolle und die jeweilige Unsicherheit. [Vergleiche Bildmaße](docs/Messbuch.md#ein-bildmaß-mit-dem-aufmaß-vergleichen) mit den Befunden aus dem Messlauf.
 4. Wähle unter **Übergabe** ein neues Projekt oder eine [Änderung im vorhandenen PLAN-Stand](docs/Planrueckgabe.md). Die Quelldatei bleibt schreibgeschützt.
 
-Unter **Fenster prüfen** siehst du die Bildbefunde direkt an den Öffnungen. [Verdeckte Wandabschnitte](docs/Atelier.md#verdeckte-wandabschnitte) lassen sich mit Blickrichtung für die Nachaufnahme markieren. Mit der **Bildlupe** kann der Agent Ausschnitte der ausgewählten Originale gezielt nachprüfen. Im Bildvergleich öffnest du dieselben Ausschnitte am Original. In den Eigenschaften kannst du [Fenster und Balkontüren mit unterschiedlichen Brüstungen](docs/Atelier.md#brüstungen-und-teilfelder) bearbeiten. Die [Balkontiefe](docs/Atelier.md#ausladung-der-balkone) lässt sich zusammen mit dem zugehörigen Geländer korrigieren. Die [Schattenstudie](docs/Atelier.md#sonne-und-schatten) verbindet das Aufmaß mit Gelände, Nachbarn und dem Berghorizont. Sie zeigt für jede beurteilbare Öffnung, welcher Anteil im Modell direkte Sonne erhält. Mit einem Prüfstrahl kannst du im Modell bis zum Hindernis zurückverfolgen, woher der Schatten kommt. Die Gegenprobe ohne angenommene Wanddicken zeigt, wie die Darstellungstiefe bei fehlendem Wandmaß die besonnte Fläche beeinflusst.
+Unter **Fachansichten → Fenster prüfen** siehst du die Bildbefunde direkt an den Öffnungen. [Verdeckte Wandabschnitte](docs/Atelier.md#verdeckte-wandabschnitte) lassen sich mit Blickrichtung für die Nachaufnahme markieren. Mit der **Bildlupe** kann der Agent Ausschnitte der ausgewählten Originale gezielt nachprüfen. Im Bildvergleich öffnest du dieselben Ausschnitte am Original. In den Eigenschaften kannst du [Fenster und Balkontüren mit unterschiedlichen Brüstungen](docs/Atelier.md#brüstungen-und-teilfelder) bearbeiten. Die [Balkontiefe](docs/Atelier.md#ausladung-der-balkone) lässt sich zusammen mit dem zugehörigen Geländer korrigieren. Die [Schattenstudie](docs/Atelier.md#sonne-und-schatten) verbindet das Aufmaß mit Gelände, Nachbarn und dem Berghorizont. Sie zeigt für jede beurteilbare Öffnung, welcher Anteil im Modell direkte Sonne erhält. Mit einem Prüfstrahl kannst du im Modell bis zum Hindernis zurückverfolgen, woher der Schatten kommt. Die Gegenprobe ohne angenommene Wanddicken zeigt, wie die Darstellungstiefe bei fehlendem Wandmaß die besonnte Fläche beeinflusst.
 
 ## Linux und macOS
 
@@ -49,7 +51,24 @@ cd survey
 cargo run --locked
 ```
 
-Der erste Build kann Pakete von crates.io laden. Mit vorhandenem Cargo-Cache lässt sich `--offline` ergänzen. SURVEY startet mit einem neuen, leeren Aufmaß. Zum Zeichnen und Prüfen gespeicherter Modelle genügen die Anwendung und die Projektdatei. Die beiden Beispiele findest du unter **Datei**. Mit **--atelierhaus --3d** öffnest du das eigene Aufmaß, mit **--beispiel --plan-3d** das PLAN-Beispiel.
+Der erste Build kann Pakete von crates.io laden. Mit vorhandenem Cargo-Cache lässt sich `--offline` ergänzen. SURVEY öffnet den Projektstart für ein neues, leeres Aufmaß. Zum Zeichnen und Prüfen gespeicherter Modelle genügen die Anwendung und die Projektdatei. Die beiden Beispiele findest du unter **Datei**. Mit **--atelierhaus --3d** öffnest du das eigene Aufmaß, mit **--beispiel --plan-3d** das PLAN-Beispiel.
+
+## Im Modell arbeiten
+
+Nach der Einrichtung öffnet sich **Projekt starten**. Hier kannst du zeichnen, Aufnahmen auswählen, ein mobiles Projekt übernehmen oder eines der beiden synthetischen Beispiele öffnen. Mit **Esc** kommst du zum Modell. **Datei → Projekt starten** bringt die Auswahl zurück.
+
+Öffne das Atelierhaus und suche mit **Strg+K** nach **F120**. Mit **Eingabe** wählst du das Fenster im ersten Obergeschoss. Links siehst du die zugehörige Wand W12 im Projektbaum. Rechts stehen die Maße und ihr Prüfstand. **Teilen** stellt den Grundriss neben die Wandansicht. Mit **Drei Ansichten** kommt das gemeinsame 3D-Modell hinzu. Ziehe die Trennlinien, um die Ausschnitte anzupassen.
+
+[Projektstart](docs/Projektstart.png) · [Detail bei 1280 × 720](docs/Detailansicht.png) · [Tabelle bei 720 × 620](docs/Modellwerte-schmal.png) · [Messbuch](docs/Messbuch-F120.png)
+
+- [Direkt im Grundriss zeichnen](docs/Geometrie.md#direkt-im-grundriss-zeichnen) geht mit **W** für die Wand, **F** für das Fenster und **T** für die Tür. Tippe ein Maß am Zeiger und wechsle mit **Tab** zum nächsten Feld. Mit **V** wählst du das Bauteil aus und kannst eine Maßzahl anklicken.
+- **Tabelle** oder **Strg+Alt+T** öffnet die Modellwerte. Filtere nach Bauteil, Geschoss oder offenen Prüfungen. Die Spalte **A [m²]** zeigt die Öffnungsfläche aus Breite und Höhe. Über den Filter kannst du bei wenig Platz alle Spalten einblenden. Die Pfeiltasten wechseln nach einem Klick in der Tabelle die Auswahl. Mit **Eingabe** oder Doppelklick erreichst du das Messbuch für ein messbares Bauteil im eigenen Aufmaß. **Stand merken** vergleicht die angezeigten Werte innerhalb der Sitzung.
+- **Detail** oder **Strg+Alt+D** zeigt Maße der Auswahl und bei einer Wand die Lage der Öffnungen. A und B bezeichnen die Richtung der Wand. Die Ansicht von A nach B kann deshalb gegenüber dem Grundriss gedreht sein. Unbekannte Höhen bleiben offen.
+- Ein Klick auf eine Zahl im **Prüfstand** führt zu einem passenden Einzelmaß. Der Prüfstand zählt auch Lage und Dicke der Wände. Im [Messbuch](docs/Messbuch.md) erfasst du Hauptmessung und unabhängige Kontrolle. Für Änderungen in PLAN ist zusätzlich eine eigene, geprüfte [Rückgabe](docs/Planrueckgabe.md) erforderlich.
+- **Bereiche** öffnet die Arbeitsbereiche und die Einstellungen für die Fenster. **Strg+Alt+1** bis **Strg+Alt+4** stehen für Modell, Aufnahmen, Messbuch und Übergabe. Auf kleinen Bildschirmen erreichst du hier auch den Projektbaum. **Alt+←** springt im Modell zur vorherigen Auswahl.
+- Mit **Zweitfenster** löst du Detail oder Tabelle vom Modell. **Strg+Eingabe** dockt das jeweilige Fenster wieder an. **Bereiche → Anordnung merken** speichert die Aufteilung auf diesem Rechner. Die Einstellung enthält keine Projektdaten. Während einer Sichtprobe bleiben die persönlichen Einstellungen unberührt.
+
+Eine `.kaufnahme` kannst du auf das Fenster ziehen. Gib die Passphrase ein, prüfe die Vorschau und wähle für die Übernahme ein lokales Depot. Fotos und Videos auf der Zeichenfläche werden als Anhänge für den Agenten vorbereitet. Für die geometrische Auswertung ziehst du die Dateien in **Aufnahmen**.
 
 ## KI einrichten
 
@@ -57,9 +76,9 @@ Wähle beim ersten Start **ChatGPT**, **Dieser Rechner**, **Modellserver** oder 
 
 ## Ausprobieren
 
-1. Ziehe Pläne, Fotos oder ein Video auf die Zeichenfläche oder wähle sie unter **Agent** aus. Unter **Lage** kannst du eine Adresse eingeben und öffentliche Karten und Höhen für Südtirol abrufen.
+1. Ziehe Pläne, Fotos oder ein Video auf die Zeichenfläche oder wähle sie unter **Agent** aus. Unter **Fachansichten → Lage** kannst du eine Adresse eingeben und öffentliche Karten und Höhen für Südtirol abrufen.
 2. Beschreibe im Agentenfeld dein Ziel. Vor dem Senden siehst du die Anhänge und die gewählte Verbindung. Für ChatGPT kannst du **High**, **Very High** oder **Max** einstellen. Unter [Begehung mit Bild und Ton](docs/Atelier.md#begehung-mit-bild-und-ton) wählst du je nach Modell Einzelbilder, lokale Ausschnitte oder ein vollständiges Video. **Stiegenhäuser prüfen** ordnet Hinweise aus Aufnahmen, Planfotos und Sprache den Eingängen und Podesten zu. Senden übermittelt Modellkontext, Gespräch und gewählte Medien an den ausgewählten Dienst.
-3. Vergleiche den Vorschlag in Grundriss, Schnitt und 3D mit den Belegen. Unter **Höhen** siehst du die Fußbodenlinien im Aufriss. [Versetzte Gebäudeteile](docs/Atelier.md#höhen-versetzter-gebäudeteile) kannst du an einen Anteil der Geschosshöhe binden und ihre Richtung am Dach prüfen. Im [Vergleich](docs/Atelier.md#höhen-zweier-aufmaße-vergleichen) lassen sich zwei Aufrisse an derselben Wohnebene ausrichten.
+3. Vergleiche den Vorschlag in Grundriss, Schnitt und 3D mit den Belegen. Unter **Fachansichten → Höhen** siehst du die Fußbodenlinien im Aufriss. [Versetzte Gebäudeteile](docs/Atelier.md#höhen-versetzter-gebäudeteile) kannst du an einen Anteil der Geschosshöhe binden und ihre Richtung am Dach prüfen. Im [Vergleich](docs/Atelier.md#höhen-zweier-aufmaße-vergleichen) lassen sich zwei Aufrisse an derselben Wohnebene ausrichten.
 
    Bei Bedarf kannst du [weitere Umrisse anbauen](docs/Atelier.md#angrenzende-flügel-und-gemeinsame-kanten), [Wandanschlüsse im Schnitt prüfen](docs/Atelier.md#wandanschlüsse-über-geschossgrenzen) und eine [doppelt erfasste Öffnung zurückstellen](docs/Atelier.md#dasselbe-motiv-an-zwei-wänden). Eine [Tür am Zwischenpodest](docs/Atelier.md#tür-am-zwischenpodest) kann sich über zwei Wände erstrecken. Im Schnitt siehst du die gesamte Öffnung. In den Eigenschaften lässt sich die Schwelle mit dem Gelände vergleichen. Du kannst dem Agenten auch einen Folgeauftrag geben. Übernimm den Vorschlag erst nach der Prüfung.
 
@@ -98,6 +117,8 @@ cargo run --locked -- --grat
 ```
 
 `--check` gibt lokal eine JSON-Zusammenfassung aus. Bei echten Projekten kann sie Projektangaben enthalten. Für Screenshots einen freien Dateinamen wählen. `--grat` zeigt den App-Rahmen ohne zweite Wortmarke. Eine Integration in die Systemleiste wird dadurch nicht simuliert.
+
+Für die [abgebildete Ansicht](docs/Modellarbeitsplatz.png) verwende `--atelierhaus --objekt F120 --drei-ansichten --tabelle --size 1440x900`. `--detail` öffnet die Wandansicht mit Messwerten, `--tabelle-frei` und `--detail-frei` öffnen die Zweitfenster.
 
 Mit `--messbuch`, `--uebergabe` oder `--messlauf` öffnest du den jeweiligen Bereich. `--werkzeuge-pruefen` führt eine lokale Funktionsprüfung ohne Neuinstallation durch. `--rechenwerkzeuge` öffnet den Einrichtungsdialog.
 

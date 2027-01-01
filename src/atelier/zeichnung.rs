@@ -2,9 +2,11 @@ use super::raum::relief::Umgebung;
 use super::*;
 use crate::design::*;
 use eframe::egui::*;
+mod direkt;
 mod geometrie;
-pub(crate) use geometrie::massfolgen;
+pub(crate) use geometrie::{eingabe as mass_eingabe, massfolgen};
 mod griffe;
+mod masskette;
 mod wandfuge;
 mod zwischenpodest;
 
@@ -83,6 +85,52 @@ impl Unterlage {
         pen.add(Shape::mesh(mesh));
     }
 }
+/// Lokale Auswahl für Modellteile ohne dauerhafte Objektkennung. Gilt nur
+/// für den geladenen Entwurf und wird nie als PLAN-Bezug ausgegeben.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub(crate) enum Bestandsteil {
+    Raum(usize),
+    Platte(usize),
+    Teilgeschoss(usize),
+    Treppe(usize),
+    Dach(usize),
+    Dachfenster(usize, usize),
+    Ausbau(usize),
+}
+impl Bestandsteil {
+    pub(crate) fn ebene(self, m: &Modell) -> Option<usize> {
+        match self {
+            Self::Raum(i) => Some(m.raeume.get(i)?.ebene),
+            Self::Platte(i) => Some(m.flaechen.get(i)?.ebene),
+            Self::Teilgeschoss(i) => Some(m.teilgeschosse.get(i)?.ebene),
+            Self::Treppe(i) => Some(m.treppen.get(i)?.ebene),
+            Self::Dach(_) | Self::Dachfenster(..) => None,
+            Self::Ausbau(i) => m.ausbau.as_ref()?.details.get(i)?.ebene,
+        }
+    }
+    pub(crate) fn messziel(self) -> Option<super::messbuch::Ziel> {
+        use super::messbuch::Ziel;
+        Some(match self {
+            Self::Platte(i) => Ziel::Platte(i),
+            Self::Teilgeschoss(i) => Ziel::Teilgeschoss(i),
+            Self::Treppe(i) => Ziel::Treppe(i),
+            Self::Dach(i) => Ziel::Dach(i),
+            Self::Dachfenster(i, k) => Ziel::Dachfenster(i, k),
+            Self::Raum(_) | Self::Ausbau(_) => return None,
+        })
+    }
+    pub(crate) fn aus_messziel(z: &super::messbuch::Ziel) -> Option<Self> {
+        use super::messbuch::Ziel;
+        Some(match *z {
+            Ziel::Platte(i) => Self::Platte(i),
+            Ziel::Teilgeschoss(i) => Self::Teilgeschoss(i),
+            Ziel::Treppe(i) => Self::Treppe(i),
+            Ziel::Dach(i) => Self::Dach(i),
+            Ziel::Dachfenster(i, k) => Self::Dachfenster(i, k),
+            _ => return None,
+        })
+    }
+}
 pub struct Blatt {
     /// Nur die Ansicht einschränken. Objektindizes, Auswahl und Projekt
     /// bleiben beim Freistellen in den ursprünglichen Modellkoordinaten.
@@ -96,6 +144,7 @@ pub struct Blatt {
     pub wand: Option<usize>,
     pub loch: Option<usize>,
     pub detail: Option<usize>,
+    pub(crate) bestand: Option<Bestandsteil>,
     pub fang: bool,
     pub ortho: bool,
     pub raster: f64,
@@ -118,8 +167,11 @@ pub struct Blatt {
     pub(crate) gemeinsam: super::raum::gemeinsam::Aufmass,
     pub(crate) fachansicht: bool,
     fest: Option<(Vec2, f32)>,
+    blattgroesse: Vec2,
     bild: super::raum::RaumBild,
     bearbeiten: griffe::Editor,
+    direkt: direkt::Eingabe,
+    zeichenfeld: Rect,
 }
 impl Default for Blatt {
     fn default() -> Self {
@@ -133,6 +185,7 @@ impl Default for Blatt {
             wand: None,
             loch: None,
             detail: None,
+            bestand: None,
             fang: true,
             ortho: false,
             raster: 0.1,
@@ -155,17 +208,20 @@ impl Default for Blatt {
             gemeinsam: Default::default(),
             fachansicht: false,
             fest: None,
+            blattgroesse: Vec2::ZERO,
             bild: Default::default(),
             bearbeiten: Default::default(),
+            direkt: Default::default(),
+            zeichenfeld: Rect::NOTHING,
         }
     }
 }
 fn strecke(p: &Painter, a: Pos2, b: Pos2, col: Color32, d: f32) {
     p.line_segment([a, b], Stroke::new(d, col));
 }
-fn mass(p: &Painter, a: Pos2, b: Pos2, wert: f64, einheit: &str, versatz: f32) {
+fn mass(p: &Painter, a: Pos2, b: Pos2, wert: f64, einheit: &str, versatz: f32) -> Rect {
     if a.distance(b) < 12. {
-        return;
+        return Rect::NOTHING;
     }
     let t = (b - a).normalized();
     let n = vec2(t.y, -t.x);
@@ -180,8 +236,10 @@ fn mass(p: &Painter, a: Pos2, b: Pos2, wert: f64, einheit: &str, versatz: f32) {
     let text = format!("{wert:.2} {einheit}").replace('.', ",");
     let galley = p.layout_no_wrap(text, sem(12.), TEAL);
     let size = galley.size();
-    p.rect_filled(Rect::from_center_size(mid, size + vec2(9., 4.)), 3, WHITE);
+    let r = Rect::from_center_size(mid, size + vec2(9., 4.));
+    p.rect_filled(r, 3, WHITE);
     p.galley(mid - size * 0.5, galley, TEAL);
+    r
 }
 fn gitter(p: &Painter, r: Rect) {
     let mut x = r.left() + 10.;
@@ -230,6 +288,7 @@ impl Blatt {
         self.fest = None;
     }
     pub fn ansicht(&mut self, s: Sicht) {
+        self.eingabe_verwerfen();
         if s == Sicht::Raum {
             self.prueffarben_setzen(false);
             return;
@@ -250,7 +309,9 @@ impl Blatt {
         self.fit();
     }
     pub fn ebene(&mut self, ix: usize) {
+        self.eingabe_verwerfen();
         self.detail = None;
+        self.bestand = None;
         self.ebene = ix;
         self.wand = None;
         self.loch = None;
@@ -260,6 +321,7 @@ impl Blatt {
         self.fit();
     }
     pub fn werkzeug(&mut self, w: Werkzeug) {
+        self.eingabe_verwerfen();
         self.bearbeiten.verwerfen();
         self.werkzeug = w;
         self.anker = None;
@@ -278,8 +340,29 @@ impl Blatt {
             self.fit();
         }
         self.detail = None;
+        self.bestand = None;
         self.wand = w;
         self.loch = o;
+    }
+    pub(crate) fn bestandsteil(&self) -> Option<Bestandsteil> {
+        if self.wand.is_some() {
+            return None;
+        }
+        self.detail.map(Bestandsteil::Ausbau).or(self.bestand)
+    }
+    pub(crate) fn bestand_waehlen(&mut self, teil: Bestandsteil, m: &Modell) {
+        if let Some(k) = teil
+            .ebene(m)
+            .filter(|k| *k != self.ebene && *k < m.ebenen.len())
+        {
+            self.ebene(k)
+        }
+        self.wahl(None, None);
+        if let Bestandsteil::Ausbau(i) = teil {
+            self.detail = Some(i);
+        } else {
+            self.bestand = Some(teil);
+        }
     }
     pub fn objekt<'a>(&self, m: &'a Modell) -> Option<&'a Wand> {
         self.wand.and_then(|k| m.waende.get(k))
@@ -304,6 +387,7 @@ impl Blatt {
             Sense::click_and_drag(),
         );
         griffe.blatt = r;
+        self.maus = None;
         let p = ui.painter_at(r);
         p.rect_filled(r, 0, PAPER);
         let mut left = r;
@@ -314,6 +398,20 @@ impl Blatt {
             strecke(&p, left.right_top(), left.right_bottom(), EDGE, 1.);
         }
         let pen = ui.painter_at(left);
+        self.zeichenfeld = if edit
+            && self.sicht == Sicht::Grundriss
+            && m.einheit == "m"
+            && self.rahmen.is_none()
+        {
+            left.intersect(ui.clip_rect())
+        } else {
+            Rect::NOTHING
+        };
+        #[cfg(test)]
+        if self.zeichenfeld.is_positive() {
+            ui.ctx()
+                .data_mut(|d| d.insert_temp(Id::new("Zeichenfeld"), self.zeichenfeld));
+        }
         let cursor = res
             .hover_pos()
             .filter(|pos| left.contains(*pos) && !griffe.vorschau);
@@ -366,15 +464,46 @@ impl Blatt {
                 bounds.extend_with(v(*a).to_pos2());
             }
         }
+        for t in m.teilgeschosse.iter().filter(|t| t.ebene == self.ebene) {
+            for p in &t.kontur {
+                bounds.extend_with(v(*p).to_pos2());
+            }
+        }
+        for t in m
+            .treppen
+            .iter()
+            .filter(|t| t.ebene == self.ebene || t.ebene + 1 == self.ebene)
+        {
+            for p in &t.linie {
+                bounds.extend_with(v(*p).to_pos2());
+            }
+        }
+        for r in m.raeume.iter().filter(|r| r.ebene == self.ebene) {
+            bounds.extend_with(v(r.mitte).to_pos2());
+        }
         if bounds == Rect::NOTHING {
             bounds = Rect::from_min_max(pos2(0., 0.), pos2(12., 9.));
         }
         let span = if m.einheit == "m" { 1.0 } else { 0.001 };
+        // Beim Andocken von Baum, Tabelle oder Eigenschaften bleibt das
+        // eingepasste Blatt vollständig sichtbar. Ein eigener Zoom bleibt stehen.
+        if self.blattgroesse != left.size() {
+            if self.zoom == 1.
+                && self.pan == Vec2::ZERO
+                && self.anker.is_none()
+                && self.fenster.is_none()
+            {
+                self.fest = None;
+            }
+            self.blattgroesse = left.size();
+        }
         let (centre, base) = *self.fest.get_or_insert_with(|| {
             (
                 bounds.center().to_vec2(),
-                ((left.width() - 112.).max(40.) / bounds.width().max(span))
-                    .min((left.height() - 132.).max(40.) / bounds.height().max(span)),
+                ((left.width() - 112.).max(40.) / bounds.width().max(span)).min(
+                    (left.height() - (left.height() * 0.28).clamp(78., 132.)).max(40.)
+                        / bounds.height().max(span),
+                ),
             )
         });
         let scale = base * self.zoom;
@@ -385,6 +514,7 @@ impl Blatt {
         }
         let mut nearest: Option<(usize, Option<usize>, f64, f32)> = None;
         let mut gap = 13f32;
+        let mut massbereich = None;
         let mut snap = None;
         let mut radius = 10.;
         if let Some(e) = m.ebenen.get(self.ebene) {
@@ -395,10 +525,35 @@ impl Blatt {
                 ));
             }
         }
-        for f in m.flaechen.iter().filter(|f| f.ebene == self.ebene) {
+        let mut konturwahl = None;
+        let am_rand = |ring: &[Punkt]| {
+            cursor.is_some_and(|p| {
+                ring.iter()
+                    .zip(ring.iter().cycle().skip(1))
+                    .any(|(&a, &b)| {
+                        let (a, b) = (at(a), at(b));
+                        let t = (p - a).dot(b - a) / (b - a).length_sq().max(1e-8);
+                        p.distance(a.lerp(b, t.clamp(0., 1.))) <= 4.
+                    })
+            })
+        };
+        for (i, f) in m
+            .flaechen
+            .iter()
+            .enumerate()
+            .filter(|(_, f)| f.ebene == self.ebene)
+        {
+            let aktiv = self.bestand == Some(Bestandsteil::Platte(i));
+            if am_rand(&f.kontur) {
+                konturwahl = Some(Bestandsteil::Platte(i));
+            }
             pen.add(Shape::closed_line(
                 f.kontur.iter().copied().map(at).collect(),
-                Stroke::new(1.3_f32, SUB),
+                if aktiv {
+                    Stroke::new(3_f32, TEAL)
+                } else {
+                    Stroke::new(1.3_f32, SUB)
+                },
             ));
             let mut r = Rect::NOTHING;
             for p in &f.kontur {
@@ -419,6 +574,9 @@ impl Blatt {
         {
             let a = at(w.a);
             let b = at(w.b);
+            #[cfg(test)]
+            ui.ctx()
+                .data_mut(|d| d.insert_temp(Id::new(("Wandmitte", &w.id)), a.lerp(b, 0.5)));
             let d = (b - a).normalized();
             let n = d.rot90();
             let wide = w.dicke.map_or(2.6, |v| v as f32 * scale).max(2.);
@@ -521,7 +679,12 @@ impl Blatt {
                     pen.circle(pt, 4.7, WHITE, Stroke::new(2_f32, TEAL));
                 }
                 griffe.grundriss(self, j, w, left, a, b, scale);
-                mass(&pen, a, b, w.laenge(), &m.einheit, -32.);
+                let umriss = Rect::from_min_max(
+                    origin + bounds.min.to_vec2() * scale,
+                    origin + bounds.max.to_vec2() * scale,
+                );
+                massbereich =
+                    masskette::zeichnen(&pen, a, b, umriss, w, (j, self.loch), &m.einheit, griffe);
             }
         }
         // Der Ausschnitt der Tür darunter ist keine zweite Öffnung.
@@ -579,38 +742,61 @@ impl Blatt {
                 }
             }
         }
-        for t in m
+        for (i, t) in m
             .teilgeschosse
             .iter()
-            .filter(|t| t.ebene == self.ebene && m.teilbezug(t).is_none())
+            .enumerate()
+            .filter(|(_, t)| t.ebene == self.ebene)
         {
+            let aktiv = self.bestand == Some(Bestandsteil::Teilgeschoss(i));
+            if am_rand(&t.kontur) {
+                konturwahl = Some(Bestandsteil::Teilgeschoss(i));
+            }
+            if !aktiv && m.teilbezug(t).is_some() {
+                continue;
+            }
             pen.add(Shape::closed_line(
                 t.kontur.iter().copied().map(at).collect(),
-                Stroke::new(1.0_f32, TEAL),
+                Stroke::new(if aktiv { 3_f32 } else { 1_f32 }, TEAL),
             ));
             let (a, b) = super::rahmen(t.kontur.iter());
             if (at(b) - at(a)).x > 74. && (!hat_raumtexte || scale > 90.) {
                 pen.text(
                     at(mix(a, b, 0.5)) + vec2(0., 31.),
                     Align2::CENTER_CENTER,
-                    format!("{:+.2} {}", t.z, m.einheit),
+                    format!("{:+.2} {}", m.teilhoehe(t), m.einheit),
                     sem(10.),
                     TEAL,
                 );
             }
         }
-        for t in m
+        let boden = cursor.map(|p| {
+            let q = (p - origin) / scale;
+            [q.x as f64, q.y as f64]
+        });
+        for (i, t) in m
             .treppen
             .iter()
-            .filter(|t| t.ebene == self.ebene || t.ebene + 1 == self.ebene)
+            .enumerate()
+            .filter(|(_, t)| t.ebene == self.ebene || t.ebene + 1 == self.ebene)
         {
+            let aktiv = self.bestand == Some(Bestandsteil::Treppe(i));
             for ring in t.stufen() {
+                if boden.is_some_and(|p| super::staffel::enthaelt(&ring, p))
+                    && (t.ebene == self.ebene || konturwahl.is_none())
+                {
+                    konturwahl = Some(Bestandsteil::Treppe(i));
+                }
                 pen.add(Shape::closed_line(
                     ring.into_iter().map(at).collect(),
-                    Stroke::new(0.75_f32, if t.ebene == self.ebene { INK } else { SUB }),
+                    if aktiv {
+                        Stroke::new(1.7_f32, TEAL)
+                    } else {
+                        Stroke::new(0.75_f32, if t.ebene == self.ebene { INK } else { SUB })
+                    },
                 ));
             }
-            if t.ebene == self.ebene {
+            if t.ebene == self.ebene && t.linie.len() >= 2 {
                 for w in t.linie.windows(2) {
                     strecke(&pen, at(w[0]), at(w[1]), TEAL, 1.3);
                 }
@@ -650,14 +836,28 @@ impl Blatt {
         }
         // Ausgewiesene Raumflächen stammen vom Blatt. Bei kleinem Maßstab
         // bekommen sie Vorrang vor Treppen- und Verkehrsbezeichnungen.
-        let mut reserviert = Vec::<Rect>::new();
-        let mut raeume: Vec<_> = m.raeume.iter().filter(|r| r.ebene == self.ebene).collect();
-        raeume.sort_by_key(|r| r.flaeche.is_none());
-        for z in raeume {
+        let mut reserviert: Vec<_> = massbereich.into_iter().collect();
+        let mut raumwahl = None;
+        let mut raeume: Vec<_> = m
+            .raeume
+            .iter()
+            .enumerate()
+            .filter(|(_, r)| r.ebene == self.ebene)
+            .collect();
+        raeume.sort_by_key(|(i, r)| {
+            (
+                self.bestand != Some(Bestandsteil::Raum(*i)),
+                r.flaeche.is_none(),
+            )
+        });
+        for (i, z) in raeume {
+            let aktiv = self.bestand == Some(Bestandsteil::Raum(i));
             let pt = at(z.mitte);
             let metrisch = m.einheit == "m";
             if !left.contains(pt)
-                || (metrisch && (scale < 16. || z.flaeche.is_none() && scale < 68.))
+                || (!aktiv
+                    && metrisch
+                    && (scale < 13. || !z.raumtext() && z.flaeche.is_none() && scale < 62.))
             {
                 continue;
             }
@@ -673,11 +873,26 @@ impl Blatt {
                 size.y += v.size().y + 1.;
             }
             let rect = Rect::from_center_size(pt, size).expand2(vec2(4., 2.));
-            if rect.width() > left.width() * 0.38 || reserviert.iter().any(|r| r.intersects(rect)) {
+            if (!aktiv && rect.width() > left.width() * 0.38)
+                || reserviert.iter().any(|r| r.intersects(rect))
+            {
                 continue;
             }
             reserviert.push(rect.expand(2.));
-            pen.rect_filled(rect, 4, PAPER.gamma_multiply(0.94));
+            if cursor.is_some_and(|p| rect.contains(p)) {
+                raumwahl = Some(i);
+            }
+            if aktiv {
+                pen.rect(
+                    rect,
+                    4,
+                    SOFT,
+                    Stroke::new(1.25_f32, TEAL),
+                    StrokeKind::Inside,
+                );
+            } else {
+                pen.rect_filled(rect, 4, PAPER.gamma_multiply(0.94));
+            }
             pen.galley(pt - vec2(name.size().x, size.y) * 0.5, name, TEAL);
             if let Some(v) = area {
                 pen.galley(
@@ -702,17 +917,39 @@ impl Blatt {
                 }
             }
             if let Some(first) = self.anker {
-                if self.ortho {
+                if self.ortho || ui.input(|i| i.modifiers.shift) {
                     let ix = usize::from((pt[0] - first[0]).abs() > (pt[1] - first[1]).abs());
                     pt[ix] = first[ix];
                 }
-                strecke(&pen, at(first), at(pt), TEAL, 2.);
-                mass(&pen, at(first), at(pt), dist(first, pt), &m.einheit, 18.);
             }
             self.maus = Some(pt);
-            if res.clicked() || res.secondary_clicked() {
+            let direkt = self.zeichenfeld.contains(q)
+                && self.zeicheneingabe(
+                    &pen,
+                    m,
+                    q,
+                    pt,
+                    nearest.map(|r| (r.0, r.2)),
+                    at,
+                    res.clicked(),
+                );
+            if !direkt {
+                if let Some(first) = self.anker {
+                    strecke(&pen, at(first), at(pt), TEAL, 2.);
+                    mass(&pen, at(first), at(pt), dist(first, pt), &m.einheit, 18.);
+                }
+            }
+            if !direkt && (res.clicked() || res.secondary_clicked()) {
                 if res.secondary_clicked() || self.werkzeug == Werkzeug::Auswahl {
-                    self.wahl(nearest.map(|v| v.0), nearest.and_then(|v| v.1));
+                    if let Some(t) = raumwahl
+                        .map(Bestandsteil::Raum)
+                        .or(konturwahl)
+                        .filter(|_| nearest.is_none())
+                    {
+                        self.bestand_waehlen(t, m);
+                    } else {
+                        self.wahl(nearest.map(|v| v.0), nearest.and_then(|v| v.1));
+                    }
                     if res.double_clicked() {
                         self.eigenschaften = true;
                     }
@@ -740,19 +977,30 @@ impl Blatt {
                 ui.close_menu();
             }
         });
-        let label = if !self.meldung.is_empty() {
+        let label = if self.direkt.aktiv() {
+            String::new()
+        } else if !self.meldung.is_empty() {
             self.meldung.clone()
+        } else if self.zeichenfeld.is_positive() && self.werkzeug == Werkzeug::Wand {
+            if self.anker.is_some() {
+                "Länge tippen · Tab für Winkel und Höhe · Eingabe setzt den Punkt".into()
+            } else {
+                "Startpunkt wählen oder X und Y tippen · Tab für Höhe".into()
+            }
+        } else if self.zeichenfeld.is_positive()
+            && matches!(self.werkzeug, Werkzeug::Fenster | Werkzeug::Tuer)
+        {
+            "Laibungen wählen oder Breite tippen · Tab für Mitte ab A".into()
         } else if m.waende.is_empty() {
             "Mit W eine Wand zeichnen oder Aufnahmen hinzufügen".into()
         } else {
             String::new()
         };
         if !label.is_empty() {
-            pen.text(
-                left.center_bottom() - vec2(0., 16.),
-                Align2::CENTER_BOTTOM,
-                label,
-                sem(12.),
+            let g = pen.layout(label, sem(12.), SUB, (left.width() - 24.).max(60.));
+            pen.galley(
+                left.center_bottom() - vec2(g.size().x * 0.5, 16. + g.size().y),
+                g,
                 SUB,
             );
         }
@@ -860,7 +1108,7 @@ impl Blatt {
         // Auch beim Ziehen des Wandkopfs bleiben Ursprung und Maßstab
         // bis zum Loslassen auf dem Stand vor dem Eingriff.
         let (breite, sichtbar) = griffe.rahmen.unwrap_or_else(|| griffe::schnittmass(w, h));
-        let scale = ((r.width() - 84.).max(40.) / breite as f32)
+        let scale = ((r.width() - 119.).max(40.) / breite as f32)
             .min((r.height() - 120.).max(40.) / sichtbar as f32)
             * if self.teilen { 1. } else { self.zoom };
         let a = r.center()
@@ -912,7 +1160,11 @@ impl Blatt {
                 );
                 if hole.width() > 44. {
                     let text = if hole.height() > 48. && hole.width() > 67. {
-                        format!("{}\n{:.2} × {:.2}", o.id, o.breite, height)
+                        format!(
+                            "{}\n{}",
+                            o.id,
+                            format!("{:.2} × {:.2}", o.breite, height).replace('.', ",")
+                        )
                     } else {
                         o.id.clone()
                     };
@@ -921,7 +1173,7 @@ impl Blatt {
                         p.text(
                             hole.center_bottom() + vec2(0., 2.),
                             Align2::CENTER_TOP,
-                            format!("UK {b:.2}"),
+                            format!("UK {b:.2}").replace('.', ","),
                             sem(11.),
                             INK,
                         );
@@ -983,20 +1235,37 @@ impl Blatt {
                 }
             }
         }
-        mass(p, a, at(w.laenge(), 0.), w.laenge(), &m.einheit, 26.);
-        mass(p, at(0., 0.), at(0., h), h, &m.einheit, -24.);
+        if a.y + 29. < r.bottom() - if open > 0 { 27. } else { 0. } {
+            let rect = mass(p, a, at(w.laenge(), 0.), w.laenge(), &m.einheit, -19.);
+            if let Some(k) = self.wand.filter(|_| !w.fixiert) {
+                griffe.masszahl(rect, geometrie::Ziel::Laenge(k));
+            }
+        }
+        // Die Laufrichtung im Schnitt verläuft nach oben, das Außenmaß liegt links.
+        if a.x > r.left() + 56. {
+            let rect = mass(p, at(0., 0.), at(0., h), h, &m.einheit, 28.);
+            if let Some(k) = self.wand.filter(|_| !w.fixiert && m.wandfuge(w).is_none()) {
+                griffe.masszahl(rect, geometrie::Ziel::Wandhoehe(k));
+            }
+        }
         let kopf = format!(
             "{} · Ansicht A → B{}",
             w.id,
             m.wandfuss(w)
-                .map_or(String::new(), |z| format!(" · Fuß {z:+.3} {}", m.einheit))
+                .map_or(String::new(), |z| format!(" · Fuß {z:+.3} {}", m.einheit)
+                    .replace('.', ","))
         );
         let titel = if w.staffel.is_empty() {
             kopf
         } else {
             format!("{kopf} · {}", w.staffel)
         };
-        let galley = p.layout(titel, sem(13.), INK, (r.width() - 31.).max(40.));
+        let titel = if r.width() < 285. {
+            format!("{} · A → B", w.id)
+        } else {
+            titel
+        };
+        let galley = p.layout(titel, sem(12.), INK, (r.width() - 108.).max(40.));
         p.with_clip_rect(r)
             .galley(r.left_top() + vec2(12., 10.), galley, INK);
         if open > 0 {

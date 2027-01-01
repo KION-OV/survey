@@ -74,6 +74,17 @@ pub struct Oeffnung {
     pub quelle: String,
     pub offen: Vec<String>,
 }
+impl Oeffnung {
+    /// Laibung ab A, Breite, Laibung ab B in Richtung der Wandachse.
+    /// Bei einer ungültigen Lage bleibt das Gegenmaß offen.
+    pub(crate) fn masskette(&self, laenge: f64) -> Option<[f64; 3]> {
+        let rest = laenge - self.ab - self.breite;
+        if !rest.is_finite() || self.ab < 0. || rest < -1e-8 || self.breite <= 0. {
+            return None;
+        }
+        Some([self.ab, self.breite, rest.max(0.)])
+    }
+}
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Default)]
 #[serde(deny_unknown_fields)]
 pub struct Anschlag {

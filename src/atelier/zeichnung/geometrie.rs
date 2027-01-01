@@ -16,6 +16,7 @@ pub(super) enum Kante {
     Breite,
     Hoehe,
     Station,
+    StationB,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -67,7 +68,7 @@ impl Wert {
     }
 }
 
-pub(super) fn eingabe(text: &str, einheit: &str) -> Result<f64, String> {
+pub(crate) fn eingabe(text: &str, einheit: &str) -> Result<f64, String> {
     let text = text.trim().to_lowercase();
     let mut teil = text.as_str();
     let mut divisor = 1.;
@@ -134,6 +135,7 @@ impl Ziel {
                     Kante::Breite => "Breite",
                     Kante::Hoehe => "Lichte Öffnungshöhe",
                     Kante::Station => "Öffnung verschieben ab A",
+                    Kante::StationB => "Öffnung verschieben ab B",
                 };
                 format!("{} · {wort}", o.id)
             }
@@ -172,6 +174,7 @@ impl Ziel {
                     Kante::Anfang => "Die zweite Laibung bleibt stehen.",
                     Kante::Ende | Kante::Breite => "Die erste Laibung bleibt stehen.",
                     Kante::Station => "Die Breite bleibt gleich. Beide Laibungen verschieben sich.",
+                    Kante::StationB => "Abstand vom Wandende B bis zur zweiten Laibung. Die Breite bleibt gleich.",
                     Kante::Unterkante if o.hoehe.is_some() && o.bruestung.is_some() =>
                         "Ab Wandfuß. Der Sturz bleibt stehen.",
                     Kante::Unterkante => "Ab Wandfuß. Eine vorhandene lichte Höhe bleibt erhalten.",
@@ -201,6 +204,7 @@ impl Ziel {
                 let o = m.waende.get(k)?.oeffnungen.get(j)?;
                 match rand {
                     Kante::Anfang | Kante::Station => o.ab,
+                    Kante::StationB => o.masskette(m.waende[k].laenge())?[2],
                     Kante::Ende => o.ab + o.breite,
                     Kante::Breite => o.breite,
                     Kante::Unterkante => o.bruestung?,
@@ -254,6 +258,7 @@ impl Ziel {
             Self::Oeffnung(k, j, rand) => {
                 let v = wert.scalar()?;
                 let w = neu.waende.get_mut(k).ok_or(fehlt)?;
+                let laenge = w.laenge();
                 let o = w.oeffnungen.get_mut(j).ok_or(fehlt)?;
                 match rand {
                     Kante::Anfang => {
@@ -262,6 +267,13 @@ impl Ziel {
                     }
                     Kante::Ende => o.breite = v - o.ab,
                     Kante::Station => o.ab = v,
+                    Kante::StationB => {
+                        let ab = laenge - o.breite - v;
+                        if v < 0. || ab < -1e-8 {
+                            return Err("Diese Öffnung läge außerhalb der Wand.".into());
+                        }
+                        o.ab = ab.max(0.);
+                    }
                     Kante::Breite => o.breite = v,
                     Kante::Unterkante => {
                         if let Some((b, h)) = o.bruestung.zip(o.hoehe) {

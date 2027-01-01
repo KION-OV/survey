@@ -22,36 +22,6 @@ pub fn zahl(x: f64, stellen: usize) -> String {
     }
     v
 }
-pub fn werte(ui: &mut Ui, values: &[(&str, String)]) {
-    let cols = if ui.available_width() < 480. {
-        2
-    } else {
-        values.len().min(4)
-    };
-    let w = (ui.available_width() - 8. * (cols as f32 - 1.)) / cols as f32;
-    for row in values.chunks(cols.max(1)) {
-        ui.horizontal_top(|ui| {
-            ui.spacing_mut().item_spacing.x = 8.;
-            for (name, value) in row {
-                Frame::new()
-                    .fill(PAPER)
-                    .corner_radius(9)
-                    .inner_margin(12)
-                    .show(ui, |ui| {
-                        ui.vertical(|ui| {
-                            ui.set_width((w - 24.).max(40.));
-                            ui.spacing_mut().item_spacing.y = 4.;
-                            ui.add(Label::new(txt(*name)).wrap());
-                            ui.add(
-                                Label::new(bold(value, if w < 150. { 15. } else { 18. })).wrap(),
-                            );
-                        });
-                    });
-            }
-        });
-    }
-    ui.add_space(5.);
-}
 pub fn textzeile(ui: &mut Ui, label: &str, value: &str) {
     let w = ui.available_width();
     ui.horizontal_top(|ui| {

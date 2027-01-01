@@ -1,19 +1,26 @@
 //! Gemeinsame Bedienlogik von Zeichenfläche, Projektbrowser und Agent.
 mod alternativen;
+mod ansichten;
 mod ausbau;
 mod balkon;
 mod begehung;
+mod bestand;
 mod fenster;
 mod formen;
 pub(super) mod gegenueber;
 mod karte;
 mod kontrolle;
+mod leiste;
+mod navigation;
+mod pruefstand;
 mod sichtluecken;
 mod sonne;
 mod staffel;
+mod tafel;
 mod uebergabe;
 mod wandfugen;
 mod zuordnung;
+mod zweitfenster;
 use super::*;
 use crate::atelier::{
     zeichnung::{Blatt, Sicht, Werkzeug},
@@ -23,12 +30,15 @@ use crate::atelier::{
 #[derive(Clone, Copy, PartialEq, Default)]
 pub(super) enum Panel {
     Zu,
-    Eigenschaften,
     #[default]
+    Eigenschaften,
     Agent,
 }
 pub(super) struct Platz {
     pub(super) blatt: Blatt,
+    nav: navigation::Navigation,
+    bilanz: Option<pruefstand::Uebersicht>,
+    schnitt: Blatt,
     pub(super) basis: Modell,
     pub(super) panel: Panel,
     pub(super) lokal: bool,
@@ -73,7 +83,10 @@ impl Platz {
         Self {
             blatt,
             basis: Modell::referenz(p),
-            panel: Panel::Agent,
+            panel: Panel::Eigenschaften,
+            nav: Default::default(),
+            bilanz: None,
+            schnitt: Blatt::default(),
             lokal: false,
             agent: super::agent::Agent::neu(),
             belege: Default::default(),
@@ -105,12 +118,15 @@ fn weiss(pad: i8) -> Frame {
         .stroke(Stroke::new(1_f32, EDGE))
         .inner_margin(Margin::symmetric(pad, 0))
 }
-fn kompakt(ui: &mut Ui) {
+pub(super) fn kompakt(ui: &mut Ui) {
     ui.spacing_mut().interact_size.y = 26.;
     ui.spacing_mut().item_spacing = vec2(4., 4.);
     ui.spacing_mut().button_padding = vec2(7., 4.);
 }
 fn feld(ui: &mut Ui, label: &str, v: &mut Option<f64>) {
+    wertfeld(ui, label, v, false);
+}
+fn wertfeld(ui: &mut Ui, label: &str, v: &mut Option<f64>, metrisch: bool) {
     let id = ui.id().with(label);
     ui.label(txt(label));
     let orig = v
@@ -122,56 +138,95 @@ fn feld(ui: &mut Ui, label: &str, v: &mut Option<f64>) {
         })
         .unwrap_or_default();
     let mut text = ui
-        .data_mut(|d| d.get_temp::<String>(id))
+        .memory(|m| m.had_focus_last_frame(id) || m.has_focus(id))
+        .then(|| ui.data_mut(|d| d.get_temp::<String>(id)))
+        .flatten()
         .unwrap_or(orig.clone());
-    let falsch = super::pruefung::wert(&text, label).is_err()
-        || super::pruefung::wert(&text, label)
-            .ok()
-            .flatten()
-            .is_some_and(|x| x.abs() >= 100000.);
-    let r = ui.add(
-        TextEdit::singleline(&mut text)
-            .id(id)
-            .text_color(if falsch { RED } else { INK })
-            .hint_text("offen")
-            .desired_width(112.)
-            .char_limit(16),
-    );
+    let gueltig = |s: &str| {
+        let wert = if metrisch && !s.trim().is_empty() {
+            crate::atelier::zeichnung::mass_eingabe(s, "m").map(Some)
+        } else {
+            super::pruefung::wert(s, label)
+        };
+        wert.ok().filter(|n| n.is_none_or(|x| x.abs() < 100000.))
+    };
+    let farbe = if gueltig(&text).is_none() { RED } else { INK };
+    let abbruch = ui.input(|i| i.key_pressed(Key::Escape));
+    let r = ui
+        .add(
+            TextEdit::singleline(&mut text)
+                .id(id)
+                .text_color(farbe)
+                .hint_text("offen")
+                .font(sem(13.))
+                .horizontal_align(Align::Center)
+                .desired_width(113.)
+                .char_limit(16),
+        )
+        .on_hover_text(if metrisch {
+            "m, cm oder mm · Eingabe übernimmt · Esc verwirft"
+        } else {
+            "Eingabe übernimmt · Esc verwirft die Änderung"
+        });
+    #[cfg(test)]
+    ui.ctx().data_mut(|d| {
+        d.insert_temp(
+            Id::new(("Zahlfeld", label)),
+            r.rect.intersect(ui.clip_rect()),
+        )
+    });
     if r.has_focus() {
         ui.data_mut(|d| d.insert_temp(id, text.clone()));
     }
     if r.lost_focus() {
-        if text.trim().is_empty() {
-            *v = None;
-        } else if let Ok(n) = text.trim().replace(',', ".").parse::<f64>() {
-            if n.is_finite() && n.abs() < 100000. {
-                *v = Some(n);
+        // Fokussieren und Weitergehen darf ein präziseres Bestandsmaß
+        // niemals auf die gerundete Bildschirmdarstellung verkürzen.
+        if !abbruch && text != orig {
+            if let Some(neu) = gueltig(&text) {
+                *v = neu;
+            } else {
+                ui.ctx().data_mut(|d| {
+                    d.insert_temp(
+                        Id::new("falsche_zahl"),
+                        format!(
+                            "{label} · Dezimalzahl prüfen. Der bisherige Wert bleibt erhalten."
+                        ),
+                    )
+                });
             }
-        }
-        if super::pruefung::wert(&text, label)
-            .map_or(true, |v| v.is_some_and(|n| n.abs() >= 100000.))
-        {
-            ui.ctx().data_mut(|d| {
-                d.insert_temp(
-                    Id::new("falsche_zahl"),
-                    format!("{label} · Dezimalzahl prüfen. Der bisherige Wert bleibt erhalten."),
-                )
-            });
         }
         ui.data_mut(|d| d.remove::<String>(id));
     }
     ui.end_row();
 }
 fn zahlfeld(ui: &mut Ui, name: &str, v: &mut f64) {
+    pflichtwert(ui, name, v, false);
+}
+fn pflichtwert(ui: &mut Ui, name: &str, v: &mut f64, metrisch: bool) {
     let mut opt = Some(*v);
-    feld(ui, name, &mut opt);
+    wertfeld(ui, name, &mut opt, metrisch);
     if let Some(x) = opt {
         *v = x
+    } else {
+        ui.ctx().data_mut(|d| {
+            d.insert_temp(
+                Id::new("falsche_zahl"),
+                format!("{name} · Dieses Maß wird benötigt. Der bisherige Wert bleibt erhalten."),
+            )
+        });
     }
 }
 fn gruppe(ui: &mut Ui, t: &str) {
     ui.add_space(6.);
-    ui.label(RichText::new(t).font(sem(11.5)).color(SUB));
+    let r = ui.label(RichText::new(t).font(sem(11.5)).color(SUB));
+    let x = r.rect.right() + 6.;
+    if x < ui.max_rect().right() {
+        ui.painter().hline(
+            x..=ui.max_rect().right(),
+            r.rect.center().y,
+            Stroke::new(1_f32, EDGE),
+        );
+    }
 }
 fn funke(p: &Painter, mitte: Pos2, radius: f32, farbe: Color32) {
     let punkte = [
@@ -242,7 +297,7 @@ fn verlaufstaste(ui: &mut Ui, redo: bool, aktiv: bool) -> bool {
     ));
     r.clicked()
 }
-fn taste(ui: &mut Ui, t: &str, an: bool) -> bool {
+pub(super) fn taste(ui: &mut Ui, t: &str, an: bool) -> bool {
     let ink = if an { TEAL } else { INK };
     let text = ui.painter().layout_no_wrap(t.to_owned(), sem(13.), ink);
     let icon = if matches!(t, "Agent" | "3D" | "Grundriss") {
@@ -292,10 +347,9 @@ fn taste(ui: &mut Ui, t: &str, an: bool) -> bool {
         text,
         ink,
     );
-    if an {
-        let a = r.rect;
+    if r.has_focus() {
         ui.painter()
-            .hline(a.x_range(), a.bottom() + 4., Stroke::new(2_f32, TEAL));
+            .rect_stroke(r.rect, 6, Stroke::new(1.5_f32, TEAL), StrokeKind::Inside);
     }
     r.clicked()
 }
@@ -307,7 +361,14 @@ enum Befehl {
     Ki,
     Neu,
     Bild(Sicht),
-    Element(usize, Option<usize>),
+    Element(String),
+    Bestand(crate::atelier::zeichnung::Bestandsteil),
+    Bereich(Seite),
+    Baum,
+    Tafel(bool),
+    Drei,
+    Teilen,
+    Zurueck,
     Ebene(usize),
     Lage,
     Sonne,
@@ -323,29 +384,37 @@ impl App {
     }
     pub(super) fn menumodus(&self, c: &Context) -> Menu {
         let b = c.screen_rect().width();
-        if self.seite == Seite::Modell && self.menu == Menu::Auto && b >= 960. {
+        if self.menu == Menu::Auto && b >= 960. {
             Menu::Symbole
         } else {
             self.menu.actual(b, false)
         }
     }
+    fn detail_allein(&self) -> bool {
+        self.platz.nav.eine_leiste && self.ordnung.detail && !self.ordnung.frei[1]
+    }
+    fn panel_zeigen(&mut self, p: Panel) {
+        if self.detail_allein() {
+            self.ordnung.detail = false;
+        }
+        self.platz.panel = p;
+    }
     fn umschalten(&mut self, p: Panel) {
-        self.platz.panel = if p == self.platz.panel { Panel::Zu } else { p };
+        let aus = !self.detail_allein() && p == self.platz.panel;
+        self.panel_zeigen(if aus { Panel::Zu } else { p });
     }
     pub(super) fn agent_oeffnen(&mut self) {
-        self.platz.neben = None;
-        self.platz.rundgang = None;
-        if matches!(self.seite, Seite::Pruefung | Seite::Uebergabe) {
+        if self.seite == Seite::Start {
             self.weg(Seite::Modell);
             self.platz.panel = Panel::Zu;
         }
+        self.platz.neben = None;
+        self.platz.rundgang = None;
         if self.seite == Seite::Modell {
-            self.ansicht.liste = false;
             self.umschalten(Panel::Agent);
-            self.platz.agent.fokus = true;
+            self.platz.agent.fokus = self.platz.panel == Panel::Agent;
         } else {
-            self.details = self.schmal;
-            self.platz.panel = Panel::Agent;
+            self.fachseite_umschalten(Panel::Agent);
         }
     }
     pub(super) fn bildablage(&mut self, dateien: &[PathBuf]) -> bool {
@@ -377,7 +446,14 @@ impl App {
         true
     }
     pub(super) fn abbruch(&mut self, c: &Context) -> bool {
-        if self.platz.blatt.geometrie_abbrechen(c) {
+        if self.platz.nav.mobilbaum {
+            self.platz.nav.mobilbaum = false;
+            return true;
+        }
+        if self.platz.blatt.eingabe_verwerfen()
+            || self.platz.blatt.geometrie_abbrechen(c)
+            || self.platz.schnitt.geometrie_abbrechen(c)
+        {
             return true;
         }
         if let Some(id) = c.memory(|m| m.focused()) {
@@ -396,6 +472,7 @@ impl App {
         if self.platz.neben.take().is_some() {
             return true;
         }
+        let nur_detail = self.detail_allein();
         let b = &mut self.platz.blatt;
         if b.sicht == Sicht::Raum
             && !b.fachansicht
@@ -419,11 +496,15 @@ impl App {
             self.platz.belege.zu(b);
             return true;
         }
+        if nur_detail {
+            self.ordnung.detail = false;
+            return true;
+        }
         if self.platz.panel != Panel::Zu {
             self.platz.panel = Panel::Zu;
             return true;
         }
-        if b.wand.is_some() {
+        if b.wand.is_some() || b.bestandsteil().is_some() {
             b.wahl(None, None);
             return true;
         }
@@ -438,12 +519,7 @@ impl App {
             .vorschau(self.modell())
             .unwrap_or(self.modell())
     }
-    fn werkzeug(&mut self, w: Werkzeug) {
-        self.platz.neben = None;
-        self.platz.rundgang = None;
-        self.platz.karte.offen = false;
-        self.weg(Seite::Modell);
-        self.ansicht.liste = false;
+    pub(super) fn werkzeug(&mut self, w: Werkzeug) {
         if self.stand.modell.is_none() && !matches!(w, Werkzeug::Auswahl | Werkzeug::Mass) {
             self.melden("PLAN bleibt schreibgeschützt. Für eine eigene Zeichnung unter Datei ein neues Aufmaß anlegen.",true);
             return;
@@ -454,6 +530,13 @@ impl App {
             self.melden("Zuerst den Vorschlag übernehmen oder verwerfen.", true);
             return;
         }
+        self.platz.neben = None;
+        self.platz.rundgang = None;
+        self.platz.karte.offen = false;
+        self.weg(Seite::Modell);
+        self.ansicht.liste = false;
+        self.ansicht.raum = false;
+        self.platz.nav.wandansicht = w == Werkzeug::Mass;
         self.platz.blatt.werkzeug(w);
     }
     fn befehlliste(&self) -> Vec<(String, Befehl)> {
@@ -466,6 +549,18 @@ impl App {
                 Befehl::Ki,
             ),
             ("Eigenschaften".into(), Befehl::Eigenschaften),
+            ("Projektbaum · Baum".into(), Befehl::Baum),
+            (
+                "Tabelle · Modellwerte · Strg+Alt+T".into(),
+                Befehl::Tafel(false),
+            ),
+            ("Detail · Strg+Alt+D".into(), Befehl::Tafel(true)),
+            ("Drei Ansichten".into(), Befehl::Drei),
+            ("Teilen · Grundriss und Schnitt".into(), Befehl::Teilen),
+            (
+                "Zurück zur vorherigen Auswahl · Alt+←".into(),
+                Befehl::Zurueck,
+            ),
             (
                 "Sonne und Schatten · Verschattung · Umgebung".into(),
                 Befehl::Sonne,
@@ -523,25 +618,56 @@ impl App {
             for (k, e) in m.ebenen.iter().enumerate() {
                 test(&e.name, format!("Geschoss · {}", e.name), Befehl::Ebene(k))
             }
-            for (k, w) in m.waende.iter().enumerate() {
+            for w in &m.waende {
                 let e = &m.ebenen[w.ebene].name;
                 test(
                     &w.id,
                     format!("Wand {} · {e}", w.id),
-                    Befehl::Element(k, None),
+                    Befehl::Element(w.id.clone()),
                 );
-                for (j, o) in w.oeffnungen.iter().enumerate() {
+                for o in &w.oeffnungen {
                     test(
                         &o.id,
                         format!("{} {} · {e} · Wand {}", o.art, o.id, w.id),
-                        Befehl::Element(k, Some(j)),
+                        Befehl::Element(o.id.clone()),
                     );
+                }
+            }
+            if !q.is_empty() {
+                for t in bestand::teile(m) {
+                    if let Some(z) = bestand::zeile(m, t, None) {
+                        test(
+                            "",
+                            format!("{} · {}", z.titel(), z.ebene),
+                            Befehl::Bestand(t),
+                        )
+                    }
                 }
             }
             if let Some(t) = direkt {
                 list.insert(0, t);
             }
             list.extend(elemente);
+        }
+        let mut bereiche = Vec::new();
+        for (titel, z, index) in self.treffer() {
+            if let Some(i) = index {
+                let id = &self.plan.teile[i].token;
+                let paar = (titel, Befehl::Element(id.clone()));
+                if id.eq_ignore_ascii_case(&q) {
+                    list.insert(0, paar)
+                } else {
+                    list.push(paar)
+                }
+            } else {
+                bereiche.push((titel, Befehl::Bereich(z)));
+            }
+        }
+        if q.is_empty() {
+            bereiche.extend(list);
+            list = bereiche;
+        } else {
+            list.extend(bereiche);
         }
         if !q.is_empty() {
             list.push((
@@ -551,30 +677,65 @@ impl App {
         }
         list
     }
+    #[cfg(test)]
     pub(super) fn befehle(&self) -> Vec<String> {
         self.befehlliste().into_iter().map(|v| v.0).collect()
     }
-    pub(super) fn suchbefehl(&mut self, ui: &mut Ui, c: &Context, offset: usize) -> bool {
+    pub(super) fn suchbefehl(&mut self, ui: &mut Ui, c: &Context, sprung: bool) -> bool {
+        let liste = self.befehlliste();
+        let n = liste.len().max(1);
+        let runter = c.input(|i| i.key_pressed(Key::ArrowDown));
+        let hoch = c.input(|i| i.key_pressed(Key::ArrowUp));
+        let enter = c.input(|i| i.key_pressed(Key::Enter));
+        let ix = &mut self.suche.treffer;
+        if runter {
+            *ix = (*ix + 1) % n;
+        } else if hoch {
+            *ix = (*ix + n - 1) % n;
+        } else {
+            *ix = (*ix).min(n - 1);
+        }
         let mut action = None;
+        let leer = liste.len() == 1 && matches!(liste[0].1, Befehl::Agent(_));
+        if leer {
+            ui.label(txt("Kein passender Befehl und kein Bauteil. Eine Frage öffnet einen Entwurf im Agenten."));
+        }
         ScrollArea::vertical()
             .id_salt("befehle")
-            .max_height(154.)
+            .max_height((c.screen_rect().height() - 224.).clamp(90., 464.))
             .show(ui, |ui| {
-                for (ix, (name, op)) in self.befehlliste().into_iter().enumerate() {
-                    let sel = offset + ix == self.suche.treffer;
-                    let response =
-                        ui.add_sized([ui.available_width(), 30.], SelectableLabel::new(sel, name));
-                    if sel {
-                        response.scroll_to_me(None);
+                for (i, (name, op)) in liste.into_iter().enumerate() {
+                    let sel = i == *ix;
+                    let r = ui
+                        .add_sized(
+                            [ui.available_width(), 32.],
+                            Button::new(&name).selected(sel).frame(sel).truncate(),
+                        )
+                        .on_hover_text(&name);
+                    if sel && (runter || hoch || sprung) {
+                        r.scroll_to_me(None);
                     }
-                    if response.clicked() || sel && ui.input(|i| i.key_pressed(Key::Enter)) {
-                        action = Some(op)
+                    if r.clicked() || sel && enter {
+                        action = Some(op);
                     }
                 }
             });
         let Some(op) = action else { return false };
+        if let Befehl::Bereich(z) = op {
+            self.weg(z);
+            return true;
+        }
+        if let Befehl::Element(id) = &op {
+            self.objekt_zeigen(id);
+            self.platz.panel = Panel::Eigenschaften;
+            return true;
+        }
         if matches!(op, Befehl::Ki) {
             self.ki_oeffnen = true;
+            return true;
+        }
+        if matches!(op, Befehl::Neu) {
+            self.anfordern(Aktion::Neu, c);
             return true;
         }
         self.weg(Seite::Modell);
@@ -584,28 +745,32 @@ impl App {
         self.platz.karte_schliessen();
         match op {
             Befehl::Werkzeug(w) => self.werkzeug(w),
-            Befehl::Neu => self.anfordern(Aktion::Neu, c),
-            Befehl::Ki => self.ki_oeffnen = true,
+            Befehl::Bestand(t) => {
+                self.markieren(&navigation::Schluessel::Teil(t));
+                self.platz.panel = Panel::Eigenschaften;
+            }
+            Befehl::Bereich(_) | Befehl::Element(_) | Befehl::Neu | Befehl::Ki => unreachable!(),
+            Befehl::Tafel(detail) => self.tafel_wechseln(detail),
+            Befehl::Baum => self.baum_wechseln(c.screen_rect().width() - self.menumodus(c).width()),
+            Befehl::Drei => self.mehrfachansicht(true),
+            Befehl::Teilen => self.mehrfachansicht(false),
+            Befehl::Zurueck => self.vorheriges_objekt(),
             Befehl::Agent(t) => {
-                self.platz.panel = Panel::Agent;
-                self.platz.agent.text = t;
+                self.panel_zeigen(Panel::Agent);
+                if !t.is_empty() {
+                    self.platz.agent.text = t;
+                }
                 self.platz.agent.fokus = true;
                 self.platz.lokal = false;
             }
-            Befehl::Eigenschaften => self.platz.panel = Panel::Eigenschaften,
+            Befehl::Eigenschaften => self.panel_zeigen(Panel::Eigenschaften),
             Befehl::Bild(s) => {
                 self.ansicht_waehlen(s);
             }
             Befehl::Lage => self.lage_zeigen(false, false),
             Befehl::Sonne => self.schatten_zeigen(None, false, true),
             Befehl::Begehung(i, n) => self.stiege_zeigen(i, n),
-            Befehl::Ebene(ix) => self.platz.blatt.ebene(ix),
-            Befehl::Element(ix, loch) => {
-                let eb = self.sichtbar().waende[ix].ebene;
-                self.platz.blatt.ebene(eb);
-                self.platz.blatt.wahl(Some(ix), loch);
-                self.platz.panel = Panel::Eigenschaften;
-            }
+            Befehl::Ebene(ix) => self.geschoss_zeigen(ix),
         }
         true
     }
@@ -621,6 +786,33 @@ impl App {
         }
         if self.platz.karte.offen {
             ui.label(txt("Lage · Mausrad zoomt · Esc schließt die Karte"));
+            return;
+        }
+        if self.ansicht.liste {
+            ui.label(txt("PLAN-Bauteilliste · nur lesen"));
+            return;
+        }
+        if self.ansicht.raum {
+            if ui.button("Einpassen").clicked() {
+                self.ansicht.fenster.verwerfen();
+            }
+            ui.label(txt("3D · PLAN · nur lesen"));
+            return;
+        }
+        if self.planzeichnung() {
+            if ui.button("Einpassen").clicked() {
+                self.ansicht.zoom = 1.;
+                self.ansicht.verschiebung = Vec2::ZERO;
+            }
+            if ui.button("+").clicked() {
+                self.ansicht.zoom = (self.ansicht.zoom * 1.2).min(25.);
+            }
+            if ui.button("−").clicked() {
+                self.ansicht.zoom = (self.ansicht.zoom / 1.2).max(0.35);
+            }
+            if let Some([x, y]) = self.ansicht.maus.filter(|_| ui.available_width() > 176.) {
+                ui.label(txt(format!("X {}   Y {} m", zahl(x, 3), zahl(y, 3))));
+            }
             return;
         }
         let b = &mut self.platz.blatt;
@@ -663,267 +855,19 @@ impl App {
             ui.toggle_value(&mut b.fang, "Fang");
             if let Some(xy) = b.maus {
                 if ui.available_width() > 150. {
-                    ui.label(txt(format!("X {:.3}   Y {:.3}", xy[0], xy[1])));
-                }
-            }
-        }
-    }
-    fn palette(&mut self, ui: &mut Ui, wide: bool) {
-        kompakt(ui);
-        let werkzeug = |ui: &mut Ui, diese: &mut App, w: Werkzeug, wide: bool, breite: f32| {
-            let selected = diese.platz.blatt.werkzeug == w;
-            let size = vec2(breite, 39.);
-            let (r, a) = ui.allocate_exact_size(size, Sense::click());
-            let erlaubt = matches!(w, Werkzeug::Auswahl | Werkzeug::Mass)
-                || (diese.stand.modell.is_some()
-                    && diese.platz.agent.vorschau(diese.modell()).is_none());
-            let col = if !erlaubt {
-                SUB.gamma_multiply(0.45)
-            } else if selected {
-                TEAL
-            } else {
-                INK
-            };
-            if selected || a.hovered() {
-                ui.painter()
-                    .rect_filled(r, 6, if selected { SOFT } else { PAPER });
-            }
-            let icon = if wide {
-                r.left_center() + vec2(18., 0.)
-            } else {
-                r.center() - vec2(0., 5.)
-            };
-            let lines: &[(i8, i8, i8, i8)] = match w {
-                Werkzeug::Auswahl => &[
-                    (-7, -8, -4, 7),
-                    (-7, -8, 8, 0),
-                    (8, 0, 1, 1),
-                    (1, 1, 5, 7),
-                    (5, 7, 3, 8),
-                    (3, 8, -1, 2),
-                    (-1, 2, -4, 7),
-                ],
-                Werkzeug::Wand => &[
-                    (-8, 8, -8, -7),
-                    (-8, -7, 8, -7),
-                    (8, -7, 8, -2),
-                    (8, -2, -3, -2),
-                    (-3, -2, -3, 8),
-                    (-3, 8, -8, 8),
-                    (-8, 0, -1, -7),
-                    (-8, 6, -3, 1),
-                    (0, -2, 5, -7),
-                ],
-                Werkzeug::Tuer => &[
-                    (-9, 6, -9, -8),
-                    (-9, -8, -5, -7),
-                    (-5, -7, 0, -4),
-                    (0, -4, 3, 0),
-                    (3, 0, 4, 6),
-                    (-10, 6, -6, 6),
-                    (2, 6, 9, 6),
-                ],
-                Werkzeug::Fenster => &[
-                    (-9, -5, -9, 5),
-                    (9, -5, 9, 5),
-                    (-9, -3, 9, -3),
-                    (-9, 3, 9, 3),
-                    (0, -3, 0, 3),
-                ],
-                Werkzeug::Mass => &[
-                    (-10, 0, 10, 0),
-                    (-7, -5, -7, 6),
-                    (7, -5, 7, 6),
-                    (-10, 3, -4, -3),
-                    (4, 3, 10, -3),
-                ],
-            };
-            for &(x, y, u, v) in lines {
-                ui.painter().line_segment(
-                    [
-                        icon + vec2(x as f32, y as f32),
-                        icon + vec2(u as f32, v as f32),
-                    ],
-                    Stroke::new(1.5_f32, col),
-                );
-            }
-            if wide {
-                ui.painter().text(
-                    icon + vec2(18., 0.),
-                    Align2::LEFT_CENTER,
-                    w.name(),
-                    sem(13.),
-                    col,
-                );
-            }
-            ui.painter().text(
-                if wide {
-                    r.right_center() - vec2(14., 0.)
-                } else {
-                    r.center_bottom() - vec2(0., 6.)
-                },
-                Align2::CENTER_CENTER,
-                format!("{:?}", w.key()),
-                sem(10.),
-                SUB,
-            );
-            let hilfe = if erlaubt {
-                format!("{} · {:?}", w.name(), w.key())
-            } else {
-                "Zum Bearbeiten ein eigenes Aufmaß öffnen und laufende Vorschläge abschließen."
-                    .to_owned()
-            };
-            if access(a, w.name(), Some(selected))
-                .on_hover_text(hilfe)
-                .clicked()
-            {
-                if erlaubt {
-                    diese.werkzeug(w);
-                } else {
-                    diese.melden("Zum Bearbeiten ein eigenes Aufmaß öffnen und laufende Vorschläge abschließen.",true);
-                }
-            }
-        };
-        let breite = ui.available_width();
-        if wide {
-            werkzeug(ui, self, Werkzeug::Auswahl, true, breite);
-            ui.separator();
-            ui.horizontal(|ui| {
-                for w in Werkzeug::ALLE.into_iter().skip(1) {
-                    werkzeug(ui, self, w, false, ((breite - 12.) / 4.).max(26.));
-                }
-            });
-        } else {
-            for w in Werkzeug::ALLE {
-                werkzeug(ui, self, w, false, breite.min(43.));
-            }
-            return;
-        }
-        let ebene = self.platz.blatt.ebene;
-        let geschosse: Vec<_> = self
-            .sichtbar()
-            .ebenen
-            .iter()
-            .map(|e| (e.name.clone(), e.z))
-            .collect();
-        let meter = self.sichtbar().einheit == "m";
-        ui.separator();
-        CollapsingHeader::new(RichText::new("GESCHOSSE").font(sem(11.5)).color(SUB))
-            .default_open(true)
-            .show_unindented(ui, |ui| {
-                for (i, (name, z)) in geschosse.iter().enumerate() {
-                    let (r, a) =
-                        ui.allocate_exact_size(vec2(ui.available_width(), 27.), Sense::click());
-                    let aktiv = i == ebene;
-                    let rechts = if meter {
-                        z.map(|x| format!("{x:+.2}"))
-                            .unwrap_or_else(|| "offen".into())
+                    let unit = if self.stand.modell.as_ref().is_none_or(|m| m.einheit == "m") {
+                        "m"
                     } else {
-                        "rel.".into()
+                        "rel."
                     };
-                    let p = ui.painter();
-                    if aktiv || a.hovered() {
-                        p.rect_filled(r, 5., if aktiv { SOFT } else { PAPER });
-                    }
-                    let farbe = if aktiv { TEAL } else { INK };
-                    let breite = (r.width()
-                        - p.layout_no_wrap(rechts.clone(), FontId::proportional(11.), SUB)
-                            .size()
-                            .x
-                        - 18.)
-                        .max(1.);
-                    let mut schrift = sem(13.);
-                    let mut text = name.clone();
-                    if p.layout_no_wrap(text.clone(), schrift.clone(), farbe)
-                        .size()
-                        .x
-                        > breite
-                    {
-                        schrift = sem(12.);
-                        if p.layout_no_wrap(text.clone(), schrift.clone(), farbe)
-                            .size()
-                            .x
-                            > breite
-                        {
-                            let mut kurz = name.chars().take(24).collect::<String>();
-                            while !kurz.is_empty()
-                                && p.layout_no_wrap(format!("{kurz}…"), schrift.clone(), farbe)
-                                    .size()
-                                    .x
-                                    > breite
-                            {
-                                kurz.pop();
-                            }
-                            text = format!("{}…", kurz.trim_end());
-                        }
-                    }
-                    p.text(
-                        r.left_center() + vec2(6., 0.),
-                        Align2::LEFT_CENTER,
-                        text,
-                        schrift,
-                        farbe,
-                    );
-                    p.text(
-                        r.right_center() - vec2(5., 0.),
-                        Align2::RIGHT_CENTER,
-                        &rechts,
-                        FontId::proportional(11.),
-                        SUB,
-                    );
-                    if access(a, name, Some(aktiv))
-                        .on_hover_text(format!(
-                            "{name} · OK Fußboden {rechts} {}",
-                            if meter { "m" } else { "" }
-                        ))
-                        .clicked()
-                    {
-                        self.platz.blatt.ebene(i);
-                    }
+                    ui.label(txt(format!(
+                        "X {}   Y {} {unit}",
+                        zahl(xy[0], 3),
+                        zahl(xy[1], 3)
+                    )));
                 }
-                if self.stand.modell.is_some() && ui.small_button("+ Geschoss").clicked() {
-                    self.neue_ebene();
-                }
-            });
-        ui.separator();
-        CollapsingHeader::new(RichText::new("ANSICHTEN").font(sem(11.5)).color(SUB))
-            .default_open(true)
-            .show_unindented(ui, |ui| {
-                let farben = self.platz.blatt.prueffarben();
-                if ui.selectable_label(farben, "Fenster prüfen").clicked() {
-                    self.fensterpruefung(!farben);
-                }
-                if ui
-                    .selectable_label(self.platz.blatt.sonne(), "Sonne und Schatten")
-                    .clicked()
-                {
-                    self.schatten_zeigen(None, false, true);
-                }
-                if ui
-                    .selectable_label(self.platz.blatt.teilen, "Wandansicht teilen")
-                    .clicked()
-                {
-                    self.platz.blatt.teilen = !self.platz.blatt.teilen;
-                    self.platz.blatt.fit();
-                }
-                if ui.selectable_label(false, "Gesamtmodell in 3D").clicked() {
-                    self.fensterpruefung(false);
-                }
-            });
-        ui.separator();
-        CollapsingHeader::new(RichText::new("AUFMASS").font(sem(11.5)).color(SUB))
-            .default_open(true)
-            .show_unindented(ui, |ui| {
-                for (name, z) in [
-                    ("Aufnahmen", Seite::Arbeit),
-                    ("Maße und Belege", Seite::Pruefung),
-                    ("Übergabe an PLAN", Seite::Uebergabe),
-                ] {
-                    if ui.selectable_label(false, name).clicked() {
-                        self.weg(z);
-                    }
-                }
-            });
+            }
+        }
     }
     fn neue_ebene(&mut self) {
         if self.platz.agent.vorschau(self.modell()).is_some() {
@@ -959,7 +903,10 @@ impl App {
         self.plan.aktiv = b.ebene.min(self.plan.ebenen.len().saturating_sub(1));
         {
             let m = angezeigt;
-            if b.wand.is_some_and(|k| k >= m.waende.len()) {
+            if b.wand.is_some_and(|k| k >= m.waende.len())
+                || b.bestandsteil()
+                    .is_some_and(|t| bestand::zeile(m, t, None).is_none())
+            {
                 b.wahl(None, None);
             }
             if let Some(w) = b.objekt(m) {
@@ -970,6 +917,11 @@ impl App {
         }
     }
     fn ansicht_waehlen(&mut self, s: Sicht) {
+        self.ansicht.liste = false;
+        self.ansicht.raum = false;
+        self.ordnung.drei = false;
+        self.platz.blatt.teilen = false;
+        self.platz.nav.wandansicht = false;
         if s == Sicht::Raum && self.stand.modell.is_none() && self.plan.raummodell.vorhanden() {
             self.plan_3d();
             return;
@@ -984,372 +936,6 @@ impl App {
         b.fenster = None;
         b.werkzeug = Werkzeug::Auswahl;
     }
-    fn werkleiste(&mut self, c: &Context, breite_palette: bool) {
-        let mini = c.available_rect().width() < 810.;
-        let hat_bilder = !self.sichtbar().quellen.is_empty();
-        TopBottomPanel::top("ansichten")
-            .exact_height(46.)
-            .frame(weiss(10))
-            .show(c, |ui| {
-                kompakt(ui);
-                ui.horizontal_centered(|ui| {
-                    if self.stand.modell.is_some() && self.plan.raummodell.vorhanden()
-                        && taste(ui, if mini { "PLAN" } else { "PLAN 3D" }, false)
-                    {
-                        self.plan_3d();
-                    }
-                    for (s, name) in [
-                        (Sicht::Grundriss, if mini { "Plan" } else { "Grundriss" }),
-                        (Sicht::Raum, "3D"),
-                        (Sicht::Schnitt, "Schnitt"),
-                        (Sicht::Hoehen,"Höhen"),
-                    ] {
-                        if taste(
-                            ui,
-                            name,
-                            self.platz.blatt.sicht == s && !self.platz.karte.offen,
-                        ) {
-                            self.ansicht_waehlen(s);
-                        }
-                    }
-                    if (self.sichtbar().ort.is_some() || self.stand.modell.is_some())
-                        && ui
-                            .selectable_label(self.platz.karte.offen, "Lage")
-                            .on_hover_text("Hausnummer, Gebäudeumrisse und Höhenraster")
-                            .clicked()
-                    {
-                        if self.sichtbar().ort.is_some(){
-                            let m = self.sichtbar().clone();
-                            self.platz.karte.wechseln(&m);
-                            self.platz.belege.zu(&mut self.platz.blatt);
-                        }else{
-                            self.platz.lokal=false;
-                            self.platz.panel=Panel::Agent;
-                            self.platz.agent.ort_fokus=true;
-                            self.melden("Adresse eingeben und unter „Karten und Höhen“ die öffentlichen Daten abrufen.",false);
-                        }
-                    }
-                    if self.platz.blatt.sicht == Sicht::Hoehen && !self.platz.karte.offen {
-                        let gruppen=self.sichtbar().staffeln.iter().map(|s|s.name.clone()).collect::<Vec<_>>();
-                        let b=&mut self.platz.blatt;
-                        ui.menu_button(if mini{"Blick"}else if b.teil.is_some(){"Teilansicht"}else{"Blickrichtung"},|ui|{
-                            if !gruppen.is_empty(){
-                                ui.label(bold("Gebäudeteil anzeigen",13.));
-                                for (wert,titel) in std::iter::once((None,"Gesamtes Gebäude"))
-                                    .chain(std::iter::once((Some(String::new()),"Hauptteil")))
-                                    .chain(gruppen.iter().map(|s|(Some(s.clone()),s.as_str()))){
-                                    if ui.selectable_label(b.teil==wert,titel).clicked(){
-                                        b.teil=wert;b.wahl(None,None);b.fit();ui.close_menu();
-                                    }
-                                }
-                                ui.separator();
-                            }
-                            for (t,a) in [("Vorne",0.),("Rechts",90.),("Hinten",180.),("Links",270.)]{
-                                if ui.button(t).clicked(){b.drehung=f32::to_radians(a);b.fit();ui.close_menu();}
-                            }
-                            if b.wand.is_some() && ui.button("Flucht der gewählten Wand").clicked(){
-                                if let Some(w)=b.objekt(self.stand.modell.as_ref().unwrap_or(&self.platz.basis)){
-                                    b.drehung=-((w.b[1]-w.a[1]).atan2(w.b[0]-w.a[0]) as f32);
-                                    b.fit();ui.close_menu();
-                                }
-                            }
-                        });
-                    }
-                    if self.platz.blatt.sicht == Sicht::Raum && !self.platz.karte.offen {
-                        ui.menu_button(if mini { "Ansicht" } else { "Darstellung" }, |ui| {
-                            let metrisch = self.stand.modell.is_some() && self.sichtbar().einheit=="m";
-                            let fach = self.platz.blatt.fachansicht || self.platz.blatt.teilen || self.platz.belege.aktiv;
-                            if metrisch {
-                                if ui.selectable_label(!fach, "3D-Modell · Schnitte und Messen").clicked() {
-                                    self.ansicht_waehlen(Sicht::Raum);
-                                    ui.close_menu();
-                                }
-                                if ui.selectable_label(fach, "Fachansicht · Griffe, Kamera und Export").clicked() {
-                                    self.ansicht_waehlen(Sicht::Raum);
-                                    self.platz.blatt.fachansicht = true;
-                                    ui.close_menu();
-                                }
-                                ui.separator();
-                            }
-                            if self.stand.modell.is_some() && ui.selectable_label(self.platz.blatt.prueffarben(),"Fensterbefunde").clicked() {
-                                self.fensterpruefung(true);
-                                ui.close_menu();
-                            }
-                            if let Some([a, e]) =
-                                self.sichtbar().ausbau.as_ref().and_then(|a| a.blick)
-                            {
-                                if ui.button("Prüfansicht").clicked() {
-                                    self.ansicht_waehlen(Sicht::Raum);
-                                    let b = &mut self.platz.blatt;
-                                    b.fachansicht = true;
-                                    b.drehung = (a as f32).to_radians();
-                                    b.blick = (e as f32).to_radians().clamp(0.03, 1.55);
-                                    b.fit();
-                                    ui.close_menu();
-                                }
-                            }
-                            if ui.selectable_label(self.platz.blatt.sonne(),"Sonne und Schatten …").clicked(){
-                                self.schatten_zeigen(None,false,true);
-                                ui.close_menu();
-                            }
-                            let da=crate::atelier::raum::relief::Umgebung::vorhanden(self.sichtbar());
-                            if da || self.platz.blatt.mit_relief(){
-                                self.platz.blatt.reliefoptionen(ui,da);
-                            }
-                            if metrisch && !fach {
-                                if ui.button("Perspektive").clicked() {
-                                    self.perspektive_zeigen();
-                                    ui.close_menu();
-                                }
-                                ui.small("PNG und GLB in der Fachansicht speichern.");
-                                return;
-                            }
-                            self.platz.blatt.kameraoptionen(ui);
-                            self.platz.blatt.raumoptionen(ui);
-                            ui.separator();
-                            {
-                                if ui.add_enabled(!self.platz.blatt.mit_relief() || self.platz.blatt.sonne(),Button::new("Ansicht als PNG speichern …")).on_disabled_hover_text("Geodaten dienen nur der Kontrolle. Zuerst Modell ohne Umgebung auswählen.").clicked() {
-                                    self.raumausgabe(false);
-                                    ui.close_menu();
-                                }
-                                if ui
-                                    .add_enabled(
-                                        self.sichtbar().einheit == "m" && (!self.platz.blatt.mit_relief() || self.platz.blatt.sonne()),
-                                        Button::new(if self.platz.blatt.sonne(){"Haus und Umgebung als GLB …"}else{"3D-Modell als GLB speichern …"}),
-                                    )
-                                    .on_disabled_hover_text("Metrisches Modell ohne Umgebung auswählen")
-                                    .clicked()
-                                {
-                                    self.raumausgabe(true);
-                                    ui.close_menu();
-                                }
-                            }
-                        });
-                    }
-                    if hat_bilder && ui.available_width()>236.
-                        && ui
-                            .selectable_label(self.platz.belege.aktiv, "Original")
-                            .on_hover_text("Bildbeleg zur Auswahl ansehen")
-                            .clicked()
-                    {
-                        self.bildvergleich();
-                    }
-                    if !mini&&ui.available_width()>365.&&self.platz.agent.vorschau(self.modell()).is_some(){
-                        ui.label(txt("Agentenvorschlag").color(TEAL));
-                    }
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if taste(ui, "Agent", self.platz.panel == Panel::Agent) {
-                            self.agent_oeffnen();
-                        }
-                        if taste(
-                            ui,
-                            if mini { "Daten" } else { "Eigenschaften" },
-                            self.platz.panel == Panel::Eigenschaften,
-                        ) {
-                            self.umschalten(Panel::Eigenschaften);
-                        }
-                    });
-                });
-            });
-        let ebene = self.platz.blatt.ebene;
-        let names: Vec<_> = self
-            .sichtbar()
-            .ebenen
-            .iter()
-            .map(|e| e.name.clone())
-            .collect();
-        let w = self.platz.blatt.objekt(self.sichtbar());
-        let label = w.map(|w| {
-            self.platz
-                .blatt
-                .loch
-                .and_then(|k| w.oeffnungen.get(k))
-                .map(|o| format!("{} {}", o.art, o.id))
-                .unwrap_or_else(|| format!("Wand {}", w.id))
-        });
-        TopBottomPanel::top("infoleiste")
-            .exact_height(42.)
-            .frame(weiss(10))
-            .show(c, |ui| {
-                kompakt(ui);
-                ui.horizontal_centered(|ui| {
-                    ui.menu_button(
-                        if breite_palette {
-                            "Werkzeuge"
-                        } else {
-                            self.platz.blatt.werkzeug.name()
-                        },
-                        |ui| {
-                            for w in Werkzeug::ALLE {
-                                if ui
-                                    .selectable_label(
-                                        w == self.platz.blatt.werkzeug,
-                                        format!("{}   {:?}", w.name(), w.key()),
-                                    )
-                                    .clicked()
-                                {
-                                    self.werkzeug(w);
-                                    ui.close_menu();
-                                }
-                            }
-                            ui.separator();
-                            if self.stand.modell.is_some()
-                                && self.platz.agent.vorschau(self.modell()).is_none()
-                                && ui.button("Planfoto hinzufügen …").clicked()
-                            {
-                                let before = self.stand.clone();
-                                if let Some(m) = &mut self.stand.modell {
-                                    match self.platz.belege.blatt(&mut self.platz.blatt, m) {
-                                        Ok(()) => self.merke(before, "Planfoto hinzufügen"),
-                                        Err(e) => self.melden(e, true),
-                                    }
-                                }
-                                ui.close_menu();
-                            }
-                            if ui.button("Einpassen").clicked() {
-                                self.platz.blatt.fit();
-                                ui.close_menu();
-                            }
-                            ui.toggle_value(&mut self.platz.blatt.ortho, "Orthogonal");
-                            ui.toggle_value(&mut self.platz.blatt.fang, "Fang");
-                            if !breite_palette {
-                                ui.toggle_value(&mut self.platz.blatt.teilen, "Wandansicht teilen");
-                            }
-                            if hat_bilder && ui.button("Original ansehen").clicked() {
-                                ui.close_menu();
-                                self.bildvergleich();
-                            }
-                            if ui.button("Fenster prüfen").clicked() {
-                                ui.close_menu();
-                                self.fensterpruefung(true);
-                            }
-                            if ui.button("Maße und Belege prüfen").clicked() {
-                                ui.close_menu();
-                                self.weg(Seite::Pruefung);
-                            }
-                            if ui.button("Übergabe an PLAN").clicked() {
-                                ui.close_menu();
-                                self.weg(Seite::Uebergabe);
-                            }
-                            if ui.button("Aufnahmen und Messläufe").clicked() {
-                                self.weg(Seite::Arbeit);
-                                ui.close_menu();
-                            }
-                            if self.stand.modell.is_none()
-                                && ui.button("PLAN-Bauteilliste").clicked()
-                            {
-                                self.ansicht.liste = true;
-                                ui.close_menu();
-                            }
-                        },
-                    );
-                    ui.separator();
-                    let titel = names.get(ebene).map_or("Geschoss", |s| s.as_str());
-                    let kurz = if titel.chars().count() > 19 {
-                        format!("{}…", titel.chars().take(17).collect::<String>())
-                    } else {
-                        titel.to_owned()
-                    };
-                    ui.menu_button(kurz, |ui| {
-                        for (i, e) in names.iter().enumerate() {
-                            if ui.selectable_label(i == ebene, e).clicked() {
-                                self.platz.blatt.ebene(i);
-                                ui.close_menu();
-                            }
-                        }
-                        if self.stand.modell.is_some() && ui.button("+ Geschoss").clicked() {
-                            self.neue_ebene();
-                            ui.close_menu();
-                        }
-                    });
-                    if let Some(label) = label {
-                        let b = ui.add_sized(
-                            [
-                                ui.available_width()
-                                    .min(160.)
-                                    .min((ui.available_width() - 100.).max(60.)),
-                                26.,
-                            ],
-                            Button::new(RichText::new(label).color(TEAL))
-                                .truncate()
-                                .frame(false),
-                        );
-                        if b.clicked() {
-                            self.platz.panel = Panel::Eigenschaften;
-                        }
-                    }
-                    if self.stand.modell.is_none() {
-                        if ui.button("Neues Aufmaß").clicked() {
-                            self.anfordern(Aktion::Neu, c);
-                        }
-                        if !mini && ui.button("Bauteilliste").clicked() {
-                            self.ansicht.liste = true;
-                        }
-                    } else {
-                        if self.platz.blatt.sicht == Sicht::Hoehen
-                            && ui.available_width() > 200.
-                            && ui.button("Höhenversatz").clicked()
-                        {
-                            self.platz.blatt.wahl(None, None);
-                            self.platz.panel = Panel::Eigenschaften;
-                        }
-                        if !breite_palette && ui.available_width() > 290. {
-                            if self.platz.panel != Panel::Eigenschaften
-                                && ui
-                                    .button("Maße prüfen")
-                                    .on_hover_text("Messung und Kontrolle im Messbuch")
-                                    .clicked()
-                            {
-                                self.weg(Seite::Pruefung);
-                            }
-                            if ui.button("Übergabe").clicked() {
-                                self.weg(Seite::Uebergabe);
-                            }
-                        }
-                    }
-                    if self.platz.blatt.sicht == Sicht::Raum
-                        && !self.platz.karte.offen
-                        && crate::atelier::raum::relief::Umgebung::vorhanden(self.sichtbar())
-                        && !self.platz.blatt.prueffarben()
-                        && ui.available_width() > 383.
-                    {
-                        ui.separator();
-                        self.platz.blatt.relieftasten(ui);
-                        if ui.available_width() > 163.
-                            && ui
-                                .selectable_label(self.platz.blatt.sonne(), "Sonne")
-                                .clicked()
-                        {
-                            self.schatten_zeigen(None, false, true);
-                        }
-                    }
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if verlaufstaste(ui, true, !self.wieder.is_empty()) {
-                            self.rueck(true);
-                        }
-                        if verlaufstaste(ui, false, !self.historie.is_empty()) {
-                            self.rueck(false);
-                        }
-                        if ui.available_width() > 225. {
-                            let text = if self.sichtbar().einheit == "relativ" {
-                                "Relativ · Maßstab offen"
-                            } else if self.plan.bezug.beispiel {
-                                "Beispieldaten"
-                            } else if self.stand.modell.is_some() {
-                                if self.platz.blatt.prueffarben() {
-                                    "Fensterprüfung"
-                                } else {
-                                    "Entwurf"
-                                }
-                            } else {
-                                "PLAN · nur lesen"
-                            };
-                            ui.label(txt(text).color(WARNUNG));
-                        }
-                    });
-                });
-            });
-    }
     fn bildvergleich(&mut self) {
         self.platz.karte.offen = false;
         if self.platz.belege.aktiv {
@@ -1363,6 +949,10 @@ impl App {
         }
     }
     fn eigenschaften(&mut self, ui: &mut Ui, m: &mut Modell, edit: bool, c: &Context) {
+        if let Some(t) = self.platz.blatt.bestandsteil() {
+            self.bestand_eigenschaften(ui, m, t, edit);
+            return;
+        }
         if self.auswahlbereich(ui, m, edit) {
             return;
         }
@@ -1428,8 +1018,8 @@ impl App {
                         .num_columns(2)
                         .spacing(vec2(12., 6.))
                         .show(ui, |ui| {
-                            feld(ui, "OK Fußboden", &mut e.z);
-                            feld(ui, "Lichte Höhe", &mut e.hoehe);
+                            wertfeld(ui, "OK Fußboden", &mut e.z, m.einheit == "m");
+                            wertfeld(ui, "Lichte Höhe", &mut e.hoehe, m.einheit == "m");
                         });
                     if !e.quelle.is_empty() {
                         ui.label(txt(&e.quelle));
@@ -1500,8 +1090,8 @@ impl App {
                 if b.werkzeug == Werkzeug::Wand {
                     gruppe(ui, "NEUE WÄNDE");
                     Grid::new("folge").show(ui, |ui| {
-                        feld(ui, "Dicke", &mut b.dicke);
-                        feld(ui, "Höhe", &mut b.hoehe);
+                        wertfeld(ui, "Dicke", &mut b.dicke, m.einheit == "m");
+                        wertfeld(ui, "Höhe", &mut b.hoehe, m.einheit == "m");
                     });
                 }
             });
@@ -1700,7 +1290,7 @@ impl App {
         if let Some((a,z))=b.mass{
             let d=crate::atelier::dist(a,z);
             ui.label(txt(format!("Zeichnung · {:.4} {}",d,m.einheit)));
-            Grid::new("mass").show(ui,|ui|feld(ui,"Gemessen · m",&mut self.platz.messwert));
+            Grid::new("mass").show(ui,|ui|wertfeld(ui,"Gemessen · m",&mut self.platz.messwert,true));
             ui.label(txt("Beleg der Messung"));
             ui.text_edit_singleline(&mut self.platz.beleg);
             if let Some(x)=self.platz.messwert.filter(|x|*x>0.){
@@ -1754,7 +1344,9 @@ impl App {
         b.oeffnen(m, n, kartendetail) && (!kartendetail || b.hat_standort(m, &v.rechts))
     }
     pub(super) fn cad(&mut self, c: &Context) {
+        self.planwahl_ins_blatt();
         self.synchronisieren();
+        self.auswahl_verfolgen();
         if self.begehung_flaeche(c) {
             return;
         }
@@ -1799,49 +1391,85 @@ impl App {
             }
             return;
         }
-        if !c.wants_keyboard_input()
+        self.platz.blatt.eingabe_beginnen();
+        // Ohne vorherigen Eingabefokus hat egui auf Tab bereits die erste
+        // Schaltfläche im Kopf fokussiert. Im Zeichenzug wechselt Tab das Maß.
+        let tab = !self.eingabefokus && c.input(|i| i.key_pressed(Key::Tab));
+        if (!c.wants_keyboard_input() || tab)
             && self.einrichtung.is_none()
             && !self.suche.offen
             && self.bestaetigung.is_none()
             && self.auftrag.is_none()
             && self.pfad.is_none()
+            && !self.platz.nav.mobilbaum
         {
-            for w in Werkzeug::ALLE {
-                if c.input_mut(|i| i.consume_key(Modifiers::NONE, w.key())) {
-                    self.werkzeug(w);
+            let direkt = self
+                .stand
+                .modell
+                .as_ref()
+                .is_some_and(|m| m.einheit == "m" && self.platz.agent.vorschau(m).is_none())
+                && !self.platz.belege.aktiv
+                && !self.platz.karte.offen
+                && !self.eingabefokus
+                && self.platz.blatt.mass_tasten(c);
+            if direkt && tab {
+                c.memory_mut(|m| {
+                    if let Some(id) = m.focused() {
+                        m.surrender_focus(id);
+                    }
+                });
+            }
+            if !direkt && !c.wants_keyboard_input() {
+                for w in Werkzeug::ALLE {
+                    if c.input_mut(|i| i.consume_key(Modifiers::NONE, w.key())) {
+                        self.werkzeug(w);
+                    }
                 }
             }
             if c.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Home)) {
+                if self.ansicht.raum {
+                    self.ansicht.fenster.verwerfen();
+                }
+                self.ansicht.zoom = 1.;
+                self.ansicht.verschiebung = Vec2::ZERO;
                 self.platz.blatt.fit();
             }
         }
-        let breit = c.available_rect().width();
-        let palette = breit >= 820.;
-        if palette {
-            let wide = breit >= 1130.;
-            SidePanel::left("palette")
-                .resizable(false)
-                .exact_width(if wide { 184. } else { 57. })
-                .frame(weiss(6))
-                .show(c, |ui| {
-                    ui.add_space(10.);
-                    ScrollArea::vertical()
-                        .id_salt("werkzeuge")
-                        .show(ui, |ui| self.palette(ui, wide));
-                });
-        }
-        self.werkleiste(c, breit >= 1130.);
+        let daten = self.elemente(self.ordnung.tabelle || self.ordnung.detail);
+        self.baum(c, &daten);
+        self.platz.nav.eine_leiste =
+            c.available_rect().width() < if self.ordnung.drei { 1080. } else { 920. };
+        self.werkleiste(c, &daten);
         self.synchronisieren();
         let edit =
             self.stand.modell.is_some() && self.platz.agent.vorschau(self.modell()).is_none();
         let mut m = self.modell().clone();
         let before = self.stand.clone();
-        if self.platz.panel != Panel::Zu {
-            let width = (c.screen_rect().width() * 0.32).clamp(298., 340.);
-            SidePanel::right("kontext")
-                .exact_width(width)
-                .resizable(false)
-                .frame(weiss(15))
+        if self.platz.panel != Panel::Zu && !self.detail_allein() {
+            let reserve = if self.ordnung.detail && !self.ordnung.frei[1] {
+                571.
+            } else {
+                312.
+            };
+            let max = (c.available_rect().width() - reserve)
+                .clamp(259., 490.)
+                .min((c.screen_rect().width() * 0.43).max(265.));
+            let schmal = c.screen_rect().width() < 920.;
+            let width = if schmal {
+                298.
+            } else {
+                self.ordnung.kontextbreite
+            };
+            let panel = if self.ordnung.eigenschaften_links {
+                SidePanel::left("kontext")
+            } else {
+                SidePanel::right("kontext")
+            };
+            let groesse = panel
+                .default_width(width.clamp(250., max))
+                .width_range(250.0..=max)
+                .resizable(true)
+                .frame(weiss(14))
                 .show(c, |ui| {
                     kompakt(ui);
                     let agent = self.platz.panel == Panel::Agent;
@@ -1851,7 +1479,24 @@ impl App {
                             let (a, _) = ui.allocate_exact_size(vec2(22., 24.), Sense::hover());
                             funke(ui.painter(), a.center(), 9., TEAL);
                         }
-                        ui.label(title(if agent { "Agent" } else { "Eigenschaften" }, 18.));
+                        let name = if agent {
+                            "Agent".to_owned()
+                        } else {
+                            daten
+                                .iter()
+                                .find(|z| self.aktives_element(z))
+                                .map(|z| z.titel())
+                                .unwrap_or_else(|| "Eigenschaften".into())
+                        };
+                        let platz = (ui.available_width() - if agent { 75. } else { 37. }).max(68.);
+                        ui.allocate_ui_with_layout(
+                            vec2(platz, 26.),
+                            Layout::left_to_right(Align::Center),
+                            |ui| {
+                                ui.add(Label::new(title(&name, 17.)).truncate())
+                                    .on_hover_text(name);
+                            },
+                        );
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                             if ui.button("×").on_hover_text("Schließen · Esc").clicked() {
                                 self.platz.panel = Panel::Zu;
@@ -1900,13 +1545,23 @@ impl App {
                                         );
                                         self.eigenschaften(ui, &mut v, false, c);
                                     } else {
-                                        self.eigenschaften(ui, &mut m, edit, c);
+                                        if self.stand.modell.is_none() {
+                                            self.plan_eigenschaften(ui, &daten);
+                                        } else {
+                                            self.eigenschaften(ui, &mut m, edit, c);
+                                        }
                                     }
                                 }
                             });
                     }
                 });
+            if !schmal {
+                self.ordnung.kontextbreite = groesse.response.rect.width();
+            }
         }
+        self.detailbereich(c, &daten);
+        self.pruefstand(c);
+        self.tabellenbereich(c, &daten);
         let mut ansicht = self.platz.agent.vorschau(self.modell()).cloned();
         let hoehenmodus = ansicht.is_none()
             && self.platz.panel == Panel::Eigenschaften
@@ -1944,38 +1599,15 @@ impl App {
                         txt(if fenstermodus{"Öffnung · Vorschau · Teilung und Unterkanten in den Eigenschaften prüfen"}else if hoehenmodus{"Höhenversatz · Vorschau · In den Eigenschaften übernehmen oder abbrechen"}else{"KI-Agent · Vorschau · Änderungen noch nicht übernommen"}).color(TEAL),
                     );
                 }
-                let b = &mut self.platz.blatt;
-                if self.platz.karte.offen {
-                    ScrollArea::vertical()
-                        .id_salt("kartendienst")
-                        .show(ui, |ui| {
-                            self.platz.karte.zeigen(
-                                ui,
-                                ansicht.as_mut().unwrap_or(&mut m),
-                                b,
-                                edit && !preview,
-                            );
-                        });
-                } else if b.sicht == Sicht::Raum && !b.fachansicht && !b.teilen
-                    && !self.platz.belege.aktiv && self.stand.modell.is_some()
-                    && ansicht.as_ref().unwrap_or(&m).einheit == "m" {
-                    crate::atelier::raum::gemeinsam::Aufmass::zeigen(ui, b, ansicht.as_ref().unwrap_or(&m));
-                } else {
-                    self.platz.belege.flaeche(
-                        ui,
-                        b,
-                        ansicht.as_mut().unwrap_or(&mut m),
-                        edit && !preview && !fenstermodus && !hoehenmodus,
-                        self.dateiname.as_deref(),
-                    );
-                }
+                self.modellflaeche(ui,ansicht.as_mut().unwrap_or(&mut m),edit&&!preview&&!fenstermodus&&!hoehenmodus);
+                let b=&mut self.platz.blatt;
                 if std::mem::take(&mut b.agent) {
                     self.platz.panel = Panel::Agent;
                     self.platz.lokal = false;
                     self.platz.agent.fokus = true;
                 }
                 if std::mem::take(&mut b.eigenschaften) {
-                    self.platz.panel = Panel::Eigenschaften;
+                    self.panel_zeigen(Panel::Eigenschaften);
                 }
             });
         if edit && self.stand == before && Some(&m) != before.modell.as_ref() {
@@ -1984,6 +1616,7 @@ impl App {
                 .and_then(|_| m.schutz_oben(self.modell()))
                 .and_then(|_| crate::atelier::zeichnung::massfolgen(self.modell(), &m))
             {
+                self.nach_eingabe = None;
                 self.melden(e, true);
             } else {
                 let neues_bildmass =
@@ -2001,11 +1634,13 @@ impl App {
                 self.hinweis = None;
             }
         }
+        self.auswahl_verfolgen();
         if let Some(z) = self.platz.belege.messziel.take() {
             self.platz.belege.zu(&mut self.platz.blatt);
             self.messen(z);
         }
         if let Some(text) = c.data_mut(|d| d.remove_temp::<String>(Id::new("falsche_zahl"))) {
+            self.nach_eingabe = None;
             self.melden(text, true);
         }
     }
@@ -2032,6 +1667,9 @@ impl App {
         if self.platz.belege.aktiv {
             self.platz.belege.zu(&mut self.platz.blatt);
         }
+        self.ordnung.drei = false;
+        self.ansicht.raum = false;
+        self.ansicht.liste = false;
         self.platz.blatt.prueffarben_setzen(an);
         if an {
             self.platz.panel = Panel::Eigenschaften;
@@ -2048,6 +1686,9 @@ impl App {
         if self.platz.belege.aktiv {
             self.platz.belege.zu(&mut self.platz.blatt);
         }
+        self.ordnung.drei = false;
+        self.ansicht.raum = false;
+        self.ansicht.liste = false;
         self.platz.blatt.schatten(fokus);
         if st.is_some() {
             self.platz.blatt.zeit_setzen(st);
@@ -2106,6 +1747,7 @@ impl App {
         if let Some(s) = stand {
             self.gesichert = s.clone();
             self.stand = s;
+            self.platz.bilanz = None;
         }
         self.platz.blatt.sicht = sicht;
         if let Some(m) = &self.stand.modell {
@@ -2127,8 +1769,13 @@ impl App {
         }) {
             self.platz.blatt.ebene(k);
         }
-        if !panel {
+        if !panel || self.ordnung.kontext_zu {
             self.platz.panel = Panel::Zu;
+        }
+        if sicht == Sicht::Grundriss {
+            self.platz.blatt.teilen = self.ordnung.geteilt && !self.ordnung.drei;
+        } else {
+            self.ordnung.drei = false;
         }
         self.synchronisieren();
     }
@@ -2137,7 +1784,9 @@ fn namefeld(ui: &mut Ui, t: &str, s: &mut String) {
     ui.label(txt(t));
     let id = ui.id().with(t);
     let mut val = ui
-        .data_mut(|d| d.get_temp::<String>(id))
+        .memory(|m| m.had_focus_last_frame(id) || m.has_focus(id))
+        .then(|| ui.data_mut(|d| d.get_temp::<String>(id)))
+        .flatten()
         .unwrap_or_else(|| s.clone());
     let r = ui.add(
         TextEdit::singleline(&mut val)
@@ -2149,7 +1798,7 @@ fn namefeld(ui: &mut Ui, t: &str, s: &mut String) {
         ui.data_mut(|d| d.insert_temp(id, val.clone()));
     }
     if r.lost_focus() {
-        if !val.trim().is_empty() {
+        if !ui.input(|i| i.key_pressed(Key::Escape)) && !val.trim().is_empty() && val != *s {
             *s = val.trim().into();
         }
         ui.data_mut(|d| d.remove::<String>(id));

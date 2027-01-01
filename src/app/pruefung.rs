@@ -213,6 +213,10 @@ pub(super) struct Platz {
     strecke: Option<strecke::Auswahl>,
 }
 impl Platz {
+    #[cfg(test)]
+    pub(super) fn gewaehlt(&self) -> Option<&Ziel> {
+        self.ziel.as_ref()
+    }
     pub(super) fn offen(&self) -> bool {
         self.formular.as_ref().is_some_and(Formular::offen)
     }
@@ -251,10 +255,7 @@ enum AktionMessung {
     Bild(Ziel, usize, usize, Option<[crate::atelier::Punkt; 2]>),
     Bildstand(Modell),
     Speichern(Modell, Ziel),
-    Uebergabe,
-    Aufnahme,
     Bericht,
-    Zurueck,
 }
 fn eintrag(ui: &mut Ui, label: &str, v: &mut String, breite: f32, hint: &str) {
     ui.vertical(|ui| {
@@ -773,7 +774,7 @@ impl Platz {
     ) -> AktionMessung {
         let mut aktion = AktionMessung::Nichts;
         ui.horizontal_wrapped(|ui| {
-            ui.label(title(&p.ziel.titel(), 20.));
+            ui.label(title(&p.ziel.titel(), 18.));
             ui.label(txt(p.stand().text()).color(farbe(p.stand())));
             if !matches!(p.ziel, Ziel::Strecke(_)) && ui.small_button("Im Modell").clicked() {
                 aktion = AktionMessung::Ansehen(p.ziel.clone(), Sicht::Grundriss);
@@ -868,12 +869,12 @@ impl Platz {
         }
         let b = messbuch::zahlen(m);
         ui.horizontal_wrapped(|ui| {
-            ui.label(title("Messbuch", 23.));
+            ui.label(bold("Maßkontrolle",15.));
             if schmal && ui.selectable_label(self.liste, "Bauteile").clicked() {
                 self.liste = !self.liste;
                 self.positionieren = self.liste;
             }
-            if ui.button("Nächste offene Stelle").clicked() {
+            if ui.add_enabled(b.geprueft<b.masse,Button::new("Nächste offene Stelle")).clicked() {
                 let k = ziele
                     .iter()
                     .position(|z| Some(z) == self.ziel.as_ref())
@@ -897,20 +898,8 @@ impl Platz {
             {
                 self.strecke = Some(strecke::Auswahl::neu(m, self.ziel.as_ref()));
             }
-            if ui.button("Aufnahmen").clicked() {
-                aktion = AktionMessung::Aufnahme;
-            }
-            if ui.button("Prüfbericht …").clicked() {
-                aktion = AktionMessung::Bericht;
-            }
-            if ui.button("Übergabe").clicked() {
-                aktion = AktionMessung::Uebergabe;
-            }
-            if ui.button("Zum Modell").clicked() {
-                aktion = AktionMessung::Zurueck;
-            }
-        });
-        ui.horizontal_wrapped(|ui|{
+            if ui.button("Prüfbericht …").clicked(){aktion=AktionMessung::Bericht;}
+            ui.separator();
             if let Some(e)=&p{
                 ui.label(txt(format!("Auswahl · {} von {} Maßen geprüft",e.erledigt(),e.werte.len())));
             }
@@ -965,7 +954,7 @@ impl Platz {
             ui.label(txt("Das Modell ist relativ. Im Grundriss über eine bekannte Messstrecke kalibrieren.").color(WARNUNG));
             return aktion;
         }
-        let hoehe = (ui.ctx().screen_rect().height() - 322.).clamp(222., 870.);
+        let hoehe = (ui.ctx().screen_rect().height() - 340.).clamp(222., 870.);
         let mut detail = |s: &mut Platz, ui: &mut Ui, wahl: &mut Option<Ziel>| {
             card().show(ui, |ui| {
                 ui.set_width(ui.available_width());
@@ -1010,18 +999,54 @@ impl App {
             return;
         };
         let b = &self.platz.blatt;
-        if let Some(w) = b.objekt(m) {
-            let z = b
-                .loch
-                .and_then(|k| w.oeffnungen.get(k))
-                .map(|o| Ziel::Oeffnung(w.id.clone(), o.id.clone()))
-                .unwrap_or_else(|| Ziel::Wand(w.id.clone()));
+        // Die Position eines Bauteils in einer Vorschau ist kein Bezug
+        // auf die unveränderte Zeichnung.
+        if self.platz.agent.vorschau(m).is_some() {
+            return;
+        }
+        if let Some(z) = b.bestandsteil().and_then(|t| t.messziel()) {
             self.messplatz.waehlen(z);
+        } else if let Some(w) = b.objekt(m) {
+            if let Some(o) = b.loch.and_then(|k| w.oeffnungen.get(k)) {
+                self.messplatz
+                    .waehlen(Ziel::Oeffnung(w.id.clone(), o.id.clone()));
+            } else if let Some(p) = Index::neu(m).wandpruefung(&w.id) {
+                self.messplatz.waehlen(p.ziel);
+            }
         }
     }
     pub(super) fn messen(&mut self, z: Ziel) {
         self.weg(Seite::Pruefung);
         self.messplatz.waehlen(z);
+        if let Some(m) = &self.stand.modell {
+            Self::messziel_ins_blatt(&self.messplatz, &mut self.platz.blatt, m);
+        }
+    }
+    fn messziel_ins_blatt(messplatz: &Platz, b: &mut crate::atelier::zeichnung::Blatt, m: &Modell) {
+        if let Some(z) = messplatz.ziel.as_ref() {
+            if let Some((i, w)) = z
+                .wand()
+                .and_then(|id| m.waende.iter().enumerate().find(|(_, w)| w.id == id))
+            {
+                let loch = if let Ziel::Oeffnung(_, id) = z {
+                    w.oeffnungen.iter().position(|o| o.id == *id)
+                } else {
+                    None
+                };
+                if b.ebene != w.ebene {
+                    b.ebene(w.ebene);
+                }
+                b.wahl(Some(i), loch);
+            } else if let Some(t) = crate::atelier::zeichnung::Bestandsteil::aus_messziel(z) {
+                b.bestand_waehlen(t, m);
+            } else if let Ziel::Ebene(name) | Ziel::Aufbau(name) = z {
+                if let Some(k) = m.ebenen.iter().position(|e| e.name == *name) {
+                    b.ebene(k);
+                }
+            } else {
+                b.wahl(None, None);
+            }
+        }
     }
     pub(super) fn messung_abschliessen(&mut self) {
         self.weg(Seite::Pruefung);
@@ -1046,6 +1071,7 @@ impl App {
             Ziel::Platte(k) => m.flaechen.get(*k).map(|p| p.ebene),
             _ => w.map(|k| m.waende[k].ebene),
         };
+        let t = crate::atelier::zeichnung::Bestandsteil::aus_messziel(z);
         self.ansicht.liste = false;
         self.fensterpruefung(false);
         let b = &mut self.platz.blatt;
@@ -1064,6 +1090,9 @@ impl App {
             },
         );
         b.wahl(w, o);
+        if let Some((t, m)) = t.zip(self.stand.modell.as_ref()) {
+            b.bestand_waehlen(t, m);
+        }
         b.fit();
         self.platz.panel = Panel::Eigenschaften;
         self.weg(Seite::Modell);
@@ -1093,7 +1122,12 @@ impl App {
             }
             return;
         }
-        match self.messplatz.zeigen(ui, m) {
+        let vorher = self.messplatz.ziel.clone();
+        let aktion = self.messplatz.zeigen(ui, m);
+        if vorher.is_some() && self.messplatz.ziel != vorher {
+            Self::messziel_ins_blatt(&self.messplatz, &mut self.platz.blatt, m);
+        }
+        match aktion {
             AktionMessung::Nichts => (),
             AktionMessung::Laden(z) => {
                 if let Some(f) = &mut self.messplatz.formular {
@@ -1136,9 +1170,7 @@ impl App {
                 );
             }
             AktionMessung::Ansehen(z, s) => self.zeigen_im_modell(&z, s),
-            AktionMessung::Zurueck => self.weg(Seite::Modell),
-            AktionMessung::Aufnahme => self.weg(Seite::Arbeit),
-            AktionMessung::Uebergabe => self.weg(Seite::Uebergabe),
+
             AktionMessung::Speichern(neu, z) => {
                 self.messung_uebernehmen(neu, &z);
             }

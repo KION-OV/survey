@@ -222,16 +222,64 @@ impl Fach {
             ]
         }
     }
-    pub fn zeigen(&mut self, ui: &mut Ui, plan: &Plan, bilder: &mut crate::spatial::Messbilder) {
+    pub fn ergaenzen(&mut self, paths: &[std::path::PathBuf]) {
+        let mut pilot = self.pilot.clone();
+        pilot.invalidate();
+        pilot.consent = false;
+        self.sichten(pilot.paths.iter().chain(paths.iter()).map(|p| p.as_path()));
+        pilot.paths = std::mem::take(&mut self.pilot.paths);
+        self.pilot = pilot;
+    }
+    pub fn hat_quellen(&self) -> bool {
+        !self.pilot.paths.is_empty() || self.survey.counts() != (0, 0)
+    }
+    pub fn zeigen(
+        &mut self,
+        ui: &mut Ui,
+        plan: &Plan,
+        bilder: &mut crate::spatial::Messbilder,
+        mobil: &mut crate::spatial::Aufnahme,
+    ) {
         let alt = self.clone();
-        ui.horizontal_wrapped(|ui| {
-            for (i, t) in TYPEN.iter().enumerate() {
-                ui.add_enabled(
-                    self.anzahl[i] > 0,
-                    Checkbox::new(&mut self.aktiv[i], format!("{} · {}", t, self.anzahl[i])),
-                );
+        let hat_quellen = self.hat_quellen();
+        ui.horizontal_wrapped(|ui|{
+            let dateien=if hat_quellen{"Dateien neu wählen …"}else{"Dateien auswählen …"};
+            if ui.add(Button::new(bold(dateien,13.).color(WHITE)).fill(INK).min_size(vec2(0.,32.))).on_hover_text("Fotos, Videos oder Laserscans auswählen. Ersetzt die Quellenliste und offene Passpunkte.").clicked(){
+                if let Some(paths)=rfd::FileDialog::new().set_title("Aufnahmen für Scan-to-BIM").add_filter("Fotos, Videos und Laserscans",&["jpg","jpeg","heic","png","tif","tiff","webp","dng","mp4","mov","m4v","mkv","avi","webm","e57","las","laz","xyz","pts","ply","ptx","pcd"]).pick_files(){
+                    self.sichten(paths.iter().map(|p|p.as_path()));
+                }
             }
+            if ui.selectable_label(mobil.offen,if mobil.datei_gewaehlt(){"Mobile Aufnahme •"}else{"Mobiles Aufmaß"}).on_hover_text("Geschützte .kaufnahme lokal prüfen und Räume zuordnen").clicked(){
+                mobil.offen=!mobil.offen||mobil.beschaeftigt();
+            }
+            if self.lokal&&hat_quellen&&ui.button("Nachaufnahme ergänzen …").on_hover_text("Neue Quellen ergänzen und die Einpassung erneut prüfen").clicked(){
+                if let Some(paths)=rfd::FileDialog::new().pick_files(){self.ergaenzen(&paths);}
+            }
+            if !self.lokal&&ui.button("Feldaufmaß eingeben").clicked(){self.sichten(std::iter::empty());}
+            if self.lokal&&plan.bezug.beispiel&&ui.button("Beispieldaten verwenden").clicked(){*self=Self::default();}
         });
+        if !hat_quellen && self.lokal {
+            ui.label(txt("Fotos, Videos, Laserscans oder einen Ordner hier ablegen. Ein mobiles Raumprojekt öffnest du mit „Mobiles Aufmaß“."));
+        } else if self.lokal {
+            ui.label(txt("Eine neue Auswahl ersetzt Quellen und offene Passpunkte. Übernommene Bauteile bleiben erhalten."));
+        }
+        crate::spatial::Survey::mobile(ui, plan, self, mobil);
+        if !self.lokal || self.anzahl.iter().any(|&v| v > 0) || self.weitere > 0 {
+            ui.horizontal_wrapped(|ui| {
+                for (i, t) in TYPEN.iter().enumerate() {
+                    ui.add_enabled(
+                        self.anzahl[i] > 0,
+                        Checkbox::new(&mut self.aktiv[i], format!("{} · {}", t, self.anzahl[i])),
+                    );
+                }
+                if self.weitere > 0 {
+                    ui.label(txt(format!("{} weitere Dateien", self.weitere)));
+                }
+                if self.lokal {
+                    ui.label(txt("Nach Dateiendung · Inhalt noch separat prüfen"));
+                }
+            });
+        }
         if !self.lokal {
             let _ = motiv(
                 ui,
@@ -266,49 +314,12 @@ impl Fach {
                 ui.colored_label(WARNUNG, "W-07 vor einer Übernahme nachmessen.");
             }
         } else {
-            werte(
-                ui,
-                &[
-                    ("Fotos", self.anzahl[0].to_string()),
-                    ("Videos", self.anzahl[1].to_string()),
-                    ("Scans", self.anzahl[2].to_string()),
-                    ("Sonstige", self.weitere.to_string()),
-                ],
-            );
             if self.aktiv != alt.aktiv {
-                self.pilot.invalidate()
+                self.pilot.invalidate();
             }
         }
-        band(ui, "Aufnahmen zuordnen");
-        crate::spatial::Survey::mobile(ui, plan, self);
-        ui.label(txt("Dateien oder Ordner ablegen. Die Auswahl ersetzt die Quellenliste. Übernommene Bauteile bleiben erhalten. Entwürfe enthalten lokale Pfade und Messdaten."));
-        ui.horizontal_wrapped(|ui| {
-            if ui.button("Dateien auswählen").clicked() {
-                if let Some(paths) = rfd::FileDialog::new()
-                    .set_title("Aufnahmen für Scan-to-BIM")
-                    .pick_files()
-                {
-                    self.sichten(paths.iter().map(|p| p.as_path()));
-                }
-            }
-            if !self.lokal && ui.button("Feldaufmaß eingeben").clicked() {
-                self.sichten(std::iter::empty());
-            }
-            if self.lokal && plan.bezug.beispiel && ui.button("Beispieldaten verwenden").clicked() {
-                *self = Self::default();
-            }
-        });
         if self.lokal {
-            if ui.button("Nachaufnahme ergänzen").clicked() {
-                if let Some(paths) = rfd::FileDialog::new().pick_files() {
-                    let mut pilot = self.pilot.clone();
-                    pilot.invalidate();
-                    pilot.consent = false;
-                    self.sichten(pilot.paths.iter().chain(paths.iter()).map(|p| p.as_path()));
-                    pilot.paths = std::mem::take(&mut self.pilot.paths);
-                    self.pilot = pilot;
-                }
-            }
+            ui.separator();
             ui.horizontal_wrapped(|ui| {
                 ui.selectable_value(&mut self.survey.detail, false, "Räumliches Aufmaß");
                 ui.selectable_value(&mut self.survey.detail, true, "Einzelne Wandansicht");

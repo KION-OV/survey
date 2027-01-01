@@ -2,6 +2,7 @@
 //! Indizes gelten nur in diesem Bild. Eine Objektkennung aus dem Aufmaß
 //! bleibt ein Fachbezug, auch wenn sie wie ein Token von PLAN aussieht.
 use super::{Blatt, Dreieck, Modell, Punkt, Szene, DECKE, DETAIL, OEFFNUNG};
+use crate::atelier::zeichnung::Bestandsteil;
 use crate::modellblick::{self, objekt, Fenster, Inhalt, Wahl};
 use ansicht3d::{Herkunft, Objekt};
 use eframe::egui::Ui;
@@ -13,12 +14,14 @@ pub(super) enum Gruppe {
     Platte(usize),
     Treppe(usize),
     Dach(usize),
+    Dachfenster(usize, usize),
 }
 
 #[derive(Clone, Copy, PartialEq)]
 enum Ziel {
     Wand(usize, Option<usize>),
     Detail(usize),
+    Bauteil(Bestandsteil),
     Geschoss(usize),
 }
 
@@ -105,8 +108,17 @@ fn zuordnen(m: &Modell, s: &Szene, t: &Dreieck) -> Result<(Objekt, Option<Ziel>)
             Gruppe::Platte(i) => ("Platten", format!("platte/{i}"), Some(m.flaechen[*i].ebene)),
             Gruppe::Treppe(i) => ("Treppen", format!("treppe/{i}"), Some(m.treppen[*i].ebene)),
             Gruppe::Dach(i) => ("Dächer", format!("dach/{i}"), None),
+            Gruppe::Dachfenster(i, j) => ("Dachfenster", format!("dach/{i}/oeffnung/{j}"), None),
         };
-        return Ok((objekt(bezug, art, titel), ebene.map(Ziel::Geschoss)));
+        let ziel = match s.gruppen.get(k).ok_or(fehler)? {
+            Gruppe::Geschoss(..) => ebene.map(Ziel::Geschoss),
+            Gruppe::Teil(i) => Some(Ziel::Bauteil(Bestandsteil::Teilgeschoss(*i))),
+            Gruppe::Platte(i) => Some(Ziel::Bauteil(Bestandsteil::Platte(*i))),
+            Gruppe::Treppe(i) => Some(Ziel::Bauteil(Bestandsteil::Treppe(*i))),
+            Gruppe::Dach(i) => Some(Ziel::Bauteil(Bestandsteil::Dach(*i))),
+            Gruppe::Dachfenster(i, j) => Some(Ziel::Bauteil(Bestandsteil::Dachfenster(*i, *j))),
+        };
+        return Ok((objekt(bezug, art, titel), ziel));
     }
     if id >= DETAIL {
         let i = id - DETAIL;
@@ -243,6 +255,36 @@ fn inhalt(m: &Modell, ebene: Option<usize>, roh: bool) -> Result<Inhalt<Ziel>, S
             inhalt.teile.push((rahmen, ziel));
         }
     }
+    // Reine Aussparungen haben keine Glasfläche. Ihre gemessenen Kanten
+    // bleiben am geneigten Dach einzeln anwählbar, ohne eine Füllung zu erfinden.
+    if ebene.is_none() {
+        for (i, d) in m.dachlagen().iter().enumerate() {
+            let seiten = d.seiten();
+            for (j, o) in d
+                .oeffnungen
+                .iter()
+                .enumerate()
+                .filter(|(_, o)| matches!(o.art.as_str(), "Gaube" | "Aussparung"))
+            {
+                let Some(seite) = seiten.iter().find(|s| s.enthaelt(o)) else {
+                    continue;
+                };
+                let mut rand = objekt(
+                    format!("dach/{i}/oeffnung/{j}"),
+                    "Dachaussparungen",
+                    format!("{} {} · Dach {}", o.art, j + 1, i + 1),
+                );
+                let ecken = crate::atelier::rechteck(o.a, o.b);
+                let pt = |p: Punkt| cad.punkt([p[0], p[1], seite.hoehe(d, p)]);
+                for (&a, &b) in ecken.iter().zip(ecken.iter().cycle().skip(1)) {
+                    rand.linien.push(([pt(a), pt(b)], [36, 106, 119], 1.5));
+                }
+                inhalt
+                    .teile
+                    .push((rand, Some(Ziel::Bauteil(Bestandsteil::Dachfenster(i, j)))));
+            }
+        }
+    }
     if inhalt.teile.is_empty() {
         return Err(
             "Keine darstellbaren Körper. Grundkanten, Geschosshöhen und Wandabschlüsse prüfen."
@@ -328,7 +370,8 @@ impl Aufmass {
         let wahl = b
             .wand
             .map(|i| Ziel::Wand(i, b.loch))
-            .or_else(|| b.detail.map(Ziel::Detail));
+            .or_else(|| b.detail.map(Ziel::Detail))
+            .or_else(|| b.bestand.map(Ziel::Bauteil));
         let Self { bild, einzeln, roh } = &mut b.gemeinsam;
         let geschoss = einzeln.then_some(b.ebene);
         let modus = *roh;
@@ -376,6 +419,7 @@ impl Aufmass {
                             b.ebene = k;
                         }
                     }
+                    Ziel::Bauteil(teil) => b.bestand_waehlen(teil, m),
                     Ziel::Geschoss(k) => {
                         b.wahl(None, None);
                         b.ebene = k;
@@ -437,4 +481,20 @@ fn lage_und_hoehen_ohne_ersatzwerte() {
     m.ebenen[0].z = Some(0.);
     m.einheit = "relativ".into();
     assert!(pruefen(&m).is_err());
+
+    let mut m = crate::entwurf::atelierhaus().unwrap().1.modell.unwrap();
+    m.daecher[0].oeffnungen[1].art = "Aussparung".into();
+    let bild = inhalt(&m, None, false).unwrap();
+    let ausschnitt = |nr| {
+        bild.teile
+            .iter()
+            .find(|(_, z)| *z == Some(Ziel::Bauteil(Bestandsteil::Dachfenster(0, nr))))
+            .map(|(o, _)| o)
+            .unwrap()
+    };
+    assert!(!ausschnitt(0).dreiecke.is_empty());
+    assert!(ausschnitt(1).dreiecke.is_empty());
+    assert_eq!(ausschnitt(1).linien.len(), 4);
+    assert_ne!(ausschnitt(0).kennung.id, ausschnitt(1).kennung.id);
+    assert!(pruefen(&m).is_ok());
 }

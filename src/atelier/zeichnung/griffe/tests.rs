@@ -78,20 +78,21 @@ fn bildrichtung_und_perspektive_bilden_den_weg_auf_die_richtige_achse_ab() {
     assert_eq!(wert, Wert::Zahl(2.));
 }
 
+fn eingabe_im_schnitt(events: Vec<Event>) -> RawInput {
+    RawInput {
+        screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(600., 400.))),
+        focused: true,
+        events,
+        ..Default::default()
+    }
+}
+
 fn bild(c: &Context, b: &mut Blatt, m: &mut Modell, events: Vec<Event>) {
-    let _ = c.run(
-        RawInput {
-            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(600., 400.))),
-            focused: true,
-            events,
-            ..Default::default()
-        },
-        |c| {
-            CentralPanel::default()
-                .frame(Frame::NONE)
-                .show(c, |ui| b.show(ui, m, true));
-        },
-    );
+    let _ = c.run(eingabe_im_schnitt(events), |c| {
+        CentralPanel::default()
+            .frame(Frame::NONE)
+            .show(c, |ui| b.show(ui, m, true));
+    });
 }
 
 #[test]
@@ -100,9 +101,24 @@ fn schnittgriff_aendert_das_modell_erst_beim_loslassen() {
     crate::design::style(&c);
     let (mut b, mut m) = muster();
     let basis = m.clone();
-    // Bei dieser Wand liegt die zweite Laibung genau in der Bildmitte.
-    let p = pos2(300., 200.);
-    let q = p + vec2(43., 0.);
+    // Die zweite Laibung um ein Viertel der sichtbaren Breite verschieben.
+    // So bleibt der Weg von 0,50 m auch bei anderem Blattrand derselbe.
+    let mut griffe = Griffe::neu(true, false);
+    let _ = c.run(eingabe_im_schnitt(vec![]), |ctx| {
+        CentralPanel::default().frame(Frame::NONE).show(ctx, |ui| {
+            b.zeichnen(ui, &mut m, true, &mut griffe);
+        });
+    });
+    let ort = |kante| {
+        griffe
+            .ziele
+            .iter()
+            .find(|g| g.ziel == Ziel::Oeffnung(0, 0, kante))
+            .unwrap()
+            .ort
+    };
+    let p = ort(Kante::Ende);
+    let q = p + (p - ort(Kante::Anfang)) * 0.25;
     let taste = |pos, pressed| Event::PointerButton {
         pos,
         button: PointerButton::Primary,
@@ -132,4 +148,43 @@ fn schnittgriff_aendert_das_modell_erst_beim_loslassen() {
     }
     assert!((m.waende[0].oeffnungen[0].breite - 2.5).abs() < 1e-6);
     assert_eq!(m.hinweise.len(), 1);
+
+    // Aus dem Grundriss über die tatsächliche Maßzahl ab B verschieben.
+    b.ansicht(Sicht::Grundriss);
+    bild(&c, &mut b, &mut m, vec![]);
+    let ziel = Ziel::Oeffnung(0, 0, Kante::StationB);
+    let ort = c
+        .data_mut(|d| d.get_temp::<Rect>(Id::new(("Maßzahl", ziel))))
+        .unwrap()
+        .center();
+    for events in [
+        vec![Event::PointerMoved(ort)],
+        vec![taste(ort, true)],
+        vec![taste(ort, false)],
+        vec![],
+        vec![],
+    ] {
+        bild(&c, &mut b, &mut m, events);
+    }
+    assert_eq!(b.bearbeiten.aktion.as_ref().unwrap().ziel, ziel);
+    bild(&c, &mut b, &mut m, vec![Event::Text("175 cm".into())]);
+    assert_eq!(m.waende[0].oeffnungen[0].ab, 1.);
+    bild(
+        &c,
+        &mut b,
+        &mut m,
+        vec![Event::Key {
+            key: Key::Enter,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        }],
+    );
+    let o = &m.waende[0].oeffnungen[0];
+    assert!((o.ab - 1.75).abs() < 1e-6);
+    assert!((o.breite - 2.5).abs() < 1e-6);
+    assert_eq!(o.bruestung, Some(1.));
+    assert!(ziel.vorschau(&m, Wert::Zahl(-0.02)).is_err());
+    assert_eq!(m.hinweise.len(), 2);
 }

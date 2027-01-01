@@ -775,6 +775,9 @@ impl Szene {
                 self.gruppen.push(gemeinsam::Gruppe::Dach(i));
                 self.bauteilnamen
                     .push(format!("Dach {} · {}", i + 1, d.art));
+                // Erst nach allen Seiten die Glasflächen für die gemeinsame
+                // Ansicht zuordnen. Das Netz und die Dachgriffe bleiben gleich.
+                let mut glaeser = Vec::new();
                 for (j, s) in d.seiten().into_iter().enumerate() {
                     let z = |p: Punkt| s.hoehe(d, p);
                     let holes = d
@@ -793,14 +796,12 @@ impl Szene {
                         farbe(ton(&stil.dach, [147, 94, 75]), 0.75),
                     );
                     self.material = Material::Glas;
-                    for (a, b) in d
-                        .oeffnungen
-                        .iter()
-                        .filter(|o| s.enthaelt(o) && matches!(o.art.as_str(), "" | "Dachfenster"))
-                        .map(|o| (o.a, o.b))
-                    {
+                    for (nr, o) in d.oeffnungen.iter().enumerate().filter(|(_, o)| {
+                        s.enthaelt(o) && matches!(o.art.as_str(), "" | "Dachfenster")
+                    }) {
+                        let glas = self.dreiecke.len();
                         self.koerper(
-                            super::rechteck(a, b)
+                            super::rechteck(o.a, o.b)
                                 .iter()
                                 .map(|p| punkt(*p, z(*p) - 0.02 * d.dicke.unwrap_or(0.)))
                                 .collect(),
@@ -808,8 +809,19 @@ impl Szene {
                             Color32::from_rgb(53, 103, 135),
                             unter,
                         );
+                        if self.messansicht {
+                            glaeser.push((nr, glas..self.dreiecke.len()));
+                        }
                     }
                     self.material = Material::Dach;
+                }
+                for (nr, bereich) in glaeser {
+                    self.gruppen.push(gemeinsam::Gruppe::Dachfenster(i, nr));
+                    self.bauteilnamen
+                        .push(format!("Dachfenster {} · Dach {}", nr + 1, i + 1));
+                    for t in &mut self.dreiecke[bereich] {
+                        t.gruppe = self.bauteilnamen.len() as u32;
+                    }
                 }
                 for t in &mut self.dreiecke[beginn..] {
                     t.griff = griffbild::Objekt::Dach(i as u16);

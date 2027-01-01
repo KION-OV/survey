@@ -331,7 +331,7 @@ impl Platz {
         let liste = s.zeichnungsquellen(m);
         if liste.is_empty() {
             ui.label("Noch keine Messfläche im räumlichen Aufmaß. Aufnahmen einpassen oder einen Umriss und unabhängige Kontrollpunkte von Hand eingeben.");
-            if primary(ui, "Zum räumlichen Aufmaß").clicked() {
+            if ui.add(aktionstaste("Zum räumlichen Aufmaß")).clicked() {
                 aktion = SchrittPlan::Messlauf(None);
             }
         } else {
@@ -775,23 +775,14 @@ impl App {
     pub(super) fn uebergabeseite(&mut self, ui: &mut Ui, c: &Context) {
         let eigen = self.stand.modell.is_some();
         let mut aktion = SchrittPlan::Nichts;
-        ui.horizontal_wrapped(|ui| {
-            ui.label(title("Übergabe", 24.));
-            if ui.button("Zum Modell").clicked() {
-                self.weg(Seite::Modell);
-            }
-            if ui.button("Messbuch").clicked() {
-                self.weg(Seite::Pruefung);
-            }
-            if ui.button("Aufnahmen").clicked() {
-                self.weg(Seite::Arbeit);
-            }
-        });
         if self.messplatz.offen() {
             ui.label(
                 txt("Vor der Übergabe die Eingabe im Messbuch eintragen oder verwerfen.")
                     .color(WARNUNG),
             );
+            if ui.button("Offene Messung anzeigen").clicked() {
+                self.weg(Seite::Pruefung);
+            }
             return;
         }
         if self
@@ -810,25 +801,14 @@ impl App {
             }
             return;
         }
-        ui.add_space(6.);
         if eigen {
-            card().show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                let m = self.stand.modell.as_ref().unwrap();
-                ui.label(title(&m.name, 19.));
-                ui.label(txt(messbuch::kurz(m)));
-                ui.horizontal_wrapped(|ui| {
-                    if ui.button("Maße prüfen").clicked() {
-                        self.weg(Seite::Pruefung);
-                    }
-                    if self.offen() || self.dateiname.is_none() {
-                        if ui.button("Aufmaß speichern").clicked() {
-                            self.sichern_nach_eingabe = true;
-                        }
-                    }
-                });
+            ui.horizontal_wrapped(|ui| {
+                ui.label(bold("Prüfstand", 14.));
+                ui.label(txt(messbuch::kurz(self.stand.modell.as_ref().unwrap())));
+                if ui.button("Maße prüfen").clicked() {
+                    self.weg(Seite::Pruefung);
+                }
             });
-            ui.add_space(8.);
             card().show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.label(title("Messlauf ins Aufmaß übernehmen", 17.));
@@ -848,8 +828,11 @@ impl App {
             ui.add_space(8.);
             card().show(ui,|ui|{
                 ui.set_width(ui.available_width());
-                ui.label(title("Bestehendes Gebäude ändern",17.));
+                ui.label(title("Änderung am Bestand vorbereiten",17.));
                 ui.label(txt("Öffne den aktuellen PLAN-Stand schreibgeschützt. Du kannst bestätigte Messreihen des gespeicherten Aufmaßes zuordnen und als Entwurf für den gewählten Auftrag vorbereiten."));
+                if self.offen()||self.dateiname.is_none(){
+                    if ui.button("Zuerst Aufmaß speichern …").clicked(){self.nach_eingabe(Aktion::Sichern, c);}
+                }
                 if ui.add_enabled(!self.offen()&&self.dateiname.is_some(),Button::new("PLAN-Stand auswählen …")).on_disabled_hover_text("Zuerst das Aufmaß speichern.").clicked(){
                     if let Some(p)=rfd::FileDialog::new().add_filter("KIONOV.plan",&["kplan"]).pick_file(){
                         let w=self.stand.modell.as_ref().and_then(|m|self.platz.blatt.objekt(m)).map(|w|w.id.clone()).unwrap_or_default();

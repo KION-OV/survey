@@ -90,6 +90,7 @@ pub(super) struct Griffe {
     pub rahmen: Option<(f64, f64)>,
     aktiv: bool,
     ziele: Vec<Griff>,
+    masszahlen: Vec<(Rect, Ziel)>,
     traeger: Vec<(Rect, usize)>,
     felder: Vec<(Rect, usize, usize)>,
 }
@@ -112,6 +113,7 @@ impl Griffe {
             rahmen: None,
             aktiv,
             ziele: vec![],
+            masszahlen: vec![],
             traeger: vec![],
             felder: vec![],
         }
@@ -126,6 +128,12 @@ impl Griffe {
                 spur,
                 titel,
             });
+        }
+    }
+
+    pub(super) fn masszahl(&mut self, r: Rect, ziel: Ziel) {
+        if self.aktiv && !self.vorschau && r.is_positive() && self.blatt.contains_rect(r) {
+            self.masszahlen.push((r, ziel));
         }
     }
 
@@ -253,6 +261,30 @@ impl Griffe {
     ) -> Option<Aktion> {
         let mut belegt = Vec::<Rect>::new();
         let mut start = None;
+        if aktion.is_none() {
+            for &(r, ziel) in &self.masszahlen {
+                let id = ui.id().with(("Maßzahl", &m.id, ziel));
+                let antwort = ui.interact(r, id, Sense::click());
+                #[cfg(test)]
+                ui.ctx()
+                    .data_mut(|d| d.insert_temp(Id::new(("Maßzahl", ziel)), r));
+                if antwort.hovered() || antwort.has_focus() {
+                    ui.painter()
+                        .rect_stroke(r, 4, Stroke::new(1.25_f32, TEAL), StrokeKind::Inside);
+                }
+                if antwort.clicked() {
+                    start = Some(Aktion::neu(b, m, ziel, None));
+                }
+                antwort
+                    .on_hover_cursor(CursorIcon::PointingHand)
+                    .on_hover_ui(|ui| {
+                        ui.set_max_width(290.);
+                        ui.label(bold(ziel.name(m), 13.));
+                        ui.label(txt(ziel.hinweis(m)));
+                        ui.label(txt("Anklicken und Maß eingeben"));
+                    });
+            }
+        }
         for (index, g) in self.ziele.iter().enumerate() {
             let p = ui.painter_at(g.clip);
             let aktiv = aktion.is_some_and(|a| a.ziel == g.ziel);

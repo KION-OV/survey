@@ -10,6 +10,7 @@ pub struct Ansicht {
     pub raum: bool,
     pub(crate) fenster: ansicht3d::plan::Fenster,
     pub liste: bool,
+    pub maus: Option<[f64; 2]>,
     pub suchtext: String,
     pub zoom: f32,
     pub verschiebung: Vec2,
@@ -26,67 +27,10 @@ impl Ansicht {
             self.raum = false;
             self.fenster.verwerfen();
         }
-        ui.horizontal_wrapped(|ui| {
-            if ui
-                .selectable_label(!self.raum && !self.liste, "Grundriss")
-                .clicked()
-            {
-                self.raum = false;
-                self.liste = false;
-            }
-            if p.raummodell.vorhanden()
-                && ui
-                    .selectable_label(self.raum, "3D")
-                    .on_hover_text("Gebäudemodell aus KIONOV.plan")
-                    .clicked()
-            {
-                self.raum = true;
-                self.liste = false;
-            }
-            if ui
-                .selectable_label(!self.raum && self.liste, "Objekte")
-                .clicked()
-            {
-                self.raum = false;
-                self.liste = true;
-            }
-            ComboBox::from_id_salt("geschoss")
-                .width(180.)
-                .selected_text(p.ebenentext(p.aktiv))
-                .show_ui(ui, |ui| {
-                    for i in 0..p.ebenen.len() {
-                        let label = p.ebenentext(i);
-                        if ui.selectable_value(&mut p.aktiv, i, label).changed() {
-                            self.zoom = 1.;
-                            self.verschiebung = Vec2::ZERO;
-                            *wahl = p
-                                .teile
-                                .iter()
-                                .find(|e| e.geschoss == i)
-                                .map(|v| v.token.clone());
-                        }
-                    }
-                });
-            if !self.liste && !self.raum {
-                if ui.button("−").on_hover_text("Verkleinern").clicked() {
-                    self.zoom = (self.zoom / 1.2).max(0.35)
-                }
-                if ui.button("+").on_hover_text("Vergrößern").clicked() {
-                    self.zoom = (self.zoom * 1.2).min(25.)
-                }
-                if ui.button("Einpassen").clicked() {
-                    self.zoom = 1.;
-                    self.verschiebung = Vec2::ZERO
-                }
-            }
-        });
         if self.raum {
             use ansicht3d::plan::Wahl;
             let b = &p.bezug;
-            let rest = ui.clip_rect().bottom() - ui.cursor().min.y - 22.;
-            let groesse = rest
-                .min(ui.ctx().screen_rect().height() - 235.)
-                .clamp(194., 1400.);
+            let groesse = ui.available_height().max(85.);
             let stand = (
                 b.projekt_id.as_str(),
                 p.raumkennung.as_str(),
@@ -115,6 +59,7 @@ impl Ansicht {
             }
             return;
         }
+        self.maus = None;
         let q = self.suchtext.to_lowercase();
         let idx = p
             .teile
@@ -161,7 +106,7 @@ impl Ansicht {
             }
             ScrollArea::vertical()
                 .id_salt(("objektliste", p.aktiv))
-                .max_height(flaechenhoehe(ui) + 30.)
+                .max_height((ui.available_height() - 25.).max(40.))
                 .show_rows(ui, 38., hit.len(), |ui, range| {
                     for i in range {
                         let v = hit[i];
@@ -186,11 +131,14 @@ impl Ansicht {
         } else if count == 0 && contours.is_empty() {
             ui.label("Dieses Geschoss enthält keine lesbaren Zeichenobjekte.");
         } else {
-            let (pen, r, a) = flaeche(
-                ui,
-                (ui.ctx().screen_rect().height() - 322.).clamp(260., 760.),
-                false,
-            );
+            let (pen, r, a) = flaeche(ui, (ui.available_height() - 24.).max(70.), false);
+            if let Some(pos) = a.hover_pos() {
+                let delta = ui.input(|i| i.smooth_scroll_delta.y);
+                let vorher = self.zoom;
+                self.zoom = (vorher * (delta * 0.0035).exp()).clamp(0.35, 25.);
+                self.verschiebung +=
+                    (pos - r.center() - self.verschiebung) * (1. - self.zoom / vorher);
+            }
             if a.dragged() {
                 self.verschiebung += a.drag_delta()
             }
@@ -211,6 +159,10 @@ impl Ansicht {
             self.verschiebung = self
                 .verschiebung
                 .clamp(-r.size() * self.zoom, r.size() * self.zoom);
+            self.maus = a.hover_pos().filter(|_| scale > 0.).map(|pos| {
+                let xy = extent.center() + (pos - r.center() - self.verschiebung) / scale;
+                [xy.x as f64, xy.y as f64]
+            });
             let at = |p: Pt| r.center() + self.verschiebung + (xy(p) - extent.center()) * scale;
             for (line, color) in contours {
                 pen.add(Shape::closed_line(
@@ -253,14 +205,14 @@ impl Ansicht {
                     let nearest = u + delta
                         * ((mouse - u).dot(delta) / delta.length_sq().max(0.001)).clamp(0., 1.);
                     let d = mouse.distance(nearest);
-                    if d < best && v.art != "Decke" {
+                    if (d < best || d <= best + 0.1 && v.bezug.is_some()) && v.art != "Decke" {
                         best = d;
                         next = Some(v.token.clone());
                     }
                 }
             }
-            if next.is_some() {
-                *wahl = next
+            if pick.is_some() {
+                *wahl = next;
             }
             if let Some((u, b, width, key)) = selected {
                 pen.line_segment([u, b], Stroke::new(width + 2., TEAL));

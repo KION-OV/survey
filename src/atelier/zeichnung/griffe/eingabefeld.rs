@@ -57,6 +57,7 @@ impl Griffe {
                                     Kante::Ende,
                                     Kante::Breite,
                                     Kante::Station,
+                                    Kante::StationB,
                                     Kante::Unterkante,
                                     Kante::Sturz,
                                     Kante::Hoehe,

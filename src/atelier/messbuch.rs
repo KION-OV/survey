@@ -623,6 +623,18 @@ impl<'a> Index<'a> {
     pub fn wand(&self, id: &str) -> Option<&'a Wand> {
         self.m.waende.get(*self.waende.get(id)?)
     }
+    /// Die Wand umfasst Länge und Höhe, Dicke und Vorderkante. Bei gleichem
+    /// Prüfstand zuerst die Wandmaße anbieten, danach Dicke und Lage.
+    pub(crate) fn wandpruefung(&self, id: &str) -> Option<Pruefung<'a>> {
+        [
+            Ziel::Wand(id.into()),
+            Ziel::Dicke(id.into()),
+            Ziel::Lage(id.into()),
+        ]
+        .iter()
+        .filter_map(|z| self.ergebnis(z))
+        .min_by_key(Pruefung::stand)
+    }
     pub fn ergebnis(&self, z: &Ziel) -> Option<Pruefung<'a>> {
         let m = self.m;
         let reihe = self.letzte.get(z).copied();

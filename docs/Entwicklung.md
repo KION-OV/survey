@@ -10,12 +10,19 @@ Die Raumermittlung in [konturen.rs](../src/atelier/konturen.rs) und [konturen/in
 
 Die [gemeinsame 3D-Ansicht 0.2.1](../module/ansicht3d/README.md) liegt mit ihrer Lizenz, ihren Prüfwerten und dem [Versionsnachweis](../module/ansicht3d.json) im Repository. Der Build benötigt keinen benachbarten Checkout. Die Adapter für [eigene Aufmaße](../src/atelier/raum/gemeinsam.rs), [Messflächen](../src/spatial/messbild.rs) und [PLAN](../src/ansicht.rs) teilen die Darstellung. Die Fachansichten behalten ihre eigenen Kamera- und Messfunktionen.
 
+Der [Modellarbeitsplatz](Design.md#modellarbeitsplatz) orientiert sich am Projektstart, der Bauteilauswahl und der Fensteranordnung von [PLAN](https://github.com/KION-OV/KIONOV.plan/tree/1e330c315ef1432430c072f62be0f63cdf7271c9/Plan-Rust/src/rahmen). SURVEY nutzt dafür sein eigenes Modell, Messbuch und die mitgelieferte 3D-Ansicht. Die gespeicherte Anordnung liegt neben den lokalen Menüeinstellungen. Sie enthält weder Bauteilkennungen noch Projektpfade. Die Vergleichswerte einer Tabelle gelten für die laufende Sitzung im jeweiligen Projekt.
+
 ## Code lesen
 
 | Datei | Aufgabe |
 |---|---|
 | [main.rs](../src/main.rs) | Programmstart, Kommandozeile, lokale Sichtprobe |
 | [app.rs](../src/app.rs) | Arbeitsbereich, Suche, KI-Agent, Tastatur, Verlauf und Wechsel des Modells |
+| [app/rahmen.rs](../src/app/rahmen.rs) | Projektstart, Bereichswechsel, Kopfzeile, Tastatur und lokale Anordnung |
+| [navigation.rs](../src/app/arbeitsplatz/navigation.rs) und [bestand.rs](../src/app/arbeitsplatz/bestand.rs) | Projektbaum und Zuordnung der Auswahl zu Modell und Messbuch |
+| [ansichten.rs](../src/app/arbeitsplatz/ansichten.rs), [tafel.rs](../src/app/arbeitsplatz/tafel.rs) und [zweitfenster.rs](../src/app/arbeitsplatz/zweitfenster.rs) | Arbeit mit Grundriss, Wandansicht, 3D, Detail und Modellwerten |
+| [direkt.rs](../src/atelier/zeichnung/direkt.rs) und [masskette.rs](../src/atelier/zeichnung/masskette.rs) | Eingabe am Zeiger, richtungsabhängige Abstände und Klick auf eine Maßzahl |
+| [pruefstand.rs](../src/app/arbeitsplatz/pruefstand.rs) und [bedienung.rs](../src/app/bedienung.rs) | Prüfstand aus dem Messbuch und Bedienprüfungen mit synthetischen Modellen |
 | [app/arbeitsplatz.rs](../src/app/arbeitsplatz.rs) | Zeichenwerkzeuge, Menü, Kartenansicht, Bauteilauswahl, synchroner Modellvergleich |
 | [app/agent.rs](../src/app/agent.rs) und [atelier/agentenlauf.rs](../src/atelier/agentenlauf.rs) | ChatGPT-Login, Aufträge, Abbruch, Modellansichten, Werkzeugprüfung und Übernahme |
 | [atelier/mod.rs](../src/atelier/mod.rs) und [atelier/zeichnung.rs](../src/atelier/zeichnung.rs) | Eigenständige Aufmaße, Bearbeitung und Plausibilitätskontrolle |

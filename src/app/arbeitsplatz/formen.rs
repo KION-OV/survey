@@ -127,7 +127,7 @@ fn aufbau(ui: &mut Ui, e: &mut Ebene) {
         ui.data_mut(|d| d.remove::<[String; 5]>(id));
     }
 }
-fn ausschnitt(ui: &mut Ui, r: &mut crate::atelier::Dachfenster) {
+pub(super) fn ausschnitt(ui: &mut Ui, r: &mut crate::atelier::Dachfenster) {
     ui.label(txt("Ausschnitt · horizontale Projektion"));
     ComboBox::from_id_salt("dachart")
         .selected_text(if r.art.is_empty() {
@@ -148,7 +148,7 @@ fn ausschnitt(ui: &mut Ui, r: &mut crate::atelier::Dachfenster) {
     });
     namefeld(ui, "Beleg der Öffnung", &mut r.quelle);
 }
-fn dach(ui: &mut Ui, d: &mut Dach) {
+pub(super) fn dach(ui: &mut Ui, d: &mut Dach) {
     ui.horizontal_wrapped(|ui| {
         for art in ["Walm", "Sattel X", "Sattel Y", "Flach"] {
             if ui.selectable_value(&mut d.art, art.into(), art).clicked() && art == "Flach" {
@@ -192,13 +192,13 @@ fn dach(ui: &mut Ui, d: &mut Dach) {
         &mut d.oeffnungen,
     );
 }
-fn teil(ui: &mut Ui, t: &mut crate::atelier::Teilgeschoss) {
+pub(super) fn teil(ui: &mut Ui, t: &mut crate::atelier::Teilgeschoss) {
     namefeld(ui, "Name der Teilebene", &mut t.name);
     Grid::new("teilung").show(ui, |ui| zahlfeld(ui, "Fußboden Z", &mut t.z));
     umriss(ui, &mut t.kontur, false);
     namefeld(ui, "Beleg", &mut t.quelle);
 }
-fn treppe(ui: &mut Ui, t: &mut Treppe) {
+pub(super) fn treppe(ui: &mut Ui, t: &mut Treppe) {
     ui.label(txt(
         "Von unten nach oben. Zwei Punkte gerade, drei mit L-Podest, vier mit U-Podest.",
     ));
@@ -226,7 +226,7 @@ fn treppe(ui: &mut Ui, t: &mut Treppe) {
     });
     namefeld(ui, "Beleg oder Annahme", &mut t.quelle);
 }
-fn raum(ui: &mut Ui, r: &mut Raum) {
+pub(super) fn raum(ui: &mut Ui, r: &mut Raum) {
     namefeld(ui, "Bezeichnung", &mut r.name);
     ComboBox::from_id_salt("zuordnung")
         .selected_text(if r.raumtext() { "Raum" } else { r.art.as_str() })
@@ -245,7 +245,7 @@ fn raum(ui: &mut Ui, r: &mut Raum) {
     });
     namefeld(ui, "Beleg", &mut r.quelle);
 }
-fn platte(ui: &mut Ui, f: &mut Flaeche) {
+pub(super) fn platte(ui: &mut Ui, f: &mut Flaeche) {
     namefeld(ui, "Flächenname", &mut f.name);
     Grid::new("platte").show(ui, |ui| {
         zahlfeld(ui, "Oberkante Z", &mut f.z);
