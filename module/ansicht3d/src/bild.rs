@@ -30,22 +30,34 @@ fn ebene_flaechen_haben_keine_innere_kante() {
 }
 
 #[derive(Clone, Copy)]
+/// Parameter eines Bildaufbaus mit geliehenen Gruppennamen.
 pub struct Darstellung<'a> {
+    /// Ausgabebreite und -höhe vor Supersampling, je 1 bis 4096.
     pub size: [usize; 2],
+    /// CPU-Abtastfaktor je Achse, 1 oder 2. Bei großen Bildern begrenzt.
     pub ss: usize,
+    /// Gruppe für die Hervorhebung.
     pub wahl: Option<&'a String>,
+    /// Durchsichtige Gruppe ohne Tiefenschreibzugriff oder Auswahl.
     pub glas: Option<&'a String>,
+    /// Sichtbarer Halbraum in Weltkoordinaten.
     pub schnitt: Schnitt,
+    /// Bei true nur Kameradaten erzeugen. Das Zeichnen übernimmt der GPU-Pass.
     pub gpu: bool,
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
+/// Orthografische Kameraeinstellungen, unabhängig von der Auflösung.
 pub struct Blick {
+    /// Drehung um Z in Radiant. Null blickt bei waagerechter Kamera aus −Y.
     pub yaw: f32,
+    /// Höhenwinkel in Radiant von −π/2 bis π/2. Positiv blickt von oben.
     pub pitch: f32,
     /// Weltkoordinate und Bildausschnitt in m an der kürzeren Fensterseite.
     /// So bleibt die Auswahl auch bei anderem Szenenursprung im Mittelpunkt.
     pub ziel: Option<(Punkt, f32)>,
+    /// Positiver Faktor um die Bildmitte, bei Mausradbedienung 0,06 bis 80.
     pub zoom: f32,
+    /// Verschiebung als Anteil der Breite und Höhe, positiv nach rechts und unten.
     pub pan: Vec2,
 }
 impl Default for Blick {
@@ -60,32 +72,54 @@ impl Default for Blick {
     }
 }
 impl Blick {
+    /// Passt den Szenenrahmen oder das explizite Ziel in den angegebenen Renderpuffer ein.
     pub fn kamera(self, z: &Szene, [w, h]: [usize; 2]) -> Camera {
+        self.projektion(z.rahmen, z.mitte, z.herkunft, [w, h])
+    }
+
+    pub(crate) fn projektion(
+        self,
+        rahmen: &[V],
+        mitte: Punkt,
+        herkunft: Herkunft,
+        [w, h]: [usize; 2],
+    ) -> Camera {
         let mut cam = if let Some((ziel, spanne)) = self.ziel {
-            let mut c = Camera::quelle(&[], self.yaw, self.pitch, w, h, z.herkunft);
+            let mut c = Camera::quelle(&[], self.yaw, self.pitch, w, h, herkunft);
             c.scale = w.min(h) as f32 / spanne;
-            let p = welt(ziel, z.mitte);
+            let p = welt(ziel, mitte);
             c.ox = w as f32 * 0.5 - p.dot(c.right) * c.scale;
             c.oy = h as f32 * 0.5 - p.dot(c.down) * c.scale;
             c
         } else {
-            Camera::quelle(z.rahmen, self.yaw, self.pitch, w, h, z.herkunft)
+            Camera::quelle(rahmen, self.yaw, self.pitch, w, h, herkunft)
         };
         cam.adjust(w, h, self.zoom, [self.pan.x, self.pan.y]);
         cam
     }
 }
+/// Ein Projektionsstand. CPU-Puffer enthalten je einen Wert pro Abtastpunkt in Zeilenfolge.
 pub struct Bild {
+    /// Projektion in den tatsächlichen Renderpuffer.
     pub cam: Camera,
+    /// Fertige egui-Textur, leer bei WGPU und fensterloser Ausgabe.
     pub texture: Option<TextureHandle>,
+    /// Lokale Nummern ab 1, Hintergrund 0. Bei WGPU leer.
     pub ids: Vec<u32>,
+    /// Tiefe entlang der Achse zum Betrachter in lokalen Metern, größer liegt vorn. Hintergrund −∞, bei WGPU leer.
     pub tiefe: Vec<f32>,
+    /// Zahl der Abtastpunkte pro Achse und Ausgabepixel.
     pub ss: usize,
+    /// Einstellungen beim Rendern.
     pub blick: Blick,
+    /// Ausgabebreite und -höhe ohne Supersampling.
     pub size: [usize; 2],
+    /// Hervorgehobene Gruppe.
     pub wahl: Option<String>,
+    /// Durchsichtige Gruppe.
     pub glas: Option<String>,
 }
+/// Vorzeichenbehafteter Abstand zur Ebene in Metern. Sichtbar ab null. Ohne gültige Ebene immer 1.
 pub fn abstand(p: Punkt, s: Option<(usize, f64, bool)>) -> f64 {
     s.filter(|(axis, z, _)| *axis < 3 && z.is_finite())
         .map_or(1., |(j, q, rev)| if rev { p[j] - q } else { q - p[j] })
@@ -96,12 +130,15 @@ fn clip<const N: usize>(t: [Punkt; N], s: Option<(usize, f64, bool)>, mut emit: 
         if x >= 0. {
             emit(*a)
         }
-        if (x < 0.) != (y < 0.) {
+        // Endpunkte auf der Ebene werden schon als Eckpunkt ausgegeben.
+        // Ein Duplikat an Position 0/1 ergäbe eine singuläre Tiefenebene.
+        if (x < 0. && y > 0.) || (x > 0. && y < 0.) {
             emit(plus(*a, mal(minus(*b, *a), x / (x - y))));
         }
     }
 }
 impl Bild {
+    /// Begrenzt die Größe und lädt auf der CPU eine Textur. Hintergrundlinien bleiben nach dem Tiefenreset unselektierbar. Bei WGPU entfällt auch der Hintergrundaufruf.
     pub fn bauen(
         ctx: &egui::Context,
         z: &Szene,
@@ -124,8 +161,6 @@ impl Bild {
         let gpu = k.gpu;
 
         let [w, h] = size.map(|x| x * ss);
-        let welt = |p| welt(p, z.mitte);
-
         let cam = b.kamera(z, [w, h]);
         if gpu {
             return Self {
@@ -140,7 +175,34 @@ impl Bild {
                 texture: None,
             };
         }
-        let mut img = Canvas::new(w, h, ss, &cam);
+        let img = Self::rastern(z, &cam, k, [w, h], ss, hintergrund);
+        let texture = ctx.load_texture("KIONOV · 3D", img.image(), TextureOptions::LINEAR);
+        Self {
+            texture: Some(texture),
+            ids: img.owner,
+            tiefe: img.depth,
+            cam,
+            ss,
+            blick: b,
+            size,
+            wahl: wahl.cloned(),
+            glas: k.glas.cloned(),
+        }
+    }
+
+    // Beide CPU-Ausgaben verwenden dieselbe Projektionsbasis und dieselben
+    // Abtastpunkte. Erst nach dem Rastern entscheidet der Aufrufer über die Textur.
+    pub(crate) fn rastern(
+        z: &Szene,
+        cam: &Camera,
+        k: Darstellung<'_>,
+        [w, h]: [usize; 2],
+        ss: usize,
+        hintergrund: impl FnOnce(&mut dyn FnMut(Punkt, Punkt, Rgb)),
+    ) -> Canvas {
+        let wahl = k.wahl;
+        let welt = |p| welt(p, z.mitte);
+        let mut img = Canvas::new(w, h, ss, cam);
         let at = |p| cam.project(welt(p));
         let sel = |id| wahl.is_some_and(|s| z.obj.gruppe_fuer(id) == Some(s.as_str()));
         let mut linie = |a, b, c| img.linie(at(a), at(b), c, 0, 0.5);
@@ -225,19 +287,9 @@ impl Bild {
                 img.linie(at(m.p), at(m.p), m.farbe, m.id, 3.3);
             }
         }
-        let texture = ctx.load_texture("KIONOV · 3D", img.image(), TextureOptions::LINEAR);
-        Self {
-            texture: Some(texture),
-            ids: img.owner,
-            tiefe: img.depth,
-            cam,
-            ss,
-            blick: b,
-            size,
-            wahl: wahl.cloned(),
-            glas: k.glas.cloned(),
-        }
+        img
     }
+    /// Liest die Raster-ID in Ausgabekoordinaten ohne SS-Faktor. Außerhalb, bei Hintergrund oder WGPU ergibt sich 0.
     pub fn hit(&self, p: Vec2) -> u32 {
         if p.x < 0. || p.y < 0. || !p.is_finite() || p.y >= self.size[1] as f32 {
             return 0;
@@ -253,6 +305,7 @@ impl Bild {
 }
 
 impl Blick {
+    /// Löscht Ziel, Verschiebung und Zoom. Die Blickrichtung bleibt erhalten.
     pub fn einpassen(&mut self) {
         self.ziel = None;
         self.zoom = 1.;

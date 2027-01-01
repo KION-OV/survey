@@ -5,12 +5,16 @@ use egui::{Align2, Color32, FontId, Rect, Sense, Stroke, Ui, Vec2};
 use std::collections::BTreeMap;
 
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
+/// Sprache der kompakten Leiste.
 pub enum Sprache {
     #[default]
+    /// Deutsch.
     De,
+    /// Italienisch.
     It,
 }
 impl Sprache {
+    /// Wählt den passenden statischen Text.
     pub fn t(self, de: &'static str, it: &'static str) -> &'static str {
         match self {
             Self::De => de,
@@ -20,9 +24,13 @@ impl Sprache {
 }
 
 #[derive(Clone, Debug)]
+/// Geometrische Auswahl mit Stand und Kamerabezug. Vor dem Rücksprung erneut prüfen.
 pub struct Treffer {
+    /// Objekt des angeklickten Elements.
     pub kennung: Kennung,
+    /// Weltpunkt auf der gewählten Geometrie in Metern.
     pub punkt_m: Punkt,
+    /// Nur die für dieses Objekt referenzierten Stände.
     pub staende: BTreeMap<String, Stand>,
     sicht: Sichtbezug,
 }
@@ -35,6 +43,7 @@ struct Sichtbezug {
     size: [usize; 2],
 }
 impl Treffer {
+    /// Verwirft Treffer bei geänderter Projektion, Geometrie oder Quelle. Den Abgleich mit den externen Ständen übernimmt [`Ansicht::aufloesen`].
     pub fn pruefen<'a>(&self, m: &'a Modell, v: &Viewer) -> Result<&'a Kennung, String> {
         let bild = v
             .bild
@@ -61,24 +70,36 @@ impl Treffer {
     }
 }
 #[derive(Default)]
+/// Ereignisse und Messergebnis des aktuellen Bildes.
 pub struct Aktion {
+    /// Auch bei einem Klick auf den Hintergrund wahr.
     pub geklickt: bool,
     /// Alte Bildschirmtreffer und Bezüge auf den Mauspunkt verwerfen.
     pub sicht_geaendert: bool,
+    /// Nur beim Klick auf ein sichtbares Objekt gesetzt.
     pub treffer: Option<Treffer>,
     /// Drei gerichtete Differenzen und der räumliche Abstand in m.
     pub mass: Option<[f64; 4]>,
 }
 
 #[derive(Default)]
+/// Zustand genau einer Zeichenfläche. Über mehrere egui-Frames aufbewahren.
 pub struct Viewer {
+    /// Aktuelle Projektion einschließlich Zoom und Verschiebung.
     pub blick: Blick,
+    /// Aktiver Halbraum, ungültige Ebenen werden beim Zeichnen deaktiviert.
     pub schnitt: Schnitt,
+    /// Gemeinsam hervorgehobene Objekte.
     pub gruppe: Option<String>,
+    /// Gruppe, durch die hindurch ausgewählt wird.
     pub glas: Option<String>,
+    /// Übernimmt zwei aufeinanderfolgende Treffer. Der dritte startet eine neue Strecke.
     pub messen: bool,
+    /// Erzwingt auch bei verfügbarer WGPU-Konfiguration die CPU-Rasterung.
     pub cpu: bool,
+    /// Behält Objektfarben bei Auswahl bei.
     pub fachfarben: bool,
+    /// Zeigt Grundfarben ohne Beleuchtung und Hervorhebungsfarbe.
     pub direktfarbe: bool,
     generation: u64,
     staende: BTreeMap<String, Stand>,
@@ -114,9 +135,11 @@ impl Viewer {
             && b.size == [r.width().round() as usize, r.height().round() as usize])
         .then_some((b, r))
     }
+    /// Passt den gesamten Modellrahmen bei gleicher Blickrichtung ein.
     pub fn einpassen(&mut self) {
         self.blick.einpassen()
     }
+    /// Wählt die Gruppe und setzt den Fokus auf ihren Hüllquader, sofern vorhanden.
     pub fn auf_gruppe(&mut self, m: &Modell, gruppe: &str) -> bool {
         self.aktualisieren(m);
         if let Some(rahmen) = m.rahmen(gruppe) {
@@ -128,6 +151,7 @@ impl Viewer {
             false
         }
     }
+    /// Verwirft beim Modellwechsel Puffer, Trefferindex und Messstrecke. Bei einem anderen Projekt und Modell wird auch die Kamera zurückgesetzt.
     pub fn aktualisieren(&mut self, m: &Modell) {
         if m.generation == self.generation {
             return;
@@ -171,6 +195,7 @@ impl Viewer {
             self.glas = None
         }
     }
+    /// Nach zwei Klicks ΔX, ΔY, ΔZ und euklidische Länge in Metern.
     pub fn messung(&self) -> Option<[f64; 4]> {
         let [a, b] = self.strecke.as_slice() else {
             return None;
@@ -178,6 +203,7 @@ impl Viewer {
         let q = minus(*b, *a);
         Some([q[0], q[1], q[2], norm(q)])
     }
+    /// Deutsche Kamera-, Schnitt- und Messwerkzeuge für ein Modell ohne Ebenenleiste.
     pub fn werkzeuge(&mut self, ui: &mut Ui, m: &Modell) {
         ui.horizontal_wrapped(|ui| self.bedienen(ui, m, Sprache::De, false));
     }

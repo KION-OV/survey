@@ -15,20 +15,31 @@ const PLAN: &str = "plan";
 /// Geliehene Zeile aus dem geprüften Abbild. Die Datenbank und ihr Journal
 /// bleiben ausschließlich im jeweiligen Host.
 pub struct Zeile<'a> {
+    /// Stabile Objektkennung.
     pub token: &'a str,
+    /// Geschossnummer aus der Quelle.
     pub geschoss: u32,
+    /// Lokale Nummer innerhalb des Geschosses.
     pub lokal: u32,
+    /// PLAN-Objektklasse.
     pub klasse: &'a str,
+    /// Optionaler Wandtoken für abhängige Objekte.
     pub wand: Option<&'a str>,
+    /// JSON-Nutzdaten der Zeile als UTF-8.
     pub daten: &'a [u8],
 }
 #[derive(Clone, Debug, Default)]
+/// Ladezustand eines Abbilds. Auch ein Ladefehler bleibt bis zum Austausch erhalten.
 pub struct Grundlage(Option<Result<Arc<Gebaeude>, String>>);
 
 #[derive(Debug)]
+/// Darstellbarer Ausschnitt des übergebenen Stands.
 pub struct Gebaeude {
+    /// Gemeinsame Geometrie in rechtshändigen Weltmetern.
     pub paket: Arc<Paket>,
+    /// Ordnet den Objektkennungen Geschossindizes zu.
     pub geschosse: BTreeMap<String, usize>,
+    /// Einschränkungen der übernommenen Geometrie.
     pub hinweise: Vec<String>,
     umfang: usize,
 }
@@ -63,6 +74,7 @@ impl Gebaeude {
             umfang: 0,
         }
     }
+    /// Quellstand des PLAN-Abbilds.
     pub fn stand(&self) -> &Stand {
         &self.paket.staende[PLAN]
     }
@@ -130,9 +142,11 @@ impl Grundlage {
     pub fn beispiel(json: &str) -> Self {
         Self(Some(p27::erzeugen(json)))
     }
+    /// Wahr nach einem Ladeversuch, auch bei Fehlern.
     pub fn vorhanden(&self) -> bool {
         self.0.is_some()
     }
+    /// Liefert den aufgebauten Ausschnitt oder den gespeicherten Ladefehler.
     pub fn gebaeude(&self) -> R<&Gebaeude> {
         match &self.0 {
             Some(Ok(g)) => Ok(g),

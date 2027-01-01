@@ -12,9 +12,11 @@ pub struct Ansicht {
     modell: Modell,
     ebenen: BTreeSet<String>,
     aus: BTreeSet<String>,
+    /// Bedienzustand dieser Ansicht, etwa Kamera, Schnitt und Messung.
     pub viewer: Viewer,
 }
 impl Ansicht {
+    /// Prüft Geometrie und erwartete Stände vor dem Aufbau aller Ebenen.
     pub fn neu(paket: Paket, erwartet: &BTreeMap<String, Stand>) -> Result<Self, String> {
         Self::geteilt(Arc::new(paket), erwartet)
     }
@@ -35,12 +37,15 @@ impl Ansicht {
             viewer,
         })
     }
+    /// Unveränderte Eingabe einschließlich ausgeblendeter Ebenen.
     pub fn paket(&self) -> &Paket {
         &self.paket
     }
+    /// Modell nach Ebenenfilterung, vor dem Kameraschnitt.
     pub fn sichtbar(&self) -> &Modell {
         &self.modell
     }
+    /// Ebenennamen in sortierter Reihenfolge mit aktueller Sichtbarkeit.
     pub fn ebenen(&self) -> impl Iterator<Item = (&str, bool)> {
         self.ebenen
             .iter()
@@ -56,6 +61,7 @@ impl Ansicht {
         }
         Ok(())
     }
+    /// Ersetzt die Menge ausgeblendeter Ebenen. Unbekannte Namen sind ein Fehler. Bei Änderung werden Bild und Trefferindex verworfen.
     pub fn filtern(&mut self, aus: BTreeSet<String>) -> Result<bool, String> {
         if !aus.is_subset(&self.ebenen) {
             return Err("Unbekannte Ebene im 3D-Filter.".into());
@@ -76,6 +82,7 @@ impl Ansicht {
             .iter()
             .filter(move |k| k.bezuege.contains(bezug))
     }
+    /// Zentriert die sichtbare Gruppe. Gibt false zurück, wenn sie fehlt.
     pub fn fokus(&mut self, gruppe: &str) -> bool {
         self.viewer.auf_gruppe(&self.modell, gruppe)
     }
@@ -126,6 +133,7 @@ impl Ansicht {
         self.viewer.bedienen(ui, &self.modell, s, true);
         Ok(wechsel)
     }
+    /// Zeichnet Ebenenschalter und deutsche Werkzeugleiste. Gibt einen Filterwechsel zurück.
     pub fn werkzeuge(&mut self, ui: &mut egui::Ui) -> Result<bool, String> {
         let mut aus = self.aus.clone();
         ui.horizontal_wrapped(|ui| {
@@ -156,6 +164,7 @@ impl Ansicht {
         self.abgleichen(erwartet)?;
         Ok(self.viewer.zeigen(ui, &self.modell, groesse))
     }
+    /// Prüft die Stände und zeichnet Werkzeuge sowie Bild. Die Größe in egui-Punkten gilt allein für das Bild.
     pub fn zeigen(
         &mut self,
         ui: &mut egui::Ui,

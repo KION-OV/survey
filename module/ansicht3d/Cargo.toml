@@ -1,10 +1,10 @@
 [package]
 name = "kionov-ansicht3d"
-version = "0.2.1"
+version = "0.2.6"
 edition = "2021"
 license = "AGPL-3.0-only"
 publish = false
-description = "Gemeinsame rechtshändige KIONOV-Modellansicht für egui mit CPU und optional WGPU"
+description = "Orthografische 3D-Ansicht mit CPU-Bildausgabe, egui und optionalem WGPU"
 
 [features]
 default = []

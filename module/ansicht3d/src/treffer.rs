@@ -28,11 +28,13 @@ struct Block {
     kinder: Option<[usize; 2]>,
 }
 #[derive(Default)]
+/// Räumliche Hierarchie über eine bestimmte Geometrie und deren Reihenfolge. Nach Modellwechsel neu aufbauen.
 pub struct Index {
     formen: Vec<Form>,
     bloecke: Vec<Block>,
 }
 impl Index {
+    /// Teilt entlang der längsten Achse am Median der Elementmittelpunkte bis höchstens 18 Formen je Blatt bleiben.
     pub fn neu(z: &Szene) -> Self {
         let formen = (0..z.flaechen.len())
             .map(Form::Dreieck)
@@ -73,6 +75,9 @@ impl Index {
             teile: l..r,
             kinder: None,
         });
+        // Auf der längsten Achse des umschließenden Quaders am Median der
+        // Formmittelpunkte teilen. Auch bei vielen deckungsgleichen Teilen
+        // schrumpfen so beide Bereiche. Im Blatt bleiben höchstens 18 Formen.
         if r - l > 18 {
             let j = (0..3)
                 .max_by(|&a, &b| (max[a] - min[a]).total_cmp(&(max[b] - min[b])))
@@ -90,9 +95,11 @@ impl Index {
         }
         i
     }
+    /// Wie [`Self::punkt`] mit Fangradius, nur die lokale Objektnummer. 0 bedeutet kein Treffer.
     pub fn hit(&self, z: &Szene, b: &Bild, p: Vec2, clip: Option<(usize, f64, bool)>) -> u32 {
         self.treffer(z, b, p, clip, true).0
     }
+    /// Gibt Nummer und Vergleichstiefe zurück. Linien und Punkte erhalten einen kleinen Tiefenvorsprung. Bei false entfällt der breite Fangradius.
     pub fn treffer(
         &self,
         z: &Szene,
@@ -105,7 +112,11 @@ impl Index {
         (t.0, t.1)
     }
     /// Bildpunkt in Pixeln des tatsächlichen Renderpuffers. Am Treffer wird
-    /// die Weltposition baryzentrisch in f64 ermittelt.
+    /// die Weltposition aus f32-Gewichten und f64-Weltpunkten interpoliert.
+    /// Bei egui zuerst den Ursprung des Bildrechtecks abziehen und mit
+    /// `b.ss` multiplizieren. Ohne Treffer ergibt sich (0, −∞, None).
+    /// Dieselbe Szene wie beim Indexaufbau verwenden. Geänderte Feldlängen
+    /// können beim Indizieren zum Abbruch führen.
     pub fn punkt(
         &self,
         z: &Szene,
@@ -131,6 +142,9 @@ impl Index {
         };
         while let Some(i) = stack.pop() {
             let block = &self.bloecke[i];
+            // Das Skalarprodukt aus Halbachsen und Beträgen der Basis
+            // gibt die projizierte halbe Boxbreite ohne acht Eckprojektionen.
+            // Der Rand deckt auch den Fangradius breiter Linien ab.
             let ctr = c.project(block.mitte);
             let h = block.halb;
             if (ctr.0 - p.x).abs() > h.dot(abs(c.right)) * c.scale + 16. * ss

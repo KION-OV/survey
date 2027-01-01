@@ -3,6 +3,7 @@
 //! SPDX-License-Identifier: AGPL-3.0-only
 use crate::{Objekt, Punkt, Rgb};
 type R<T> = Result<T, String>;
+/// Punkt oder Maßpaar in der horizontalen Ebene in Metern.
 pub type XY = [f64; 2];
 fn plus(a: Punkt, b: Punkt) -> Punkt {
     std::array::from_fn(|i| a[i] + b[i])
@@ -24,6 +25,7 @@ pub(crate) fn dreieck(o: &mut Objekt, p: [Punkt; 3], farbe: Rgb) {
         o.dreiecke.push((p, farbe))
     }
 }
+/// Teilt ein umlaufend geordnetes Viereck entlang der Diagonale von a nach c. Entartete Teildreiecke entfallen.
 pub fn flaeche(o: &mut Objekt, [a, b, c, d]: [Punkt; 4], farbe: Rgb) {
     dreieck(o, [a, b, c], farbe);
     dreieck(o, [a, c, d], farbe);
@@ -185,20 +187,33 @@ fn polygon(
 /// angegeben. Die beiden Laibungsmaße verbreitern die Außenseite.
 #[derive(Clone, Copy, Debug)]
 pub struct Ausschnitt {
+    /// Anteil zwischen Anfang und Ende, auf die Bogenlänge übertragen.
     pub mitte: f64,
+    /// Öffnungsbreite in Metern entlang der Achse.
     pub breite: f64,
+    /// Höhe der Unterkante über dem Wandfuß in Metern.
     pub bruestung: f64,
+    /// Lichte Höhe in Metern.
     pub hoehe: f64,
+    /// Erweiterung links und rechts in Metern.
     pub laibung: XY,
 }
 #[derive(Clone, Copy, Debug)]
+/// Gerade oder kreisbogenförmige Wand mit linear veränderlichem Querschnitt.
 pub struct Wand {
+    /// Achsenanfang in Metern.
     pub a: XY,
+    /// Achsenende in Metern.
     pub b: XY,
+    /// Weltlage des Wandfußes in Metern.
     pub z: f64,
+    /// Dicken am Anfang und Ende in Metern.
     pub dicke: XY,
+    /// Höhen über dem Wandfuß an Anfang und Ende in Metern.
     pub hoehe: XY,
+    /// Vorzeichenbehaftete Pfeilhöhe in Metern, maximal 49 % der Sehnenlänge.
     pub bogen: f64,
+    /// Seitlicher Versatz in Normalenrichtung je Höhenmeter.
     pub neigung: f64,
 }
 impl Wand {
@@ -219,6 +234,7 @@ impl Wand {
         let mut weiter = |_: XY, _: XY, _: f64| None;
         self.mit_wandkopf(o, farbe, oeffnungen, &mut weiter)
     }
+    /// Wie [`Self::zeichnen`]. Der Rückruf erhält Ort, Normale und Neigung und liefert die lokale Höhe in Metern oder None für das lineare Profil.
     pub fn mit_wandkopf(
         &self,
         o: &mut Objekt,

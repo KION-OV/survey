@@ -8,15 +8,22 @@ use eframe::{egui, egui_wgpu as bridge, wgpu as w};
 use std::sync::{Arc, Mutex, OnceLock};
 use w::util::DeviceExt;
 #[derive(Clone)]
+/// WGPU-Konfiguration des aktuellen eframe-Kontexts.
 pub struct Config {
+    /// Farbformat der Zielfläche.
     pub format: w::TextureFormat,
+    /// Gerätegrenze pro Puffer in Bytes.
     pub max_bytes: u64,
+    /// Der Adapter meldet den Gerätetyp CPU.
     pub software: bool,
+    /// Lokale Adapter- und Backendbezeichnung für Diagnosen.
     pub name: String,
 }
+pub(crate) struct Proben(pub u32);
 fn id() -> egui::Id {
     egui::Id::new("KIONOV/ansicht3d/wgpu/1")
 }
+/// Im eframe-Konstruktor aufrufen. Hinterlegt die Konfiguration, falls ein WGPU-Gerät vorhanden ist.
 pub fn gpu_init(cc: &eframe::CreationContext<'_>) {
     if let Some(state) = &cc.wgpu_render_state {
         let config = Config {
@@ -40,22 +47,32 @@ pub fn gpu_init(cc: &eframe::CreationContext<'_>) {
         eprintln!("KIONOV 3D · CPU");
     }
 }
+/// Liest die von [`gpu_init`] registrierte Konfiguration.
 pub fn config(c: &egui::Context) -> Option<Config> {
     c.data(|d| d.get_temp(id()))
 }
 
 #[derive(Clone, Copy, Pod, Zeroable)]
 #[repr(C)]
+/// Speicherlayout des View-Blocks im WGSL-Shader. Alle Orte sind relativ zur Szenenmitte.
 pub struct Uniform {
+    /// Affine Zeile für horizontale Clipkoordinaten.
     pub right: [f32; 4],
+    /// Vertikale Clipkoordinate mit umgekehrter Bildschirm-Y-Achse.
     pub up: [f32; 4],
+    /// Bildet lokale Tiefe auf WGPU-Tiefe ab. Kleinere Werte liegen vorn.
     pub depth: [f32; 4],
+    /// Clipbreite und -höhe pro Pixel, Maßstab und sRGB-Schalter.
     pub pixels: [f32; 4],
+    /// Lokale Untergrenzen in Metern. Die vierte Komponente aktiviert den Schnitt.
     pub lo: [f32; 4],
+    /// Lokale Obergrenzen in Metern.
     pub hi: [f32; 4],
+    /// Gruppennummer der Auswahl, Direktfarbe, Fachfarben und transparente Gruppe. Für den Viewer alle vier setzen.
     pub keys: [u32; 4],
 }
 impl Uniform {
+    /// Erzeugt die Orthoprojektion mit Tiefenspanne aus dem Szenenradius in Metern.
     pub fn new(c: &Camera, [w, h]: [usize; 2], radius: f32, srgb: bool) -> Self {
         let (w, h) = (w.max(1) as f32, h.max(1) as f32);
         let row = |a: V, k: f32, d: f32| [a.0 * k, a.1 * k, a.2 * k, d];
@@ -72,9 +89,13 @@ impl Uniform {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
+/// Austauschbare Schnitt- und Farbparameter für [`Uniform::with`].
 pub struct Visual {
+    /// Untere Schnittgrenzen wie bei [`Uniform::lo`].
     pub lo: [f32; 4],
+    /// Obere Schnittgrenzen wie bei [`Uniform::hi`].
     pub hi: [f32; 4],
+    /// Darstellungsparameter wie bei [`Uniform::keys`].
     pub keys: [u32; 4],
 }
 impl Default for Visual {
@@ -87,12 +108,14 @@ impl Default for Visual {
     }
 }
 impl Uniform {
+    /// Ersetzt Schnitt und Darstellungsschlüssel.
     pub fn with(mut self, mode: Visual) -> Self {
         self.lo = mode.lo;
         self.hi = mode.hi;
         self.keys = mode.keys;
         self
     }
+    /// Zentriert einen Einzelpixelpass auf normierten Bildkoordinaten von links oben.
     pub fn point(mut self, normalized: [f32; 2]) -> Self {
         for (row, size, x) in [
             (&mut self.right, self.pixels[0], 2. * normalized[0] - 1.),
@@ -152,14 +175,17 @@ struct Pipelines {
     glas: w::RenderPipeline,
     rand: w::RenderPipeline,
 }
+/// Gerätegeometrie einer Zeichenfläche. Der erste Zeichenvorgang lädt die Daten hoch.
 pub struct Model {
     config: Config,
     pending: Mutex<Option<[Vec<Item>; 2]>>,
     buffers: OnceLock<Buffers>,
     groups: std::collections::HashMap<String, u32>,
+    /// CPU-Index derselben Szene für Auswahl und Messung ohne GPU-Rücklesung.
     pub index: Index,
 }
 impl Model {
+    /// Prüft das interne Limit von 320 MiB Instanzdaten. Freier Gerätespeicher ist damit nicht garantiert.
     pub fn moeglich(z: &Szene) -> bool {
         let n = z
             .flaechen
@@ -168,6 +194,7 @@ impl Model {
             .saturating_add(z.marken.len());
         n < (320 << 20) / std::mem::size_of::<Item>()
     }
+    /// Bereitet Instanzdaten und Index vor. Vorher [`Self::moeglich`] prüfen.
     pub fn new(config: Config, z: &Szene) -> Arc<Self> {
         let mut groups = std::collections::HashMap::new();
         let mut ids = Vec::with_capacity(z.obj.anzahl() + 1);
@@ -234,6 +261,7 @@ impl Model {
             index: Index::neu(z),
         })
     }
+    /// Plant den Renderpass im egui-Rechteck ein. Bild und Szene müssen zum hochgeladenen Modell gehören.
     pub fn paint(
         self: &Arc<Self>,
         p: &egui::Painter,
@@ -314,7 +342,7 @@ impl Buffers {
     }
 }
 impl Pipelines {
-    fn new(d: &w::Device, format: w::TextureFormat) -> Self {
+    fn new(d: &w::Device, format: w::TextureFormat, count: u32) -> Self {
         let shader = d.create_shader_module(w::ShaderModuleDescriptor {
             label: Some("KIONOV 3D · Modell"),
             source: w::ShaderSource::Wgsl(include_str!("ansicht.wgsl").into()),
@@ -374,7 +402,10 @@ impl Pipelines {
                     stencil: Default::default(),
                     bias: Default::default(),
                 }),
-                multisample: Default::default(),
+                multisample: w::MultisampleState {
+                    count,
+                    ..Default::default()
+                },
                 multiview: None,
                 cache: None,
             })
@@ -413,7 +444,8 @@ impl bridge::CallbackTrait for Draw {
         r: &mut bridge::CallbackResources,
     ) -> Vec<w::CommandBuffer> {
         if r.get::<Pipelines>().is_none() {
-            r.insert(Pipelines::new(device, self.model.config.format));
+            let count = r.get::<Proben>().map_or(1, |p| p.0);
+            r.insert(Pipelines::new(device, self.model.config.format, count));
         }
         let p = r.get::<Pipelines>().unwrap();
         let gpu = self.model.buffers.get_or_init(|| {

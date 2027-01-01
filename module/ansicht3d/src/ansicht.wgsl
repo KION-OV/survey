@@ -1,6 +1,9 @@
 // KIONOV.plan e37726a · Plan-Rust/src/raum/gpu/plan.wgsl
 // SPDX-License-Identifier: AGPL-3.0-only
 // Gemeinsame Orthoprojektion für Bauteile, Platten, Glas und Beschriftung.
+// Das Speicherlayout folgt Uniform in gpu.rs. Die vier Schlüssel bezeichnen
+// Auswahlgruppe, direkte Farbwahl, Fachfarben und transparente Referenzgruppe.
+// Die Gruppen dienen der Darstellung. Fachkennungen löst der Host im Modell auf.
 struct View {
     right: vec4f,
     up: vec4f,
@@ -12,6 +15,8 @@ struct View {
 }
 @group(0) @binding(0) var<uniform> cam: View;
 
+// v ist bereits relativ zum lokalen Modellursprung. Bei der Orthoprojektion
+// bleibt w = 1. Die Tiefe wird in gpu.rs für den Bereich 0 bis 1 umgerechnet.
 fn project(v: vec3f) -> vec4f {
     let p = vec4f(v, 1.0);
     return vec4f(dot(cam.right, p), dot(cam.up, p), dot(cam.depth, p), 1.0);
@@ -19,6 +24,8 @@ fn project(v: vec3f) -> vec4f {
 
 fn rgba(rgb: vec3f, alpha: f32) -> vec4f {
     var c = clamp(rgb, vec3f(0.0), vec3f(1.0));
+    // Ein sRGB-Ziel kodiert beim Schreiben selbst. Die aus der Anwendung
+    // stammenden sRGB-Werte deshalb vorher in lineare Farben umrechnen.
     if cam.pixels.w > 0.5 {
         c = select(c / 12.92, pow((c + 0.055) / 1.055, vec3f(2.4)), c > vec3f(0.04045));
     }
@@ -77,8 +84,8 @@ fn line(v:Item, @builtin(vertex_index) i:u32) -> Draw {
     let extra = (end*2.0-1.0)*(radius+0.65);
     let across = side*(radius+0.65);
     let xy = mix(a.xy,b.xy,end) + (ortho*across+dir*extra)*cam.pixels.xy;
-    // The antialias fringe extends past each endpoint. Extrapolate depth
-    // over the same distance, or half of a sloping coplanar edge disappears.
+    // Der geglättete Rand reicht über die Endpunkte hinaus. Die Tiefe
+    // über denselben Weg fortsetzen, sonst verschwinden geneigte Kanten.
     let t = end + select(0.0,extra/max(len,1e-6),len>1.0);
     let offset = clamp(length(cam.depth.xyz) * 0.95 / max(cam.pixels.z,0.00001),0.000008,0.0015);
     let clip = vec4f(xy,clamp(mix(a.z,b.z,t)-offset,0.0,1.0),1.0);
@@ -87,6 +94,8 @@ fn line(v:Item, @builtin(vertex_index) i:u32) -> Draw {
 }
 fn coverage(v:Draw) -> f32 {
     var alpha = 1.0;
+    // Der nächste Punkt auf der endlichen Strecke liegt zwischen den beiden
+    // Enden. Sein Abstand ergibt runde Kappen und einen ein Pixel breiten Übergang.
     if v.shape.y>0.0 {
         let over = v.edge.x-clamp(v.edge.x,0.0,v.shape.x);
         let d = length(vec2f(over,v.edge.y));

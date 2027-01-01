@@ -1572,7 +1572,7 @@ checksum = "e2db585e1d738fc771bf08a151420d3ed193d9d895a36df7f6f8a9456b911ddc"
 
 [[package]]
 name = "kionov-ansicht3d"
-version = "0.2.1"
+version = "0.2.6"
 dependencies = [
  "bytemuck",
  "earcutr",
@@ -1585,7 +1585,7 @@ dependencies = [
 
 [[package]]
 name = "kionov-survey"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "eframe",
  "image",
@@ -1598,6 +1598,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "survey-sprache",
  "url",
  "windows-sys 0.61.2",
  "zeroize",
@@ -2826,6 +2827,10 @@ dependencies = [
  "rustversion",
  "syn 2.0.119",
 ]
+
+[[package]]
+name = "survey-sprache"
+version = "0.1.0"
 
 [[package]]
 name = "syn"

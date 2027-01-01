@@ -135,6 +135,9 @@ fn achsen(haus: Option<&Haus>) -> R<Vec<f64>> {
     {
         return Err("Die Geschosshöhen sind unvollständig.".into());
     }
+    // Ausgangspunkt ist die Fertigfußbodenhöhe des Bezugsgeschosses.
+    // Zwischen zwei Fußböden zählen die lichte Höhe unten und der gesamte
+    // Deckenaufbau oben. Für den Keller denselben Schritt rückwärts abziehen.
     let mut z = vec![h.datum.offset; n];
     let schritt =
         |i: usize| h.levels[i - 1].clear + h.levels[i].plate.slab + h.levels[i].plate.finish;
@@ -181,7 +184,9 @@ fn lesen<'a>(zeile: Zeile<'a>, n: usize) -> R<Teilstand<'a>> {
     })
 }
 fn ausrichtung(o: &mut Objekt) {
-    // Die CAD-Orientierung wird nur an dieser Grenze umgerechnet.
+    // Die CAD-Orientierung wird nur an dieser Grenze umgerechnet. Durch die
+    // Spiegelung der Y-Koordinate kehrt sich der Umlaufsinn der Fläche um. dreieck()
+    // vertauscht deshalb zwei Ecken und erhält die Richtung der Außennormale.
     let cad = Herkunft::PlanYAbwaerts;
     for (p, _) in &mut o.dreiecke {
         *p = cad.dreieck(*p)

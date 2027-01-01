@@ -4,8 +4,39 @@
 //!
 //! Das Standardmerkmal ist reines egui. Für einen WGPU-Renderpass das Merkmal
 //! `gpu` aktivieren und im Anwendungsstart `gpu::gpu_init` aufrufen.
+//!
+//! # Einstieg
+//!
+//! [`Paket`] enthält die Geometrie, [`Modell`] die nach Ebenen gefilterte Darstellung.
+//! Für eine interaktive Oberfläche [`Ansicht`] über alle Frames behalten.
+//! Für Stapelverarbeitung liefert [`Modell::rendern`] RGB, Tiefe und Auswahl ohne Fenster.
+//!
+//! ```
+//! use kionov_ansicht3d::{Blick, Modell};
+//! let leer = Modell::default();
+//! let bild = leer.rendern(Blick::default(), [64, 32], None)?;
+//! assert_eq!(bild.farben().len(), 64 * 32);
+//! assert!(bild.auswahl([32, 16]).is_none());
+//! # Ok::<(), String>(())
+//! ```
+//!
+//! # Von der Welt zum Bildschirm und zurück
+//!
+//! ```
+//! use kionov_ansicht3d::{Camera, welt};
+//! let ursprung = [100_000., 500_000., 0.];
+//! let kamera = Camera::new(&[], 0., 0., 800, 600);
+//! let pixel = kamera.screen(welt(ursprung, ursprung));
+//! assert_eq!(kamera.schnitt(pixel, 1, ursprung[1], ursprung), Some(ursprung));
+//! ```
+//!
 //! SPDX-License-Identifier: AGPL-3.0-only
 #![forbid(unsafe_code)]
+#![deny(missing_docs)]
+mod cpu;
+pub use cpu::CpuBild;
+/// Dieselbe egui-Version wie im Viewer. Schriften liefert die Anwendung.
+pub use egui;
 mod ansicht;
 mod ausrichtung;
 pub mod bau;
@@ -18,6 +49,7 @@ mod modell;
 pub mod nativ;
 #[cfg(feature = "plan")]
 pub mod plan;
+pub mod staebe;
 pub mod treffer;
 mod viewer;
 pub use ansicht::Ansicht;
@@ -26,16 +58,25 @@ pub use kamera::{mix, spans, Camera, Canvas, Rgb, V};
 pub use modell::*;
 pub use viewer::*;
 
+/// Weltkoordinaten `[X, Y, Z]` in Metern, bei Paketen rechtshändig mit Z nach oben.
 pub type Punkt = [f64; 3];
+/// Drei Weltpunkte, RGB und lokale Objektnummer ab 1.
 pub type Dreieck = ([Punkt; 3], Rgb, u32);
+/// Endpunkte in Metern, RGB, Objektnummer und Breite in Bildpunkten vor Supersampling.
 pub type Linie = ([Punkt; 2], Rgb, u32, f32);
+/// Achse (X=0, Y=1, Z=2), Weltlage in Metern und Gegenseite. Bei false bleibt die kleinere, bei true die größere Seite einschließlich Ebene. None zeigt alles.
 pub type Schnitt = Option<(usize, f64, bool)>;
 
 #[derive(Clone, Debug)]
+/// Punkt oder Anker für eine vom Host gezeichnete Beschriftung.
 pub struct Marke {
+    /// Anker in Weltkoordinaten.
     pub p: Punkt,
+    /// Lokale Objektnummer ab 1.
     pub id: u32,
+    /// Optionaler Zusatzvektor für den Host. Der Renderer verwendet nur den Anker.
     pub v: Option<Punkt>,
+    /// RGB für einen geometrischen Punkt.
     pub farbe: Rgb,
     /// „·“ ist ein geometrischer Punkt. Andere Zeichen werden durch die App überlagert.
     pub symbol: &'static str,
@@ -44,10 +85,14 @@ pub struct Marke {
 /// Die Position im Vektor ist ein kurzlebiger Bildschlüssel. Die Gruppe z. B.
 /// eine Bauteilkennung ermöglicht die gemeinsame Hervorhebung vieler Elemente.
 pub trait Gruppe {
+    /// Schlüssel für gemeinsame Hervorhebung und Transparenz.
     fn gruppe(&self) -> &str;
 }
+/// Zuordnung lokaler Objektnummern zu Gruppen im aktuellen Bildmodell.
 pub trait Zuordnung {
+    /// Zahl der Objekte. Nummer 0 bleibt frei für den Hintergrund.
     fn anzahl(&self) -> usize;
+    /// Löst Nummern von 1 bis einschließlich Anzahl auf.
     fn gruppe_fuer(&self, nummer: u32) -> Option<&str>;
 }
 impl<T: Gruppe> Zuordnung for Vec<T> {
@@ -65,13 +110,21 @@ impl<T: Gruppe> Zuordnung for Vec<T> {
 /// Die Bezüge und Objektindizes dürfen bis zum Szenenwechsel nicht wechseln.
 #[derive(Clone, Copy)]
 pub struct Szene<'a> {
+    /// Lokaler Ursprung in Weltmetern, üblicherweise die Mitte des Hüllquaders.
     pub mitte: Punkt,
+    /// Achsenkonvention der ausgeliehenen Geometrie.
     pub herkunft: Herkunft,
+    /// Positive Bezugsgröße in Metern, üblicherweise die Diagonale des Hüllquaders.
     pub mass: f64,
+    /// Lokale Stützpunkte zum Einpassen, relativ zu `mitte`.
     pub rahmen: &'a [V],
+    /// Dreiecke in Weltkoordinaten.
     pub flaechen: &'a [Dreieck],
+    /// Strecken in Weltkoordinaten.
     pub linien: &'a [Linie],
+    /// Punkte und Anker der Szene.
     pub marken: &'a [Marke],
+    /// Für alle Geometriearten gemeinsame Objekttabelle.
     pub obj: &'a dyn Zuordnung,
     /// Wertefarben erhalten, auch wenn ein Objekt ausgewählt ist.
     pub fachfarben: bool,
@@ -79,6 +132,7 @@ pub struct Szene<'a> {
     pub direktfarbe: bool,
 }
 impl Szene<'_> {
+    /// Alle Eckpunkte, Linienenden und Anker mit Wiederholungen in Weltmetern.
     pub fn punkte(&self) -> impl Iterator<Item = Punkt> + '_ {
         self.flaechen
             .iter()
@@ -87,6 +141,7 @@ impl Szene<'_> {
             .chain(self.marken.iter().map(|m| m.p))
     }
 }
+/// Berechnet q − o in doppelter Genauigkeit und konvertiert erst die Differenz in lokale Meter.
 pub fn welt(q: Punkt, o: Punkt) -> V {
     let [x, y, z] = minus(q, o);
     V(x as f32, y as f32, z as f32)
@@ -112,6 +167,7 @@ fn einheit(v: Punkt) -> Punkt {
 fn kreuz([a, b, c]: Punkt, [x, y, z]: Punkt) -> Punkt {
     [b * z - c * y, c * x - a * z, a * y - b * x]
 }
+/// Ab 12 000 Elementen ersetzen die Ecken belegter Hüllquader in einem 16³-Gitter die Einzelpunkte. Das Einpassen bleibt konservativ.
 pub fn kamerarahmen(z: &Szene) -> Vec<V> {
     let p = z
         .flaechen
@@ -150,6 +206,7 @@ pub fn kamerarahmen(z: &Szene) -> Vec<V> {
     }
     rahmen
 }
+/// Mitte und Diagonale des achsenparallelen Hüllquaders in Metern, mindestens 0,5 m. Leer ergibt Ursprung und 10 m.
 pub fn grenzen(p: impl Iterator<Item = Punkt>) -> (Punkt, f64) {
     let mut a = [f64::INFINITY; 3];
     let mut b = [f64::NEG_INFINITY; 3];

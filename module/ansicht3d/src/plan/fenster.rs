@@ -4,6 +4,7 @@ use egui::Ui;
 use std::sync::Weak;
 
 #[derive(Default)]
+/// Zustand genau einer PLAN-Ansicht mit eigener Auswahl und Geschossfilterung.
 pub struct Fenster {
     quelle: Weak<Gebaeude>,
     ansicht: Option<Ansicht>,
@@ -14,14 +15,24 @@ pub struct Fenster {
 /// Ein Klick auf eine leere Fläche hebt die Auswahl auf. Ein Bauteil ohne
 /// Treffer im Fachbaum behält seinen eigenen Objektbezug in der 3D-Ansicht.
 pub enum Wahl {
+    /// Auswahl beibehalten.
     Unveraendert,
+    /// Auswahl aufheben.
     Leer,
-    Objekt { token: String, ebene: usize },
+    /// Auswahl in den Fachbestand übertragen.
+    Objekt {
+        /// Ursprüngliche Objektkennung.
+        token: String,
+        /// Zugehöriger Geschossindex.
+        ebene: usize,
+    },
 }
 impl Fenster {
+    /// Zuletzt aufgebaute Ansicht, sofern vorhanden.
     pub fn ansicht(&self) -> Option<&Ansicht> {
         self.ansicht.as_ref()
     }
+    /// Löscht Quellbezug, Ansicht, Filter und Auswahl.
     pub fn verwerfen(&mut self) {
         *self = Self::default()
     }

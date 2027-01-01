@@ -6,6 +6,7 @@ use super::*;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicU64, Ordering};
+/// Schemabezeichnung der serialisierbaren Geometrie, unabhängig von der Crate-Version.
 pub const FORMAT: &str = "kionov.ansicht3d/1";
 pub(crate) const MAX_OBJEKTE: usize = 1_000_000;
 pub(crate) const MAX_ELEMENTE: usize = 8_000_000;
@@ -14,13 +15,17 @@ pub(crate) const MAX_ELEMENTE: usize = 8_000_000;
 /// mit Y nach unten und bereits normalisierte PLAN-Ableitungen unterscheiden.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Herkunft {
+    /// Rechtshändige Welt mit Z nach oben.
     ZOben,
+    /// Zeichnung mit nach unten wachsendem Y. Z bleibt unverändert.
     PlanYAbwaerts,
 }
 impl Herkunft {
+    /// Überführt einen Punkt in das Paketkoordinatensystem.
     pub fn punkt(self, [x, y, z]: Punkt) -> Punkt {
         [x, if self == Self::PlanYAbwaerts { -y } else { y }, z]
     }
+    /// Korrigiert beim Spiegeln auch den Umlaufsinn durch Eckentausch.
     pub fn dreieck(self, p: [Punkt; 3]) -> [Punkt; 3] {
         let mut d = p.map(|q| self.punkt(q));
         if self == Self::PlanYAbwaerts {
@@ -28,6 +33,7 @@ impl Herkunft {
         }
         d
     }
+    /// Kehrt bei Spiegelung das Vorzeichen eines XY-Winkels um, ohne Einheitenwechsel.
     pub fn winkel(self, w: f64) -> f64 {
         if self == Self::PlanYAbwaerts {
             -w
@@ -38,34 +44,56 @@ impl Herkunft {
 }
 #[derive(Clone, Debug, Eq, PartialEq, Ord, PartialOrd, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+/// Identität einer vom Host geprüften Quelle. Alle vier Felder gehen in den Vergleich ein.
 pub struct Stand {
+    /// Stabile Projektkennung.
     pub projekt: String,
+    /// Modellkennung innerhalb des Projekts.
     pub modell: String,
+    /// Revisionsbezeichnung des geöffneten Standes.
     pub revision: String,
+    /// Vom Host gelieferter Inhaltsbezug. Die Engine berechnet ihn nicht neu.
     pub pruefwert: String,
 }
 #[derive(Clone, Debug, Eq, PartialEq, Ord, PartialOrd, Serialize, Deserialize)]
 #[serde(tag = "art", deny_unknown_fields)]
+/// Rückweg zum ursprünglichen Objekt. Beide Varianten sind ohne Adapter nutzbar.
 pub enum Quelle {
-    Plan { token: String },
-    Fach { modul: String, objekt: String },
+    /// Unveränderter PLAN-Bezug.
+    Plan {
+        /// Schlüssel im PLAN-Bestand.
+        token: String,
+    },
+    /// Objekt aus einem frei wählbaren Namensraum.
+    Fach {
+        /// Namensraum des Herausgebers.
+        modul: String,
+        /// Stabiler Schlüssel innerhalb dieses Namensraums.
+        objekt: String,
+    },
 }
 #[derive(Clone, Debug, Eq, PartialEq, Ord, PartialOrd, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+/// Verknüpft Objekt und Revision innerhalb eines Pakets.
 pub struct Bezug {
     /// Verweis in die Quelltabelle desselben Pakets, kein Objektindex.
     pub stand: String,
+    /// Stabile Identität im referenzierten Stand.
     pub quelle: Quelle,
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+/// Fachliche Zuordnung einer Darstellung über Bildwechsel hinweg.
 pub struct Kennung {
     /// Zusammen mit layer eindeutig im Paket. Unabhängig von der Erzeugungsreihenfolge.
     pub id: String,
+    /// Name der gemeinsam ein- und ausblendbaren Ebene.
     pub layer: String,
     /// Optional gemeinsame Auswahl, z. B. für Bauteil und Messwerte.
     pub gruppe: String,
+    /// Hinweistext beim Überfahren, leer unterdrückt den Hinweis.
     pub titel: String,
+    /// Mindestens eine eindeutige Quelle, alle im Host auflösen.
     pub bezuege: Vec<Bezug>,
 }
 impl Gruppe for Kennung {
@@ -75,13 +103,19 @@ impl Gruppe for Kennung {
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+/// Geometrie mit gemeinsamer Kennung. Alle Punkte liegen in Weltmetern.
 pub struct Objekt {
+    /// Rückweg für sämtliche Elemente dieses Objekts.
     pub kennung: Kennung,
+    /// Dreiecksecken und Grundfarbe.
     pub dreiecke: Vec<([Punkt; 3], Rgb)>,
+    /// Endpunkte, Farbe und Breite von 0,01 bis 24 Bildpunkten.
     pub linien: Vec<([Punkt; 2], Rgb, f32)>,
+    /// Einzelne Positionen mit Farbe.
     pub punkte: Vec<(Punkt, Rgb)>,
 }
 impl Objekt {
+    /// Legt ein zunächst leeres Objekt an. Vor der Prüfung Geometrie hinzufügen.
     pub fn neu(kennung: Kennung) -> Self {
         Self {
             kennung,
@@ -96,8 +130,11 @@ impl Objekt {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Paket {
+    /// Muss [`FORMAT`] entsprechen.
     pub schema: String,
+    /// Quellstände unter den in [`Bezug`] verwendeten Schlüsseln.
     pub staende: BTreeMap<String, Stand>,
+    /// Reihenfolge bestimmt die lokalen Bildnummern der sichtbaren Objekte.
     pub objekte: Vec<Objekt>,
 }
 impl Default for Paket {
@@ -116,6 +153,7 @@ fn gueltig(p: Punkt) -> bool {
     p.iter().all(|x| x.is_finite() && x.abs() <= 1e9)
 }
 impl Paket {
+    /// Prüft Schema, Umfang, Kennungen, Verweise und Geometrie einschließlich endlicher Koordinaten bis ±10⁹ m. Die Berechtigung prüft der Host.
     pub fn pruefen(&self) -> Result<(), String> {
         if self.schema != FORMAT {
             return Err(format!("Nicht unterstütztes 3D-Format {}", self.schema));
@@ -195,6 +233,7 @@ impl Paket {
         }
         Ok(())
     }
+    /// Validiert das Paket und überspringt die in `aus` genannten Ebenen. Unbekannte Namen bleiben ohne Wirkung.
     pub fn bauen(&self, aus: &BTreeSet<String>) -> Result<Modell, String> {
         self.pruefen()?;
         Ok(self.aufbauen(aus))
@@ -245,6 +284,7 @@ pub struct Modell {
     marken: Vec<Marke>,
 }
 impl Modell {
+    /// Leiht Geometrie und Zuordnung ohne Kopie aus.
     pub fn szene(&self) -> Szene<'_> {
         Szene {
             herkunft: Herkunft::ZOben,
@@ -263,15 +303,19 @@ impl Modell {
     pub fn kennungen(&self) -> &[Kennung] {
         &self.obj
     }
+    /// Löst eine lokale Objektnummer auf. Hintergrund und unbekannte Nummern ergeben None.
     pub fn kennung(&self, nummer: u32) -> Option<&Kennung> {
         self.obj.get(nummer.checked_sub(1)? as usize)
     }
+    /// Sucht den Stand anhand des Bezugsschlüssels.
     pub fn quelle(&self, b: &Bezug) -> Option<&Stand> {
         self.staende.get(&b.stand)
     }
+    /// Namen der im Modell vorhandenen Ebenen.
     pub fn schichten(&self) -> BTreeSet<&str> {
         self.obj.iter().map(|k| k.layer.as_str()).collect()
     }
+    /// Weltmitte und Spanne einer sichtbaren Gruppe in Metern mit 12 % Zuschlag.
     pub fn rahmen(&self, gruppe: &str) -> Option<(Punkt, f32)> {
         let sichtbar = |j| self.kennung(j).is_some_and(|k| k.gruppe == gruppe);
         let mut p = self

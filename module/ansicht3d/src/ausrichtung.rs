@@ -20,6 +20,9 @@ impl Szene<'_> {
             )
             .chain(self.marken.iter().filter(|x| passend(x.id)).map(|x| x.p))
             .map(|v| self.herkunft.punkt(minus(v, self.mitte)));
+        // Mittelwert und zentrierte Streusummen nach Welford fortschreiben.
+        // Für die Richtung kürzt sich der gemeinsame Divisor der Kovarianz
+        // heraus. Damit genügt ein Durchlauf ohne weitere Punktkopie.
         let (mut n, mut x, mut y, mut xx, mut xy, mut yy) = (0., 0., 0., 0., 0., 0.);
         for [a, b, _] in p.clone() {
             n += 1.;
@@ -30,9 +33,17 @@ impl Szene<'_> {
             xy += dx * (b - y);
             yy += dy * (b - y);
         }
+        // Der Abstand der beiden Eigenwerte muss über 5 % ihrer Summe liegen.
+        // Bei fast gleicher Streuung könnte sonst schon ein zusätzlicher Punkt
+        // die Startansicht eines annähernd quadratischen Modells stark drehen.
         if n < 2. || (xx - yy).hypot(2. * xy) <= (xx + yy) * 0.05 {
             return None;
         }
+        // Die Diagonalisierung der symmetrischen 2×2-Streumatrix
+        // liefert den doppelten Winkel der Hauptachse. Bei fast gleichen
+        // Eigenwerten wäre die Richtung instabil, daher die Schranke oben.
+        // Die Hauptachse ist nur bis auf 180 Grad bestimmt. Der doppelte
+        // Winkel erlaubt atan2 auch für eine senkrechte Achse.
         let winkel = (2. * xy).atan2(xx - yy) * 0.5;
         let (s, c) = winkel.sin_cos();
         let mut min = [f64::INFINITY; 3];
