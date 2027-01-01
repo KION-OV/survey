@@ -1,11 +1,11 @@
 [package]
 name = "kionov-survey"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 publish = false
 license = "AGPL-3.0-only"
 repository = "https://github.com/KION-OV/survey"
-description = "KIONOV.survey · Agentengesteuertes Scan-to-BIM mit KIONOV.plan"
+description = "KIONOV.survey · Aufmaß und prüfbare Bestandsmodelle aus Fotos, Videos und Laserscans"
 
 [features]
 # Nur für die reproduzierbare Aufnahme der Bedienung am integrierten Beispiel.

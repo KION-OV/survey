@@ -11,6 +11,7 @@ on:
       - "src/**"
       - "module/**"
       - "assets/**"
+      - "Mobil/**"
       - "beispiele/Atelierhaus.survey.json"
       - "Werkzeuge/**"
       - "docs/Start-*.txt"
@@ -121,6 +122,78 @@ jobs:
           path: |
             dist/Desktop/
             dist/Pruefung/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+
+  windows:
+    name: Windows-x64 und mobiles Aufmaß
+    runs-on: windows-2025
+    timeout-minutes: 90
+    env:
+      CARGO_BUILD_JOBS: "1"
+      CARGO_INCREMENTAL: "0"
+      RUST_BACKTRACE: "short"
+      PYTHONUTF8: "1"
+      OMP_NUM_THREADS: "1"
+      OPENBLAS_NUM_THREADS: "1"
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Geprüften Quellstand auschecken
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Offline-Datei aus dem Quellstand prüfen
+        run: |
+          node Mobil/Bauen.cjs
+          git diff --exit-code --stat -- Mobil/Aufmass.html
+
+      - name: Anwendung mit dem eingecheckten Cargo.lock bauen
+        run: |
+          rustup toolchain install stable --profile minimal --component rustfmt,rust-docs
+          rustup default stable
+          rustc -vV
+          $env:CARGO_TARGET_DIR = "$env:RUNNER_TEMP\build"
+          $env:CARGO_ENCODED_RUSTFLAGS = @("--remap-path-prefix=$HOME=KIONOV","--remap-path-prefix=$HOME\.cargo=cargo","--remap-path-prefix=$PWD=survey","--remap-path-prefix=$env:RUNNER_TEMP=build") -join [char]31
+          "CARGO_TARGET_DIR=$env:CARGO_TARGET_DIR" >> $env:GITHUB_ENV
+          "CARGO_ENCODED_RUSTFLAGS=$env:CARGO_ENCODED_RUSTFLAGS" >> $env:GITHUB_ENV
+          cargo fmt --all -- --check
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo build --locked --release
+
+      - name: Synthetisches Aufmaß, Rücknahme und Übergabe prüfen
+        run: cargo test --release --locked -- --test-threads=1
+
+      - name: Desktop- und Mobilpaket erstellen und separat öffnen
+        run: |
+          python Werkzeuge/Windows-Paket.py dist/Desktop
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python Werkzeuge/mobilpaket.py dist/Desktop
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Expand-Archive -Path 'dist/Desktop/*-Windows-x64.zip' -DestinationPath "$env:RUNNER_TEMP\Rundgang"
+          Expand-Archive -Path 'dist/Desktop/*-Mobil.zip' -DestinationPath "$env:RUNNER_TEMP\Mobil"
+          @'
+          from pathlib import Path
+          import os, subprocess, json
+          basis = Path(os.environ["RUNNER_TEMP"])
+          mobil = (basis / "Mobil/Aufmass.html").read_bytes()
+          assert mobil == Path("Mobil/Aufmass.html").read_bytes() == (basis / "Rundgang/Mobil/Aufmass.html").read_bytes()
+          check = subprocess.check_output([basis / "Rundgang/KIONOV.survey.exe", "Beispiele/Atelierhaus.survey.json", "--3d", "--check"], cwd=basis / "Rundgang", timeout=120)
+          data = json.loads(check)
+          assert data["viewer"] and data["waende"] == 16 and data["oeffnungen"] == 40
+          print("Atelierhaus", data["waende"], "Wände,", data["oeffnungen"], "Öffnungen")
+          '@ | python -
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Get-ChildItem dist/Desktop/*.zip | ForEach-Object { "$((Get-FileHash $_.FullName).Hash.ToLowerInvariant())  $($_.Name)" } | Set-Content -Encoding ascii dist/Desktop/SHA256SUMS
+
+      - name: Geprüfte Dateien getrennt vom Release bereitstellen
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: KIONOV.survey-Windows-x64
+          path: dist/Desktop/
           compression-level: 0
           if-no-files-found: error
           retention-days: 7

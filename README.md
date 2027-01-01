@@ -1,25 +1,24 @@
 # KIONOV.survey
 
-[Mobiles Aufmaß öffnen](Mobil/Aufmass.html) · [Räume, Nachmessung und Bauteile](docs/Bestandsaufnahme.md) · [PLAN-Rückgabe und Importbeleg](docs/Planrueckgabe.md)
+**Vom Aufmaß zum bearbeitbaren Bestandsmodell** · Version 0.2.0
 
+[Pakete und SHA-256-Prüfsummen](https://github.com/KION-OV/survey/releases) · [Windows x64](docs/Start-Windows.txt) · [Ubuntu 24.04 x86-64](docs/Start-Linux.txt) · [macOS-Vorschau für Apple Silicon](docs/Start-macOS.txt) · [Mobiles Aufmaß](Mobil/Lesen.md)
 
-**Vom Aufmaß zum bearbeitbaren Bestandsmodell** · Windows x64 · Version 0.1.0
+[Projekt und Film auf Deutsch](https://kionov.com/survey/) · [Italiano](https://kionov.com/it/survey/) · [English](https://kionov.com/en/survey/) · [English introduction](.github/README.md)
 
-[Windows-Paket laden](https://github.com/KION-OV/survey/releases/download/v0.1.0/KIONOV.survey-0.1.0-Windows-x64.zip) · [Release und Prüfsummen](https://github.com/KION-OV/survey/releases/tag/v0.1.0)
-
-**Vom Rundgang zum 3D-Modell** · Produktfilm in [Deutsch](https://kionov.com/survey/), [Italienisch](https://kionov.com/it/survey/) und [Englisch](https://kionov.com/en/survey/) · [Stil und Schnittfolge](docs/Produktvideo.md)
+Öffne **Mobil/Aufmass.html** aus dem entpackten Paket im Browser. Nimm einen Raum mit dem Telefon auf und sichere die Belege als verschlüsselte `.kaufnahme`. Du kannst die Datei in SURVEY am Rechner als [mobiles Aufmaß](docs/Bestandsaufnahme.md) öffnen. [Übernahme und Importbeleg in PLAN](docs/Planrueckgabe.md) sind eigene Schritte.
 
 Öffne eine leere Zeichnung oder einen schreibgeschützten PLAN-Stand. Mit [dem KI-Agenten und dem Modellfenster](docs/Atelier.md) lassen sich fotografierte Grundrisse, Fotos und Videos zu bearbeitbaren Modellvorschlägen ausarbeiten. Das [räumliche Aufmaß](docs/Aufmass.md) registriert Kameras und Laserscans, prüft Kontrollmaße und bereitet eine objektbezogene PLAN-Rückgabe vor.
 
 [KI einrichten](docs/KI.md) · [Arbeitsablauf](#ausprobieren) · [Produktziel](docs/Produkt.md) · [Websitetext](docs/Website.md) · [Arbeitspakete](docs/Arbeitspakete.md) · [Design](docs/Design.md) · [PLAN und KI-Agent](docs/Anbindung.md)
 
-Der [Arbeitsplatz im Quellstand](#im-modell-arbeiten) folgt der Bedienung von PLAN. Das verlinkte Windows-Paket 0.1.0 zeigt noch die frühere Oberfläche.
+Am [Modellarbeitsplatz](#im-modell-arbeiten) folgen Grundriss, Wandansicht, 3D und Modellwerte derselben Auswahl.
 
 ![Fenster F120 in Grundriss, Wandansicht, 3D und Modellwerten](docs/Modellarbeitsplatz.png)
 
 ## In zwei Minuten ein Fenster prüfen
 
-1. Entpacke das ZIP und starte **KIONOV.survey.exe**. Das Windows-Paket ist nicht digital signiert. Die [Startanleitung](docs/Start-Windows.txt) liegt bei.
+1. Entpacke unter Windows das ZIP und starte **KIONOV.survey.exe**. Das Windows-Paket ist nicht digital signiert. Die [Startanleitung](docs/Start-Windows.txt) liegt bei.
 2. Wähle **Ohne KI → Ohne KI weiter** oder richte deine bevorzugte Verbindung ein. Für das Beispiel genügen das Programm und die enthaltenen Daten.
 3. Öffne **Datei → Atelierhaus · Aufmaßbeispiel**. Drehe das Modell mit der linken Maustaste und wähle ein Fenster. Unter **Schnitt** siehst du die Öffnung in ihrer Wand. Ändere die Brüstung in den **Eigenschaften**. Mit **Strg+Z** nimmst du die Änderung zurück.
 4. Unter **3D → Ebenen** kannst du Bauteile ausblenden. **Messen** zeigt die Entfernung zweier Modellpunkte. Eine unabhängige Maßkontrolle erfasst du im Messbuch.
@@ -39,7 +38,7 @@ Unter **Fachansichten → Fenster prüfen** siehst du die Bildbefunde direkt an 
 
 Die [Linux-Anleitung](docs/Start-Linux.txt) beschreibt das DEB-Paket für Ubuntu 24.04 x86-64 und das portable Archiv. SURVEY verwendet den Dateidialog des Desktops über das XDG-Portal. Für einen eigenen Messlauf die [Rechenwerkzeuge](docs/Werkzeuge.md) gesondert einrichten. Eine neue PLAN-Zeichnung kann auch auf einem Rechner ohne installierte PLAN-Anwendung gespeichert werden.
 
-Die [technische macOS-Vorschau](docs/Start-macOS.txt) ist für Apple Silicon vorgesehen. Die App hat noch keine Developer-ID-Signatur oder Notarisierung. Die [Desktop-Prüfung](.github/workflows/desktop.yml) baut beide Pakete getrennt von den veröffentlichten Releases.
+Die [technische macOS-Vorschau](docs/Start-macOS.txt) ist für Apple Silicon vorgesehen. Die App hat noch keine Developer-ID-Signatur oder Notarisierung. Die [Desktop-Prüfung](.github/workflows/desktop.yml) erstellt die Pakete für alle drei Systeme und die Offline-Aufnahme.
 
 ## Aus dem Quelltext starten
 

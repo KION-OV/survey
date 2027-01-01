@@ -1,4 +1,4 @@
-KIONOV.survey für Linux x86-64 · Prüfpaket
+KIONOV.survey für Linux x86-64 · Ubuntu 24.04
 
 Auf Ubuntu 24.04 mit grafischer Sitzung lässt sich das DEB-Paket über die
 Paketverwaltung installieren. Starte KIONOV.survey danach aus dem App-Menü.
@@ -35,3 +35,9 @@ die separat installierte Codex CLI. Vor dem Senden die Anhänge prüfen.
 
 Prüfstand, Quelltext und Lizenzen liegen im Unterordner Lizenz.
 Das Prüfpaket enthält keine persönliche Signatur des Herausgebers.
+
+Mobiles Aufmaß
+
+Im Ordner Mobil findest du Aufmass.html und Start-Mobil.txt.
+Beim DEB-Paket liegt der Ordner unter /usr/share/doc/kionov-survey/.
+Kopiere den Ordner auf dein Aufnahmegerät und teste die Sicherung.

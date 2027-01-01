@@ -1,8 +1,8 @@
-KIONOV.survey 0.1.0 für Windows x64
+KIONOV.survey 0.2.0 für Windows x64
 
 Entpacke das ZIP vollständig in einen eigenen Ordner. Starte KIONOV.survey.exe.
 Diese Ausgabe ist nicht digital signiert. Die Prüfsummen findest du beim Release.
-https://github.com/KION-OV/survey/releases/tag/v0.1.0
+https://github.com/KION-OV/survey/releases/tag/v0.2.0
 
 Erster Rundgang
 
@@ -42,10 +42,15 @@ Dienst übertragen. Prüfe die Auswahl vor dem Senden. Karten, Höhen und
 Online-Recherche benötigen eine Internetverbindung.
 
 Anleitung und Quelltext
-https://github.com/KION-OV/survey/tree/v0.1.0
+https://github.com/KION-OV/survey/tree/v0.2.0
 
 Probleme melden
 https://github.com/KION-OV/survey/issues
 
 Teile in öffentlichen Meldungen nur die Schritte zum Nachstellen und
 anonymisierte Beispieldaten. Lass Projektdateien und Zugangsdaten lokal.
+
+Mobiles Aufmaß
+
+Im Ordner Mobil findest du Aufmass.html und Start-Mobil.txt.
+Kopiere den Ordner auf dein Aufnahmegerät und teste die Sicherung.

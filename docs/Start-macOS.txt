@@ -11,3 +11,8 @@ werden vom Benutzer getrennt eingerichtet. Der Standardordner liegt unter
 ~/Library/Application Support/KionovSurvey.
 
 Prüfstand, Quelltext und Lizenzen liegen im Unterordner Lizenz.
+
+Mobiles Aufmaß
+
+Im Ordner Mobil findest du Aufmass.html und Start-Mobil.txt.
+Kopiere den Ordner auf dein Aufnahmegerät und teste die Sicherung.

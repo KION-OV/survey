@@ -12,6 +12,7 @@ import tarfile
 import tempfile
 
 from lizenzen import hinweise
+from mobilpaket import mobil
 
 ROOT = Path(__file__).resolve().parents[1]
 NAME = "KIONOV.survey"
@@ -24,6 +25,10 @@ def aufruf(*args):
 
 
 def beilagen(ordner, system, meta, version, stand):
+    for name, daten in mobil(version).items():
+        ziel = ordner / "Mobil" / name
+        ziel.parent.mkdir(parents=True, exist_ok=True)
+        ziel.write_bytes(daten)
     lizenz = ordner / "Lizenz"
     lizenz.mkdir(parents=True)
     (ordner / "Beispiele").mkdir()
@@ -53,7 +58,7 @@ def kopie(src, dst, modus=0o644):
 
 
 def linux(temp, ausgabe, exe, meta, version, stand):
-    name = f"{NAME}-{version}-{stand[:9]}-Linux-x86_64"
+    name = f"{NAME}-{version}-Linux-x86_64"
     basis = temp / name
     beilagen(basis, "Linux", meta, version, stand)
     kopie(exe, basis / PROGRAMM, 0o755)
@@ -71,14 +76,14 @@ def linux(temp, ausgabe, exe, meta, version, stand):
     kopie(ROOT / f"Werkzeuge/{KENNUNG}.desktop", deb / f"usr/share/applications/{KENNUNG}.desktop")
     kopie(basis / "Start.txt", dok / "Start.txt")
     kopie(basis / "Lizenz/AGPL-3.0.txt", dok / "copyright")
-    for teil in ("Beispiele", "Lizenz"):
+    for teil in ("Beispiele", "Lizenz", "Mobil"):
         shutil.copytree(basis / teil, dok / teil)
     groesse = sum((p.stat().st_size + 1023) // 1024 for p in deb.rglob("*") if p.is_file())
     (deb / "DEBIAN").mkdir()
     email = aufruf("git", "log", "-1", "--format=%ae")
     kontakt = f" <{email}>" if re.fullmatch(r"[a-zA-Z0-9+._-]+@users\.noreply\.github\.com", email) else ""
     (deb / "DEBIAN/control").write_text(
-        f"Package: {PROGRAMM}\nVersion: {version}+git{stand[:9]}\n"
+        f"Package: {PROGRAMM}\nVersion: {version}\n"
         "Architecture: amd64\nSection: graphics\nPriority: optional\n"
         f"Maintainer: KIONOV{kontakt}\n"
         "Homepage: https://kionov.com/survey/\n"
@@ -120,7 +125,7 @@ def mac(temp, ausgabe, exe, meta, version, stand):
     aufruf("codesign", "--force", "--sign", "-", "--timestamp=none", app)
     aufruf("codesign", "--verify", "--strict", app)
     aufruf("ditto", "-c", "-k", "--keepParent", basis,
-           ausgabe / f"{NAME}-{version}-{stand[:9]}-macOS-arm64.zip")
+           ausgabe / f"{NAME}-{version}-macOS-arm64.zip")
 
 
 def paket(ausgabe):

@@ -227,7 +227,7 @@ class Server:
 
     def verbinden(self):
         self.auswertung=None
-        self.request("initialize",dict(clientInfo=dict(name="kionov-survey",version="0.1.0"),
+        self.request("initialize",dict(clientInfo=dict(name="kionov-survey",version="0.2.0"),
             capabilities=dict(experimentalApi=True)))
         self.send(dict(method="initialized"))
         info=self.request("account/read",dict(refreshToken=False))

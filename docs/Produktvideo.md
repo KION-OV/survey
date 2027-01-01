@@ -1,10 +1,24 @@
-# Produktfilme für KIONOV
+# Produktfilme für KIONOV.survey
 
-**Stilreferenz für alle Module** · Freigegeben am 22. Dezember 2026
+**Stilreferenz ab 1. Januar 2027** · KIONOV.plan · Schnitt 02 · „Von 0 auf 1:50“ · [Deutsch](https://kionov.com/plan/#plan) · [Italiano](https://kionov.com/it/plan/#plan) · [English](https://kionov.com/en/plan/#plan)
 
-KIONOV.survey, Fassung 4 · „Vom Rundgang zum 3D-Modell“ · [DE](https://kionov.com/survey/) · [IT](https://kionov.com/it/survey/) · [EN](https://kionov.com/en/survey/)
+**Zeige den ganzen Arbeitsweg an einer Entscheidung.** Beginne bei der Ausgangslage und führe in schnellen, klaren Schnitten bis zum gespeicherten und wieder geöffneten Ergebnis. Die 50 Sekunden von PLAN geben das Tempo vor. Die Laufzeit richtet sich nach der Aufgabe. Ein kurzer stummer Screencast eignet sich als Teaser.
 
-Ein KIONOV-Produktfilm zeigt, was jemand mit dem Programm erreicht. Folge einer konkreten Aufgabe von der ersten Eingabe bis zu einem Ergebnis, das die Person prüfen und weiterverwenden kann. Wer den Film ohne Ton sieht, soll verstehen, welche Frage offen war, wer sie entschieden hat und was sich dadurch geändert hat.
+**Bild und Rhythmus.** Zeige das Ergebnis gleich im ersten Bild. Wechsle im Takt der Instrumentalmusik zwischen Gesamtansicht, Detail und Wirkung. Nutze präzise Kamerafahrten, große Typografie, freistehende Motive und wenige Worte. Halte das Bild bei Zahlen und Entscheidungen kurz an. Gib dem Ergebnis vor dem Abspann mehr Zeit.
+
+1. **Einen Gegenstand verfolgen.** Zeige früh, was die Person erreichen will. Halte dasselbe Bauteil, denselben Vorgang oder dieselbe Position erkennbar. Zeige getrennte Eingangswege einzeln und erkläre beim Zusammenführen, was jede Quelle beiträgt. Benenne Projektwechsel und kennzeichne synthetische Beispiele.
+2. **Eine Entscheidung belegen.** Trenne Messung, Annahme, Berechnung und Vorschlag des KI-Agenten. Fehlendes bleibt offen, bis ein Beleg vorliegt. Zeige, was die Person entscheidet und wie sich das Ergebnis dadurch ändert. Für die Rolle gilt Abschnitt 8.
+3. **Die echte Anwendung zeigen.** Nimm die vollständige Arbeitsfläche auf. Blende Konten und private Pfade aus. Fahre ruhig durch echte Modellgeometrie und halte das Bild beim Lesen. Verzichte auf Klicktouren, fremde Nebenfunktionen, nachgebaute Oberflächen und erfundene Ergebnisse.
+4. **Das Ergebnis wieder öffnen.** Zeige das gespeicherte Ergebnis in Ruhe. Bei einer Übergabe wähle denselben Gegenstand im tatsächlichen Zielprogramm aus. In der PLAN-Referenz bleibt Fenster F50 nach der Verschiebung um 50 cm bei 2,97 m bearbeitbar. Der Vorabzug zeigt es im Maßstab 1:50.
+5. **Bild und Ton gestalten.** Verwende Originalzeichen, Montserrat Semibold für Titel und Inter für Texte und Maße. Setze Petrol auf hellen und Cyan auf dunklen Flächen sparsam ein. Nutze freigegebene Instrumentalmusik mit klarem Puls und gut lesbare Untertitel. Die Handlung bleibt ohne Ton verständlich.
+6. **Drei Sprachfassungen liefern.** DE, IT und EN haben denselben Schnitt. Jede Sprache erhält Film, eigenes Titelbild, redaktionelle Texte, Untertitel, Schluss, Zieladresse und synchrone WebVTT-Datei. Prüfe jede Fassung auf großem und kleinem Bildschirm. Vermeide doppelte Untertitel im Player.
+7. **Nur den gezeigten Schnitt freigeben.** Prüfe zuerst die Rechte an Bild und Ton. Nach Sichtfreigabe gehen ausschließlich die fertigen Medien mit Sprachzuordnung, Schnittstand, Ziel, Laufzeit, Dateigrößen und SHA-256 an KIONOV Homepage. Rohmaterial, Projektdaten und interne Unterlagen bleiben geschützt. Prüfe nach der Veröffentlichung die drei tatsächlichen Sprachseiten.
+
+---
+
+## Archiv vom 22. Dezember 2026
+
+Die folgende Dokumentation beschreibt die frühere Fassung 4 von SURVEY. Für neue Filme gilt der [PLAN-Schnitt 02](../KIONOV-Design/Standard.md#9--produktfilme).
 
 ## Eine Geschichte pro Film
 

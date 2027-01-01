@@ -4,9 +4,9 @@ Der eigenständige Einstieg liegt im Wurzelverzeichnis. Änderungen am Vorgänge
 
 ## Herkunft
 
-Aus [KIONOV.plan, Stand bf3fb6e](https://github.com/KION-OV/plan/tree/bf3fb6e9d36e84566173108fdfd9dc15e7b3aee5/Plan-Rust) wurden die nativen Marken- und Navigationselemente, die Grundlage der SQLite-Leseschicht, eingebettete Schriften und Symbole sowie der optionale Zig-Adapter übernommen und angepasst. Die Arbeitsfläche, die Fachlogik, der Entwurfsspeicher und die anwendungsspezifischen Tests liegen in diesem Repository. Maßgeblich für neue Oberflächen ist [KIONOV Apps 1.1](../KIONOV-Design/Standard.md).
+Aus [KIONOV.plan](https://github.com/KION-OV/KIONOV.plan), historischer Stand `bf3fb6e9d36e84566173108fdfd9dc15e7b3aee5`, wurden die nativen Marken- und Navigationselemente, die Grundlage der SQLite-Leseschicht, eingebettete Schriften und Symbole sowie der optionale Zig-Adapter übernommen und angepasst. Die Arbeitsfläche, die Fachlogik, der Entwurfsspeicher und die anwendungsspezifischen Tests liegen in diesem Repository. Maßgeblich für neue Oberflächen ist [KIONOV Apps 1.1](../KIONOV-Design/Standard.md).
 
-Die Raumermittlung in [konturen.rs](../src/atelier/konturen.rs) und [konturen/index.rs](../src/atelier/konturen/index.rs) basiert auf dem [Raumkern von KIONOV.plan, Stand 12652f9](https://github.com/KION-OV/plan/blob/12652f9c549eb67dea509a9561359e9116a51f41/Plan-Rust/src/raeume.rs). Die lokale Anpassung vom 20. Dezember 2026 nutzt die Achsen der tatsächlich übergebenen SURVEY-Wände und gleicht Beschriftungen je Ebene ab. Copyright © 2026 Dietmar Siegele und die Mitwirkenden von KIONOV.plan. Für die übernommenen Programmteile gilt die [GNU Affero General Public License Version 3](PLAN-Lizenz.txt) (AGPL-3.0-only).
+Die Raumermittlung in [konturen.rs](../src/atelier/konturen.rs) und [konturen/index.rs](../src/atelier/konturen/index.rs) basiert auf dem Raumkern von KIONOV.plan (`Plan-Rust/src/raeume.rs`, historischer Stand `12652f9c549eb67dea509a9561359e9116a51f41`). Die lokale Anpassung vom 20. Dezember 2026 nutzt die Achsen der tatsächlich übergebenen SURVEY-Wände und gleicht Beschriftungen je Ebene ab. Copyright © 2026 Dietmar Siegele und die Mitwirkenden von KIONOV.plan. Für die übernommenen Programmteile gilt die [GNU Affero General Public License Version 3](PLAN-Lizenz.txt) (AGPL-3.0-only).
 
 Die [gemeinsame 3D-Ansicht 0.2.1](../module/ansicht3d/README.md) liegt mit ihrer Lizenz, ihren Prüfwerten und dem [Versionsnachweis](../module/ansicht3d.json) im Repository. Der Build benötigt keinen benachbarten Checkout. Die Adapter für [eigene Aufmaße](../src/atelier/raum/gemeinsam.rs), [Messflächen](../src/spatial/messbild.rs) und [PLAN](../src/ansicht.rs) teilen die Darstellung. Die Fachansichten behalten ihre eigenen Kamera- und Messfunktionen.
 
@@ -63,12 +63,13 @@ Die Prüfung `cargo test --locked modellanschluss_ohne_modell -- --ignored` nutz
 
 1. Stelle eine Windows-x64-Toolchain mit Rust-Standardbibliothek und Python 3 bereit. Prüfe den gesperrten Stand wie in der [Startanleitung](../README.md#entwickeln-und-prüfen).
 2. Für den verteilten Build gelten die Standardfunktionen. Mit PowerShell lassen sich persönliche Pfade aus den Rust-Diagnosen entfernen. Das Aufnahmeprogramm für den Film wird separat gebaut.
-3. [Windows-Paket.py](../Werkzeuge/Windows-Paket.py) nimmt nur das Programm, das frei gezeichnete Atelierhaus, die Startanleitung und die Lizenzhinweise auf. Die Hinweise beruhen auf den lokalen Cargo-Paketen für Windows und der Rust-Standardbibliothek. Die allgemeinen Lizenztexte für BSL-1.0 und CC0-1.0 liegen in Werkzeuge. Vor der Weitergabe das entpackte Programm separat öffnen.
+3. [Windows-Paket.py](../Werkzeuge/Windows-Paket.py) nimmt das Programm, das frei gezeichnete Atelierhaus, die Offline-Aufnahme, Startanleitungen und Lizenzhinweise auf. Die Hinweise beruhen auf den lokalen Cargo-Paketen für Windows und der Rust-Standardbibliothek. Die allgemeinen Lizenztexte für BSL-1.0 und CC0-1.0 liegen in Werkzeuge. Vor der Weitergabe das entpackte Programm separat öffnen.
 
 ~~~powershell
 $env:CARGO_ENCODED_RUSTFLAGS = @("--remap-path-prefix=$HOME=KIONOV","--remap-path-prefix=$HOME\.cargo=cargo","--remap-path-prefix=$PWD=survey") -join [char]31
 cargo build --locked --release
 python Werkzeuge/Windows-Paket.py dist
+python Werkzeuge/mobilpaket.py dist
 ~~~
 
 Das Skript verwendet einen vorhandenen gemeinsamen Cargo-Ordner, wenn CARGO_TARGET_DIR gesetzt ist. Die Ausgabe für Windows x64 wird mit dem Versionsstand aus Cargo.toml benannt. Für die Filmaufnahme gibt es eine [eigene Anleitung](Produktvideo.md).
@@ -89,7 +90,7 @@ Das Programm verwendet keine Telemetrie und benötigt für die lokalen Beispiele
 
 ## Desktop-Pakete
 
-Der GitHub-Workflow `desktop.yml` nutzt getrennte Linux- und macOS-Rechner. Für einen eigenen Build im sauberen Git-Checkout mit der jeweiligen nativen Rust-Toolchain und der Komponente `rust-docs` wie folgt vorgehen. Die Linux-Ausgabe braucht zusätzlich `dpkg-deb`, die macOS-Ausgabe die Apple-Kommandozeilenwerkzeuge.
+Der GitHub-Workflow `desktop.yml` nutzt getrennte Windows-, Linux- und macOS-Rechner. Für Windows erstellt er zusätzlich das eigenständige Mobilpaket und vergleicht beide ausgelieferten HTML-Dateien mit dem Stand im Repository. Für einen eigenen Build im sauberen Git-Checkout mit der jeweiligen nativen Rust-Toolchain und der Komponente `rust-docs` wie folgt vorgehen. Die Linux-Ausgabe braucht zusätzlich `dpkg-deb`, die macOS-Ausgabe die Apple-Kommandozeilenwerkzeuge.
 
 ```sh
 cargo build --locked --release

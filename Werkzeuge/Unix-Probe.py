@@ -41,6 +41,7 @@ def pruefen(ordner, erg):
     linux = platform.system() == "Linux"
     exe = ordner / ("kionov-survey" if linux else "KIONOV.survey.app/Contents/MacOS/kionov-survey")
     quelle = ordner / "Beispiele/Atelierhaus.survey.json"
+    assert (ordner / "Mobil/Aufmass.html").read_bytes() == (Path(__file__).resolve().parents[1] / "Mobil/Aufmass.html").read_bytes()
     original = hashlib.sha256(quelle.read_bytes()).digest()
     with tempfile.TemporaryDirectory(prefix="SURVEY Rundgang ") as temp:
         ort = Path(temp)
@@ -77,7 +78,8 @@ def pruefen(ordner, erg):
         from PIL import Image
         breite, hoehe = (1440, 900) if linux else (960, 660)
         modellansicht = ["--3d"] if linux else ["--cpu", "--3d"]
-        for name, args in (("Modell", modellansicht), ("Schnitt", ["--cpu", "--schnitt", "--objekt", "F120"])):
+        for name, args in (("Modell", modellansicht), ("Schnitt", ["--cpu", "--schnitt", "--objekt", "F120"]),
+                           ("Arbeitsplatz", ["--cpu", "--drei-ansichten", "--tabelle", "--objekt", "F120"])):
             pfad = erg / f"{name}.png"
             start(quelle, *args, "--size", f"{breite}x{hoehe}", "--capture", pfad, fenster=True)
             with Image.open(pfad) as im:
