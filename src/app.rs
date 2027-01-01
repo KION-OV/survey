@@ -989,6 +989,7 @@ impl App {
                     let alt=self.stand.clone();
                     self.stand.fach.zeigen(ui,&self.plan,&mut self.messbilder,&mut self.mobil);
                     if self.stand!=alt{
+                        if let Some(m)=&mut self.stand.modell{self.stand.fach.survey.aktualisiere_mobilmasse(m);}
                         self.stand.vorschlag=None;
                         if !(ui.input(|i|i.pointer.any_down())&&self.historie.last().is_some_and(|s|s.titel=="Fachwerte")&&self.gesichert!=alt){
                            self.merke(alt,"Fachwerte")

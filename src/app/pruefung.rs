@@ -12,6 +12,7 @@ type R<T> = Result<T, String>;
 
 #[derive(Default, Clone, PartialEq)]
 struct Eingabe {
+    mobil: Option<messbuch::Mobilbezug>,
     standard: Belegform,
     einzel: Vec<Option<Belegform>>,
     werte: Vec<[String; 2]>,
@@ -71,6 +72,7 @@ impl Eingabe {
             ..Default::default()
         };
         if let Some(r) = p.reihe {
+            b.mobil = r.mobil.clone();
             b.standard = Belegform::aus(&r.beleg);
             b.einzel = r
                 .einzel
@@ -104,7 +106,19 @@ impl Eingabe {
             .iter()
             .map(|b| b.as_ref().map(Belegform::lesen).transpose())
             .collect::<R<Vec<_>>>()?;
-        messbuch::entwurf_einzeln(m, z, beleg, einzel, werte, &self.setzen)
+        let mut neu = messbuch::entwurf_einzeln(m, z, beleg, einzel, werte, &self.setzen)?;
+        if let Some(t) = &self.mobil {
+            if t.veraltet {
+                return Err("Veraltete Mobilmessung. Neues Messpaar laden.".into());
+            }
+            neu.messbuch
+                .reihen
+                .last_mut()
+                .ok_or("Messung fehlt.")?
+                .mobil = Some(t.clone());
+            neu.pruefen()?;
+        }
+        Ok(neu)
     }
 }
 struct Entwurf {
@@ -304,7 +318,8 @@ fn tabelle(ui: &mut Ui, b: &mut Eingabe, p: &Pruefung<'_>, kurz: bool) {
                     if falsch {
                         t = t.text_color(RED);
                     }
-                    ui.add(t).on_hover_text(format!("{name} in Metern"));
+                    ui.add_enabled(k != 1 || b.mobil.is_none(), t)
+                        .on_hover_text(format!("{name} in Metern"));
                 }
                 if p.ziel.bearbeitbar(k) {
                     ui.checkbox(&mut b.setzen[k], "")
@@ -353,6 +368,7 @@ fn felder(ui: &mut Ui, b: &mut Eingabe, p: &Pruefung<'_>) {
         CollapsingHeader::new(titel).id_salt("einzelbeleg").show(ui,|ui|{
             ui.label(txt("Ohne eigene Angabe gilt der Beleg der Gruppe. Abweichende Belege bleiben auch bei Änderungen der Gruppe erhalten."));
             for(k,name)in p.ziel.namen().iter().enumerate(){
+                if k==1 && b.mobil.is_some(){ui.label("Brüstung · beide Mobilbelege gebunden");continue;}
                 ui.push_id(k,|ui|{
                     let mut aktiv=b.einzel.get(k).is_some_and(|b|b.is_some());
                     if ui.checkbox(&mut aktiv,*name).changed(){
@@ -451,7 +467,96 @@ fn vergleich(ui: &mut Ui, jetzt: &Pruefung<'_>, alt: &[Option<f64>], reihe: &Rei
     ui.label(txt("Differenzen in mm. Δ M und Δ K vergleichen das Modell mit Messung und Kontrolle. M − K vergleicht beide Belege."));
     ui.label(txt(jetzt.stand().schritt()).color(farbe(jetzt.stand())));
 }
+
+// Den übrigen Messblock unverändert lassen. Eine andere Beobachtung braucht
+// einen neuen Eintrag, kein Überschreiben des Quellwerts in der Tabelle.
+impl Eingabe {
+    fn bruestung(&mut self, b: &Beleg, w: &Werte, spur: messbuch::Mobilbezug) {
+        let n = self.werte.len();
+        self.einzel.resize_with(n, || None);
+        let mut neu = Belegform::aus(b);
+        neu.mm[2] = self.einzel[1].as_ref().unwrap_or(&self.standard).mm[2].clone();
+        self.einzel[1] = Some(neu);
+        self.werte[1] = [dez(w.messung), dez(w.kontrolle)];
+        self.setzen.fill(false);
+        self.setzen[1] = true;
+        self.mobil = Some(spur);
+    }
+    fn ohne_mobilwert(&mut self) {
+        self.werte[1] = Default::default();
+        self.einzel[1] = None;
+        self.setzen[1] = false;
+        self.mobil = None;
+    }
+}
+fn mobilmessung(ui: &mut Ui, m: &Modell, f: &mut Formular, survey: &crate::spatial::Survey) {
+    let Ziel::Oeffnung(wid, id) = &f.ziel else {
+        return;
+    };
+    if !m.waende.iter().any(|w| {
+        w.id == *wid
+            && w.oeffnungen
+                .iter()
+                .any(|o| o.id == *id && o.art == "Fenster")
+    }) {
+        return;
+    }
+    let ort = survey.mobilort();
+    if ort.is_empty() && f.text.mobil.is_none() {
+        if f.text.werte[1][0].is_empty() {
+            ui.label(txt("Brüstung verdeckt? Unter Aufnahmen ein mobiles Projekt und den Ort wählen. Hier lässt sich anschließend der Nachmessauftrag speichern."));
+        }
+        return;
+    }
+    if !ort.is_empty() {
+        ui.collapsing("Brüstung vor Ort nachmessen",|ui|{
+            ui.label(&ort);
+            match survey.auftrag_zeichnung(m,&f.ziel){
+                Err(e)=>{ui.colored_label(WARNUNG,e);}
+                Ok(job)=>{
+                    job.save(ui);
+                    match survey.mobilwerte(&job){
+                        Ok(Some((b,w,spur)))=>{
+                            ui.label(format!("{} m · {}   /   {} m · {}", dez(w.messung),b.quelle,dez(w.kontrolle),b.kontrolle));
+                            if f.text.mobil.as_ref()!=Some(&spur) && ui.add_enabled(!f.offen(),Button::new("Nur Brüstung mit beiden Belegen vorschlagen")).clicked(){
+                                f.text.bruestung(&b,&w,spur);
+                                f.fehler.clear();
+                                f.bezug_geprueft=false;
+                            }
+                        }
+                        Ok(None)=>{ui.label("Neue .kaufnahme mit Messung und Kontrolle im selben Projekt einlesen.");}
+                        Err(e)=>{ui.colored_label(WARNUNG,e);}
+                    }
+                }
+            }
+        });
+    }
+    if let Some(spur) = &f.text.mobil {
+        if spur.veraltet {
+            ui.colored_label(
+                WARNUNG,
+                "Mobiles Messpaar geändert oder entfernt. Den aktuellen Stand neu laden.",
+            );
+        }
+        if let Some(Some(b)) = f.text.einzel.get_mut(1) {
+            ui.label(format!(
+                "Brüstung · {} ± {} mm · {} ± {} mm",
+                b.quelle, b.mm[0], b.kontrolle, b.mm[1]
+            ));
+            ui.horizontal_wrapped(|ui| {
+                ui.label("Prüfgrenze in mm");
+                ui.add(
+                    TextEdit::singleline(&mut b.mm[2])
+                        .desired_width(80.)
+                        .hint_text("offen"),
+                );
+            });
+        }
+        if ui.small_button("Brüstung neu von Hand erfassen").on_hover_text("In der Eingabe beide Mobilwerte entfernen. Die frühere Messreihe bleibt im Verlauf.").clicked(){f.text.ohne_mobilwert();}
+    }
+}
 fn messreihe(
+    survey: &crate::spatial::Survey,
     ui: &mut Ui,
     p: &Pruefung<'_>,
     m: &Modell,
@@ -493,7 +598,10 @@ fn messreihe(
                 }))
                 .clicked()
             {
-                match form.bestaetigen(m) {
+                match form
+                    .bestaetigen(m)
+                    .and_then(|neu| survey.mobilvorschau(&neu).map(|_| neu))
+                {
                     Ok(neu) => aktion = AktionMessung::Speichern(neu, p.ziel.clone()),
                     Err(e) => form.fehler = e,
                 }
@@ -521,6 +629,7 @@ fn messreihe(
                 ui.label(txt("Herkunft und Unsicherheiten prüfen."));
             });
         }
+        mobilmessung(ui, m, form, survey);
         felder(ui, &mut form.text, p);
         if form.bezug_offen {
             ui.label(txt("Die bisherigen Messwerte stammen aus einem anderen Bearbeitungsstand. Bei veränderter Achse, Bezugshöhe oder Zuordnung neu messen.").color(WARNUNG));
@@ -531,7 +640,13 @@ fn messreihe(
         }
         ui.horizontal_wrapped(|ui| {
             if ui.add(aktionstaste("Vorschau prüfen")).clicked() {
-                form.fehler = form.pruefen(m).err().unwrap_or_default();
+                let result = form.pruefen(m).and_then(|_| {
+                    survey.mobilvorschau(&form.vorschau.as_ref().ok_or("Vorschau fehlt.")?.modell)
+                });
+                if result.is_err() {
+                    form.vorschau = None;
+                }
+                form.fehler = result.err().unwrap_or_default();
             }
             if form.offen() && ui.button("Eingabe verwerfen").clicked() {
                 reset = true;
@@ -618,6 +733,7 @@ fn messreihe(
                     form.bezug_offen = true;
                     form.bezug_geprueft = false;
                     form.text = Eingabe {
+                        mobil: h.mobil.clone(),
                         standard: Belegform::aus(b),
                         einzel: h
                             .einzel
@@ -767,6 +883,7 @@ impl Platz {
     }
     fn detail(
         &mut self,
+        survey: &crate::spatial::Survey,
         ui: &mut Ui,
         m: &Modell,
         p: &Pruefung<'_>,
@@ -833,7 +950,9 @@ impl Platz {
             aktion = bildaktion;
         }
         let (a, reset) = ui
-            .push_id(("messen", p.ziel.titel()), |ui| messreihe(ui, p, m, f))
+            .push_id(("messen", p.ziel.titel()), |ui| {
+                messreihe(survey, ui, p, m, f)
+            })
             .inner;
         if !matches!(a, AktionMessung::Nichts) {
             aktion = a;
@@ -845,7 +964,12 @@ impl Platz {
         aktion
     }
 
-    fn zeigen(&mut self, ui: &mut Ui, m: &Modell) -> AktionMessung {
+    fn zeigen(
+        &mut self,
+        ui: &mut Ui,
+        m: &Modell,
+        survey: &crate::spatial::Survey,
+    ) -> AktionMessung {
         if let Some(s) = &mut self.strecke {
             let (fertig, wahl) = s.zeigen(ui, m);
             if fertig {
@@ -958,7 +1082,7 @@ impl Platz {
         let mut detail = |s: &mut Platz, ui: &mut Ui, wahl: &mut Option<Ziel>| {
             card().show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                let a = s.detail(ui, m, &p, wahl);
+                let a = s.detail(survey, ui, m, &p, wahl);
                 if !matches!(a, AktionMessung::Nichts) {
                     aktion = a;
                 }
@@ -1123,7 +1247,7 @@ impl App {
             return;
         }
         let vorher = self.messplatz.ziel.clone();
-        let aktion = self.messplatz.zeigen(ui, m);
+        let aktion = self.messplatz.zeigen(ui, m, &self.stand.fach.survey);
         if vorher.is_some() && self.messplatz.ziel != vorher {
             Self::messziel_ins_blatt(&self.messplatz, &mut self.platz.blatt, m);
         }
@@ -1135,6 +1259,7 @@ impl App {
                         Ok((b, werte)) => {
                             f.bezug_geprueft = false;
                             f.text = Eingabe {
+                                mobil: None,
                                 standard: Belegform::aus(&b),
                                 einzel: vec![],
                                 setzen: vec![false; werte.len()],
@@ -1341,5 +1466,63 @@ mod tests {
         f.bezug_geprueft = true;
         f.pruefen(&erneut).unwrap();
         assert!(f.bestaetigen(&m).is_err());
+    }
+}
+
+#[cfg(test)]
+impl crate::spatial::Survey {
+    pub(crate) fn messbuch_mobil_probe(&self) {
+        let (_, mut stand) = crate::entwurf::atelierhaus().unwrap();
+        let m = stand.modell.take().unwrap();
+        let z = Ziel::Oeffnung("W12".into(), "F120".into());
+        let nachbar = Ziel::Oeffnung("W12".into(), "F121".into());
+        let auftrag = self.auftrag_zeichnung(&m, &z).unwrap();
+        let anderer = self.auftrag_zeichnung(&m, &nachbar).unwrap();
+        assert!(self.mobilwerte(&anderer).unwrap().is_none());
+        let (b, w, spur) = self.mobilwerte(&auftrag).unwrap().unwrap();
+        assert_eq!((w.messung, w.kontrolle), (Some(0.9), Some(0.902)));
+        let index = Index::neu(&m);
+        let mut f = Formular::neu(&m, &index.ergebnis(&z).unwrap());
+        f.text.bruestung(&b, &w, spur);
+        f.text.einzel[1].as_mut().unwrap().mm[2] = "5".into();
+        f.pruefen(&m).unwrap();
+        let mut neu = f.bestaetigen(&m).unwrap();
+        self.mobilvorschau(&neu).unwrap();
+        let mut erwartet = m.waende.clone();
+        let w = erwartet.iter_mut().find(|w| w.id == "W12").unwrap();
+        w.oeffnungen
+            .iter_mut()
+            .find(|o| o.id == "F120")
+            .unwrap()
+            .bruestung = Some(0.9);
+        assert_eq!(neu.waende, erwartet);
+        let ix = Index::neu(&neu);
+        let status = ix.ergebnis(&z).unwrap().status[1];
+        assert_eq!(status, Status::Geprueft);
+        stand.fach.survey = self.clone();
+        stand.modell = Some(neu.clone());
+        let path =
+            std::env::temp_dir().join(format!("f120-mobil-{}.survey.json", std::process::id()));
+        crate::entwurf::speichern(&path, &neu.plan(), &stand).unwrap();
+        let (_, s) = crate::entwurf::eigen(&path).unwrap().unwrap();
+        assert_eq!(s.modell.as_ref().unwrap().messbuch, neu.messbuch);
+        std::fs::remove_file(path).unwrap();
+        let mut alt = neu.clone();
+        alt.waende
+            .iter_mut()
+            .find(|w| w.id == "W12")
+            .unwrap()
+            .oeffnungen[0]
+            .ab += 0.1;
+        assert!(self.mobilvorschau(&alt).is_err());
+        let ohne = crate::spatial::Survey::default();
+        assert!(ohne.pruefe_mobilmasse(&neu).is_err());
+        ohne.aktualisiere_mobilmasse(&mut neu);
+        assert_eq!(
+            Index::neu(&neu).ergebnis(&z).unwrap().status[1],
+            Status::Veraendert
+        );
+        self.aktualisiere_mobilmasse(&mut neu);
+        assert_eq!(Index::neu(&neu).ergebnis(&z).unwrap().status[1], status);
     }
 }

@@ -32,6 +32,7 @@ struct Datei {
 fn pruefen(p: &Plan, s: &Stand) -> Result<(), String> {
     if let Some(m) = &s.modell {
         m.pruefen()?;
+        s.fach.survey.pruefe_mobilmasse(m)?;
         if p.bezug != m.quelle() {
             return Err("Entwurf und Projektbezug passen nicht zusammen.".into());
         }

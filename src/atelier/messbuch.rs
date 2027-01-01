@@ -111,7 +111,18 @@ pub(crate) struct Werte {
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
+pub(crate) struct Mobilbezug {
+    pub auftrag: String,
+    pub messung: String,
+    pub kontrolle: String,
+    pub digest: String,
+    pub veraltet: bool,
+}
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct Reihe {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mobil: Option<Mobilbezug>,
     pub ziel: Ziel,
     pub beleg: Beleg,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -345,6 +356,20 @@ impl Reihe {
                 "Mindestens einen Messwert eintragen. Unbekannte Werte leer lassen.".into(),
             );
         }
+        if let Some(t) = &self.mobil {
+            if !matches!(self.ziel, Ziel::Oeffnung(..))
+                || self.einzel.get(1).is_none_or(Option::is_none)
+                || [&t.auftrag, &t.messung, &t.kontrolle]
+                    .iter()
+                    .any(|id| !crate::aufnahme::valid_hex(id, 32))
+                || t.messung == t.kontrolle
+                || !hash_ok(&t.digest)
+            {
+                return Err(
+                    "Die Verbindung der Brüstung zum mobilen Messpaar ist unvollständig.".into(),
+                );
+            }
+        }
         match (&self.ziel, &self.punkte) {
             (Ziel::Strecke(st), Some(p)) if st.von != st.bis => {
                 let [a, b] = p.as_ref();
@@ -386,7 +411,10 @@ impl Reihe {
         Ok(())
     }
     pub fn status(&self, k: usize, wert: Option<f64>, bezug: &str) -> Status {
-        if bezug != self.bezug || self.zeichnung[k] != wert {
+        if bezug != self.bezug
+            || self.zeichnung[k] != wert
+            || k == 1 && self.mobil.as_ref().is_some_and(|t| t.veraltet)
+        {
             return Status::Veraendert;
         }
         let Some(v) = wert else { return Status::Fehlt };
@@ -1121,6 +1149,7 @@ pub(crate) fn entwurf_einzeln(
         vec![None; werte.len()]
     };
     let r = Reihe {
+        mobil: None,
         ziel: z.clone(),
         beleg,
         einzel,

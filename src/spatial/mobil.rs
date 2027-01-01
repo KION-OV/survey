@@ -715,11 +715,7 @@ mod tests {
         let saved: Survey = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
         assert_eq!(saved, s);
         saved.mobil.verify_files(&rec).unwrap();
-        let task = auftrag::Auftrag::new(&saved.mobil, "F120", "Probe", "sill").unwrap();
-        let pair = task.pair(&saved.mobil).unwrap().unwrap();
-        assert_eq!(pair.check(4.).unwrap(), [0.9, 0.902]);
-        let other = auftrag::Auftrag::new(&saved.mobil, "F121", "Probe", "sill").unwrap();
-        assert!(other.pair(&saved.mobil).unwrap().is_none());
+        saved.messbuch_mobil_probe();
         rec[0]["sha"] = json!("falsch");
         assert!(saved.mobil.verify_files(&rec).is_err());
         std::fs::remove_dir_all(&root).unwrap();

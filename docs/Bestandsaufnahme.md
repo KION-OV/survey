@@ -30,6 +30,8 @@ Für den mobilen Rückweg am ausgewählten Fenster den Ort der letzten Aufnahme 
 4. Nur die Brüstung übernehmen. Lichte Höhe, Station, Wand und benachbarte Öffnungen bleiben erhalten. Die übrigen Kontrollmaße, die Randbelege und die Auswahl anschließend bestätigen. Beim Wenden der Wand wandert die linke Laibung an die Station Wandlänge minus alte Station minus Öffnungsbreite.
 5. Die PLAN-Teilmenge und den Vergleich prüfen. [Entwurf, Messbericht und späteren Importbeleg](Planrueckgabe.md) getrennt behandeln.
 
+In einer eigenen Zeichnung das Fenster direkt im **Messbuch** auswählen. Unter **Brüstung vor Ort nachmessen** erscheint der aktive Aufnahmeort. Nach dem Rückweg **Nur Brüstung mit beiden Belegen vorschlagen** wählen, die Prüfgrenze für diese Messung eintragen und in der Vorschau das Häkchen bei „Setzen“ prüfen. Eine Übernahme ändert nur die ausgewählten Modellwerte. Die beiden originalen Beobachtungen bleiben an die Brüstungszeile gebunden. Wird eine davon später entfernt oder geändert, verliert die Zeile ihren geprüften Status. Eine eigene neue Messung beginnt über **Brüstung neu von Hand erfassen**. Die bisherige Reihe bleibt im Verlauf.
+
 ## Weitere Bauteile
 
 Im räumlichen Aufmaß unter **Decken, Dächer, Treppen und sichtbare Anlagen** einen Vorschlag für jede belegte Teilfläche oder jedes sichtbare Gerät anlegen. Die Grundkante kann aus einer eingepassten Messfläche stammen. Kontrollkoordinaten separat eintragen. Das Formular verlangt Raum, Geschoss, sichtbare Grenzen, Quellen, Lageunsicherheit, Kontrollgrenze, Quermaß und Höhe mit eigenen Kontrollen. Ohne überprüfbare Angaben bleibt der Vorschlag offen. Verdeckte Anschlüsse, Leitungsverläufe und Schichten bleiben außerhalb der Messung.

@@ -156,7 +156,9 @@ async function suite(){
   await tap('close')
   log('Skalierung nicht als unabhängige Kontrolle doppelt erfasst')
   const base=(await evidence()).projects[0]
-  const tag=require('node:crypto').createHash('sha256').update(JSON.stringify(['survey-retake/1',base.id,room.id,'F120','Probe','sill'])).digest('hex').slice(0,32)
+  // Bezug der gespeicherten synthetischen Zeichnung Atelierhaus, W12/F120.
+  const binding=require('node:crypto').createHash('sha256').update('["zeichnung","beispiel-atelierhaus","W12",1,3.1,[14.0,9.0],[0.0,9.0],0.35,null,"F120",1.24,1.52,1.46,""]').digest('hex')
+  const tag=require('node:crypto').createHash('sha256').update(JSON.stringify(['survey-retake/1',base.id,room.id,'F120',binding,'sill'])).digest('hex').slice(0,32)
   const job={schemaVersion:'kionov.survey-retake/1',projectId:base.id,areaId:room.id,sourceRevision:base.revision,taskId:tag,objectId:'F120',property:'sill'}
   const loadTask=async value=>{
     const picker=p.waitForEvent('filechooser')

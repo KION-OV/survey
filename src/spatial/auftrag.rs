@@ -1,5 +1,6 @@
 //! Offline-Nachmessung. Der Auftrag enthält keine Geometrie, Pfade oder Sollwerte.
 //! Seine Kennung stellt nur den fachlichen Bezug her. Sie ersetzt keinen Messbeleg.
+mod messbuch;
 use super::feld::Pair;
 use super::*;
 use crate::aufnahme::{Measure, Role};
@@ -21,7 +22,7 @@ pub(super) fn marked(m: &Measure) -> bool {
     m.a.starts_with(PREFIX) || m.b.starts_with(PREFIX)
 }
 impl Auftrag {
-    pub(crate) fn new(
+    pub(super) fn new(
         m: &mobil::Mobil,
         object: &str,
         binding: &str,
@@ -66,7 +67,7 @@ impl Auftrag {
         [other.a.as_str(), other.b.as_str()] == self.endpoints(other.role == Role::Control)
             && matches!(other.role, Role::Control | Role::Detail)
     }
-    pub(crate) fn pair(&self, m: &mobil::Mobil) -> Resultat<Option<Pair>> {
+    pub(super) fn pair(&self, m: &mobil::Mobil) -> Resultat<Option<Pair>> {
         let mut a = None;
         let mut b = None;
         for v in m.measures().filter(|v| self.matches(v)) {
