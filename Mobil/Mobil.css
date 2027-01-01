@@ -234,6 +234,11 @@ dialog form{display:flex;flex-direction:column;max-height:calc(100dvh - var(--to
 
 #liveHint{position:absolute;inset:auto 10px 10px;padding:8px 10px;border-radius:6px;background:#0b1c2ee8;color:#fff;font-size:13px;font-weight:600;line-height:1.35;pointer-events:none}
 #liveHint:empty{display:none}
+.live.obstructed .reticle{border:2px solid #ffc071;box-shadow:0 0 0 4px #0b1c2e88}
+.live.obstructed #liveHint{color:#ffdcac}
+.live-goal{position:absolute;inset:10px 60px auto 10px;width:fit-content;max-width:calc(100% - 70px);pointer-events:none;background:#0b1c2ee8;color:white;border-radius:6px;padding:7px 9px;font-size:13px;font-weight:600;line-height:1.35;overflow-wrap:anywhere}
+.live #elapsed:not([hidden])~.live-goal{left:105px;right:10px;max-width:calc(100% - 115px)}
+@media (max-height:520px){.live-goal{font-size:12px;top:5px;padding:5px 7px}.live.obstructed .reticle{width:24px;height:24px}}
 @media (max-height:520px){#liveHint{font-size:12px;padding:6px 8px;bottom:5px}}
 
 .retakes{display:grid;gap:12px;margin:12px 0}
@@ -241,3 +246,9 @@ dialog form{display:flex;flex-direction:column;max-height:calc(100dvh - var(--to
 .retake .note{margin:4px 0 8px}
 
 .map-note{font-size:.77rem;line-height:1.45;margin:6px 0;color:var(--muted);text-align:center}
+.location-strip{margin:8px 0;padding:8px 10px 6px;background:#fff;border:1px solid #c8dce2;border-radius:6px;color:#142d40;font-size:13px}
+.location-strip svg{display:block;width:100%;height:auto;max-height:70px;margin:4px auto;font:12px system-ui}
+.location-strip span{display:block;text-align:center;color:#435d73}
+.retake .pair{margin-block:4px}
+.retake .actions{flex-wrap:wrap}
+.retake .actions button{min-width:110px}

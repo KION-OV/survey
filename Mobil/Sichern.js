@@ -51,7 +51,7 @@ async function pack(p,pass,handle){
   try{
     await send(head);await send(await seal(manifest))
     for(const f of p.captures){
-      const blob=await blobFor(f,p)
+      const blob=await blobFor(f,p,true)
       if(!blob||blob.size!==f.bytes||await fingerprint(blob,async b=>send(await seal(b)))!==f.checksum)throw Error(de('Original fehlt oder ist verändert.','Originale assente o modificato.',"Original file missing or changed.")+' '+f.name)
     }
     checked()

@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-re5zgjX1PVDznMDDqcqxATPLVVX0k0z2Tp5Xl3P9XzQ='; style-src 'unsafe-inline'; font-src data:; img-src blob: data:; media-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-AZahosis//OiGGk+ef+Q4y24f+OiLgPnBCpca3k98RY='; style-src 'unsafe-inline'; font-src data:; img-src blob: data:; media-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#101b2c">
 <title>KIONOV.survey · Aufmaß</title>
@@ -291,13 +291,24 @@ dialog form{display:flex;flex-direction:column;max-height:calc(100dvh - var(--to
 
 #liveHint{position:absolute;inset:auto 10px 10px;padding:8px 10px;border-radius:6px;background:#0b1c2ee8;color:#fff;font-size:13px;font-weight:600;line-height:1.35;pointer-events:none}
 #liveHint:empty{display:none}
+.live.obstructed .reticle{border:2px solid #ffc071;box-shadow:0 0 0 4px #0b1c2e88}
+.live.obstructed #liveHint{color:#ffdcac}
+.live-goal{position:absolute;inset:10px 60px auto 10px;width:fit-content;max-width:calc(100% - 70px);pointer-events:none;background:#0b1c2ee8;color:white;border-radius:6px;padding:7px 9px;font-size:13px;font-weight:600;line-height:1.35;overflow-wrap:anywhere}
+.live #elapsed:not([hidden])~.live-goal{left:105px;right:10px;max-width:calc(100% - 115px)}
+@media (max-height:520px){.live-goal{font-size:12px;top:5px;padding:5px 7px}.live.obstructed .reticle{width:24px;height:24px}}
 @media (max-height:520px){#liveHint{font-size:12px;padding:6px 8px;bottom:5px}}
 
 .retakes{display:grid;gap:12px;margin:12px 0}
 .retake{padding:10px 12px;border-left:3px solid #00788c;background:#f1f8f9;overflow-wrap:anywhere}
 .retake .note{margin:4px 0 8px}
 
-.map-note{font-size:.77rem;line-height:1.45;margin:6px 0;color:var(--muted);text-align:center}</style>
+.map-note{font-size:.77rem;line-height:1.45;margin:6px 0;color:var(--muted);text-align:center}
+.location-strip{margin:8px 0;padding:8px 10px 6px;background:#fff;border:1px solid #c8dce2;border-radius:6px;color:#142d40;font-size:13px}
+.location-strip svg{display:block;width:100%;height:auto;max-height:70px;margin:4px auto;font:12px system-ui}
+.location-strip span{display:block;text-align:center;color:#435d73}
+.retake .pair{margin-block:4px}
+.retake .actions{flex-wrap:wrap}
+.retake .actions button{min-width:110px}</style>
 </head>
 <body>
 <div class="k-app" id="board">
@@ -551,8 +562,9 @@ async function openDb(){
   r.onupgradeneeded=()=>{for(const t of ['projects','files','prefs','pending','parts'])r.result.createObjectStore(t)}
   db=await req(r)
   db.onversionchange=()=>db.close()
+  await clearStages()
   await loadList()
-  assignments=(await all('prefs')).filter(t=>t?.schemaVersion==='kionov.survey-retake/1')
+  assignments=(await all('prefs')).filter(t=>['kionov.survey-retake/1','kionov.survey-retake/2'].includes(t?.schemaVersion))
   const pref=await read('prefs','last')
   if(pref){language=['de','it','en'].includes(pref.lang)?pref.lang:'de';slim=!!pref.slim}
   const p=library.find(p=>p.id===pref?.id)
@@ -571,9 +583,61 @@ function setActive(p,loc,dir){
   query='';selectedItem=''
 }
 const prefs=()=>tx(['prefs'],s=>s('prefs').put({lang:language,id:current?.id||null,place:selected,dir:direction,slim},'last'))
-const writePart=(pid,part,b)=>tx(['parts'],s=>s('parts').add(b,[pid,part]))
+// Manche WebKit-Speicher akzeptieren in IndexedDB keine Blobs. Nur bei diesem
+// Fehler denselben Schreibvorgang mit Binärblöcken wiederholen. Quoten- und
+// Revisionsfehler müssen weiterhin zum Abbruch führen.
+let binaryParts=false
+async function durable(save,blocks){
+  if(!binaryParts){
+    try{return await save()}catch(e){
+      if(e.name!=='DataCloneError'&&!/Blob(?:\/File)?(?: data)? .*stor|stor.*Blob/i.test(e.message))throw e
+      binaryParts=true
+    }
+  }
+  return blocks()
+}
+function writePart(pid,part,b){
+  const put=value=>tx(['parts'],s=>s('parts').add(value,[pid,part]))
+  return durable(()=>put(b),async()=>put(await b.arrayBuffer()))
+}
 const partRange=pid=>IDBKeyRange.bound([pid,0],[pid,Number.MAX_SAFE_INTEGER])
 function dropPending(s,pid){s('pending').delete(pid);s('parts').delete(partRange(pid))}
+// Der Projektstand erhält die Verweise auf die Daten erst zusammen mit
+// der erfolgreichen Revisionsprüfung. Abgebrochene Importe bleiben privat.
+const blockError=()=>Error(de('Dateiblöcke fehlen oder sind verändert. Original prüfen.','Blocchi del file assenti o modificati. Verifica l’originale.','File blocks missing or changed. Check the original.'))
+const isBlocks=b=>b?.format==='blocks/1'&&/^media-[0-9a-f]{32}$/.test(b.ref)
+const stageKey=ref=>['stage',ref]
+async function clearStages(){
+  const stages=(await all('prefs')).filter(b=>isBlocks(b)&&b.until<Date.now())
+  if(stages.length)await tx(['prefs','parts'],s=>{
+    for(const b of stages){
+      const key=stageKey(b.ref),r=s('prefs').get(key)
+      r.onsuccess=()=>{if(r.result?.until===b.until){s('parts').delete(partRange(b.ref));s('prefs').delete(key)}}
+    }
+  })
+}
+async function stageFiles(p,blobs,save){
+  const refs=[],files=[]
+  try{
+    for(const [key,blob] of blobs){
+      const f=p.captures.find(c=>c.id===key),ref='media-'+id(),b={format:'blocks/1',ref,size:blob.size}
+      if(!f||blob.size!==f.bytes)throw blockError()
+      await tx(['prefs'],s=>s('prefs').add({...b,until:Date.now()+86400000},stageKey(ref)))
+      refs.push(ref)
+      const hash=await fingerprint(blob,(bytes,i)=>{
+        checked()
+        return tx(['parts'],s=>s('parts').add(bytes,[ref,i]))
+      })
+      if(hash!==f.checksum)throw blockError()
+      files.push([key,b])
+    }
+    checked()
+    await save(files)
+  }catch(e){
+    await tx(['prefs','parts'],s=>{for(const ref of refs){s('prefs').delete(stageKey(ref));s('parts').delete(partRange(ref))}})
+    throw e
+  }
+}
 async function commit(p,blobs=[],remove=[],pid=null,create=false,preserve=false){
   check(p)
   const base=p.revision
@@ -581,20 +645,32 @@ async function commit(p,blobs=[],remove=[],pid=null,create=false,preserve=false)
   // Stand. Erst bei einer tatsächlichen Bearbeitung entsteht die Folgerevision.
   if(!(create&&preserve))p={...p,revision:base+1,changed:Date.now()}
   check(p)
-  await tx(['projects','files','pending','parts'],(s,abort)=>{
+  const save=files=>tx(['projects','files','pending','parts','prefs'],(s,abort)=>{
     const existing=s('projects').get(p.id)
     existing.onsuccess=()=>{
       if(create?existing.result!==undefined:existing.result?.revision!==base){
         abort(Error(de('Das Projekt hat sich in einem anderen Fenster geändert. Erneut öffnen.','Progetto modificato in un’altra finestra. Riaprilo.',"Project changed in another window. Reopen it.")));return
       }
       try{
-        for(const [key,blob] of blobs)s('files').add(blob,[p.id,key])
-        for(const key of remove)s('files').delete([p.id,key])
+        for(const [key,blob] of files){
+          if(isBlocks(blob)){
+            const k=stageKey(blob.ref),r=s('prefs').get(k)
+            r.onsuccess=()=>{if(!r.result)abort(blockError());else s('prefs').delete(k)}
+          }
+          s('files').add(blob,[p.id,key])
+        }
+        for(const key of remove){
+          const k=[p.id,key],r=s('files').get(k)
+          r.onsuccess=()=>{if(isBlocks(r.result))s('parts').delete(partRange(r.result.ref))}
+          s('files').delete(k)
+        }
         if(pid)dropPending(s,pid)
         s('projects').put(p,p.id)
       }catch(e){abort(e)}
     }
   })
+  if(blobs.length)await durable(()=>save(blobs),()=>stageFiles(p,blobs,save))
+  else await save([])
   current=p;prepared=null
   library=[p,...library.filter(r=>r.id!==p.id)]
   if(pid)pending=pending.filter(f=>f.id!==pid)
@@ -604,7 +680,7 @@ async function update(change,files=[],remove=[],pid=null){
   change(next)
   const before=current,removed=[]
   for(const key of remove){
-    const blob=await read('files',[before.id,key])
+    const blob=await blobFor(before.captures.find(f=>f.id===key),before)
     if(!blob)throw Error(de('Original fehlt.','Originale mancante.',"Original missing."))
     removed.push([key,blob])
   }
@@ -623,7 +699,21 @@ async function replay(redo){
   if(!thisArea())selected=current.areas[0].id
   await prefs()
 }
-const blobFor=(f,p=current)=>read('files',[p.id,f.id])
+async function blobFor(f,p=current,stream=false){
+  const data=await read('files',[p.id,f.id])
+  if(!isBlocks(data))return data
+  if(data.size!==f.bytes)throw blockError()
+  async function block(i){
+    const value=await read('parts',[data.ref,i])
+    if(!(value instanceof ArrayBuffer)||value.byteLength!==Math.min(CHUNK,data.size-i*CHUNK))throw blockError()
+    return value
+  }
+  // Beim Export wird immer nur der aktuelle MiB-Block gelesen.
+  if(stream)return {size:data.size,slice:start=>({arrayBuffer:()=>block(start/CHUNK)})}
+  const blocks=[]
+  for(let i=0;i*CHUNK<data.size;i++)blocks.push(new Blob([await block(i)]))
+  return new Blob(blocks,{type:formats[f.ext]})
+}
 const hex=b=>Array.from(new Uint8Array(b),n=>n.toString(16).padStart(2,'0')).join('')
 async function fingerprint(file,callback){
   const blocks=new Uint8Array(32*Math.ceil(file.size/CHUNK))
@@ -858,7 +948,7 @@ async function pack(p,pass,handle){
   try{
     await send(head);await send(await seal(manifest))
     for(const f of p.captures){
-      const blob=await blobFor(f,p)
+      const blob=await blobFor(f,p,true)
       if(!blob||blob.size!==f.bytes||await fingerprint(blob,async b=>send(await seal(b)))!==f.checksum)throw Error(de('Original fehlt oder ist verändert.','Originale assente o modificato.',"Original file missing or changed.")+' '+f.name)
     }
     checked()
@@ -942,6 +1032,31 @@ function grayFrame(image){
   }
   return {g,sharp:sq/n-(sum/n)**2}
 }
+// Keine Tiefeninformation aus einem einzelnen Bild ableiten. Die Mitte
+// kennzeichnen, wenn sie überstrahlt/abgedunkelt ist oder die zuvor dort
+// erkennbaren Kanten bei nahezu gleich bleibendem Bildrand verschwinden.
+function hiddenCentre(g,prev){
+  let clipped=0,inside=0,outer=0,common=0,changed=0,details=0,old=0
+  for(let y=2;y<118;y+=2)for(let x=2;x<158;x+=2){
+    const i=160*y+x
+    if(x>=60&&x<100&&y>=46&&y<74){
+      if(g[i]<12||g[i]>247)clipped++
+      if(prev){
+        if(Math.abs(g[i]-prev[i])>27)changed++
+        if(Math.abs(g[i]-g[i+1])+Math.abs(g[i]-g[i+160])>24)details++
+        if(Math.abs(prev[i]-prev[i+1])+Math.abs(prev[i]-prev[i+160])>24)old++
+      }
+      inside++
+    }else if(x<40||x>=120||y<30||y>=90){
+      if(prev&&Math.abs(g[i]-prev[i])<15)common++
+      outer++
+    }
+  }
+  if(clipped>.89*inside)return de('Bildmitte zu hell oder dunkel. Sicht und Belichtung prüfen.','Centro troppo chiaro o scuro. Controlla visuale ed esposizione.','Centre too light or dark. Check the view and exposure.')
+  if(prev&&common>outer*.78&&old>inside*.09&&details<old*.22&&changed>inside*.55)
+    return de('Bildmitte möglicherweise verdeckt. Rand seitlich freistellen.','Centro forse coperto. Spostati di lato per vedere il bordo.','Centre may be obscured. Move sideways for a clear view of the edge.')
+  return ''
+}
 // Suchfenster für ähnliche Kanten. Mehrdeutige und kontrastarme Blöcke ignorieren.
 function overlap(a,b){
   let usable=0,hits=0
@@ -975,7 +1090,8 @@ async function inspectArea(){
   function frame(f,name,img){
     const {g,sharp}=grayFrame(img)
     if(sharp<45){warnings.push(name+' · '+de('möglicherweise unscharf. Ruhig wiederholen.','possibile sfocatura. Ripeti senza muoverti.',"may be blurred. Hold still and try again."));return}
-    const d=f.side,prev=last[d]
+    const d=f.side,prev=last[d],hidden=hiddenCentre(g,prev?.g)
+    if(hidden){warnings.push(name+' · '+hidden);return}
     if(prev){
       if(contrast(prev.g,g)<4){
         if(!weak.has(d))warnings.push(name+' · '+de('Blick fast unverändert. Seitlichen Versatz ergänzen.','Vista quasi identica. Riprendi da una posizione laterale.',"Almost the same view. Move sideways."))
@@ -1065,6 +1181,24 @@ function viewHint(previous,frame){
   if(score<.3)return de('Wenig Überdeckung. Etwas zurück und ein Zwischenbild aufnehmen.','Poca sovrapposizione. Torna indietro e scatta una foto intermedia.',"Little overlap. Step back and take an intermediate photo.")
   return de('Gemeinsame Details sichtbar. Aus versetzter Position aufnehmen.','Dettagli comuni visibili. Scatta da una posizione diversa.',"Common features visible. Take a shot from a different position.")
 }
+function liveGoal(){
+  const tasks=assignments.filter(t=>validTask(t,current)&&t.areaId===selected&&!collapsedTasks.has(t.taskId)&&(!reading(t,'M')||!reading(t,'K')))
+  let goal
+  if(tasks.length===1){
+    const t=tasks[0]
+    goal=t.objectId+' · '+(reading(t,'M')?
+      de('Höhe unabhängig kontrollieren','Verifica indipendente dell’altezza','Check height independently'):
+      de('Brüstung und Fertigboden zusammen zeigen','Inquadra davanzale e pavimento finito','Include the sill and finished floor'))
+  }else if(tasks.length>1){
+    goal=tasks.length+' '+de('offene Aufträge · Ziel auswählen','incarichi aperti · scegli elemento','open requests · choose target')
+  }else{
+    const i=sides.indexOf(direction)
+    if(i>=0&&seen(selected).has(direction)&&!(analysis?.key===checkKey()&&analysis.links.has(direction)))
+      goal=corner(direction,sides[(i+1)%4])+' · '+de('Beide Seiten zeigen','Inquadra entrambi i lati','Show both sides')
+    else if(!seen(selected).has(direction))goal=dirs()[direction]+' · '+de('Erste Ansicht fehlt','Manca la prima vista','First view missing')
+  }
+  return goal?'<div class="live-goal">'+esc(goal)+'</div>':''
+}
 function monitorCamera(v){
   clearLens()
   const key=lensFrame, target=$('#liveHint'), dir=direction, place=selected
@@ -1078,7 +1212,7 @@ function monitorCamera(v){
       if(!data||!valid())return
       bitmap=await createImageBitmap(data,{resizeWidth:320,resizeHeight:240})
       const f=grayFrame(bitmap)
-      if(valid()&&f.sharp>=45)previous=f.g
+      if(valid()&&f.sharp>=45&&!hiddenCentre(f.g))previous=f.g
     }catch{}finally{bitmap?.close()}
   })()
   function tick(){
@@ -1086,8 +1220,10 @@ function monitorCamera(v){
     if(!document.hidden&&v.readyState>=2&&v.videoWidth){
       try{
         const frame=grayFrame(v)
-        const hint=viewHint(videoAnchor||previous,frame)
-        if(session&&frame.sharp>=45)videoAnchor=frame.g
+        const ref=videoAnchor||previous,hidden=hiddenCentre(frame.g,ref)
+        const hint=hidden||viewHint(ref,frame)
+        target.closest('.live').classList.toggle('obstructed',!!hidden)
+        if(session&&frame.sharp>=45&&!hidden)videoAnchor=frame.g
         const hasPose=motionOn&&performance.now()-lastEvent<1600&&latestAngles.every(Number.isFinite)
         const label=dirs()[dir]+' · '+hint+(hasPose?'':' '+de('Ausrichtung offen.','Orientamento incerto.',"Orientation uncertain."))
         if(target.textContent!==label)target.textContent=label
@@ -1109,12 +1245,20 @@ function reading(t,k,p=current){
 }
 function validTask(t,p,opening=false){
   const hex=v=>typeof v==='string'&&/^[0-9a-f]{32}$/.test(v)
-  return p&&t&&typeof t==='object'&&Object.keys(t).sort().join(' ')==='areaId objectId projectId property schemaVersion sourceRevision taskId'
-    &&t.schemaVersion==='kionov.survey-retake/1'&&t.property==='sill'&&hex(t.taskId)&&hex(t.areaId)&&hex(t.projectId)
+  const id=v=>typeof v==='string'&&v.trim()===v&&v.length>0&&[...v].length<=100
+    &&!/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/.test(v)
+  if(!p||!t||typeof t!=='object'||Array.isArray(t))return false
+  const keys=Object.keys(t).sort().join(' ')
+  if(t.schemaVersion==='kionov.survey-retake/2'){
+    if(keys!=='areaId locator objectId projectId property schemaVersion sourceRevision taskId')return false
+    const l=t.locator
+    if(!l||typeof l!=='object'||Object.keys(l).sort().join(' ')!=='count fromStart wallId'||!id(l.wallId)
+      ||!Number.isSafeInteger(l.count)||!Number.isSafeInteger(l.fromStart)
+      ||l.count<1||l.count>64||l.fromStart<1||l.fromStart>l.count)return false
+  }else if(t.schemaVersion!=='kionov.survey-retake/1'||keys!=='areaId objectId projectId property schemaVersion sourceRevision taskId')return false
+  return t.property==='sill'&&hex(t.taskId)&&hex(t.areaId)&&hex(t.projectId)&&id(t.objectId)
     &&t.projectId===p.id&&p.areas.some(a=>a.id===t.areaId)&&Number.isSafeInteger(t.sourceRevision)
     &&t.sourceRevision>0&&t.sourceRevision<=p.revision&&(!opening||p.revision===t.sourceRevision)
-    &&typeof t.objectId==='string'&&[...t.objectId].length<=100&&t.objectId.trim()===t.objectId&&t.objectId.length>0
-    &&!/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/.test(t.objectId)
 }
 function localTask(s){
   const t=assignments.find(t=>t.taskId===s&&validTask(t,current)&&t.areaId===selected)
@@ -1125,6 +1269,27 @@ const taskName=t=>t.objectId+' · '+de('Brüstung','Davanzale',"Sill height")+' 
 function taskHelp(){
   return de('Ab Fertigfußboden bis zur Unterkante der Öffnung messen. Eine zweite, unabhängige Messung mit eigenem Beleg erfassen.','Misura dal pavimento finito al bordo inferiore del vano. Ripeti la misura in modo indipendente con un riscontro distinto.',"Measure from the finished floor to the bottom of the opening. Take an independent check measurement with separate evidence.")
 }
+// Keine Geometrie aus der Reihenfolge ableiten. A und B sind die Wandenden
+// des Entwurfs. Bei langen Reihen gibt die Beschriftung beide Zählrichtungen an.
+function locator(t){
+  if(t.schemaVersion!=='kionov.survey-retake/2')return ''
+  const {wallId,fromStart:n,count}=t.locator, b=count+1-n
+  const title=de('Wand','Parete','Wall')+' '+wallId+' · '+de('Fenster','Finestra','Window')+' '+n+' / '+count
+  const label=de(n+'. ab A · '+b+'. ab B',n+'ª da A · '+b+'ª da B','From A: '+n+' · From B: '+b)
+  const cells=count<=12?Array.from({length:count},(_,i)=>{
+    const x=24+(i+.5)*(248/count),width=Math.min(48,248/count-6)
+    const active=n===i+1,ink=active?'#006a7b':'#95a8b4'
+    return '<g transform="translate('+x+' 0)" stroke="'+ink+'"><rect x="'+(-width/2)+'" y="7" width="'+width+'" height="28" fill="'+(active?'#d1f6fc':'#fff')+'" stroke-width="'+(active?2:1)+'"/>'+
+      (active?'<path d="M0 36v16m-3 -13 3 -3 3 3m-6 10 3 3 3 -3" fill="none" stroke-width="1.5"/><text y="25" text-anchor="middle" stroke="none" fill="#004557" font-weight="700">'+n+'</text>':'<path d="M0 7v28"/>')+'</g>'
+  }).join(''):'<text x="148" y="32" fill="#00596c" text-anchor="middle">'+esc(label)+'</text>'
+  return '<div class="location-strip"><b>'+esc(title)+'</b><svg viewBox="0 0 296 58" aria-hidden="true" focusable="false"><path d="M22 53H274" stroke="#718391"/><g fill="#132c40" text-anchor="middle" font-weight="600"><text x="10" y="37">A</text><text x="286" y="37">B</text></g>'+cells+'</svg>'+
+    '<span>'+(count<=12?esc(label)+' · ':'')+de('Schema','Schema','Diagram')+'</span></div>'
+}
+function readingLabel(m){
+  if(!m)return ''
+  const number=v=>de(String(v).replace('.',','),String(v).replace('.',','),String(v))
+  return number(m.mm)+' ± '+number(m.sigma)+' mm'
+}
 function taskView(){
   const tasks=assignments.filter(t=>validTask(t,current)&&t.areaId===selected)
   if(!tasks.length)return ''
@@ -1133,7 +1298,8 @@ function taskView(){
     const a=reading(t,'M'),b=reading(t,'K')
     const button=k=>btn(k==='M'?'main-reading':'check-reading','rule',k==='M'?de('Messung','Misura',"Measurement"):de('Kontrolle','Verifica',"Check"),'outline',opt('id',t.taskId))
     const result=a&&b?note(de('Differenz','Differenza',"Difference")+' '+fmt(Math.abs(a.mm-b.mm))+' mm · '+de('In SURVEY prüfen','Verifica in SURVEY',"Review in SURVEY")):''
-    return '<div class="retake"><b>'+esc(taskName(t))+'</b>'+note(taskHelp())+
+    return '<div class="retake"><b>'+esc(taskName(t))+'</b>'+locator(t)+(a&&!b?note(de('Kontrolle fehlt. Miss dieselbe Höhe unabhängig mit einem zweiten Beleg.','Manca la verifica. Misura di nuovo la stessa altezza con un riscontro indipendente.','Check missing. Measure the same height again with independent evidence.')):a&&b?'':note(taskHelp()))+
+      (a?pair(de('Messung','Misura','Measurement'),readingLabel(a)):'')+(b?pair(de('Kontrolle','Verifica','Check'),readingLabel(b)):'')+
       '<div class="actions">'+button('M')+(a?button('K'):'')+'</div>'+result+
       btn('hide-task','close',de('Auftrag ausblenden','Nascondi incarico',"Hide request"),'plain',opt('id',t.taskId))+'</div>'
   }).join('')+'</div>'
@@ -1155,7 +1321,7 @@ function proposal(file){
     if(current!==project||!validTask(q,project,true))throw Error(de('Anderes Projekt, anderer Stand oder ungültiger Nachmessauftrag.','Progetto o revisione diversi, oppure incarico non valido.',"Different project or revision, or invalid measurement request."))
     if(assignments.some(t=>t.taskId===q.taskId&&t.projectId===q.projectId&&t.areaId===q.areaId))throw Error(de('Dieser Auftrag ist bereits geöffnet.','Incarico già aperto.',"This request is already open."))
     incoming=q
-    dialog(de('Nachmessauftrag prüfen','Controlla incarico',"Review measurement request"),minor('pin',names(q.areaId))+pair(de('Fenster','Finestra',"Window"),q.objectId)+pair(de('Stand','Revisione',"Revision"),q.sourceRevision)+note(taskHelp()),'accept-task',de('Am Ort anzeigen','Mostra nel luogo',"Show at location"))
+    dialog(de('Nachmessauftrag prüfen','Controlla incarico',"Review measurement request"),minor('pin',names(q.areaId))+pair(de('Fenster','Finestra',"Window"),q.objectId)+pair(de('Stand','Revisione',"Revision"),q.sourceRevision)+locator(q)+note(taskHelp()),'accept-task',de('Am Ort anzeigen','Mostra nel luogo',"Show at location"))
   })
 }
 async function acceptTask(){
@@ -1304,7 +1470,7 @@ function capture(){
     ${lost()}
     <div class="columns">
       <div>
-        ${stream?`<div class="live"><video autoplay muted playsinline id="camera"></video><b id="elapsed" ${session?'':'hidden'}>0:00</b><div class="reticle"></div><span id="liveHint"></span>${session?'':icb('camera','close',de('Kamera aus','Chiudi fotocamera',"Turn off camera"))}</div>`:mapView()}
+        ${stream?`<div class="live"><video autoplay muted playsinline id="camera"></video><b id="elapsed" ${session?'':'hidden'}>0:00</b><div class="reticle"></div>${liveGoal()}<span id="liveHint" aria-live="polite"></span>${session?'':icb('camera','close',de('Kamera aus','Chiudi fotocamera',"Turn off camera"))}</div>`:mapView()}
         ${dirButtons()}
         ${session?btn('stop','stop',de('Video beenden','Ferma video',"Stop recording"),'solid wide danger'):stream?
           `<div class="actions">${btn('shoot','camera',de('Foto','Foto',"Photo"),'solid large')}${btn('record','video',de('Video','Video',"Video"),'outline large')}</div>
@@ -1417,7 +1583,14 @@ function render(reset=false){
   nav.innerHTML=`<h2>${de('Aufmaß','Rilievo',"Survey")}</h2>`+navItems().map(([k,i,l])=>btn('go',i,l,'navitem',`data-id="${k}" title="${l}" aria-label="${l}" ${tab===k?'aria-current="page"':''} ${k!=='projects'&&!current?'disabled':''}`).replace('</svg>','</svg><span>').replace('</button>','</span></button>')).join('')
   positionMenu()
   main.innerHTML=({projects,capture,files:filesPage,export:exportPage})[tab]()
-  main.scrollTop=pos
+  main.scrollTop=stream?0:pos
+  if(stream){
+    const live=main.querySelector('.live')
+    if(live){
+      const start=live.getBoundingClientRect().top-main.getBoundingClientRect().top
+      if(start+live.clientHeight+138>main.clientHeight)main.scrollTop=Math.max(0,start-6)
+    }
+  }
   $('#state').innerHTML=`<span>${svg('device',15)} ${de('Lokal','Locale',"Local")}${current?' · R'+current.revision:''}</span><span>${current?esc(current.name):'KIONOV.survey'}</span><span>${current?current.captures.length+' '+de(current.captures.length===1?'Datei':'Dateien','file',current.captures.length===1?'file':'files')+' · '+bytes(total(current)):de('Ohne Konto','Senza account',"No account")}</span>`
   if(stream)liveView()
   thumbs()

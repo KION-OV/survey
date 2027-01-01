@@ -91,8 +91,9 @@ async function openDb(){
   r.onupgradeneeded=()=>{for(const t of ['projects','files','prefs','pending','parts'])r.result.createObjectStore(t)}
   db=await req(r)
   db.onversionchange=()=>db.close()
+  await clearStages()
   await loadList()
-  assignments=(await all('prefs')).filter(t=>t?.schemaVersion==='kionov.survey-retake/1')
+  assignments=(await all('prefs')).filter(t=>['kionov.survey-retake/1','kionov.survey-retake/2'].includes(t?.schemaVersion))
   const pref=await read('prefs','last')
   if(pref){language=['de','it','en'].includes(pref.lang)?pref.lang:'de';slim=!!pref.slim}
   const p=library.find(p=>p.id===pref?.id)
@@ -111,9 +112,61 @@ function setActive(p,loc,dir){
   query='';selectedItem=''
 }
 const prefs=()=>tx(['prefs'],s=>s('prefs').put({lang:language,id:current?.id||null,place:selected,dir:direction,slim},'last'))
-const writePart=(pid,part,b)=>tx(['parts'],s=>s('parts').add(b,[pid,part]))
+// Manche WebKit-Speicher akzeptieren in IndexedDB keine Blobs. Nur bei diesem
+// Fehler denselben Schreibvorgang mit Binärblöcken wiederholen. Quoten- und
+// Revisionsfehler müssen weiterhin zum Abbruch führen.
+let binaryParts=false
+async function durable(save,blocks){
+  if(!binaryParts){
+    try{return await save()}catch(e){
+      if(e.name!=='DataCloneError'&&!/Blob(?:\/File)?(?: data)? .*stor|stor.*Blob/i.test(e.message))throw e
+      binaryParts=true
+    }
+  }
+  return blocks()
+}
+function writePart(pid,part,b){
+  const put=value=>tx(['parts'],s=>s('parts').add(value,[pid,part]))
+  return durable(()=>put(b),async()=>put(await b.arrayBuffer()))
+}
 const partRange=pid=>IDBKeyRange.bound([pid,0],[pid,Number.MAX_SAFE_INTEGER])
 function dropPending(s,pid){s('pending').delete(pid);s('parts').delete(partRange(pid))}
+// Der Projektstand erhält die Verweise auf die Daten erst zusammen mit
+// der erfolgreichen Revisionsprüfung. Abgebrochene Importe bleiben privat.
+const blockError=()=>Error(de('Dateiblöcke fehlen oder sind verändert. Original prüfen.','Blocchi del file assenti o modificati. Verifica l’originale.','File blocks missing or changed. Check the original.'))
+const isBlocks=b=>b?.format==='blocks/1'&&/^media-[0-9a-f]{32}$/.test(b.ref)
+const stageKey=ref=>['stage',ref]
+async function clearStages(){
+  const stages=(await all('prefs')).filter(b=>isBlocks(b)&&b.until<Date.now())
+  if(stages.length)await tx(['prefs','parts'],s=>{
+    for(const b of stages){
+      const key=stageKey(b.ref),r=s('prefs').get(key)
+      r.onsuccess=()=>{if(r.result?.until===b.until){s('parts').delete(partRange(b.ref));s('prefs').delete(key)}}
+    }
+  })
+}
+async function stageFiles(p,blobs,save){
+  const refs=[],files=[]
+  try{
+    for(const [key,blob] of blobs){
+      const f=p.captures.find(c=>c.id===key),ref='media-'+id(),b={format:'blocks/1',ref,size:blob.size}
+      if(!f||blob.size!==f.bytes)throw blockError()
+      await tx(['prefs'],s=>s('prefs').add({...b,until:Date.now()+86400000},stageKey(ref)))
+      refs.push(ref)
+      const hash=await fingerprint(blob,(bytes,i)=>{
+        checked()
+        return tx(['parts'],s=>s('parts').add(bytes,[ref,i]))
+      })
+      if(hash!==f.checksum)throw blockError()
+      files.push([key,b])
+    }
+    checked()
+    await save(files)
+  }catch(e){
+    await tx(['prefs','parts'],s=>{for(const ref of refs){s('prefs').delete(stageKey(ref));s('parts').delete(partRange(ref))}})
+    throw e
+  }
+}
 async function commit(p,blobs=[],remove=[],pid=null,create=false,preserve=false){
   check(p)
   const base=p.revision
@@ -121,20 +174,32 @@ async function commit(p,blobs=[],remove=[],pid=null,create=false,preserve=false)
   // Stand. Erst bei einer tatsächlichen Bearbeitung entsteht die Folgerevision.
   if(!(create&&preserve))p={...p,revision:base+1,changed:Date.now()}
   check(p)
-  await tx(['projects','files','pending','parts'],(s,abort)=>{
+  const save=files=>tx(['projects','files','pending','parts','prefs'],(s,abort)=>{
     const existing=s('projects').get(p.id)
     existing.onsuccess=()=>{
       if(create?existing.result!==undefined:existing.result?.revision!==base){
         abort(Error(de('Das Projekt hat sich in einem anderen Fenster geändert. Erneut öffnen.','Progetto modificato in un’altra finestra. Riaprilo.',"Project changed in another window. Reopen it.")));return
       }
       try{
-        for(const [key,blob] of blobs)s('files').add(blob,[p.id,key])
-        for(const key of remove)s('files').delete([p.id,key])
+        for(const [key,blob] of files){
+          if(isBlocks(blob)){
+            const k=stageKey(blob.ref),r=s('prefs').get(k)
+            r.onsuccess=()=>{if(!r.result)abort(blockError());else s('prefs').delete(k)}
+          }
+          s('files').add(blob,[p.id,key])
+        }
+        for(const key of remove){
+          const k=[p.id,key],r=s('files').get(k)
+          r.onsuccess=()=>{if(isBlocks(r.result))s('parts').delete(partRange(r.result.ref))}
+          s('files').delete(k)
+        }
         if(pid)dropPending(s,pid)
         s('projects').put(p,p.id)
       }catch(e){abort(e)}
     }
   })
+  if(blobs.length)await durable(()=>save(blobs),()=>stageFiles(p,blobs,save))
+  else await save([])
   current=p;prepared=null
   library=[p,...library.filter(r=>r.id!==p.id)]
   if(pid)pending=pending.filter(f=>f.id!==pid)
@@ -144,7 +209,7 @@ async function update(change,files=[],remove=[],pid=null){
   change(next)
   const before=current,removed=[]
   for(const key of remove){
-    const blob=await read('files',[before.id,key])
+    const blob=await blobFor(before.captures.find(f=>f.id===key),before)
     if(!blob)throw Error(de('Original fehlt.','Originale mancante.',"Original missing."))
     removed.push([key,blob])
   }
@@ -163,7 +228,21 @@ async function replay(redo){
   if(!thisArea())selected=current.areas[0].id
   await prefs()
 }
-const blobFor=(f,p=current)=>read('files',[p.id,f.id])
+async function blobFor(f,p=current,stream=false){
+  const data=await read('files',[p.id,f.id])
+  if(!isBlocks(data))return data
+  if(data.size!==f.bytes)throw blockError()
+  async function block(i){
+    const value=await read('parts',[data.ref,i])
+    if(!(value instanceof ArrayBuffer)||value.byteLength!==Math.min(CHUNK,data.size-i*CHUNK))throw blockError()
+    return value
+  }
+  // Beim Export wird immer nur der aktuelle MiB-Block gelesen.
+  if(stream)return {size:data.size,slice:start=>({arrayBuffer:()=>block(start/CHUNK)})}
+  const blocks=[]
+  for(let i=0;i*CHUNK<data.size;i++)blocks.push(new Blob([await block(i)]))
+  return new Blob(blocks,{type:formats[f.ext]})
+}
 const hex=b=>Array.from(new Uint8Array(b),n=>n.toString(16).padStart(2,'0')).join('')
 async function fingerprint(file,callback){
   const blocks=new Uint8Array(32*Math.ceil(file.size/CHUNK))

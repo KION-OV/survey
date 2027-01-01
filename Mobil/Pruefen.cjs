@@ -1,22 +1,37 @@
 'use strict'
-const {chromium}=require('playwright')
-const assert=require('node:assert/strict'),os=require('node:os'),path=require('node:path'),fs=require('node:fs'),{pathToFileURL}=require('node:url')
+const {chromium,webkit}=require('playwright')
+const assert=require('node:assert/strict'),path=require('node:path'),fs=require('node:fs'),{pathToFileURL}=require('node:url')
 const url=pathToFileURL(path.resolve(__dirname,'Aufmass.html')).href
-const target=path.resolve(__dirname,process.env.SURVEY_TESTDIR||'../target/mobil',process.argv.includes('--edge')?'Edge':'Chromium')
+const edge=process.argv.includes('--edge'), safari=process.argv.includes('--webkit')
+if(edge&&safari)throw Error('Eine Browser-Engine wählen.')
+if(safari&&(process.argv.includes('--camera')||!process.argv.includes('--ohne-kamera')&&!process.argv.includes('--planrunde')))throw Error('WebKit mit --ohne-kamera oder --planrunde verwenden. Die Kamera-Abbruchprobe verwendet das Chromium-Protokoll.')
+const target=path.resolve(__dirname,process.env.SURVEY_TESTDIR||'../target/mobil',edge?'Edge':safari?'WebKit':'Chromium')
 fs.mkdirSync(target,{recursive:true})
-const bin=process.argv.includes('--edge')?'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe':path.join(os.homedir(),'AppData/Local/ms-playwright/chromium_headless_shell-1217/chrome-headless-shell-win64/chrome-headless-shell.exe')
+const bin=edge?['ProgramFiles(x86)','ProgramFiles'].map(v=>path.join(process.env[v]||'', 'Microsoft/Edge/Application/msedge.exe')).find(f=>fs.existsSync(f)):undefined
+if(edge&&!bin)throw new Error('Microsoft Edge wurde nicht gefunden.')
 const pass='Nur für die lokale Probe · 3941'
-const proof={modus:'Offline · synthetische Dateien · Kamerasimulation ohne physisches Gerät',einstieg:url.split('/').pop(),ansichten:[],proben:[]}
+const proof={modus:'Offline · synthetische Dateien · ohne physisches Gerät',einstieg:url.split('/').pop(),ansichten:[],proben:[]}
 const log=(k,v=true)=>{proof.proben.push([k,v]);console.log(k,JSON.stringify(v).slice(0,200))}
 const fail=[]
 let shotFailure='',p,b
 async function start(fake=false){
-  b=await chromium.launch({executablePath:bin,args:fake?['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']:[]})
-  const ctx=await b.newContext({offline:true,viewport:{width:390,height:844},isMobile:true,hasTouch:true,acceptDownloads:true,reducedMotion:'reduce'})
-  if(fake&&process.argv.includes('--edge')){
+  b=await (safari?webkit:chromium).launch({executablePath:safari?process.env.SURVEY_WEBKIT:bin,args:fake?['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']:[]})
+  proof.browser={name:safari?'WebKit':edge?'Edge':'Chromium',version:b.version()}
+  // WebKit blockiert im simulierten Offline-Modus auch lokale Dateiseiten.
+  // HTTP(S) wird vor der Navigation abgefangen, jeder Versuch bricht die Probe ab.
+  const ctx=await b.newContext({offline:!safari,viewport:{width:390,height:844},isMobile:true,hasTouch:true,acceptDownloads:true,reducedMotion:'reduce'})
+  await ctx.route(/^https?:/,route=>route.abort())
+  if(fake&&edge){
     // Lokaler künstlicher Bildstrom. Edge kann die Chromium-Testkamera in
     // Dateiseiten sperren. Die Seite erhält keinen Zugriff auf ein Gerät.
     await ctx.addInitScript(()=>{
+      // Die erste Probe nutzt Blobs. Beim Video decken wir auch den
+      // IndexedDB-Speicher ab, der nur Binärblöcke akzeptiert.
+      const add=IDBObjectStore.prototype.add
+      IDBObjectStore.prototype.add=function(value,...keys){
+        if(this.name==='parts'&&value instanceof Blob)throw new DOMException('Blob not supported','DataCloneError')
+        return add.call(this,value,...keys)
+      }
       Object.defineProperty(navigator.mediaDevices,'getUserMedia',{value:async()=>{
         const c=document.createElement('canvas'),x=c.getContext('2d')
         c.width=640;c.height=480
@@ -26,6 +41,7 @@ async function start(fake=false){
           x.strokeStyle='#4cf';x.lineWidth=5
           x.strokeRect(120+20*Math.sin(++tick*.12),110,270,240)
           x.fillStyle='#fff';x.font='20px sans-serif';x.fillText('KIONOV '+tick,170,230)
+          if(document.body?.dataset.cover==='on'){x.fillStyle='#000';x.fillRect(220,162,200,150)}
         }
         refresh();setInterval(refresh,45)
         return c.captureStream(20)
@@ -68,6 +84,8 @@ async function settle(){
 async function snap(tag,w=390,h=844){
   await p.setViewportSize({width:w,height:h});await settle()
   const res=await p.evaluate(()=>{
+    const live=document.querySelector('.live'),top=document.querySelector('#workspace').getBoundingClientRect().top
+    if(live&&live.getBoundingClientRect().top<top-1)throw Error('Live-Auftrag außerhalb des sichtbaren Bereichs')
     const elements=['body','#workspace','.directions','header','footer','dialog[open]','.dbody','.actions']
     return {weite:innerWidth,hoehe:innerHeight,ueberlauf:elements.flatMap(k=>[...document.querySelectorAll(k)].filter(e=>e.clientWidth&&e.scrollWidth-e.clientWidth>2).map(e=>k+':'+(e.scrollWidth-e.clientWidth))),
       fehler:[...document.querySelectorAll('button:not([hidden]),input,select')].filter(e=>e.clientWidth&&e.scrollWidth-e.clientWidth>3&&!e.closest('input[type=file]')).map(e=>e.dataset.do||e.name||e.textContent.slice(0,12))}
@@ -84,9 +102,12 @@ async function evidence(){
   return await p.evaluate(async()=>{
     const db=await new Promise(r=>{const x=indexedDB.open('kionov-survey-aufnahme');x.onsuccess=()=>r(x.result)})
     const read=n=>new Promise(r=>{const x=db.transaction(n).objectStore(n).getAll();x.onsuccess=()=>r(x.result)})
-    const projects=await read('projects'),blobs=await read('files'),pending=await read('pending'),parts=await read('parts')
+    const projects=await read('projects'),blobs=await read('files'),pending=await read('pending'),parts=await new Promise(r=>{const x=db.transaction('parts').objectStore('parts').getAllKeys();x.onsuccess=()=>r(x.result)})
+    const refs=blobs.filter(b=>b.format==='blocks/1')
+    const blocks=parts.filter(([id])=>id.startsWith('media-'))
+    if(blocks.length!==refs.reduce((n,b)=>n+Math.ceil(b.size/1048576),0)||blocks.some(([id])=>!refs.some(b=>b.ref===id)))throw Error('Fehlende oder verwaiste Dateiblöcke')
     db.close()
-    return {projects,blobs:blobs.map(b=>b.size),pending,parts:parts.length}
+    return {projects,blobs:blobs.map(b=>b.size),pending,parts:parts.length-blocks.length,blocks:blocks.length}
   })
 }
 async function pick(files){
@@ -129,6 +150,11 @@ async function suite(){
   })
   const photo=(i,name)=>({name,mimeType:i?'image/png':'image/jpeg',buffer:Buffer.from(imgs[i].split(',')[1],'base64')})
   const sharp=photo(1,'Ansicht Ost.png'),flat=photo(0,'Unscharf.jpg')
+  if(safari){
+    // Gültige JPEG-Kommentare bilden eine Datei über der 1-MiB-Grenze.
+    const comment=Buffer.concat([Buffer.from([255,254,255,255]),Buffer.alloc(65533,32)])
+    flat.buffer=Buffer.concat([flat.buffer.subarray(0,2),...Array(17).fill(comment),flat.buffer.subarray(2)])
+  }
   await tap('files');await pick([sharp,flat])
   let state=await evidence(),q=state.projects[0],room=q.areas[2],outside=q.areas[0]
   assert.equal(q.captures.length,2)
@@ -138,6 +164,7 @@ async function suite(){
   assert.match(await p.locator('.suggestion').textContent(),/Unscharf.jpg.*möglicherweise unscharf/)
   await tap('undo');await settle();assert.equal((await evidence()).blobs.length,1)
   await tap('redo');await settle();assert.equal((await evidence()).blobs.length,2)
+  log('Lokaler Speicher',state.blocks?'Binärblöcke':'Blob')
   log('Konturvergleich',q.captures.map(f=>f.sharpness))
   await tap('files');await pick(sharp)
   assert.match(await p.locator('#message').textContent(),/schon als Beleg/)
@@ -167,6 +194,8 @@ async function suite(){
     await settle()
   }
   await loadTask({...job,sourceRevision:base.revision-1})
+  assert.equal(await p.locator('[data-do=main-reading]').count(),0)
+  await loadTask({...job,schemaVersion:'kionov.survey-retake/2',locator:{wallId:'W12',count:2,fromStart:3}})
   assert.equal(await p.locator('[data-do=main-reading]').count(),0)
   await loadTask(job);await submit()
   await tap('main-reading',tag);await form({mm:'900',sigma:'1',evidence:'Laser R1'});await submit()
@@ -224,21 +253,89 @@ async function suite(){
   assert.deepEqual(state.projects[0].controls,state.projects[1].controls)
   log('Fünf Fehlerfälle ohne Teilimport und identische Wiederherstellung')
   const other=await ctx.newPage();watch(other);await other.goto(url);await other.locator('.face').waitFor()
+  await p.bringToFront()
   await tap('add-area');await form({kind:'site',name:'Garten',parent:'-'});await submit()
+  await other.bringToFront()
   await other.locator('.heading [data-do=add-area]').click()
   await other.locator('[name=name]').fill('Veraltete Fassung')
   await other.locator('[type=submit]').click()
   await other.locator('#issue').waitFor()
   assert.match(await other.locator('#issue').textContent(),/anderen Fenster/)
-  await other.close();log('Gleichzeitige Bearbeitung erkannt')
+  log('Gleichzeitige Bearbeitung erkannt')
+  await other.locator('dialog [data-do=close]').first().click()
+  await ctx.close()
+  await b.close()
+}
+// Frischer Browser, unveränderte verschlüsselte Sicherung und der echte
+// JSON-Auftrag des Desktop-Tests. Verarbeitet nur den synthetischen Testfall.
+async function planrunde(){
+  await start()
+  const original=path.resolve(process.env.SURVEY_MOBIL_PROBE)
+  const ticket=path.resolve(process.env.SURVEY_PLAN_TICKET)
+  const job=JSON.parse(fs.readFileSync(ticket,'utf8'))
+  assert.equal(job.objectId,'item/2')
+  await tap('restore')
+  await input('backup').setInputFiles(original)
+  await form({pass});await submit()
+  await p.locator('.face').first().waitFor()
+  const base=(await evidence()).projects[0]
+  assert.equal(base.revision,job.sourceRevision)
+  assert.equal(base.id,job.projectId)
+  const picker=p.waitForEvent('filechooser')
+  await tap('load-task');await (await picker).setFiles(ticket)
+  await settle();await submit()
+  await tap('main-reading',job.taskId)
+  const bild=base.captures.find(c=>c.area===job.areaId).id
+  await form({mm:'900',sigma:'1',evidence:'Laser Fenster P2 · Reihe A',image:bild});await submit()
+  await p.reload();await p.locator('.face').first().waitFor()
+  await tap('check-reading',job.taskId)
+  await form({mm:'902',sigma:'1',evidence:'Band Fenster P2 · Reihe B',image:bild})
+  assert.match(await submit(false),/getrennte Belege/)
+  await form({image:'-'});await submit()
+  const now=(await evidence()).projects[0]
+  assert.equal(now.controls.at(-2).image,bild)
+  assert.equal(now.controls.at(-1).image,null)
+  assert.deepEqual(now.captures,base.captures)
+  assert.deepEqual(now.controls.slice(0,base.controls.length),base.controls)
+  assert.equal(now.controls.length,base.controls.length+2)
+  if(job.schemaVersion==='kionov.survey-retake/2'){
+    assert.deepEqual(job.locator,{wallId:'item/1',count:2,fromStart:1})
+    assert.match(await p.locator('.retake .location-strip').innerText(),/item\/1/)
+  }
+  await p.locator('.retake').scrollIntoViewIfNeeded()
+  assert.match(await p.locator('.retake').innerText(),/902 ± 1 mm/)
+  await snap('PLAN-Fenster',390,844)
+  await nav('export');await tap('encrypt');await form({pass,again:pass})
+  const d=p.waitForEvent('download')
+  await submit();await (await d).saveAs(path.join(target,'PLAN.kaufnahme'))
+  log('PLAN item/2 · Auftrag aus SURVEY und zwei neue Belege, übrige Aufnahme unverändert')
   await b.close()
 }
 async function camera(){
-  await start(true);await create();await tap('camera')
+  await start(true);await create()
+  const base=(await evidence()).projects[0]
+  const job={schemaVersion:'kionov.survey-retake/2',projectId:base.id,areaId:base.areas[0].id,sourceRevision:base.revision,taskId:'ab'.repeat(16),objectId:'F120',property:'sill',locator:{wallId:'W12',count:3,fromStart:2}}
+  const picker=p.waitForEvent('filechooser')
+  await tap('load-task')
+  await (await picker).setFiles({name:'survey.retake.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(job))})
+  await settle();await submit()
+  await tap('camera')
   await p.locator('#camera').waitFor()
   await p.waitForFunction(()=>document.querySelector('video')?.readyState>=2)
   await p.waitForFunction(()=>document.querySelector('#liveHint')?.textContent.length>10)
+  assert.match(await p.locator('.live-goal').textContent(),/F120.*Fertigboden/)
   await snap('Live',390,844)
+  await snap('Live-breit',844,390)
+  if(edge){
+    await p.setViewportSize({width:375,height:667});await settle()
+    await p.evaluate(()=>document.body.dataset.cover='on')
+    await p.locator('.live.obstructed').waitFor()
+    assert.match(await p.locator('#liveHint').textContent(),/Bildmitte/)
+    await snap('Sicht',375,667)
+    await p.evaluate(()=>delete document.body.dataset.cover)
+    await p.locator('.live.obstructed').waitFor({state:'detached'})
+    log('F120 · Live-Ziel und vorübergehend verdeckte Bildmitte')
+  }
   await tap('shoot');await settle()
   assert.equal((await evidence()).projects[0].captures[0].source,'camera')
   await tap('record');await p.locator('[data-do=stop]').waitFor()
@@ -246,6 +343,7 @@ async function camera(){
   await p.locator('[data-do=record]').waitFor();await settle()
   let s=await evidence()
   assert.equal(s.projects[0].captures.length,2);assert.equal(s.pending.length,0);assert.equal(s.parts,0)
+  if(edge)assert(s.blocks>0,'Video fehlt im Blockspeicher')
   log('Simulierte Kamera mit Foto und Video',s.projects[0].captures.map(f=>[f.ext,f.bytes]))
   await tap('record');await p.locator('[data-do=stop]').waitFor()
   const begin=Date.now()
@@ -280,8 +378,11 @@ async function camera(){
 }
 ;(async()=>{
   try{
-    if(!process.argv.includes('--camera'))await suite()
-    if(!process.argv.includes('--ohne-kamera'))await camera()
+    if(process.argv.includes('--planrunde'))await planrunde()
+    else {
+      if(!process.argv.includes('--camera'))await suite()
+      if(!process.argv.includes('--ohne-kamera'))await camera()
+    }
     assert.deepEqual(fail,[])
     const bad=proof.ansichten.filter(v=>v.ueberlauf.length||v.fehler.length)
     assert.deepEqual(bad,[])
@@ -294,5 +395,5 @@ async function camera(){
       console.error(await p.locator('body').innerText({timeout:3000}).then(s=>s.slice(-540)).catch(()=>''))
     }
     process.exitCode=1
-  }finally{if(b)await b.close()}
+  }finally{if(b?.isConnected())await b.close()}
 })()

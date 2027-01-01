@@ -112,7 +112,7 @@ function capture(){
     ${lost()}
     <div class="columns">
       <div>
-        ${stream?`<div class="live"><video autoplay muted playsinline id="camera"></video><b id="elapsed" ${session?'':'hidden'}>0:00</b><div class="reticle"></div><span id="liveHint"></span>${session?'':icb('camera','close',de('Kamera aus','Chiudi fotocamera',"Turn off camera"))}</div>`:mapView()}
+        ${stream?`<div class="live"><video autoplay muted playsinline id="camera"></video><b id="elapsed" ${session?'':'hidden'}>0:00</b><div class="reticle"></div>${liveGoal()}<span id="liveHint" aria-live="polite"></span>${session?'':icb('camera','close',de('Kamera aus','Chiudi fotocamera',"Turn off camera"))}</div>`:mapView()}
         ${dirButtons()}
         ${session?btn('stop','stop',de('Video beenden','Ferma video',"Stop recording"),'solid wide danger'):stream?
           `<div class="actions">${btn('shoot','camera',de('Foto','Foto',"Photo"),'solid large')}${btn('record','video',de('Video','Video',"Video"),'outline large')}</div>
@@ -225,7 +225,14 @@ function render(reset=false){
   nav.innerHTML=`<h2>${de('Aufmaß','Rilievo',"Survey")}</h2>`+navItems().map(([k,i,l])=>btn('go',i,l,'navitem',`data-id="${k}" title="${l}" aria-label="${l}" ${tab===k?'aria-current="page"':''} ${k!=='projects'&&!current?'disabled':''}`).replace('</svg>','</svg><span>').replace('</button>','</span></button>')).join('')
   positionMenu()
   main.innerHTML=({projects,capture,files:filesPage,export:exportPage})[tab]()
-  main.scrollTop=pos
+  main.scrollTop=stream?0:pos
+  if(stream){
+    const live=main.querySelector('.live')
+    if(live){
+      const start=live.getBoundingClientRect().top-main.getBoundingClientRect().top
+      if(start+live.clientHeight+138>main.clientHeight)main.scrollTop=Math.max(0,start-6)
+    }
+  }
   $('#state').innerHTML=`<span>${svg('device',15)} ${de('Lokal','Locale',"Local")}${current?' · R'+current.revision:''}</span><span>${current?esc(current.name):'KIONOV.survey'}</span><span>${current?current.captures.length+' '+de(current.captures.length===1?'Datei':'Dateien','file',current.captures.length===1?'file':'files')+' · '+bytes(total(current)):de('Ohne Konto','Senza account',"No account")}</span>`
   if(stream)liveView()
   thumbs()

@@ -22,9 +22,14 @@ In SURVEY unter **Aufnahmen → Mobiles Aufmaß** die Datei prüfen. Ein lokales
 
 ## Kamera und Nachmessungen
 
-Über die Sprachschaltfläche wechseln Sie zwischen Deutsch, Italienisch und Englisch. Die Karte kennzeichnet fehlende Richtungen mit einem Strich, offene Ecken mit einem Fragezeichen. Ein Ausrufezeichen fordert einen zweiten Blickwinkel an. Eine Tilde zeigt eine Ähnlichkeit im Bildvergleich. Auch ein ähnlicher Hintergrund kann diesen Hinweis auslösen. In der laufenden Kamera gibt es Hinweise zu Bildschärfe und Bewegung. Lassen Sie bei einem Wechsel der Blickrichtung einen Teil der vorigen Wand im Bild. Prüfen Sie danach die gespeicherte Bildfolge. Ein Bildhinweis bestätigt weder Kameraposition noch Maße.
+Über die Sprachschaltfläche wechselst du zwischen Deutsch, Italienisch und Englisch. Die Karte kennzeichnet fehlende Richtungen mit einem Strich, offene Ecken mit einem Fragezeichen. Ein Ausrufezeichen fordert einen zweiten Blickwinkel an. Eine Tilde zeigt eine Ähnlichkeit im Bildvergleich. Auch ein ähnlicher Hintergrund kann diesen Hinweis auslösen. In der laufenden Kamera gibt es Hinweise zu Bildschärfe und Bewegung. Lass bei einem Wechsel der Blickrichtung einen Teil der vorigen Wand im Bild. Prüfe danach die gespeicherte Bildfolge. Kameraposition und Maße sind dabei noch offen.
 
-Für eine verdeckte Brüstung wählen Sie in SURVEY am Desktop das Fenster und speichern den Nachmessauftrag. Kopieren Sie nur die kleine Datei `survey.retake.json` zum Gerät. Öffnen Sie in der bisherigen Aufnahme „Nachmessauftrag öffnen“, prüfen Sie Fenster, Ort und Stand und bestätigen Sie die Zuordnung. Messen Sie ab Fertigfußboden bis zur Unterkante der Öffnung. Wiederholen Sie die Messung unabhängig. Tragen Sie für beide Messungen die Unsicherheit und jeweils einen eigenen Beleg ein. Die App zeigt die Differenz. Sie können einen Auftrag einklappen und wieder öffnen. Die verschlüsselte Kopie enthält beide Beobachtungen. Die Auftragsanzeige liegt lokal im Browser. Bewahren Sie den ursprünglichen Auftrag auf. In einem anderen Projekt oder bei einem inzwischen geänderten Aufnahmeauftrag zuerst am Desktop die Zuordnung prüfen.
+Für eine verdeckte Brüstung gehst du so vor.
+
+1. Öffne in SURVEY die aktuelle mobile Aufnahme und wähle den Ort. Wähle das Fenster im gespeicherten PLAN-Modell, im räumlichen Aufmaß oder im Messbuch deiner Zeichnung. Speichere unter **Brüstung vor Ort nachmessen** oder **Brüstung nachmessen** den Auftrag. Übertrage die kleine Datei `survey.retake.json` vertraulich zum Gerät. Hebe sie auf.
+2. Wähle im unveränderten Aufnahmeprojekt **Nachmessauftrag öffnen**. Vergleiche Fensterkennung, Ort, Stand und den kurzen Auftragscode mit SURVEY. Bei einer eindeutigen Fensterreihe zeigt das Schema die Position ab Wandanfang A und ab Wandende B. Die Reihenfolge folgt dem Modell. Vergleiche die Wandrichtung vor Ort. Bei unklarer Zuordnung kläre zuerst das Ziel am Rechner.
+3. Miss ab Fertigfußboden bis zur Unterkante der Öffnung. Wiederhole die Messung unabhängig. Trage für beide Messungen die Unsicherheit und jeweils einen eigenen Beleg ein. Du kannst einen Auftrag einklappen und wieder öffnen. Die Auftragsanzeige liegt lokal im Browser.
+4. Übertrage die neue verschlüsselte `.kaufnahme` zurück. Die Differenz auf dem Telefon hilft dir, Abweichungen sofort nachzugehen. In SURVEY prüfst du beide Beobachtungen, die Toleranz und die [Zuordnung zum Fenster](../docs/Bestandsaufnahme.md#verdeckte-fensterbrüstung).
 
 ## Betrieb und Grenzen
 
@@ -34,6 +39,14 @@ Die App läuft lokal aus einer eigenständigen Datei. Nur die Datei [Aufmass.htm
 
 Auf einem echten Android-Gerät und iPhone steht die Prüfung noch aus. Die Tests am PC verwenden simulierte Kameras und selbst erzeugte Daten. Die App erfasst Belege. Eine automatische metrische Rekonstruktion aus einer Aufnahme ist damit noch nicht nachgewiesen.
 
+## Belege vor Ort prüfen
+
+Bei einem offenen Fensterauftrag steht das Ziel direkt im Sucher. Die Markierung in der Mitte weist auf zu dunkle oder zu helle Bildbereiche hin. Wenn die Bildränder nahezu unverändert bleiben und Strukturen im Zentrum verschwinden, erscheint ein Hinweis auf eine mögliche Verdeckung. Das kann auch an Licht oder Fokus liegen. Nimm die Kante aus einer versetzten Position auf. Eine einzelne Ansicht kann keine freie Sicht belegen. Für den Bildanschluss bleibst du so nah am vorherigen Standpunkt, dass deutliche gemeinsame Kanten erhalten bleiben.
+
+Die Aufnahmehilfe prüft kleine Graustufenbilder lokal im Arbeitsspeicher. Wenn der Browser die Originale in IndexedDB nur als Binärblöcke annimmt, legt die Anwendung die Dateien blockweise ab. Der Projektstand ändert sich erst nach der Prüfung aller Blöcke und der aktuellen Revision. Das Sicherungsformat bleibt gleich. Sichere das Projekt regelmäßig als verschlüsselte Datei. Bei einem privaten Browserfenster kann der lokale Speicher beim Schließen verloren gehen.
+
 ## Entwicklung
 
-Im Projektordner `node Mobil/Bauen.cjs` zum Neuerstellen und `node Mobil/Pruefen.cjs` zur lokalen Prüfung ausführen. Für Edge zusätzlich `--edge` verwenden. Der Browserlauf erzeugt ausschließlich Testdaten in einem separaten Profil. Die eigentliche Aufmaßdatei benötigt keine Entwicklungswerkzeuge.
+Im Projektordner erzeugt `node Mobil/Bauen.cjs` die Offline-Datei. Für die Browserprüfung installierst du einmalig die Testabhängigkeiten mit `npm ci --prefix Mobil --ignore-scripts`. Mit lokalem Edge unter Windows genügt dann `node Mobil/Pruefen.cjs --edge`. Für Chromium kannst du in `Mobil` mit `npx playwright install chromium` den Testbrowser einrichten und aus dem Projektordner `node Mobil/Pruefen.cjs` starten. `SURVEY_TESTDIR` legt das Ausgabeziel fest. Der Browserlauf verwendet ein eigenes Profil, synthetische Daten und eine simulierte Kamera. Die eigentliche Aufmaßdatei benötigt keine Entwicklungswerkzeuge.
+
+Für die WebKit-Probe in `Mobil` mit `npx playwright install webkit` den Testbrowser einrichten und aus dem Projektordner `node Mobil/Pruefen.cjs --webkit --ohne-kamera` ausführen. Die Probe sperrt HTTP und HTTPS. Sie öffnet die lokale Datei, bearbeitet Aufträge, prüft die Sicherung über mehrere Blöcke und einen Versionskonflikt. Ein Lauf mit der Browser-Engine ersetzt keine Prüfung auf dem Telefon.

@@ -14,6 +14,31 @@ function grayFrame(image){
   }
   return {g,sharp:sq/n-(sum/n)**2}
 }
+// Keine Tiefeninformation aus einem einzelnen Bild ableiten. Die Mitte
+// kennzeichnen, wenn sie überstrahlt/abgedunkelt ist oder die zuvor dort
+// erkennbaren Kanten bei nahezu gleich bleibendem Bildrand verschwinden.
+function hiddenCentre(g,prev){
+  let clipped=0,inside=0,outer=0,common=0,changed=0,details=0,old=0
+  for(let y=2;y<118;y+=2)for(let x=2;x<158;x+=2){
+    const i=160*y+x
+    if(x>=60&&x<100&&y>=46&&y<74){
+      if(g[i]<12||g[i]>247)clipped++
+      if(prev){
+        if(Math.abs(g[i]-prev[i])>27)changed++
+        if(Math.abs(g[i]-g[i+1])+Math.abs(g[i]-g[i+160])>24)details++
+        if(Math.abs(prev[i]-prev[i+1])+Math.abs(prev[i]-prev[i+160])>24)old++
+      }
+      inside++
+    }else if(x<40||x>=120||y<30||y>=90){
+      if(prev&&Math.abs(g[i]-prev[i])<15)common++
+      outer++
+    }
+  }
+  if(clipped>.89*inside)return de('Bildmitte zu hell oder dunkel. Sicht und Belichtung prüfen.','Centro troppo chiaro o scuro. Controlla visuale ed esposizione.','Centre too light or dark. Check the view and exposure.')
+  if(prev&&common>outer*.78&&old>inside*.09&&details<old*.22&&changed>inside*.55)
+    return de('Bildmitte möglicherweise verdeckt. Rand seitlich freistellen.','Centro forse coperto. Spostati di lato per vedere il bordo.','Centre may be obscured. Move sideways for a clear view of the edge.')
+  return ''
+}
 // Suchfenster für ähnliche Kanten. Mehrdeutige und kontrastarme Blöcke ignorieren.
 function overlap(a,b){
   let usable=0,hits=0
@@ -47,7 +72,8 @@ async function inspectArea(){
   function frame(f,name,img){
     const {g,sharp}=grayFrame(img)
     if(sharp<45){warnings.push(name+' · '+de('möglicherweise unscharf. Ruhig wiederholen.','possibile sfocatura. Ripeti senza muoverti.',"may be blurred. Hold still and try again."));return}
-    const d=f.side,prev=last[d]
+    const d=f.side,prev=last[d],hidden=hiddenCentre(g,prev?.g)
+    if(hidden){warnings.push(name+' · '+hidden);return}
     if(prev){
       if(contrast(prev.g,g)<4){
         if(!weak.has(d))warnings.push(name+' · '+de('Blick fast unverändert. Seitlichen Versatz ergänzen.','Vista quasi identica. Riprendi da una posizione laterale.',"Almost the same view. Move sideways."))
@@ -137,6 +163,24 @@ function viewHint(previous,frame){
   if(score<.3)return de('Wenig Überdeckung. Etwas zurück und ein Zwischenbild aufnehmen.','Poca sovrapposizione. Torna indietro e scatta una foto intermedia.',"Little overlap. Step back and take an intermediate photo.")
   return de('Gemeinsame Details sichtbar. Aus versetzter Position aufnehmen.','Dettagli comuni visibili. Scatta da una posizione diversa.',"Common features visible. Take a shot from a different position.")
 }
+function liveGoal(){
+  const tasks=assignments.filter(t=>validTask(t,current)&&t.areaId===selected&&!collapsedTasks.has(t.taskId)&&(!reading(t,'M')||!reading(t,'K')))
+  let goal
+  if(tasks.length===1){
+    const t=tasks[0]
+    goal=t.objectId+' · '+(reading(t,'M')?
+      de('Höhe unabhängig kontrollieren','Verifica indipendente dell’altezza','Check height independently'):
+      de('Brüstung und Fertigboden zusammen zeigen','Inquadra davanzale e pavimento finito','Include the sill and finished floor'))
+  }else if(tasks.length>1){
+    goal=tasks.length+' '+de('offene Aufträge · Ziel auswählen','incarichi aperti · scegli elemento','open requests · choose target')
+  }else{
+    const i=sides.indexOf(direction)
+    if(i>=0&&seen(selected).has(direction)&&!(analysis?.key===checkKey()&&analysis.links.has(direction)))
+      goal=corner(direction,sides[(i+1)%4])+' · '+de('Beide Seiten zeigen','Inquadra entrambi i lati','Show both sides')
+    else if(!seen(selected).has(direction))goal=dirs()[direction]+' · '+de('Erste Ansicht fehlt','Manca la prima vista','First view missing')
+  }
+  return goal?'<div class="live-goal">'+esc(goal)+'</div>':''
+}
 function monitorCamera(v){
   clearLens()
   const key=lensFrame, target=$('#liveHint'), dir=direction, place=selected
@@ -150,7 +194,7 @@ function monitorCamera(v){
       if(!data||!valid())return
       bitmap=await createImageBitmap(data,{resizeWidth:320,resizeHeight:240})
       const f=grayFrame(bitmap)
-      if(valid()&&f.sharp>=45)previous=f.g
+      if(valid()&&f.sharp>=45&&!hiddenCentre(f.g))previous=f.g
     }catch{}finally{bitmap?.close()}
   })()
   function tick(){
@@ -158,8 +202,10 @@ function monitorCamera(v){
     if(!document.hidden&&v.readyState>=2&&v.videoWidth){
       try{
         const frame=grayFrame(v)
-        const hint=viewHint(videoAnchor||previous,frame)
-        if(session&&frame.sharp>=45)videoAnchor=frame.g
+        const ref=videoAnchor||previous,hidden=hiddenCentre(frame.g,ref)
+        const hint=hidden||viewHint(ref,frame)
+        target.closest('.live').classList.toggle('obstructed',!!hidden)
+        if(session&&frame.sharp>=45&&!hidden)videoAnchor=frame.g
         const hasPose=motionOn&&performance.now()-lastEvent<1600&&latestAngles.every(Number.isFinite)
         const label=dirs()[dir]+' · '+hint+(hasPose?'':' '+de('Ausrichtung offen.','Orientamento incerto.',"Orientation uncertain."))
         if(target.textContent!==label)target.textContent=label
