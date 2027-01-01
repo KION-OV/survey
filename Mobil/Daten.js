@@ -1,12 +1,12 @@
 let db, current=null, tab='projects', language='de', selected='', direction='n', busy=false, menuOpen=false, slim=false
 let pending=[], library=[], selectedItem='', modalUrls=[], renderUrls=[], fileOwner=null, query='', prepared=null
 const CHUNK=1048576, MAX_TOTAL=128*1024**3, MAX_ITEMS=10000, MAX_META=16*1024**2
-const dirs=()=>({n:de('Nord','Nord'),e:de('Ost','Est'),s:de('Süd','Sud'),w:de('West','Ovest'),up:de('Oben','Alto'),down:de('Unten','Basso')})
-const kinds=()=>({site:de('Grundstück','Lotto'),facade:de('Fassade','Facciata'),level:de('Geschoss','Piano'),room:de('Raum','Locale'),link:de('Übergang','Passaggio'),stair:de('Treppe','Scala'),roof:de('Dach','Tetto'),plant:de('Anlage','Impianto'),detail:de('Detail','Dettaglio')})
-const purposes=()=>({scale:de('Skalierung','Scala del modello'),control:de('Kontrolle','Verifica'),detail:de('Anschlussdetail','Dettaglio'),fabrication:de('Fertigungsmaß','Misura di produzione')})
+const dirs=()=>({n:de('Nord','Nord',"North"),e:de('Ost','Est',"East"),s:de('Süd','Sud',"South"),w:de('West','Ovest',"West"),up:de('Oben','Alto',"Up"),down:de('Unten','Basso',"Down")})
+const kinds=()=>({site:de('Grundstück','Lotto',"Site"),facade:de('Fassade','Facciata',"Façade"),level:de('Geschoss','Piano',"Storey"),room:de('Raum','Locale',"Room"),link:de('Übergang','Passaggio',"Connection"),stair:de('Treppe','Scala',"Stairs"),roof:de('Dach','Tetto',"Roof"),plant:de('Anlage','Impianto',"Equipment"),detail:de('Detail','Dettaglio',"Detail")})
+const purposes=()=>({scale:de('Skalierung','Scala del modello',"Scale"),control:de('Kontrolle','Verifica',"Check"),detail:de('Anschlussdetail','Dettaglio',"Joint detail"),fabrication:de('Fertigungsmaß','Misura di produzione',"Fabrication dimension")})
 const formats={jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',heic:'image/heic',heif:'image/heif',mp4:'video/mp4',mov:'video/quicktime',webm:'video/webm',e57:'application/octet-stream',ply:'application/octet-stream',las:'application/octet-stream',laz:'application/octet-stream',xyz:'text/plain'}
 const newArea=(name,kind='facade',parent=null,to=null)=>({id:id(),name,kind,parent,to})
-const newProject=name=>({version:1,id:id(),name,revision:0,changed:Date.now(),areas:[newArea(de('Außenansichten','Esterni'))],captures:[],controls:[]})
+const newProject=name=>({version:1,id:id(),name,revision:0,changed:Date.now(),areas:[newArea(de('Außenansichten','Esterni',"Exterior views"))],captures:[],controls:[]})
 const nid=r=>Object.fromEntries(r.map(v=>[v.id,v]))
 const findArea=(ref,p=current)=>p?.areas.find(r=>r.id===ref)
 const names=(ref,p=current)=>{
@@ -20,7 +20,7 @@ const shots=a=>current.captures.filter(f=>f.area===a)
 const seen=a=>new Set(shots(a).map(f=>f.side))
 const normal=s=>s.trim().replace(/\s+/g,' ').toLowerCase()
 function check(p) {
-  function must(ok){if(!ok)throw Error(de('Angaben im Aufnahmeprojekt prüfen.','Controlla i dati del rilievo.'))}
+  function must(ok){if(!ok)throw Error(de('Angaben im Aufnahmeprojekt prüfen.','Controlla i dati del rilievo.',"Check the survey project data."))}
   const string=(s,n)=>typeof s==='string'&&s===s.trim()&&s.length>0&&[...s].length<=n&&!/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/.test(s)
   const ids=new Set(), files=new Set(), segments=new Set(), areas=new Set()
   const uid=u=>{must(typeof u==='string'&&/^[0-9a-f]{32}$/.test(u)&&!ids.has(u));ids.add(u)}
@@ -36,7 +36,7 @@ function check(p) {
     exact(a,'id name kind parent to')
     uid(a.id);must(string(a.name,100)&&Object.hasOwn(kinds(),a.kind))
     const key=(a.parent||'-')+':'+normal(a.name)
-    if(areas.has(key))throw Error(de('Diesen Ort gibt es hier schon.','Questo luogo esiste già.'))
+    if(areas.has(key))throw Error(de('Diesen Ort gibt es hier schon.','Questo luogo esiste già.',"This location already exists here."))
     areas.add(key)
     let loc=a
     for(let i=0;loc.parent!==null;i++){
@@ -67,9 +67,9 @@ function check(p) {
     must(Number.isFinite(c.mm)&&c.mm>=0.1&&c.mm<=10000000&&Number.isFinite(c.sigma)&&c.sigma>=0.001&&c.sigma<=100000&&c.sigma<=c.mm)
     must(c.image===null||Object.hasOwn(capture,c.image)&&capture[c.image].area===c.area)
     const pair=[normal(c.a),normal(c.b)].sort()
-    if(pair[0]===pair[1])throw Error(de('Zwei unterschiedliche Punkte nennen.','Indica due punti distinti.'))
+    if(pair[0]===pair[1])throw Error(de('Zwei unterschiedliche Punkte nennen.','Indica due punti distinti.',"Name two different points."))
     const key=JSON.stringify([c.area,...pair])
-    if(segments.has(key))throw Error(de('Diese Strecke ist schon erfasst. Zur Korrektur das Maß bearbeiten.','Misura già presente. Per correggerla modifica la misura.'))
+    if(segments.has(key))throw Error(de('Diese Strecke ist schon erfasst. Zur Korrektur das Maß bearbeiten.','Misura già presente. Per correggerla modifica la misura.',"This distance has already been recorded. Edit the existing measurement to correct it."))
     segments.add(key)
   }
   must(new TextEncoder().encode(JSON.stringify(p)).length<=MAX_META)
@@ -80,20 +80,21 @@ function tx(names,start){
     const t=db.transaction(names,'readwrite')
     let reason
     t.oncomplete=()=>ok()
-    t.onabort=()=>bad(reason||t.error||Error(de('Speichern abgebrochen.','Salvataggio annullato.')))
+    t.onabort=()=>bad(reason||t.error||Error(de('Speichern abgebrochen.','Salvataggio annullato.',"Save cancelled.")))
     const abort=e=>{reason=e;t.abort()}
     try {start(n=>t.objectStore(n),abort)}catch(e){abort(e)}
   })
 }
 async function openDb(){
-  if(!globalThis.crypto?.subtle||!globalThis.indexedDB)throw Error(de('Für dieses Gerät einen aktuellen Browser mit lokalem Speicher und WebCrypto verwenden.','Usa un browser con archiviazione locale e WebCrypto.'))
+  if(!globalThis.crypto?.subtle||!globalThis.indexedDB)throw Error(de('Für dieses Gerät einen aktuellen Browser mit lokalem Speicher und WebCrypto verwenden.','Usa un browser con archiviazione locale e WebCrypto.',"Use an up-to-date browser with local storage and WebCrypto on this device."))
   const r=indexedDB.open('kionov-survey-aufnahme',1)
   r.onupgradeneeded=()=>{for(const t of ['projects','files','prefs','pending','parts'])r.result.createObjectStore(t)}
   db=await req(r)
   db.onversionchange=()=>db.close()
   await loadList()
+  assignments=(await all('prefs')).filter(t=>t?.schemaVersion==='kionov.survey-retake/1')
   const pref=await read('prefs','last')
-  if(pref){language=pref.lang==='it'?'it':'de';slim=!!pref.slim}
+  if(pref){language=['de','it','en'].includes(pref.lang)?pref.lang:'de';slim=!!pref.slim}
   const p=library.find(p=>p.id===pref?.id)
   if(p){setActive(p,pref?.place,pref?.dir);tab='capture'}
 }
@@ -124,7 +125,7 @@ async function commit(p,blobs=[],remove=[],pid=null,create=false,preserve=false)
     const existing=s('projects').get(p.id)
     existing.onsuccess=()=>{
       if(create?existing.result!==undefined:existing.result?.revision!==base){
-        abort(Error(de('Das Projekt hat sich in einem anderen Fenster geändert. Erneut öffnen.','Progetto modificato in un’altra finestra. Riaprilo.')));return
+        abort(Error(de('Das Projekt hat sich in einem anderen Fenster geändert. Erneut öffnen.','Progetto modificato in un’altra finestra. Riaprilo.',"Project changed in another window. Reopen it.")));return
       }
       try{
         for(const [key,blob] of blobs)s('files').add(blob,[p.id,key])
@@ -144,7 +145,7 @@ async function update(change,files=[],remove=[],pid=null){
   const before=current,removed=[]
   for(const key of remove){
     const blob=await read('files',[before.id,key])
-    if(!blob)throw Error(de('Original fehlt.','Originale mancante.'))
+    if(!blob)throw Error(de('Original fehlt.','Originale mancante.',"Original missing."))
     removed.push([key,blob])
   }
   await commit(next,files,remove,pid)
@@ -156,7 +157,7 @@ async function replay(redo){
   const from=redo?forward:back,entry=from.at(-1)
   if(!entry)return
   const p=redo?entry.after:entry.before,add=redo?entry.files:entry.removed,del=redo?entry.removed:entry.files
-  if(p.id!==current.id)throw Error(de('Projekt gewechselt.','Progetto cambiato.'))
+  if(p.id!==current.id)throw Error(de('Projekt gewechselt.','Progetto cambiato.',"Project changed."))
   await commit({...p,revision:current.revision},add,del.map(pair=>pair[0]))
   from.pop();(redo?back:forward).push(entry)
   if(!thisArea())selected=current.areas[0].id

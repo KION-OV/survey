@@ -22,6 +22,8 @@ Am Bauteil ein Aufnahmeziel festlegen. Bei einer neuen mobilen Revision am selbe
 
 ## Verdeckte Fensterbrüstung
 
+Für den mobilen Rückweg am ausgewählten Fenster den Ort der letzten Aufnahme einstellen und den Nachmessauftrag speichern. Die [Aufnahmeanleitung](../Mobil/Lesen.md) beschreibt beide Beobachtungen. Nach dem Import der neuen `.kaufnahme`-Revision am selben Fenster „Beide Mobilbelege zur Prüfung laden“. Erst Messwert, Kontrolle und Toleranz vergleichen. Die Zielbindung enthält Messlauf, Wand, Öffnung und den Bezug ihrer Geometrie. Andere Fenster und Referenzstrecken lassen sich damit nicht bestätigen. Das [Dateiformat](../Mobil/Format.md) bleibt kompatibel.
+
 1. Die Sichtlücke am Original prüfen, als Öffnung bearbeiten und den Typ Fenster wählen. Den richtigen Wandanfang, die PLAN-Wand und das vorhandene PLAN-Fenster ausdrücklich zuordnen. Fehlende Breite und lichte Höhe getrennt messen. Der Suchbereich ist kein Feldmaß.
 2. Unter **Brüstung nachmessen** die Verdeckung markieren, falls sie noch nicht vermerkt ist. Am selben Fenster von Oberkante Fertigfußboden zur Unterkante der Öffnung messen. Eine zweite, unabhängige Messreihe erfassen. Mobile Detail- und Fertigungsmaße oder direkte Feldeingaben mit Beleg und Unsicherheit in mm verwenden. Die Kontrollrolle bleibt der zweiten Messreihe vorbehalten. Mobil zwei getrennte Strecken am selben Fenster bezeichnen, etwa links und rechts. Bei einem schrägen Verlauf die Abweichung klären.
 3. Die Vorschau zeigt Messwert und Abweichung. Der Entwurf verwendet die erste Messung. Die Kontrolle bleibt unabhängig. Sowohl der Betrag der Differenz als auch die quadratisch kombinierte Unsicherheit müssen innerhalb der gewählten Toleranz liegen. Die Unabhängigkeit der Messreihen ist vor Ort zu prüfen.

@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nOQfOJaXOBlFY1PK7+M++um+EDQaU95clNtgQc1Vx5U='; style-src 'unsafe-inline'; font-src data:; img-src blob: data:; media-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-re5zgjX1PVDznMDDqcqxATPLVVX0k0z2Tp5Xl3P9XzQ='; style-src 'unsafe-inline'; font-src data:; img-src blob: data:; media-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#101b2c">
 <title>KIONOV.survey · Aufmaß</title>
@@ -287,7 +287,17 @@ dialog form{display:flex;flex-direction:column;max-height:calc(100dvh - var(--to
  .capture .place b{font-size:18px}
  .columns{grid-template-columns:minmax(0,1fr)}
  .dhead,.dfoot{padding:4px 12px}
-}</style>
+}
+
+#liveHint{position:absolute;inset:auto 10px 10px;padding:8px 10px;border-radius:6px;background:#0b1c2ee8;color:#fff;font-size:13px;font-weight:600;line-height:1.35;pointer-events:none}
+#liveHint:empty{display:none}
+@media (max-height:520px){#liveHint{font-size:12px;padding:6px 8px;bottom:5px}}
+
+.retakes{display:grid;gap:12px;margin:12px 0}
+.retake{padding:10px 12px;border-left:3px solid #00788c;background:#f1f8f9;overflow-wrap:anywhere}
+.retake .note{margin:4px 0 8px}
+
+.map-note{font-size:.77rem;line-height:1.45;margin:6px 0;color:var(--muted);text-align:center}</style>
 </head>
 <body>
 <div class="k-app" id="board">
@@ -308,6 +318,7 @@ dialog form{display:flex;flex-direction:column;max-height:calc(100dvh - var(--to
 </div>
 <div role="status" id="message" hidden></div>
 <dialog id="modal" aria-labelledby="modal-heading"></dialog>
+<input type="file" id="taskPick" accept=".json,application/json" hidden>
 <input type="file" id="photoPick" accept="image/*" capture="environment" hidden>
 <input type="file" id="moviePick" accept="video/*" capture="environment" hidden>
 <input type="file" id="filePick" accept="image/jpeg,image/png,image/heic,image/heif,video/mp4,video/quicktime,video/webm,.e57,.las,.laz,.ply,.xyz" multiple hidden>
@@ -438,11 +449,11 @@ const iconPaths={
 const svg=(name,w=20)=>`<svg width="${w}" height="${w}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${iconPaths[name]||iconPaths.area}"/></svg>`
 const $=s=>document.querySelector(s)
 const esc=s=>String(s??'').replace(/[<>"'&]/g,k=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[k])
-const de=(a,b)=>language==='it'?b:a
+const de=(a,b,c)=>language==='it'?b:language==='en'?c:a
 const id=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('')
-const fmt=n=>new Intl.NumberFormat(language==='it'?'it-IT':'de-DE',{maximumFractionDigits:2}).format(n)
+const fmt=n=>new Intl.NumberFormat(de('de-DE','it-IT','en-GB'),{maximumFractionDigits:2}).format(n)
 const bytes=n=>n>1048576?fmt(n/1048576)+' MiB':fmt(n/1024)+' KiB'
-const time=t=>new Date(t).toLocaleString(language==='it'?'it-IT':'de-DE',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'})
+const time=t=>new Date(t).toLocaleString(de('de-DE','it-IT','en-GB'),{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'})
 const btn=(action,icon,label,cls='',attrs='')=>`<button type="button" class="${cls}" data-do="${action}" ${attrs}>${icon?svg(icon):''}${esc(label)}</button>`
 const icb=(action,icon,title,attr='')=>btn(action,icon,'','icon',`title="${esc(title)}" aria-label="${esc(title)}" ${attr}`)
 const field=(name,title,content='',attrs='')=>`<label class="field">${esc(title)}<input name="${name}" value="${esc(content)}" ${attrs}></label>`
@@ -450,12 +461,12 @@ const menu=(name,title,items,chosen)=>`<label class="field">${esc(title)}<select
 let db, current=null, tab='projects', language='de', selected='', direction='n', busy=false, menuOpen=false, slim=false
 let pending=[], library=[], selectedItem='', modalUrls=[], renderUrls=[], fileOwner=null, query='', prepared=null
 const CHUNK=1048576, MAX_TOTAL=128*1024**3, MAX_ITEMS=10000, MAX_META=16*1024**2
-const dirs=()=>({n:de('Nord','Nord'),e:de('Ost','Est'),s:de('Süd','Sud'),w:de('West','Ovest'),up:de('Oben','Alto'),down:de('Unten','Basso')})
-const kinds=()=>({site:de('Grundstück','Lotto'),facade:de('Fassade','Facciata'),level:de('Geschoss','Piano'),room:de('Raum','Locale'),link:de('Übergang','Passaggio'),stair:de('Treppe','Scala'),roof:de('Dach','Tetto'),plant:de('Anlage','Impianto'),detail:de('Detail','Dettaglio')})
-const purposes=()=>({scale:de('Skalierung','Scala del modello'),control:de('Kontrolle','Verifica'),detail:de('Anschlussdetail','Dettaglio'),fabrication:de('Fertigungsmaß','Misura di produzione')})
+const dirs=()=>({n:de('Nord','Nord',"North"),e:de('Ost','Est',"East"),s:de('Süd','Sud',"South"),w:de('West','Ovest',"West"),up:de('Oben','Alto',"Up"),down:de('Unten','Basso',"Down")})
+const kinds=()=>({site:de('Grundstück','Lotto',"Site"),facade:de('Fassade','Facciata',"Façade"),level:de('Geschoss','Piano',"Storey"),room:de('Raum','Locale',"Room"),link:de('Übergang','Passaggio',"Connection"),stair:de('Treppe','Scala',"Stairs"),roof:de('Dach','Tetto',"Roof"),plant:de('Anlage','Impianto',"Equipment"),detail:de('Detail','Dettaglio',"Detail")})
+const purposes=()=>({scale:de('Skalierung','Scala del modello',"Scale"),control:de('Kontrolle','Verifica',"Check"),detail:de('Anschlussdetail','Dettaglio',"Joint detail"),fabrication:de('Fertigungsmaß','Misura di produzione',"Fabrication dimension")})
 const formats={jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',heic:'image/heic',heif:'image/heif',mp4:'video/mp4',mov:'video/quicktime',webm:'video/webm',e57:'application/octet-stream',ply:'application/octet-stream',las:'application/octet-stream',laz:'application/octet-stream',xyz:'text/plain'}
 const newArea=(name,kind='facade',parent=null,to=null)=>({id:id(),name,kind,parent,to})
-const newProject=name=>({version:1,id:id(),name,revision:0,changed:Date.now(),areas:[newArea(de('Außenansichten','Esterni'))],captures:[],controls:[]})
+const newProject=name=>({version:1,id:id(),name,revision:0,changed:Date.now(),areas:[newArea(de('Außenansichten','Esterni',"Exterior views"))],captures:[],controls:[]})
 const nid=r=>Object.fromEntries(r.map(v=>[v.id,v]))
 const findArea=(ref,p=current)=>p?.areas.find(r=>r.id===ref)
 const names=(ref,p=current)=>{
@@ -469,7 +480,7 @@ const shots=a=>current.captures.filter(f=>f.area===a)
 const seen=a=>new Set(shots(a).map(f=>f.side))
 const normal=s=>s.trim().replace(/\s+/g,' ').toLowerCase()
 function check(p) {
-  function must(ok){if(!ok)throw Error(de('Angaben im Aufnahmeprojekt prüfen.','Controlla i dati del rilievo.'))}
+  function must(ok){if(!ok)throw Error(de('Angaben im Aufnahmeprojekt prüfen.','Controlla i dati del rilievo.',"Check the survey project data."))}
   const string=(s,n)=>typeof s==='string'&&s===s.trim()&&s.length>0&&[...s].length<=n&&!/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/.test(s)
   const ids=new Set(), files=new Set(), segments=new Set(), areas=new Set()
   const uid=u=>{must(typeof u==='string'&&/^[0-9a-f]{32}$/.test(u)&&!ids.has(u));ids.add(u)}
@@ -485,7 +496,7 @@ function check(p) {
     exact(a,'id name kind parent to')
     uid(a.id);must(string(a.name,100)&&Object.hasOwn(kinds(),a.kind))
     const key=(a.parent||'-')+':'+normal(a.name)
-    if(areas.has(key))throw Error(de('Diesen Ort gibt es hier schon.','Questo luogo esiste già.'))
+    if(areas.has(key))throw Error(de('Diesen Ort gibt es hier schon.','Questo luogo esiste già.',"This location already exists here."))
     areas.add(key)
     let loc=a
     for(let i=0;loc.parent!==null;i++){
@@ -516,9 +527,9 @@ function check(p) {
     must(Number.isFinite(c.mm)&&c.mm>=0.1&&c.mm<=10000000&&Number.isFinite(c.sigma)&&c.sigma>=0.001&&c.sigma<=100000&&c.sigma<=c.mm)
     must(c.image===null||Object.hasOwn(capture,c.image)&&capture[c.image].area===c.area)
     const pair=[normal(c.a),normal(c.b)].sort()
-    if(pair[0]===pair[1])throw Error(de('Zwei unterschiedliche Punkte nennen.','Indica due punti distinti.'))
+    if(pair[0]===pair[1])throw Error(de('Zwei unterschiedliche Punkte nennen.','Indica due punti distinti.',"Name two different points."))
     const key=JSON.stringify([c.area,...pair])
-    if(segments.has(key))throw Error(de('Diese Strecke ist schon erfasst. Zur Korrektur das Maß bearbeiten.','Misura già presente. Per correggerla modifica la misura.'))
+    if(segments.has(key))throw Error(de('Diese Strecke ist schon erfasst. Zur Korrektur das Maß bearbeiten.','Misura già presente. Per correggerla modifica la misura.',"This distance has already been recorded. Edit the existing measurement to correct it."))
     segments.add(key)
   }
   must(new TextEncoder().encode(JSON.stringify(p)).length<=MAX_META)
@@ -529,20 +540,21 @@ function tx(names,start){
     const t=db.transaction(names,'readwrite')
     let reason
     t.oncomplete=()=>ok()
-    t.onabort=()=>bad(reason||t.error||Error(de('Speichern abgebrochen.','Salvataggio annullato.')))
+    t.onabort=()=>bad(reason||t.error||Error(de('Speichern abgebrochen.','Salvataggio annullato.',"Save cancelled.")))
     const abort=e=>{reason=e;t.abort()}
     try {start(n=>t.objectStore(n),abort)}catch(e){abort(e)}
   })
 }
 async function openDb(){
-  if(!globalThis.crypto?.subtle||!globalThis.indexedDB)throw Error(de('Für dieses Gerät einen aktuellen Browser mit lokalem Speicher und WebCrypto verwenden.','Usa un browser con archiviazione locale e WebCrypto.'))
+  if(!globalThis.crypto?.subtle||!globalThis.indexedDB)throw Error(de('Für dieses Gerät einen aktuellen Browser mit lokalem Speicher und WebCrypto verwenden.','Usa un browser con archiviazione locale e WebCrypto.',"Use an up-to-date browser with local storage and WebCrypto on this device."))
   const r=indexedDB.open('kionov-survey-aufnahme',1)
   r.onupgradeneeded=()=>{for(const t of ['projects','files','prefs','pending','parts'])r.result.createObjectStore(t)}
   db=await req(r)
   db.onversionchange=()=>db.close()
   await loadList()
+  assignments=(await all('prefs')).filter(t=>t?.schemaVersion==='kionov.survey-retake/1')
   const pref=await read('prefs','last')
-  if(pref){language=pref.lang==='it'?'it':'de';slim=!!pref.slim}
+  if(pref){language=['de','it','en'].includes(pref.lang)?pref.lang:'de';slim=!!pref.slim}
   const p=library.find(p=>p.id===pref?.id)
   if(p){setActive(p,pref?.place,pref?.dir);tab='capture'}
 }
@@ -573,7 +585,7 @@ async function commit(p,blobs=[],remove=[],pid=null,create=false,preserve=false)
     const existing=s('projects').get(p.id)
     existing.onsuccess=()=>{
       if(create?existing.result!==undefined:existing.result?.revision!==base){
-        abort(Error(de('Das Projekt hat sich in einem anderen Fenster geändert. Erneut öffnen.','Progetto modificato in un’altra finestra. Riaprilo.')));return
+        abort(Error(de('Das Projekt hat sich in einem anderen Fenster geändert. Erneut öffnen.','Progetto modificato in un’altra finestra. Riaprilo.',"Project changed in another window. Reopen it.")));return
       }
       try{
         for(const [key,blob] of blobs)s('files').add(blob,[p.id,key])
@@ -593,7 +605,7 @@ async function update(change,files=[],remove=[],pid=null){
   const before=current,removed=[]
   for(const key of remove){
     const blob=await read('files',[before.id,key])
-    if(!blob)throw Error(de('Original fehlt.','Originale mancante.'))
+    if(!blob)throw Error(de('Original fehlt.','Originale mancante.',"Original missing."))
     removed.push([key,blob])
   }
   await commit(next,files,remove,pid)
@@ -605,7 +617,7 @@ async function replay(redo){
   const from=redo?forward:back,entry=from.at(-1)
   if(!entry)return
   const p=redo?entry.after:entry.before,add=redo?entry.files:entry.removed,del=redo?entry.removed:entry.files
-  if(p.id!==current.id)throw Error(de('Projekt gewechselt.','Progetto cambiato.'))
+  if(p.id!==current.id)throw Error(de('Projekt gewechselt.','Progetto cambiato.',"Project changed."))
   await commit({...p,revision:current.revision},add,del.map(pair=>pair[0]))
   from.pop();(redo?back:forward).push(entry)
   if(!thisArea())selected=current.areas[0].id
@@ -639,12 +651,12 @@ async function sensors(){
   if(motionOn){stopSensors();return}
   const possible=[globalThis.DeviceOrientationEvent,globalThis.DeviceMotionEvent].filter(Boolean)
   const grants=await Promise.allSettled(possible.map(e=>e.requestPermission?e.requestPermission():'granted'))
-  if(!grants.some(r=>r.value==='granted'))throw Error(de('Keine Sensorfreigabe. Die Blickrichtung lässt sich von Hand setzen.','Sensori non disponibili. Imposta la direzione manualmente.'))
+  if(!grants.some(r=>r.value==='granted'))throw Error(de('Keine Sensorfreigabe. Die Blickrichtung lässt sich von Hand setzen.','Sensori non disponibili. Imposta la direzione manualmente.',"Sensor access unavailable. You can set the direction manually."))
   motionOn=true;addEventListener('deviceorientation',angles);addEventListener('devicemotion',force)
 }
 function quality(f){
-  if(f.sharpness!==null&&f.sharpness<45)return de('Wenig Kontur. Schärfe prüfen.','Pochi dettagli. Verifica la nitidezza.')
-  if(f.ext==='heic'||f.ext==='heif')return !f.width?de('Vorschau auf diesem Gerät nicht verfügbar.','Anteprima non disponibile su questo dispositivo.'):''
+  if(f.sharpness!==null&&f.sharpness<45)return de('Wenig Kontur. Schärfe prüfen.','Pochi dettagli. Verifica la nitidezza.',"Low detail. Check focus.")
+  if(f.ext==='heic'||f.ext==='heif')return !f.width?de('Vorschau auf diesem Gerät nicht verfügbar.','Anteprima non disponibile su questo dispositivo.',"Preview unavailable on this device."):''
   return ''
 }
 async function inspect(file,ext){
@@ -668,7 +680,7 @@ async function inspect(file,ext){
       res.sharpness=Math.max(0,Math.round((sq/count-(sum/count)**2)*100)/100)
     }
   }catch{
-    if(!['heic','heif'].includes(ext))throw Error(de('Bild kann nicht dekodiert werden. Datei prüfen.','Immagine illeggibile. Controlla il file.'))
+    if(!['heic','heif'].includes(ext))throw Error(de('Bild kann nicht dekodiert werden. Datei prüfen.','Immagine illeggibile. Controlla il file.',"Cannot decode image. Check the file."))
   }finally{if(bitmap?.close)bitmap.close();if(href)URL.revokeObjectURL(href)}
   return res
 }
@@ -677,16 +689,16 @@ async function signature(file,ext){
   const ascii=String.fromCharCode(...b),tag=ascii.slice(4,8)
   const ok=({jpg:ascii.startsWith('\xff\xd8\xff'),jpeg:ascii.startsWith('\xff\xd8\xff'),png:ascii.startsWith('\x89PNG\r\n\x1a\n'),mp4:tag==='ftyp',mov:['ftyp','wide','mdat','moov','free'].includes(tag),
     heif:tag==='ftyp',heic:tag==='ftyp',webm:ascii.startsWith('\x1a\x45\xdf\xa3'),ply:/^ply\r?\n/.test(ascii),e57:ascii.startsWith('ASTM-E57'),las:ascii.startsWith('LASF'),laz:ascii.startsWith('LASF'),xyz:!ascii.includes('\x00')&&/[0-9]/.test(ascii)})[ext]
-  if(!ok)throw Error(de('Der Dateiinhalt passt nicht zum Format.','Il contenuto non corrisponde al formato.'))
+  if(!ok)throw Error(de('Der Dateiinhalt passt nicht zum Format.','Il contenuto non corrisponde al formato.',"File contents do not match the format."))
 }
 async function addEvidence(file,source,owner,extra={},pid=null){
-  if(current.id!==owner.project||!findArea(owner.area))throw Error(de('Projekt oder Ort hat sich geändert.','Il progetto o il luogo è cambiato.'))
-  if(!file.size||file.size+total(current)>MAX_TOTAL)throw Error(de('Leere oder zu große Datei.','File vuoto o troppo grande.'))
+  if(current.id!==owner.project||!findArea(owner.area))throw Error(de('Projekt oder Ort hat sich geändert.','Il progetto o il luogo è cambiato.',"The project or location has changed."))
+  if(!file.size||file.size+total(current)>MAX_TOTAL)throw Error(de('Leere oder zu große Datei.','File vuoto o troppo grande.',"File is empty or too large."))
   const ext=extra.ext||file.name?.split('.').pop().toLowerCase()||Object.keys(formats).find(e=>formats[e]===file.type)
-  if(!Object.hasOwn(formats,ext))throw Error(de('Unbekannter Dateityp.','Tipo file non supportato.'))
+  if(!Object.hasOwn(formats,ext))throw Error(de('Unbekannter Dateityp.','Tipo file non supportato.',"Unsupported file type."))
   await signature(file,ext)
-  const checksum=await fingerprint(file,(_,i)=>{checked();if(i%8===0)progress(de('Prüfe Datei','Verifica file'),i*CHUNK,file.size)})
-  if(current.captures.some(f=>f.checksum===checksum))throw Error(de('Diese Datei ist schon als Beleg vorhanden.','File già presente tra le prove.'))
+  const checksum=await fingerprint(file,(_,i)=>{checked();if(i%8===0)progress(de('Prüfe Datei','Verifica file',"Checking file"),i*CHUNK,file.size)})
+  if(current.captures.some(f=>f.checksum===checksum))throw Error(de('Diese Datei ist schon als Beleg vorhanden.','File già presente tra le prove.',"This file is already attached as evidence."))
   const now=Date.now(),info=await inspect(file,ext)
   const f={id:id(),area:owner.area,side:owner.side,name:file.name||('KIONOV-'+now+'.'+ext),ext,bytes:file.size,checksum,
     captured:file.lastModified>0?file.lastModified:now,source,motion:[],...info,...extra}
@@ -702,7 +714,8 @@ function liveView(){
   const v=$('#camera')
   if(!v||!stream)return
   v.muted=true;v.playsInline=true;v.srcObject=stream
-  v.play().catch(()=>{if(document.contains(v))toast(de('Video antippen, um es zu starten.','Tocca il video per avviarlo.'))})
+  monitorCamera(v)
+  v.play().catch(()=>{if(document.contains(v))toast(de('Video antippen, um es zu starten.','Tocca il video per avviarlo.',"Tap the video to start playback."))})
 }
 async function startCamera(){
   if(stream){stopCamera();return}
@@ -713,26 +726,27 @@ async function startCamera(){
     track.onended=()=>{if(session)finishRecording();else {stopCamera();render()}}
   }catch{
     stopCamera()
-    throw Error(de('Kein Kamerazugriff. Wähle eine Datei oder nutze die Systemkamera.','Fotocamera non disponibile. Scegli un file o usa la fotocamera di sistema.'))
+    throw Error(de('Kein Kamerazugriff. Wähle eine Datei oder nutze die Systemkamera.','Fotocamera non disponibile. Scegli un file o usa la fotocamera di sistema.',"Cannot access the camera. Choose a file or use the device camera."))
   }
 }
 function stopCamera(){
+  clearLens()
   if(stream)for(const t of stream.getTracks())t.stop()
   stream=null;stopSensors()
 }
 async function shoot(){
   const video=$('#camera'),point=destination(),captured=Date.now(),c=document.createElement('canvas')
-  if(!video||video.readyState<2||!video.videoWidth)throw Error(de('Kamera wird vorbereitet. Kurz warten.','Preparazione fotocamera. Attendi.'))
+  if(!video||video.readyState<2||!video.videoWidth)throw Error(de('Kamera wird vorbereitet. Kurz warten.','Preparazione fotocamera. Attendi.',"Starting camera. Please wait."))
   c.width=video.videoWidth;c.height=video.videoHeight;c.getContext('2d').drawImage(video,0,0)
   const motion=motionOn&&lastEvent&&performance.now()-lastEvent<1000?[[0,...latestAngles,...latestForce]]:[]
   const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.965))
-  if(!blob)throw Error(de('Bild nicht verfügbar. Erneut aufnehmen.','Immagine non disponibile. Riprova.'))
+  if(!blob)throw Error(de('Bild nicht verfügbar. Erneut aufnehmen.','Immagine non disponibile. Riprova.',"Image unavailable. Take it again."))
   return addEvidence(blob,'camera',point,{captured,motion,ext:'jpg'})
 }
 async function startRecording(){
   if(!stream||session)return
   const mime=['video/mp4','video/webm;codecs=vp8','video/webm'].find(t=>globalThis.MediaRecorder?.isTypeSupported?.(t))
-  if(!mime)throw Error(de('Für dieses Gerät die Systemkamera wählen.','Usa la fotocamera di sistema.'))
+  if(!mime)throw Error(de('Für dieses Gerät die Systemkamera wählen.','Usa la fotocamera di sistema.',"Use the device camera on this device."))
   const recorder=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:8000000,videoKeyFrameIntervalDuration:1000})
   const meta={id:id(),...destination(),ext:mime.startsWith('video/mp4')?'mp4':'webm',motion:[],captured:Date.now(),width:$('#camera').videoWidth,height:$('#camera').videoHeight}
   await tx(['pending'],s=>s('pending').add(meta,meta.id));pending.push(meta)
@@ -747,7 +761,7 @@ async function startRecording(){
       job.saved+=ev.data.size
     }).catch(e=>{job.failed=e;finishRecording()})
   }
-  recorder.onerror=e=>{job.failed=e.error||Error(de('Aufnahme unterbrochen.','Registrazione interrotta.'));finishRecording()}
+  recorder.onerror=e=>{job.failed=e.error||Error(de('Aufnahme unterbrochen.','Registrazione interrotta.',"Recording interrupted."));finishRecording()}
   recorder.onstop=()=>saveRecording(job)
   try {recorder.start(1000)}catch(e){session=null;await discard(meta.id);throw e}
   job.flushTimer=setInterval(()=>{
@@ -773,12 +787,12 @@ async function saveRecording(job){
   await work(async()=>{
     if(job.failed)throw job.failed
     await recover(job.meta,'camera')
-    return de('Video auf dem Gerät gespeichert.','Video salvato sul dispositivo.')
+    return de('Video auf dem Gerät gespeichert.','Video salvato sul dispositivo.',"Video saved on this device.")
   })
 }
 async function recover(meta,source='recovered'){
   const parts=await req(db.transaction('parts').objectStore('parts').getAll(partRange(meta.id)))
-  if(!parts.length)throw Error(de('Kein vollständiger Videoblock gespeichert.','Nessun blocco video completo.'))
+  if(!parts.length)throw Error(de('Kein vollständiger Videoblock gespeichert.','Nessun blocco video completo.',"No complete video block was saved."))
   const blob=new Blob(parts,{type:formats[meta.ext]})
   const {captured,width,height,ext,motion}=meta
   await addEvidence(blob,source,meta,{captured,width,height,ext,motion},meta.id)
@@ -795,11 +809,11 @@ let cancelled=false
 const MAGIC='KIONCAM1', ROUNDS=600000, enc=new TextEncoder()
 function phrase(s){
   const n=enc.encode(s)
-  if([...s].length<12||n.length>1024||!s.trim())throw Error(de('Mindestens zwölf Zeichen und höchstens 1024 UTF-8-Bytes eingeben.','Inserisci almeno dodici caratteri e al massimo 1024 byte UTF-8.'))
+  if([...s].length<12||n.length>1024||!s.trim())throw Error(de('Mindestens zwölf Zeichen und höchstens 1024 UTF-8-Bytes eingeben.','Inserisci almeno dodici caratteri e al massimo 1024 byte UTF-8.',"Use at least twelve characters and up to 1,024 UTF-8 bytes."))
   return n
 }
 function checked(){
-  if(cancelled)throw Error(de('Abgebrochen. Das lokale Projekt ist unverändert.','Operazione annullata. Progetto locale invariato.'))
+  if(cancelled)throw Error(de('Abgebrochen. Das lokale Projekt ist unverändert.','Operazione annullata. Progetto locale invariato.',"Cancelled. The local project is unchanged."))
 }
 async function keyring(head,pass,op){
   const data=phrase(pass)
@@ -810,7 +824,7 @@ async function keyring(head,pass,op){
     let record=0
     return block=>{
       checked()
-      if(record>=2**32)throw Error(de('Zu viele Blöcke.','Troppi blocchi.'))
+      if(record>=2**32)throw Error(de('Zu viele Blöcke.','Troppi blocchi.',"Too many blocks."))
       const nonce=new Uint8Array(12),aad=new Uint8Array(52)
       nonce.set(head.subarray(36,44))
       new DataView(nonce.buffer).setUint32(8,record++)
@@ -829,7 +843,7 @@ async function pack(p,pass,handle){
   head.set(enc.encode(MAGIC));view.setUint32(8,1,true);view.setUint32(12,ROUNDS,true);view.setUint32(16,CHUNK,true)
   crypto.getRandomValues(head.subarray(20,44));view.setUint32(44,manifest.length+16,true)
   const size=sizeOnDisk(p,manifest.length)
-  if(size>512*CHUNK&&!handle)throw Error(de('Über 512 MiB direkt in eine Datei schreiben oder kleinere Projekte nutzen.','Oltre 512 MiB salva direttamente in un file o usa progetti più piccoli.'))
+  if(size>512*CHUNK&&!handle)throw Error(de('Über 512 MiB direkt in eine Datei schreiben oder kleinere Projekte nutzen.','Oltre 512 MiB salva direttamente in un file o usa progetti più piccoli.',"For more than 512 MiB, write directly to a file or use smaller projects."))
   const seal=await keyring(head,pass,'encrypt')
   const parts=[],out=handle?await handle.createWritable():null
   let done=0
@@ -839,23 +853,23 @@ async function pack(p,pass,handle){
     if(out)await out.write(block)
     else parts.push(new Blob([block]))
     done+=bytes
-    progress(de('Verschlüsseln','Cifratura'),done,size)
+    progress(de('Verschlüsseln','Cifratura',"Encrypt"),done,size)
   }
   try{
     await send(head);await send(await seal(manifest))
     for(const f of p.captures){
       const blob=await blobFor(f,p)
-      if(!blob||blob.size!==f.bytes||await fingerprint(blob,async b=>send(await seal(b)))!==f.checksum)throw Error(de('Original fehlt oder ist verändert.','Originale assente o modificato.')+' '+f.name)
+      if(!blob||blob.size!==f.bytes||await fingerprint(blob,async b=>send(await seal(b)))!==f.checksum)throw Error(de('Original fehlt oder ist verändert.','Originale assente o modificato.',"Original file missing or changed.")+' '+f.name)
     }
     checked()
-    if(size!==done)throw Error(de('Länge stimmt nicht.','Lunghezza errata.'))
+    if(size!==done)throw Error(de('Länge stimmt nicht.','Lunghezza errata.',"Length mismatch."))
     if(out)await out.close()
     else return new Blob(parts,{type:'application/octet-stream'})
   }catch(e){if(out)await out.abort().catch(()=>{});throw e}
   finally{manifest.fill(0)}
 }
 async function unpack(input,pass){
-  const invalid=()=>Error(de('Kennwort oder Aufnahmeprojekt ungültig. Es wurde nichts übernommen.','Password o file non valido. Nessun dato importato.'))
+  const invalid=()=>Error(de('Kennwort oder Aufnahmeprojekt ungültig. Es wurde nichts übernommen.','Password o file non valido. Nessun dato importato.',"Invalid password or survey file. Nothing was imported."))
   const head=new Uint8Array(await input.slice(0,48).arrayBuffer())
   if(head.length!==48||new TextDecoder().decode(head.slice(0,8))!==MAGIC)throw invalid()
   const view=new DataView(head.buffer),len=view.getUint32(44,true)
@@ -866,7 +880,7 @@ async function unpack(input,pass){
     const block=await input.slice(pos,pos+n).arrayBuffer()
     pos+=n
     if(block.byteLength!==n)throw invalid()
-    progress(de('Prüfe Kopie','Verifica copia'),pos,input.size)
+    progress(de('Prüfe Kopie','Verifica copia',"Checking copy"),pos,input.size)
     checked()
     try{return await open(block)}catch{throw invalid()}
   }
@@ -895,19 +909,19 @@ function saveBlob(blob,name){
 function exportName(p){return 'Aufmass-'+p.id.slice(0,8)+'-R'+p.revision+'.kaufnahme'}
 async function exportProject(data){
   const p=current,pass=data.get('pass')
-  if(pass!==data.get('again'))throw Error(de('Die Kennwörter stimmen nicht überein.','Le password non coincidono.'))
+  if(pass!==data.get('again'))throw Error(de('Die Kennwörter stimmen nicht überein.','Le password non coincidono.',"Passwords do not match."))
   phrase(pass)
-  const handle=data.has('direct')?await showSaveFilePicker({suggestedName:exportName(p),types:[{description:de('Aufnahmeprojekt','Rilievo'),accept:{'application/octet-stream':['.kaufnahme']}}]}):null
+  const handle=data.has('direct')?await showSaveFilePicker({suggestedName:exportName(p),types:[{description:de('Aufnahmeprojekt','Rilievo',"Survey project"),accept:{'application/octet-stream':['.kaufnahme']}}]}):null
   const blob=await pack(p,pass,handle)
   if(blob)saveBlob(blob,exportName(p))
   prepared={id:p.id,revision:p.revision,time:Date.now()}
 }
 async function importProject(data){
   const file=data.get('backup')
-  if(!file?.size)throw Error(de('Eine .kaufnahme-Datei auswählen.','Seleziona un file .kaufnahme.'))
+  if(!file?.size)throw Error(de('Eine .kaufnahme-Datei auswählen.','Seleziona un file .kaufnahme.',"Choose a .kaufnahme file."))
   const {p,list}=await unpack(file,data.get('pass'))
   const exists=await read('projects',p.id)
-  if(exists){p.id=id();p.name=[...p.name].slice(0,88).join('')+de(' · Kopie',' · Copia');p.revision=0}
+  if(exists){p.id=id();p.name=[...p.name].slice(0,88).join('')+de(' · Kopie',' · Copia'," · Copy");p.revision=0}
   await commit(p,list,[],null,true,!exists)
   setActive(current)
   await prefs();tab='capture'
@@ -953,28 +967,34 @@ function overlap(a,b){
   return usable>=6?hits/usable:null
 }
 async function inspectArea(){
-  const key=checkKey(),warnings=[],first={},last={},links=new Set()
+  const key=checkKey(),warnings=[],first={},last={},links=new Set(),usable=new Set(),weak=new Set()
   const abort=new AbortController()
   activeCheck=abort
   const files=shots(selected)
-  function stop(){if(cancelled||key!==checkKey()||abort.signal.aborted)throw Error(de('Prüfung abgebrochen.','Verifica annullata.'))}
+  function stop(){if(cancelled||key!==checkKey()||abort.signal.aborted)throw Error(de('Prüfung abgebrochen.','Verifica annullata.',"Check cancelled."))}
   function frame(f,name,img){
     const {g,sharp}=grayFrame(img)
-    if(sharp<45){warnings.push(name+' · '+de('möglicherweise unscharf. Ruhig wiederholen.','possibile sfocatura. Ripeti senza muoverti.'));return}
+    if(sharp<45){warnings.push(name+' · '+de('möglicherweise unscharf. Ruhig wiederholen.','possibile sfocatura. Ripeti senza muoverti.',"may be blurred. Hold still and try again."));return}
     const d=f.side,prev=last[d]
     if(prev){
+      if(contrast(prev.g,g)<4){
+        if(!weak.has(d))warnings.push(name+' · '+de('Blick fast unverändert. Seitlichen Versatz ergänzen.','Vista quasi identica. Riprendi da una posizione laterale.',"Almost the same view. Move sideways."))
+        weak.add(d)
+        return
+      }
       const score=overlap(prev.g,g)
-      if(score===null||score<.3)warnings.push(prev.name+' → '+name+' · '+de('Überdeckung unklar oder gering. Zwischenbild aufnehmen.','Sovrapposizione incerta o bassa. Aggiungi una foto intermedia.'))
+      if(score!==null&&score>=.3)usable.add(d)
+      if(score===null||score<.3)warnings.push(prev.name+' → '+name+' · '+de('Überdeckung unklar oder gering. Zwischenbild aufnehmen.','Sovrapposizione incerta o bassa. Aggiungi una foto intermedia.',"Low or uncertain overlap. Take an intermediate photo."))
     }
     first[d]??={g,name};last[d]={g,name}
   }
   try{
     for(const f of files){
-      stop();progress(de("Bildprüfung","Verifica immagini"),files.indexOf(f),files.length)
+      stop();progress(de("Bildprüfung","Verifica immagini","Image check"),files.indexOf(f),files.length)
       const name=dirs()[f.side]+' · '+f.name
-      if(!f.motion.some(r=>r.slice(1,4).every(Number.isFinite)))warnings.push(name+' · '+de('Orientierung offen. Bezugspunkt mitfotografieren.','Orientamento incerto. Inquadra un riferimento.'))
+      if(!f.motion.some(r=>r.slice(1,4).every(Number.isFinite)))warnings.push(name+' · '+de('Orientierung offen. Bezugspunkt mitfotografieren.','Orientamento incerto. Inquadra un riferimento.',"Orientation uncertain. Include a reference point in the photo."))
       const file=await blobFor(f)
-      if(!file||await fingerprint(file,stop)!==f.checksum)throw Error(name+' · '+de('Original fehlt oder verändert','Originale assente o modificato'))
+      if(!file||await fingerprint(file,stop)!==f.checksum)throw Error(name+' · '+de('Original fehlt oder verändert','Originale assente o modificato',"Original missing or changed"))
       let url,v,bitmap
       try{
         if(formats[f.ext].startsWith('image')){
@@ -994,39 +1014,187 @@ async function inspectArea(){
             frame(f,name+' @ '+v.currentTime.toFixed(2)+' s',v)
           }
         }
-      }catch{stop();warnings.push(name+' · '+de('Bildprüfung am Desktop erforderlich.','Verifica le immagini sul computer.'))}
+      }catch{stop();warnings.push(name+' · '+de('Bildprüfung am Desktop erforderlich.','Verifica le immagini sul computer.',"Check this image on the computer."))}
       finally{bitmap?.close();if(url){v.removeAttribute('src');v.load();URL.revokeObjectURL(url)}}
       await new Promise(r=>setTimeout(r,0))
     }
     stop()
     for(const [i,d] of sides.entries()){
       const b=sides[(i+1)%4]
-      if(last[d]&&first[b]&&overlap(last[d].g,first[b].g)>=.3)links.add(d)
+      if(last[d]&&first[b]&&contrast(last[d].g,first[b].g)>=4&&overlap(last[d].g,first[b].g)>=.3)links.add(d)
     }
-    analysis={key,warnings,links}
+    for(const d of Object.keys(dirs()))if(last[d]&&!usable.has(d))warnings.push(dirs()[d]+' · '+de('Zweite scharfe Ansicht mit gemeinsamem Bildbereich aufnehmen.','Scatta una seconda vista nitida con dettagli in comune.',"Take a second sharp view with overlapping detail."))
+    analysis={key,warnings,links,usable}
   }finally{activeCheck=null}
 }
 function guide(){
   const result=analysis?.key===checkKey()?analysis:null
   const missing=Object.keys(dirs()).filter(d=>!seen(selected).has(d))
   const gaps=sides.flatMap((d,i)=>result?.links.has(d)?[]:[corner(d,sides[(i+1)%4])])
-  const measures=current.controls.filter(m=>m.area===selected)
-  const todo=measures.filter(m=>m.role!=='control').map(m=>m.a+' – '+m.b+' · '+de('unabhängig nachmessen','ripeti con misura indipendente'))
-  if(!measures.some(m=>m.role==='control'))todo.push(de('Separate Kontrollstrecke messen.','Misura una distanza di controllo separata.'))
-  const next=missing.length?dirs()[missing[0]]+' · '+de('Seite aus versetzten Positionen aufnehmen.','Riprendi il lato da posizioni diverse.'):
-    result?.warnings[0]||(gaps.length?gaps[0]+' · '+de('Beide Seiten gemeinsam aufnehmen.','Inquadra entrambi i lati.'):todo[0])||de('Einpassung in SURVEY prüfen.','Verifica la registrazione in SURVEY.')
-  return `<div class="suggestion">${svg('frames',20)}<div><b>${de('Nächste Aufnahme','Prossima ripresa')}</b>${note(next)}
-    ${note(de('Ohne Richtung','Direzioni mancanti')+' · '+(missing.map(d=>dirs()[d]).join(', ')||'—'))}
-    ${note(de('Ecken ohne Bildanschluss','Angoli senza raccordo')+' · '+(gaps.join(', ')||'—'))}
-    ${btn('inspect','search',de('Bildfolge prüfen','Verifica sequenza'),'outline')}
-    ${note(de('Nur Hinweise aus Bildähnlichkeit und Schärfe. Bis zu 60 Stichproben je Video. Orientierung und Maße bleiben zu prüfen.','Solo indizi da somiglianza e nitidezza. Fino a 60 campioni per video. Verifica orientamento e misure.'))}
+  const measures=current.controls.filter(m=>m.area===selected&&!m.a.startsWith('SURVEY/'))
+  const todo=measures.filter(m=>m.role!=='control').map(m=>m.a+' – '+m.b+' · '+de('unabhängig nachmessen','ripeti con misura indipendente',"take an independent measurement"))
+  if(!measures.some(m=>m.role==='control'))todo.push(de('Separate Kontrollstrecke messen.','Misura una distanza di controllo separata.',"Measure a separate check distance."))
+  const next=missing.length?dirs()[missing[0]]+' · '+de('Seite aus versetzten Positionen aufnehmen.','Riprendi il lato da posizioni diverse.',"Capture this side from different positions."):
+    result?.warnings[0]||(gaps.length?gaps[0]+' · '+de('Beide Seiten gemeinsam aufnehmen.','Inquadra entrambi i lati.',"Include both sides in one shot."):todo[0])||de('Einpassung in SURVEY prüfen.','Verifica la registrazione in SURVEY.',"Check alignment in SURVEY.")
+  return `<div class="suggestion">${svg('frames',20)}<div><b>${de('Nächste Aufnahme','Prossima ripresa',"Next shot")}</b>${note(next)}
+    ${note(de('Ohne Richtung','Direzioni mancanti',"Missing directions")+' · '+(missing.map(d=>dirs()[d]).join(', ')||'—'))}
+    ${note(de('Ecken ohne Bildanschluss','Angoli senza raccordo',"Corners without matching views")+' · '+(gaps.join(', ')||'—'))}
+    ${btn('inspect','search',de('Bildfolge prüfen','Verifica sequenza',"Check image sequence"),'outline')}
+    ${note(de('Nur Hinweise aus Bildähnlichkeit und Schärfe. Bis zu 60 Stichproben je Video. Orientierung und Maße bleiben zu prüfen.','Solo indizi da somiglianza e nitidezza. Fino a 60 campioni per video. Verifica orientamento e misure.',"Hints from image similarity and focus only. Up to 60 samples per video. Verify orientation and dimensions."))}
     ${[...(result?.warnings||[]),...todo].map(v=>note(v)).join('')}</div></div>`
 }
+
+// Im Sucher bleiben nur kleine Graustufenbilder im Arbeitsspeicher.
+// Beim Wechsel von Ort, Richtung oder Kamera wird der Vergleich verworfen.
+let lensTimer=0, lensFrame=0
+function clearLens(){
+  lensFrame++
+  clearTimeout(lensTimer)
+}
+function contrast(a,b){
+  let d=0
+  for(let i=0;i<a.length;i+=4)d+=Math.abs(a[i]-b[i])
+  return d*4/a.length
+}
+function viewHint(previous,frame){
+  if(frame.sharp<45)return de('Wenig Kontur. Ruhig halten und scharfstellen.','Pochi dettagli. Tieni fermo il telefono e metti a fuoco.',"Low detail. Hold still and focus.")
+  if(!previous)return de('Markante Kante und Bezugspunkt mit aufnehmen.','Inquadra un bordo riconoscibile e un riferimento.',"Include a clear edge and a reference point.")
+  if(contrast(previous,frame.g)<4)return de('Fast derselbe Blick. Einen Schritt zur Seite gehen.','Vista quasi uguale. Spostati di un passo di lato.',"Nearly the same view. Move a step sideways.")
+  const score=overlap(previous,frame.g)
+  if(score===null)return de('Kein eindeutiger Anschluss. Mehr Struktur ins Bild nehmen.','Raccordo incerto. Inquadra più dettagli riconoscibili.',"No clear match. Include more distinct features.")
+  if(score<.3)return de('Wenig Überdeckung. Etwas zurück und ein Zwischenbild aufnehmen.','Poca sovrapposizione. Torna indietro e scatta una foto intermedia.',"Little overlap. Step back and take an intermediate photo.")
+  return de('Gemeinsame Details sichtbar. Aus versetzter Position aufnehmen.','Dettagli comuni visibili. Scatta da una posizione diversa.',"Common features visible. Take a shot from a different position.")
+}
+function monitorCamera(v){
+  clearLens()
+  const key=lensFrame, target=$('#liveHint'), dir=direction, place=selected
+  const valid=()=>key===lensFrame&&stream&&v.isConnected&&target?.isConnected&&dir===direction&&place===selected
+  let previous=null, videoAnchor=null
+  const last=shots(place).filter(f=>f.side===dir&&formats[f.ext].startsWith('image/')).at(-1)
+  if(last)(async()=>{
+    let bitmap
+    try{
+      const data=await blobFor(last)
+      if(!data||!valid())return
+      bitmap=await createImageBitmap(data,{resizeWidth:320,resizeHeight:240})
+      const f=grayFrame(bitmap)
+      if(valid()&&f.sharp>=45)previous=f.g
+    }catch{}finally{bitmap?.close()}
+  })()
+  function tick(){
+    if(!valid())return
+    if(!document.hidden&&v.readyState>=2&&v.videoWidth){
+      try{
+        const frame=grayFrame(v)
+        const hint=viewHint(videoAnchor||previous,frame)
+        if(session&&frame.sharp>=45)videoAnchor=frame.g
+        const hasPose=motionOn&&performance.now()-lastEvent<1600&&latestAngles.every(Number.isFinite)
+        const label=dirs()[dir]+' · '+hint+(hasPose?'':' '+de('Ausrichtung offen.','Orientamento incerto.',"Orientation uncertain."))
+        if(target.textContent!==label)target.textContent=label
+      }catch{target.textContent=de('Bild vor dem Speichern prüfen.','Controlla la ripresa prima di salvare.',"Check the image before saving.")}
+    }
+    lensTimer=setTimeout(tick,820)
+  }
+  tick()
+}
+// Ein Auftrag speichert keine Sollwerte. Die beiden Beobachtungs-IDs werden
+// im bisherigen KIONCAM1-Format als eigenständige Punktpaare übertragen.
+let assignments=[], incoming=null
+const collapsedTasks=new Set()
+const requestKey=t=>['retake',t.projectId,t.areaId,t.taskId]
+const observation=(t,k,end)=>'SURVEY/'+t.taskId+'/'+k+'/'+end
+const roleOf=k=>k==='M'?'detail':'control'
+function reading(t,k,p=current){
+  return p?.controls.find(m=>m.area===t.areaId&&m.role===roleOf(k)&&m.a===observation(t,k,'A')&&m.b===observation(t,k,'B'))
+}
+function validTask(t,p,opening=false){
+  const hex=v=>typeof v==='string'&&/^[0-9a-f]{32}$/.test(v)
+  return p&&t&&typeof t==='object'&&Object.keys(t).sort().join(' ')==='areaId objectId projectId property schemaVersion sourceRevision taskId'
+    &&t.schemaVersion==='kionov.survey-retake/1'&&t.property==='sill'&&hex(t.taskId)&&hex(t.areaId)&&hex(t.projectId)
+    &&t.projectId===p.id&&p.areas.some(a=>a.id===t.areaId)&&Number.isSafeInteger(t.sourceRevision)
+    &&t.sourceRevision>0&&t.sourceRevision<=p.revision&&(!opening||p.revision===t.sourceRevision)
+    &&typeof t.objectId==='string'&&[...t.objectId].length<=100&&t.objectId.trim()===t.objectId&&t.objectId.length>0
+    &&!/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/.test(t.objectId)
+}
+function localTask(s){
+  const t=assignments.find(t=>t.taskId===s&&validTask(t,current)&&t.areaId===selected)
+  if(!t)throw Error(de('Auftrag und aktuellen Ort prüfen.','Verifica incarico e luogo attuale.',"Check the request and current location."))
+  return t
+}
+const taskName=t=>t.objectId+' · '+de('Brüstung','Davanzale',"Sill height")+' · '+t.taskId.slice(0,8)
+function taskHelp(){
+  return de('Ab Fertigfußboden bis zur Unterkante der Öffnung messen. Eine zweite, unabhängige Messung mit eigenem Beleg erfassen.','Misura dal pavimento finito al bordo inferiore del vano. Ripeti la misura in modo indipendente con un riscontro distinto.',"Measure from the finished floor to the bottom of the opening. Take an independent check measurement with separate evidence.")
+}
+function taskView(){
+  const tasks=assignments.filter(t=>validTask(t,current)&&t.areaId===selected)
+  if(!tasks.length)return ''
+  return '<div class="retakes">'+tasks.map(t=>{
+    if(collapsedTasks.has(t.taskId))return btn('show-task','rule',taskName(t),'plain',opt('id',t.taskId))
+    const a=reading(t,'M'),b=reading(t,'K')
+    const button=k=>btn(k==='M'?'main-reading':'check-reading','rule',k==='M'?de('Messung','Misura',"Measurement"):de('Kontrolle','Verifica',"Check"),'outline',opt('id',t.taskId))
+    const result=a&&b?note(de('Differenz','Differenza',"Difference")+' '+fmt(Math.abs(a.mm-b.mm))+' mm · '+de('In SURVEY prüfen','Verifica in SURVEY',"Review in SURVEY")):''
+    return '<div class="retake"><b>'+esc(taskName(t))+'</b>'+note(taskHelp())+
+      '<div class="actions">'+button('M')+(a?button('K'):'')+'</div>'+result+
+      btn('hide-task','close',de('Auftrag ausblenden','Nascondi incarico',"Hide request"),'plain',opt('id',t.taskId))+'</div>'
+  }).join('')+'</div>'
+}
+function measurementName(c){
+  if(!c.a.startsWith('SURVEY/'))return c.a+' – '+c.b
+  const t=taskOf(c)
+  return t?taskName(t):de('Nachmessung','Rilievo integrativo',"New measurement")+' · '+c.a.split('/')[1].slice(0,8)
+}
+function loadRequest(){
+  return btn('load-task','folder',de('Nachmessauftrag öffnen','Apri incarico di rilievo',"Open measurement request"),'outline wide')
+}
+function proposal(file){
+  if(!current||!file||file.size<2||file.size>8192)throw Error(de('Auftrag fehlt oder ist zu groß.','Incarico mancante o troppo grande.',"Request missing or too large."))
+  const project=current
+  return file.text().then(text=>{
+    let q
+    try{q=JSON.parse(text)}catch{}
+    if(current!==project||!validTask(q,project,true))throw Error(de('Anderes Projekt, anderer Stand oder ungültiger Nachmessauftrag.','Progetto o revisione diversi, oppure incarico non valido.',"Different project or revision, or invalid measurement request."))
+    if(assignments.some(t=>t.taskId===q.taskId&&t.projectId===q.projectId&&t.areaId===q.areaId))throw Error(de('Dieser Auftrag ist bereits geöffnet.','Incarico già aperto.',"This request is already open."))
+    incoming=q
+    dialog(de('Nachmessauftrag prüfen','Controlla incarico',"Review measurement request"),minor('pin',names(q.areaId))+pair(de('Fenster','Finestra',"Window"),q.objectId)+pair(de('Stand','Revisione',"Revision"),q.sourceRevision)+note(taskHelp()),'accept-task',de('Am Ort anzeigen','Mostra nel luogo',"Show at location"))
+  })
+}
+async function acceptTask(){
+  const q=incoming
+  if(!validTask(q,current,true)||assignments.some(t=>t.taskId===q.taskId))throw Error(de('Auftrag oder Revision prüfen.','Controlla incarico e revisione.',"Check request or revision."))
+  const project=current
+  await tx(['projects','prefs'],(s,abort)=>{
+    const get=s('projects').get(q.projectId)
+    get.onsuccess=()=>{
+      if(!validTask(q,get.result,true)){abort(Error(de('Projekt erneut öffnen.','Riapri il progetto.',"Reopen the project.")));return}
+      s('prefs').add(q,requestKey(q))
+    }
+  })
+  assignments.push(q);incoming=null
+  if(project===current){selected=q.areaId;tab='capture';await prefs()}
+}
+function newReading(t,k){
+  const found=reading(t,k)
+  dimension(found?.id,{...t,k})
+}
+function taskOf(c){
+  if(!c||!c.a.startsWith('SURVEY/'))return null
+  return assignments.flatMap(t=>validTask(t,current)?['M','K'].filter(k=>reading(t,k)?.id===c.id).map(k=>({...t,k})):[])[0]||null
+}
+function bindReading(c,token,k){
+  const t=localTask(token)
+  if(!['M','K'].includes(k))throw Error(de('Messrolle fehlt.','Ruolo mancante.',"Measurement role missing."))
+  const existing=reading(t,k)
+  if(existing&&existing.id!==c.id)throw Error(de('Messung bereits vorhanden.','Misura già presente.',"Measurement already recorded."))
+  c.role=roleOf(k);c.area=t.areaId;c.a=observation(t,k,'A');c.b=observation(t,k,'B')
+  const other=reading(t,k==='K'?'M':'K')
+  if(k==='K'&&!other||other&&(normal(other.evidence)===normal(c.evidence)||c.image&&c.image===other.image))
+    throw Error(de('Messung und Kontrolle brauchen getrennte Belege.','Misura e verifica richiedono riscontri distinti.',"Measurement and check require separate evidence."))
+}
 const navItems=()=>[
-  ['projects','folder',de('Projekte','Progetti')],
-  ['capture','camera',de('Aufnahme','Rilievo')],
-  ['files','list',de('Belege','Prove')],
-  ['export','lock',de('Übergabe','Consegna')]
+  ['projects','folder',de('Projekte','Progetti',"Projects")],
+  ['capture','camera',de('Aufnahme','Rilievo',"Capture")],
+  ['files','list',de('Belege','Prove',"Evidence")],
+  ['export','lock',de('Übergabe','Consegna',"Transfer")]
 ]
 const heading=(kicker,txt,side='')=>`<div class="heading"><div><div class="kicker">${esc(kicker)}</div><h1>${esc(txt)}</h1></div>${side}</div>`
 const note=s=>`<p class="note">${esc(s)}</p>`
@@ -1059,19 +1227,19 @@ function art(){
 function projects(){
   const blank=!library.length
   return `<section class="pane projects">
-    ${heading(de('Aufmaß','Rilievo'),de('Aufnahmeprojekte','Progetti di rilievo'),blank?'':btn('create','plus',de('Neu','Nuovo'),'solid'))}
+    ${heading(de('Aufmaß','Rilievo',"Survey"),de('Aufnahmeprojekte','Progetti di rilievo',"Survey projects"),blank?'':btn('create','plus',de('Neu','Nuovo',"New"),'solid'))}
     <div class="columns">
       <div>
         ${blank?`<div class="art drawing">${art()}</div>
-          <h2>${de('Das Gebäude aufnehmen','Rileva l’edificio')}</h2>
-          <p>${de('Beginne draußen. Ordne dann jedem Raum seine Fotos, Videos und Maße zu.','Inizia all’esterno. Associa poi foto, video e misure a ogni locale.')}</p>
-          ${btn('create','plus',de('Projekt anlegen','Crea progetto'),'solid wide')}`:`<div class="ruled">${library.map(p=>actionRow('open','folder',p.name,`${p.captures.length} ${de(p.captures.length===1?'Datei':'Dateien','file')} · ${time(p.changed)}`,opt('id',p.id),'arrow',p.id===current?.id)).join('')}</div>`}
-        ${btn('restore','lock',de('Sicherung öffnen','Apri copia cifrata'),'plain wide')}
+          <h2>${de('Das Gebäude aufnehmen','Rileva l’edificio',"Survey a building")}</h2>
+          <p>${de('Beginne draußen. Ordne dann jedem Raum seine Fotos, Videos und Maße zu.','Inizia all’esterno. Associa poi foto, video e misure a ogni locale.',"Start outside. Then group photos, videos and measurements by room.")}</p>
+          ${btn('create','plus',de('Projekt anlegen','Crea progetto',"Create project"),'solid wide')}`:`<div class="ruled">${library.map(p=>actionRow('open','folder',p.name,`${p.captures.length} ${de(p.captures.length===1?'Datei':'Dateien','file',p.captures.length===1?'file':'files')} · ${time(p.changed)}`,opt('id',p.id),'arrow',p.id===current?.id)).join('')}</div>`}
+        ${btn('restore','lock',de('Sicherung öffnen','Apri copia cifrata',"Open backup"),'plain wide')}
       </div>
-      <aside><h3>${de('Auf diesem Gerät','Su questo dispositivo')}</h3>
-        ${minor('device',de('Ohne Netzwerk nutzbar','Utilizzabile senza rete'))}
-        ${note(de('Bilder und Maße bleiben im lokalen Browserspeicher. Sichere eine verschlüsselte Kopie vor dem Gerätewechsel und vor dem Löschen von Browserdaten.','Dati salvati nel browser locale. Salva una copia cifrata prima di cambiare dispositivo o cancellare i dati del browser.'))}
-        ${minor('lock',de('Kein Versand an KI oder Cloud','Nessun invio a IA o cloud'))}
+      <aside><h3>${de('Auf diesem Gerät','Su questo dispositivo',"On this device")}</h3>
+        ${minor('device',de('Ohne Netzwerk nutzbar','Utilizzabile senza rete',"Works offline"))}
+        ${note(de('Bilder und Maße bleiben im lokalen Browserspeicher. Sichere eine verschlüsselte Kopie vor dem Gerätewechsel und vor dem Löschen von Browserdaten.','Dati salvati nel browser locale. Salva una copia cifrata prima di cambiare dispositivo o cancellare i dati del browser.',"Photos and measurements stay in this browser. Save an encrypted copy before switching devices or clearing browser data."))}
+        ${minor('lock',de('Kein Versand an KI oder Cloud','Nessun invio a IA o cloud',"Nothing is sent to AI or the cloud"))}
       </aside>
     </div>
   </section>`
@@ -1080,47 +1248,51 @@ function mapView(){
   const a=thisArea(),done=seen(a.id),isOut=outer(a)
   const focus=({n:0,e:90,s:180,w:270})[direction]
   const walls=['n','e','s','w']
+  const result=analysis?.key===checkKey()?analysis:null
+  const line=d=>result?.usable.has(d)?'#6ce1b0':done.has(d)?'#f7be75':'#b7cbdd'
   const perimeter=walls.map((d,i)=>`<g transform="rotate(${i*90} 165 118)">
-    <circle cx="229" cy="55" r="7" stroke="#fff" fill="${analysis?.key===checkKey()&&analysis.links.has(d)?'#00788c':'#914707'}"/>
-    <text x="229" y="59" font-size="12" text-anchor="middle" fill="#fff">${analysis?.key===checkKey()&&analysis.links.has(d)?'~':'?'}</text>
-    <path d="M101 55H220" stroke="${d===direction?'#43d5e6':done.has(d)?'#6ce1b0':'#b7cbdd'}" stroke-width="${d===direction?5:3}"/>
+    <path d="M101 55H220" stroke="${d===direction?'#43d5e6':line(d)}" stroke-width="${d===direction?5:3}"/>
     <path d="M128 50H169M202 50H218" stroke="#7193ac"/>
     <path d="M94 46V30m142 16V30M94 37H138m54 0h44m-146-4 8 8m134-8 8 8" stroke="#47687e"/>
     </g>`).join('')
+  const corners=walls.map((d,i)=>`<g transform="rotate(${i*90} 165 118)">
+    <circle cx="229" cy="55" r="7" stroke="#fff" fill="${result?.links.has(d)?'#00788c':'#914707'}"/>
+    <text transform="rotate(${-i*90} 229 55)" x="229" y="59" font-size="12" text-anchor="middle" fill="#fff">${result?.links.has(d)?'~':'?'}</text>
+    </g>`).join('')
   const keys=walls.map((d,i)=>{
     const x=[165,247,165,83][i],y=[37,118,200,118][i]
-    return `<g transform="translate(${x} ${y})"><text text-anchor="middle" y="5" font-size="13" font-weight="600" fill="${direction===d?'#43d5e6':done.has(d)?'#73edbc':'#c3d9e8'}">${dirs()[d][0]}</text>${done.has(d)?'<circle cx="13" cy="0" r="3" fill="#73edbc"/>':''}</g>`
+    return `<g transform="translate(${x} ${y})"><text text-anchor="middle" y="5" font-size="13" font-weight="600" fill="${direction===d?'#43d5e6':line(d)}">${dirs()[d][0]}</text><text x="15" y="5" text-anchor="middle" fill="${line(d)}" font-size="12">${result?.usable.has(d)?'~':done.has(d)?'!':'–'}</text></g>`
   }).join('')
   const beam=focus===undefined?`<g stroke="#43d5e6" fill="#43d5e6" fill-opacity=".09"><circle cx="165" cy="118" r="38"/><circle cx="165" cy="118" r="18"/><path d="M147 118h36m-18-18v36"/></g>`:
     `<g transform="rotate(${focus} 165 118)"><path d="${isOut?'M165 10 101 55H229Z':'M165 127 101 55H229Z'}" fill="#43d5e6" fill-opacity=".2" stroke="#43d5e6" stroke-dasharray="3 4"/>
     <circle cx="165" cy="${isOut?10:127}" r="6.5" fill="#43d5e6" stroke="#101b2c" stroke-width="2"/></g>`
   return `<div class="drawing face">
-    <svg viewBox="0 0 330 236" role="img" aria-label="${esc(de('Schema der erfassten Richtungen','Schema delle direzioni rilevate'))}">
+    <svg viewBox="0 0 330 236" role="img" aria-label="${esc(de('Schema der erfassten Richtungen','Schema delle direzioni rilevate',"Recorded directions"))}">
     <g fill="none" stroke-linecap="square">
     <path d="M93 46H237V190H93Z" stroke="#86a4b9" stroke-width=".8" fill="#132a42"/>
     <path d="M101 113v67h128V55M100 55v30" stroke="#48647d" stroke-width="1.5"/>
     ${isOut?'<path d="M101 55 146 99H184L229 55M101 181 146 137H184L229 181M146 99V137m38-38V137M101 118h45m38 0h45" stroke="#47677f"/>':'<path d="M101 83H132A31 31 0 0 1 101 114M101 83v31" stroke="#63859c"/><path d="M130 171h74m-77 0h78" stroke="#47677f"/>'}
-    ${perimeter}${beam}${keys}</g></svg>
-    <div class="diagram-key"><b>${de('Schema','Schema')}</b><span>${done.size} / 6</span></div>
-    </div>`
+    ${perimeter}${beam}${keys}${corners}</g></svg>
+    <div class="diagram-key"><b>${de('Schema','Schema',"Diagram")}</b><span>${done.size} / 6</span></div>
+    </div><div class="map-note">${de('– fehlt · ! zweite Sicht prüfen · ~ ähnlich · ? Ecke offen','– manca · ! verifica la seconda vista · ~ simile · ? angolo aperto',"– missing · ! check second view · ~ similar · ? corner open")}</div>`
 }
 function dirButtons(){
-  return `<div class="directions" aria-label="${de('Blickrichtung wählen','Scegli direzione')}">${Object.entries(dirs()).map(([k,v])=>`<button data-do="side" data-id="${k}" aria-pressed="${direction===k}" ${session?'disabled':''}>${v}${countBy(selected,k)?`<small>${countBy(selected,k)}</small>`:''}</button>`).join('')}</div>`
+  return `<div class="directions" aria-label="${de('Blickrichtung wählen','Scegli direzione',"Choose a direction")}">${Object.entries(dirs()).map(([k,v])=>`<button data-do="side" data-id="${k}" aria-pressed="${direction===k}" ${session?'disabled':''}>${v}${countBy(selected,k)?`<small>${countBy(selected,k)}</small>`:''}</button>`).join('')}</div>`
 }
 function locationRow(a){
   const n=seen(a.id).size
   return actionRow('place',areaIcon(a),a.name,[kinds()[a.kind],a.parent?names(a.parent):'',a.to?'→ '+names(a.to):'',n+' / 6'].filter(Boolean).join(' · '),opt('id',a.id),'arrow',a.id===selected)
 }
 function areaList(){
-  return `<div class="titled"><h3>${de('Orte','Luoghi')} · ${current.areas.length}</h3>${icb('add-area','plus',de('Ort anlegen','Nuovo luogo'))}</div>
+  return `<div class="titled"><h3>${de('Orte','Luoghi',"Locations")} · ${current.areas.length}</h3>${icb('add-area','plus',de('Ort anlegen','Nuovo luogo',"Add location"))}</div>
     <div class="ruled">${current.areas.map(locationRow).join('')}</div>`
 }
 function lost(){
   return pending.filter(r=>r.project===current.id&&session?.meta.id!==r.id).map(r=>`<section class="attention">
-    <h3>${de('Video unterbrochen','Registrazione interrotta')}</h3>
+    <h3>${de('Video unterbrochen','Registrazione interrotta',"Video interrupted")}</h3>
     ${note(names(r.area)+' · '+time(r.captured))}
-    ${note(de('Gesicherte Abschnitte lassen sich eventuell abspielen. Prüfe den Beleg nach der Wiederherstellung.','I blocchi salvati potrebbero essere leggibili. Verifica il risultato dopo il recupero.'))}
-    <div class="actions">${btn('resume','turn',de('Wiederherstellen','Recupera'),'outline',opt('id',r.id))}${icb('forget','trash',de('Abschnitte verwerfen','Elimina blocchi'),opt('id',r.id))}</div>
+    ${note(de('Gesicherte Abschnitte lassen sich eventuell abspielen. Prüfe den Beleg nach der Wiederherstellung.','I blocchi salvati potrebbero essere leggibili. Verifica il risultato dopo il recupero.',"You may be able to play the saved sections. Check the recording after recovery."))}
+    <div class="actions">${btn('resume','turn',de('Wiederherstellen','Recupera',"Recover"),'outline',opt('id',r.id))}${icb('forget','trash',de('Abschnitte verwerfen','Elimina blocchi',"Discard sections"),opt('id',r.id))}</div>
   </section>`).join('')
 }
 function capture(){
@@ -1128,24 +1300,24 @@ function capture(){
   const badges=[kinds()[a.kind],a.parent?names(a.parent):'',a.to?'→ '+names(a.to):''].filter(Boolean)
 
   return `<section class="pane capture">
-    <div class="heading"><button class="place" data-do="places">${svg('pin',22)}<span><small>${esc(badges.join(' · '))}</small><b>${esc(a.name)}</b></span>${svg('arrow',18)}</button>${icb('add-area','plus',de('Ort anlegen','Nuovo luogo'))}</div>
+    <div class="heading"><button class="place" data-do="places">${svg('pin',22)}<span><small>${esc(badges.join(' · '))}</small><b>${esc(a.name)}</b></span>${svg('arrow',18)}</button>${icb('add-area','plus',de('Ort anlegen','Nuovo luogo',"Add location"))}</div>
     ${lost()}
     <div class="columns">
       <div>
-        ${stream?`<div class="live"><video autoplay muted playsinline id="camera"></video><b id="elapsed" ${session?'':'hidden'}>0:00</b><div class="reticle"></div>${session?'':icb('camera','close',de('Kamera aus','Chiudi fotocamera'))}</div>`:mapView()}
+        ${stream?`<div class="live"><video autoplay muted playsinline id="camera"></video><b id="elapsed" ${session?'':'hidden'}>0:00</b><div class="reticle"></div><span id="liveHint"></span>${session?'':icb('camera','close',de('Kamera aus','Chiudi fotocamera',"Turn off camera"))}</div>`:mapView()}
         ${dirButtons()}
-        ${session?btn('stop','stop',de('Video beenden','Ferma video'),'solid wide danger'):stream?
-          `<div class="actions">${btn('shoot','camera',de('Foto','Foto'),'solid large')}${btn('record','video',de('Video','Video'),'outline large')}</div>
-          ${btn('sensors','frames',motionOn?de('Bewegungssensoren aus','Disattiva sensori'):de('Bewegungssensoren nutzen','Usa sensori di movimento'),'plain wide')}
-          ${minor('device',de('Ohne Ton · bis 10 Min. je Clip','Senza audio · fino a 10 min. per video'))}`:
-          `<div class="actions">${btn('camera','camera',de('Kamera','Fotocamera'),'solid large')}${btn('files','folder',de('Dateien','File'),'outline large')}</div>`}
-        ${!session?`<div class="actions sub">${btn('measure','rule',de('Maß erfassen','Misura'),'plain')}${btn('system','device',de('Systemkamera','Fotocamera di sistema'),'plain')}</div>`:''}
-        ${!stream?guide():""}
+        ${session?btn('stop','stop',de('Video beenden','Ferma video',"Stop recording"),'solid wide danger'):stream?
+          `<div class="actions">${btn('shoot','camera',de('Foto','Foto',"Photo"),'solid large')}${btn('record','video',de('Video','Video',"Video"),'outline large')}</div>
+          ${btn('sensors','frames',motionOn?de('Bewegungssensoren aus','Disattiva sensori',"Turn off motion sensors"):de('Bewegungssensoren nutzen','Usa sensori di movimento',"Use motion sensors"),'plain wide')}
+          ${minor('device',de('Ohne Ton · bis 10 Min. je Clip','Senza audio · fino a 10 min. per video',"No sound · up to 10 min per clip"))}`:
+          `<div class="actions">${btn('camera','camera',de('Kamera','Fotocamera',"Camera"),'solid large')}${btn('files','folder',de('Dateien','File',"Files"),'outline large')}</div>`}
+        ${!session?`<div class="actions sub">${btn('measure','rule',de('Maß erfassen','Misura',"Measure"),'plain')}${btn('system','device',de('Systemkamera','Fotocamera di sistema',"Device camera"),'plain')}</div>`:''}
+        ${!stream?taskView()+guide()+loadRequest():""}
         ${!session&&f?`<div class="ruled">${evidenceRow(f)}</div>`:''}
       </div>
-      <aside>${!session?btn('undo','turn',de('Rückgängig','Annulla'),'plain',back.length?'':'disabled')+btn('redo','turn',de('Wiederholen','Ripeti'),'plain',forward.length?'':'disabled'):''}${areaList()}
-        ${note(de('Die sechs Richtungen sind eine Aufnahmehilfe. Erst der geometrische Abgleich zeigt Lücken und Abweichungen.','Le sei direzioni guidano le riprese. Il confronto geometrico evidenzierà lacune e scostamenti.'))}
-        ${btn('rename-area','edit',de('Ort ändern','Modifica luogo'),'plain',opt('id',selected))}
+      <aside>${!session?btn('undo','turn',de('Rückgängig','Annulla',"Undo"),'plain',back.length?'':'disabled')+btn('redo','turn',de('Wiederholen','Ripeti',"Redo"),'plain',forward.length?'':'disabled'):''}${areaList()}
+        ${note(de('Die sechs Richtungen sind eine Aufnahmehilfe. Erst der geometrische Abgleich zeigt Lücken und Abweichungen.','Le sei direzioni guidano le riprese. Il confronto geometrico evidenzierà lacune e scostamenti.',"The six directions help you plan the capture. Check the geometry to find gaps and deviations."))}
+        ${btn('rename-area','edit',de('Ort ändern','Modifica luogo',"Edit location"),'plain',opt('id',selected))}
       </aside>
     </div>
   </section>`
@@ -1153,7 +1325,7 @@ function capture(){
 
 function evidenceRow(f){
   const k=formats[f.ext].startsWith('image/')?'photo':formats[f.ext].startsWith('video/')?'video':'box'
-  const warning=f.source==='recovered'?de('Wiedergabe prüfen.','Verifica il video.'):quality(f)
+  const warning=f.source==='recovered'?de('Wiedergabe prüfen.','Verifica il video.',"Check playback."):quality(f)
   return `<button class="row evidence" data-do="evidence" ${opt('id',f.id)}>
     <span class="thumb" ${k==='photo'?opt('thumb',f.id):''}>${svg(k,24)}</span>
     <span><b>${esc(f.name)}</b><small>${esc(names(f.area))} · ${dirs()[f.side]} · ${bytes(f.bytes)}</small>${warning?`<small class="caution">${warning}</small>`:''}</span>${svg('arrow',18)}</button>`
@@ -1161,46 +1333,46 @@ function evidenceRow(f){
 function itemRows(){
   const q=normal(query),accept=s=>normal(s).includes(q)
   const files=current.captures.slice().reverse().filter(f=>accept([f.name,names(f.area),dirs()[f.side],f.ext].join(' ')))
-  const measures=current.controls.slice().reverse().filter(c=>accept([c.a,c.b,names(c.area),purposes()[c.role],c.evidence,c.mm].join(' ')))
-  return `<div class="columns"><div><h3>${de('Dateien','File')} · ${files.length}</h3>
-    ${files.length?`<div class="ruled">${files.map(evidenceRow).join('')}</div>`:empty(de('Keine passenden Aufnahmen.','Nessuna ripresa corrispondente.'))}
-    ${btn('go','camera',de('Zur Aufnahme','Vai al rilievo'),'plain',opt('id','capture'))}</div>
-    <aside><h3>${de('Maße','Misure')} · ${measures.length}</h3>
-    ${measures.length?`<div class="ruled">${measures.map(c=>actionRow('measure','rule',c.a+' – '+c.b+' · '+fmt(c.mm)+' mm',names(c.area)+' · '+purposes()[c.role]+' · ±'+fmt(c.sigma)+' mm',opt('id',c.id))).join('')}</div>`:empty(de('Noch keine passenden Maße.','Nessuna misura corrispondente.'))}
-    ${btn('measure','plus',de('Maß erfassen','Nuova misura'),'plain')}</aside></div>`
+  const measures=current.controls.slice().reverse().filter(c=>accept([measurementName(c),c.a,c.b,names(c.area),purposes()[c.role],c.evidence,c.mm].join(' ')))
+  return `<div class="columns"><div><h3>${de('Dateien','File',"Files")} · ${files.length}</h3>
+    ${files.length?`<div class="ruled">${files.map(evidenceRow).join('')}</div>`:empty(de('Keine passenden Aufnahmen.','Nessuna ripresa corrispondente.',"No matching recordings."))}
+    ${btn('go','camera',de('Zur Aufnahme','Vai al rilievo',"Go to capture"),'plain',opt('id','capture'))}</div>
+    <aside><h3>${de('Maße','Misure',"Measurements")} · ${measures.length}</h3>
+    ${measures.length?`<div class="ruled">${measures.map(c=>actionRow('measure','rule',measurementName(c)+' · '+fmt(c.mm)+' mm',names(c.area)+' · '+purposes()[c.role]+' · ±'+fmt(c.sigma)+' mm',opt('id',c.id))).join('')}</div>`:empty(de('Noch keine passenden Maße.','Nessuna misura corrispondente.',"No matching measurements yet."))}
+    ${btn('measure','plus',de('Maß erfassen','Nuova misura',"Measure"),'plain')}</aside></div>`
 }
 function filesPage(){
-  return `<section class="pane">${heading(current.name,de('Belege und Maße','Prove e misure'),icb('files','plus',de('Dateien hinzufügen','Aggiungi file')))}
-  <label class="filter">${svg('search')}<input id="filter" type="search" value="${esc(query)}" placeholder="${de('Ort, Datei oder Maß suchen','Cerca luogo, file o misura')}" aria-label="${de('Belege suchen','Cerca prove')}"></label>
+  return `<section class="pane">${heading(current.name,de('Belege und Maße','Prove e misure',"Evidence and measurements"),icb('files','plus',de('Dateien hinzufügen','Aggiungi file',"Add files")))}
+  <label class="filter">${svg('search')}<input id="filter" type="search" value="${esc(query)}" placeholder="${de('Ort, Datei oder Maß suchen','Cerca luogo, file o misura',"Find a location, file or measurement")}" aria-label="${de('Belege suchen','Cerca prove',"Find evidence")}"></label>
   ${lost()}<div id="rows">${itemRows()}</div></section>`
 }
 function exportPage(){
   const warnings=current.captures.filter(f=>quality(f)||f.source==='recovered').length
   const waiting=pending.filter(f=>f.project===current.id).length
   const notyet=current.areas.filter(a=>!shots(a.id).length).length
-  const copies=current.controls.filter(m=>m.role==='control').length
+  const copies=current.controls.filter(m=>m.role==='control'&&!m.a.startsWith('SURVEY/')).length
   const checks=[
-    waiting?de('Unterbrochene Videos sind nicht in der Sicherung.','I video interrotti non sono nella copia.'):'',warnings?de('Belege prüfen','Prove da verificare')+' · '+warnings:'',
-    notyet?de('Orte ohne Beleg','Luoghi senza file')+' · '+notyet:'',copies?'':de('Unabhängige Kontrollmaße fehlen.','Mancano misure di controllo indipendenti.')
+    waiting?de('Unterbrochene Videos sind nicht in der Sicherung.','I video interrotti non sono nella copia.',"The backup excludes interrupted videos."):'',warnings?de('Belege prüfen','Prove da verificare',"Check evidence")+' · '+warnings:'',
+    notyet?de('Orte ohne Beleg','Luoghi senza file',"Locations without evidence")+' · '+notyet:'',copies?'':de('Unabhängige Kontrollmaße fehlen.','Mancano misure di controllo indipendenti.',"Independent check measurements are missing.")
   ].filter(Boolean)
   const confirmed=confirmation?.id===current.id&&confirmation.revision===current.revision
-  return `<section class="pane">${heading(current.name,de('Lokale Übergabe','Consegna locale'))}
+  return `<section class="pane">${heading(current.name,de('Lokale Übergabe','Consegna locale',"Local transfer"))}
    <div class="columns">
-   <div><h3>${de('Datei für den PC','File per il computer')}</h3>
-   ${pair(de('Stand','Revisione'),'R'+current.revision+' · '+time(current.changed))}
-   ${pair(de('Orte','Luoghi'),current.areas.length)}${pair(de('Belege','Prove'),current.captures.length+' · '+bytes(total(current)))}
-   ${pair(de('Maße','Misure'),current.controls.length)}${pair(de('Kontrollmaße','Misure di controllo'),copies)}
+   <div><h3>${de('Datei für den PC','File per il computer',"File for your computer")}</h3>
+   ${pair(de('Stand','Revisione',"Revision"),'R'+current.revision+' · '+time(current.changed))}
+   ${pair(de('Orte','Luoghi',"Locations"),current.areas.length)}${pair(de('Belege','Prove',"Evidence"),current.captures.length+' · '+bytes(total(current)))}
+   ${pair(de('Maße','Misure',"Measurements"),current.controls.length)}${pair(de('Kontrollstrecken','Distanze di controllo',"Check distances"),copies)}
    ${checks.length?`<div class="notices">${checks.map(v=>minor('warn',v)).join('')}</div>`:''}
-   ${btn('encrypt','lock',de('Sicherung erstellen','Crea copia cifrata'),'solid wide')}
-   ${prepared?.id===current.id&&prepared.revision===current.revision&&!confirmed?`<div class="attention"><h3>${de('Datei prüfen','Controlla il file')}</h3>${note(de('Prüfe am gewählten Speicherort, ob die Datei vollständig vorhanden ist.','Verifica sul dispositivo che la copia sia completa.'))}${btn('confirm','check',de('Kopie geprüft','Copia verificata'),'outline wide')}</div>`:''}
-   ${confirmed?minor('check',de('Kopie bestätigt','Copia confermata')+' · '+time(confirmation.time)):note(de('Dieser Stand ist noch nicht als Kopie bestätigt.','Copia di questa revisione non ancora confermata.'))}
-   ${btn('restore','turn',de('Sicherung öffnen','Apri copia cifrata'),'plain wide')}</div>
-   <aside><h3>${de('Übergabe am Schreibtisch','Passaggio al computer')}</h3>
-   <ol><li>${de('Kennwort sicher und getrennt aufbewahren.','Conserva la password separatamente.')}</li>
-   <li>${de('Die Datei mit der Endung .kaufnahme per Kabel oder als lokale Datei auf den Rechner übertragen.','Trasferisci il file .kaufnahme al computer via cavo o con una copia locale.')}</li>
-   <li>${de('Im Projekt unter Aufmaß die Aufnahme öffnen. Erst die Vorschau und dann die Zuordnung prüfen.','Nel progetto apri il rilievo, verifica l’anteprima e poi le associazioni.')}</li></ol>
-   ${minor('lock',de('AES-256-GCM · keine Kontodaten','AES-256-GCM · senza account'))}
-   ${note(de('Die Kopie enthält Originaldateien mit eventuell vorhandenen Standortdaten. Vor dem Teilen prüfen.','La copia contiene gli originali con eventuali dati di posizione. Controlla prima di condividerla.'))}</aside></div></section>`
+   ${btn('encrypt','lock',de('Sicherung erstellen','Crea copia cifrata',"Create backup"),'solid wide')}
+   ${prepared?.id===current.id&&prepared.revision===current.revision&&!confirmed?`<div class="attention"><h3>${de('Datei prüfen','Controlla il file',"Check file")}</h3>${note(de('Prüfe am gewählten Speicherort, ob die Datei vollständig vorhanden ist.','Verifica sul dispositivo che la copia sia completa.',"Make sure the complete file is available in the selected folder."))}${btn('confirm','check',de('Kopie geprüft','Copia verificata',"Copy checked"),'outline wide')}</div>`:''}
+   ${confirmed?minor('check',de('Kopie bestätigt','Copia confermata',"Copy confirmed")+' · '+time(confirmation.time)):note(de('Dieser Stand ist noch nicht als Kopie bestätigt.','Copia di questa revisione non ancora confermata.',"A backup of this revision has yet to be confirmed."))}
+   ${btn('restore','turn',de('Sicherung öffnen','Apri copia cifrata',"Open backup"),'plain wide')}</div>
+   <aside><h3>${de('Übergabe am Schreibtisch','Passaggio al computer',"Continue on your computer")}</h3>
+   <ol><li>${de('Kennwort sicher und getrennt aufbewahren.','Conserva la password separatamente.',"Keep the password safe and separate.")}</li>
+   <li>${de('Die Datei mit der Endung .kaufnahme per Kabel oder als lokale Datei auf den Rechner übertragen.','Trasferisci il file .kaufnahme al computer via cavo o con una copia locale.',"Transfer the .kaufnahme file to the computer by cable or as a local file.")}</li>
+   <li>${de('Im Projekt unter Aufmaß die Aufnahme öffnen. Erst die Vorschau und dann die Zuordnung prüfen.','Nel progetto apri il rilievo, verifica l’anteprima e poi le associazioni.',"Open the capture in your project under Survey. Check the preview and then the assignments.")}</li></ol>
+   ${minor('lock',de('AES-256-GCM · keine Kontodaten','AES-256-GCM · senza account',"AES-256-GCM · no account data"))}
+   ${note(de('Die Kopie enthält Originaldateien mit eventuell vorhandenen Standortdaten. Vor dem Teilen prüfen.','La copia contiene gli originali con eventuali dati di posizione. Controlla prima di condividerla.',"The backup includes originals that may contain location data. Check before sharing."))}</aside></div></section>`
 }
 let confirmation=null
 function releaseUrls(list){for(const u of list)URL.revokeObjectURL(u);list.length=0}
@@ -1230,23 +1402,23 @@ function render(reset=false){
   const main=$('#workspace'),pos=reset?0:main.scrollTop
   observer?.disconnect();releaseUrls(renderUrls)
   document.documentElement.lang=language
-  document.title=de('KIONOV.survey · Aufmaß','KIONOV.survey · Rilievo')
+  document.title=de('KIONOV.survey · Aufmaß','KIONOV.survey · Rilievo',"KIONOV.survey · Field survey")
   const head=(selector,icon,label,disabled=false)=>{
     const b=$(selector);b.title=label;b.setAttribute('aria-label',label);b.innerHTML=svg(icon);b.disabled=disabled
   }
-  head('#burger','menu',de('Menü','Menu'))
-  head('#help','help',de('Hilfe','Aiuto'))
-  head('#search','search',de('Suchen','Cerca'),!current)
-  $('#shade').setAttribute('aria-label',de('Menü schließen','Chiudi menu'))
-  $('#lang').textContent=de('IT','DE');$('#lang').title=de('Italiano','Deutsch')
-  $('#headname').textContent=current?.name||de('Aufmaß','Rilievo')
+  head('#burger','menu',de('Menü','Menu',"Menu"))
+  head('#help','help',de('Hilfe','Aiuto',"Help"))
+  head('#search','search',de('Suchen','Cerca',"Search"),!current)
+  $('#shade').setAttribute('aria-label',de('Menü schließen','Chiudi menu',"Close menu"))
+  $('#lang').textContent=de('IT','EN',"DE");$('#lang').title=de('Italiano','English',"Deutsch")
+  $('#headname').textContent=current?.name||de('Aufmaß','Rilievo',"Survey")
   const nav=$('#areas')
-  nav.setAttribute('aria-label',de('Arbeitsbereiche','Aree di lavoro'))
-  nav.innerHTML=`<h2>${de('Aufmaß','Rilievo')}</h2>`+navItems().map(([k,i,l])=>btn('go',i,l,'navitem',`data-id="${k}" title="${l}" aria-label="${l}" ${tab===k?'aria-current="page"':''} ${k!=='projects'&&!current?'disabled':''}`).replace('</svg>','</svg><span>').replace('</button>','</span></button>')).join('')
+  nav.setAttribute('aria-label',de('Arbeitsbereiche','Aree di lavoro',"Workspaces"))
+  nav.innerHTML=`<h2>${de('Aufmaß','Rilievo',"Survey")}</h2>`+navItems().map(([k,i,l])=>btn('go',i,l,'navitem',`data-id="${k}" title="${l}" aria-label="${l}" ${tab===k?'aria-current="page"':''} ${k!=='projects'&&!current?'disabled':''}`).replace('</svg>','</svg><span>').replace('</button>','</span></button>')).join('')
   positionMenu()
   main.innerHTML=({projects,capture,files:filesPage,export:exportPage})[tab]()
   main.scrollTop=pos
-  $('#state').innerHTML=`<span>${svg('device',15)} ${de('Lokal','Locale')}${current?' · R'+current.revision:''}</span><span>${current?esc(current.name):'KIONOV.survey'}</span><span>${current?current.captures.length+' '+de(current.captures.length===1?'Datei':'Dateien','file')+' · '+bytes(total(current)):de('Ohne Konto','Senza account')}</span>`
+  $('#state').innerHTML=`<span>${svg('device',15)} ${de('Lokal','Locale',"Local")}${current?' · R'+current.revision:''}</span><span>${current?esc(current.name):'KIONOV.survey'}</span><span>${current?current.captures.length+' '+de(current.captures.length===1?'Datei':'Dateien','file',current.captures.length===1?'file':'files')+' · '+bytes(total(current)):de('Ohne Konto','Senza account',"No account")}</span>`
   if(stream)liveView()
   thumbs()
   if(tab==='export'){
@@ -1256,7 +1428,7 @@ function render(reset=false){
 }
 let toastTimer
 const modal=$('#modal')
-const prompts={cancel:()=>de('Abbrechen','Annulla'),save:()=>de('Speichern','Salva')}
+const prompts={cancel:()=>de('Abbrechen','Annulla',"Cancel"),save:()=>de('Speichern','Salva',"Save")}
 function toast(msg,err=false){
   clearTimeout(toastTimer)
   const el=$('#message')
@@ -1270,7 +1442,7 @@ function closeModal(){
 }
 function dialog(label,inside,job='',save=prompts.save(),danger=false,focus=''){
   toast('');releaseUrls(modalUrls)
-  modal.innerHTML=`<form data-job="${job}" autocomplete="off"><div class="dhead"><h2 id="modal-heading">${esc(label)}</h2>${icb('close','close',de('Schließen','Chiudi'))}</div>
+  modal.innerHTML=`<form data-job="${job}" autocomplete="off"><div class="dhead"><h2 id="modal-heading">${esc(label)}</h2>${icb('close','close',de('Schließen','Chiudi',"Close"))}</div>
     <div class="dbody">${inside}<p id="issue" role="alert" hidden></p></div>
     ${job?`<div class="dfoot">${btn('close','',prompts.cancel(),'plain')}<button type="submit" class="solid${danger?' danger':''}">${esc(save)}</button></div>`:''}</form>`
   if(!modal.open)modal.showModal()
@@ -1278,7 +1450,7 @@ function dialog(label,inside,job='',save=prompts.save(),danger=false,focus=''){
   if(focus)modal.querySelector(focus)?.focus()
 }
 function inform(e){
-  const msg=e.name==='QuotaExceededError'?de('Kein Platz. Bestehende Daten bleiben erhalten. Sicherung erstellen und freien Speicher prüfen.','Spazio esaurito. Dati salvati invariati. Crea una copia e verifica lo spazio.'):e.name==='AbortError'?prompts.cancel():e.message||de('Vorgang fehlgeschlagen.','Operazione non riuscita.')
+  const msg=e.name==='QuotaExceededError'?de('Kein Platz. Bestehende Daten bleiben erhalten. Sicherung erstellen und freien Speicher prüfen.','Spazio esaurito. Dati salvati invariati. Crea una copia e verifica lo spazio.',"Storage full. Existing data is safe. Create a backup and check available space."):e.name==='AbortError'?prompts.cancel():e.message||de('Vorgang fehlgeschlagen.','Operazione non riuscita.',"Operation failed.")
   const issue=modal.querySelector('#issue')
   if(modal.open&&issue){issue.textContent=msg;issue.hidden=false;issue.scrollIntoView({block:'nearest'})}
   else toast(msg,true)
@@ -1312,7 +1484,7 @@ async function work(task,close=false,reset=false){
   }
 }
 function places(){
-  dialog(de('Ort wählen','Scegli luogo'),areaList()+btn('rename-area','edit',de('Aktuellen Ort ändern','Modifica luogo attuale'),'plain wide',opt('id',selected)))
+  dialog(de('Ort wählen','Scegli luogo',"Choose location"),areaList()+btn('rename-area','edit',de('Aktuellen Ort ändern','Modifica luogo attuale',"Edit current location"),'plain wide',opt('id',selected)))
 }
 function areaForm(u){
   const a=findArea(u)
@@ -1324,76 +1496,80 @@ function areaForm(u){
   const next=({site:'facade',level:'room',room:'detail',roof:'detail'})[thisArea().kind]||'level'
   const parent=a?a.parent:next==='level'?null:selected
   const p=parent||'-'
-  dialog(a?de('Ort ändern','Modifica luogo'):de('Ort anlegen','Aggiungi luogo'),
-    `<input type="hidden" name="id" value="${a?.id||''}">${menu('kind',de('Art','Tipo'),Object.entries(kinds()),a?.kind||next)}
-    ${field('name',de('Bezeichnung','Nome'),a?.name||'','required maxlength="100"')}
-    ${menu('parent',de('Gehört zu oder führt von','Appartiene a o parte da'),[['-',de('Direkt im Projekt','Livello di progetto')],...opts],p)}
-    <div id="target" ${a?.kind==='link'?'':'hidden'}>${menu('to',de('Führt nach','Porta a'),opts.filter(([u])=>u!==a?.id),a?.to||opts.find(([u])=>u!==p)?.[0])}
-    ${note(de('Für einen Übergang zwei unterschiedliche Orte wählen.','Per un passaggio scegli due luoghi diversi.'))}</div>`,
+  dialog(a?de('Ort ändern','Modifica luogo',"Edit location"):de('Ort anlegen','Aggiungi luogo',"Add location"),
+    `<input type="hidden" name="id" value="${a?.id||''}">${menu('kind',de('Art','Tipo',"Type"),Object.entries(kinds()),a?.kind||next)}
+    ${field('name',de('Bezeichnung','Nome',"Name"),a?.name||'','required maxlength="100"')}
+    ${menu('parent',de('Gehört zu oder führt von','Appartiene a o parte da',"Belongs to or leads from"),[['-',de('Direkt im Projekt','Livello di progetto',"Project root")],...opts],p)}
+    <div id="target" ${a?.kind==='link'?'':'hidden'}>${menu('to',de('Führt nach','Porta a',"Leads to"),opts.filter(([u])=>u!==a?.id),a?.to||opts.find(([u])=>u!==p)?.[0])}
+    ${note(de('Für einen Übergang zwei unterschiedliche Orte wählen.','Per un passaggio scegli due luoghi diversi.',"Choose two different locations for a connection."))}</div>`,
     'area',prompts.save(),false,'[name=name]')
   const kind=modal.querySelector('[name=kind]'),to=modal.querySelector('[name=to]')
   const updateLink=()=>{$('#target').hidden=kind.value!=='link';to.disabled=kind.value!=='link'}
   kind.onchange=updateLink;updateLink()
 }
-function dimension(u){
+function dimension(u,task=null){
   const c=current.controls.find(x=>x.id===u)
   const area=c?.area||selected
+  task=task||taskOf(c)
+  if(!task&&c?.a.startsWith('SURVEY/'))throw Error(de('Auftragsbezug fehlt. Nachmessauftrag erneut öffnen.','Incarico mancante. Riapri il file.',"Task reference missing. Reopen the measurement request."))
   const images=current.captures.filter(f=>f.area===area)
-  const opts=[['-',de('Kein Dateibezug','Nessun file')],...images.map(f=>[f.id,dirs()[f.side]+' · '+f.name])]
+  const opts=[['-',de('Kein Dateibezug','Nessun file',"No file linked")],...images.map(f=>[f.id,dirs()[f.side]+' · '+f.name])]
   const required='required maxlength="100"'
-  dialog(c?de('Maß ändern','Modifica misura'):de('Maß erfassen','Aggiungi misura'),`<input type="hidden" name="id" value="${c?.id||''}"><input type="hidden" name="area" value="${area}">
-    ${minor('pin',names(area))}${menu('role',de('Zweck','Scopo'),Object.entries(purposes()),c?.role||'control')}
-    ${field('a',de('Punkt A','Punto A'),c?.a,required)}${field('b',de('Punkt B','Punto B'),c?.b,required)}
-    <div class="fields">${field('mm',de('Länge in mm','Lunghezza in mm'),c?.mm,'inputmode="decimal" maxlength="24" required')}
-    ${field('sigma',de('Unsicherheit ± mm','Incertezza ± mm'),c?.sigma,'inputmode="decimal" maxlength="24" required')}</div>
-    ${field('evidence',de('Messgerät und Nachweis','Strumento e riferimento'),c?.evidence,'required maxlength="250"')}
-    ${menu('image',de('Beleg am Ort','Prova del luogo'),opts,c?.image||'-')}
-    ${note(de('Kontrollmaße bleiben von der Skalierung getrennt. Fertigungsmaße einzeln vor Ort verifizieren.','Misure di controllo separate dalla scala. Verifica singolarmente in loco le misure di produzione.'))}
-    ${c?btn('remove-c','trash',de('Maß löschen','Elimina misura'),'plain remove',opt('id',c.id)):''}`,'dimension')
+  dialog(c?de('Maß ändern','Modifica misura',"Edit measurement"):de('Maß erfassen','Aggiungi misura',"Measure"),`<input type="hidden" name="id" value="${c?.id||''}"><input type="hidden" name="area" value="${area}">
+    ${minor('pin',names(area))}${task?
+      `<input type="hidden" name="task" value="${task.taskId}"><input type="hidden" name="reading" value="${task.k}">${pair(taskName(task),task.k==='M'?de('Messung','Misura',"Measurement"):de('Unabhängige Kontrolle','Verifica indipendente',"Independent check"))}${note(taskHelp())}`:
+      `${menu('role',de('Zweck','Scopo',"Purpose"),Object.entries(purposes()),c?.role||'control')}
+    ${field('a',de('Punkt A','Punto A',"Point A"),c?.a,required)}${field('b',de('Punkt B','Punto B',"Point B"),c?.b,required)}`}
+    <div class="fields">${field('mm',de('Länge in mm','Lunghezza in mm',"Length in mm"),c?.mm,'inputmode="decimal" maxlength="24" required')}
+    ${field('sigma',de('Unsicherheit ± mm','Incertezza ± mm',"Uncertainty ± mm"),c?.sigma,'inputmode="decimal" maxlength="24" required')}</div>
+    ${field('evidence',de('Messgerät und Nachweis','Strumento e riferimento',"Instrument and evidence"),c?.evidence,'required maxlength="250"')}
+    ${menu('image',de('Beleg am Ort','Prova del luogo',"Evidence at location"),opts,c?.image||'-')}
+    ${note(de('Kontrollmaße bleiben von der Skalierung getrennt. Fertigungsmaße einzeln vor Ort verifizieren.','Misure di controllo separate dalla scala. Verifica singolarmente in loco le misure di produzione.',"Check measurements stay separate from scale measurements. Verify fabrication dimensions individually on site."))}
+    ${c?btn('remove-c','trash',de('Maß löschen','Elimina misura',"Delete measurement"),'plain remove',opt('id',c.id)):''}`,'dimension')
 }
 async function evidence(u){
   const f=current.captures.find(v=>v.id===u),bound=current.controls.some(c=>c.image===u)
   if(!f)return
-  const info=f.motion.length?de('Sensorwerte','Campioni sensori')+' · '+f.motion.length:de('Keine Sensordaten','Nessun dato sensore')
-  const sources={file:de('Datei','File'),picker:de('Systemkamera','Fotocamera di sistema'),camera:de('Kamera','Fotocamera'),recovered:de('Wiederhergestellt','Recuperato')}
-  dialog(de('Beleg prüfen','Verifica prova'),`<div class="preview" id="preview"></div>
+  const info=f.motion.length?de('Sensorwerte','Campioni sensori',"Sensor readings")+' · '+f.motion.length:de('Keine Sensordaten','Nessun dato sensore',"No sensor data")
+  const sources={file:de('Datei','File',"File"),picker:de('Systemkamera','Fotocamera di sistema',"Device camera"),camera:de('Kamera','Fotocamera',"Camera"),recovered:de('Wiederhergestellt','Recuperato',"Recovered")}
+  dialog(de('Beleg prüfen','Verifica prova',"Check evidence"),`<div class="preview" id="preview"></div>
     <b>${esc(f.name)}</b>${note(sources[f.source]+' · '+time(f.captured)+' · '+bytes(f.bytes))}
     ${quality(f)?minor('warn',quality(f)):''}
     ${minor('device',info)}
     <input type="hidden" name="id" value="${u}">
-    ${menu('area',de('Ort','Luogo'),current.areas.map(a=>[a.id,names(a.id)]),f.area)}
-    ${menu('side',de('Richtung','Direzione'),Object.entries(dirs()),f.side)}
-    ${bound?note(de('Vor Ortswechsel oder Löschen zuerst die Zuordnung zum Maß lösen.','Prima di spostare o eliminare scollega la misura.')):''}
-    ${btn('original','save',de('Original speichern','Salva originale'),'plain',opt('id',u))}
-    ${bound?'':btn('remove-f','trash',de('Löschen','Elimina'),'plain remove',opt('id',u))}`,'move')
+    ${menu('area',de('Ort','Luogo',"Location"),current.areas.map(a=>[a.id,names(a.id)]),f.area)}
+    ${menu('side',de('Richtung','Direzione',"Direction"),Object.entries(dirs()),f.side)}
+    ${bound?note(de('Vor Ortswechsel oder Löschen zuerst die Zuordnung zum Maß lösen.','Prima di spostare o eliminare scollega la misura.',"Unlink the file from the measurement before moving or deleting it.")):''}
+    ${btn('original','save',de('Original speichern','Salva originale',"Save original"),'plain',opt('id',u))}
+    ${bound?'':btn('remove-f','trash',de('Löschen','Elimina',"Delete"),'plain remove',opt('id',u))}`,'move')
   if(bound)modal.querySelector('[name=area]').disabled=true
   const here=$('#preview'),b=await blobFor(f)
   if(!here?.isConnected)return
-  if(!b){here.textContent=de('Beleg fehlt.','Prova mancante.');return}
+  if(!b){here.textContent=de('Beleg fehlt.','Prova mancante.',"Evidence missing.");return}
   const mime=formats[f.ext]
   if(!mime.startsWith('image/')&&!mime.startsWith('video/')){
-    here.innerHTML=svg('box',36)+'<span>'+f.ext.toUpperCase()+' · '+de('Scan-Datei','File scansione')+'</span>';return
+    here.innerHTML=svg('box',36)+'<span>'+f.ext.toUpperCase()+' · '+de('Scan-Datei','File scansione',"Scan file")+'</span>';return
   }
   const el=document.createElement(mime.startsWith('video/')?'video':'img')
   el.controls=true;el.playsInline=true;el.alt=f.name
-  el.onerror=()=>{here.textContent=de('Vorschau nicht lesbar. Original prüfen.','Anteprima illeggibile. Controlla l’originale.')}
+  el.onerror=()=>{here.textContent=de('Vorschau nicht lesbar. Original prüfen.','Anteprima illeggibile. Controlla l’originale.',"Preview unavailable. Check the original.")}
   el.src=trackUrl(b,modalUrls);here.replaceChildren(el)
 }
 function passwordDialog(out){
   const pw=`required type="password" maxlength="1024" autocomplete="${out?'new-password':'off'}"`
-  dialog(out?de('Sicherung erstellen','Crea copia cifrata'):de('Sicherung öffnen','Apri copia cifrata'),
-    (out?minor('lock',exportName(current)):`<label class="field">${de('Aufnahmeprojekt','Rilievo')}<input type="file" name="backup" accept=".kaufnahme,application/octet-stream" required></label>`)
-    +field('pass',de('Kennwort','Password'),'',pw)
-    +(out?field('again',de('Wiederholen','Ripeti password'),'',pw):'')
-    +(out&&globalThis.showSaveFilePicker?`<label class="tick"><input type="checkbox" name="direct" ${total(current)>500*CHUNK?'checked':''}>${de('Direkt in eine Datei schreiben','Scrivi direttamente in un file')}</label>`:'')
-    +note(out?de('Mindestens zwölf Zeichen. Das Kennwort lässt sich nicht zurücksetzen. Die Originaldaten bleiben auf diesem Gerät.','Almeno dodici caratteri. Non è possibile reimpostare la password. Gli originali rimangono sul dispositivo.'):de('Eine bestehende Fassung bleibt erhalten. Bei gleicher Kennung entsteht eine neue Kopie.','La versione esistente viene conservata. Identificativo uguale crea una copia separata.')),
-    out?'export':'import',out?de('Verschlüsseln','Cifra'):de('Öffnen','Apri'))
+  dialog(out?de('Sicherung erstellen','Crea copia cifrata',"Create backup"):de('Sicherung öffnen','Apri copia cifrata',"Open backup"),
+    (out?minor('lock',exportName(current)):`<label class="field">${de('Aufnahmeprojekt','Rilievo',"Survey project")}<input type="file" name="backup" accept=".kaufnahme,application/octet-stream" required></label>`)
+    +field('pass',de('Kennwort','Password',"Password"),'',pw)
+    +(out?field('again',de('Wiederholen','Ripeti password',"Redo"),'',pw):'')
+    +(out&&globalThis.showSaveFilePicker?`<label class="tick"><input type="checkbox" name="direct" ${total(current)>500*CHUNK?'checked':''}>${de('Direkt in eine Datei schreiben','Scrivi direttamente in un file',"Write directly to a file")}</label>`:'')
+    +note(out?de('Mindestens zwölf Zeichen. Das Kennwort lässt sich nicht zurücksetzen. Die Originaldaten bleiben auf diesem Gerät.','Almeno dodici caratteri. Non è possibile reimpostare la password. Gli originali rimangono sul dispositivo.',"Use at least twelve characters. The password cannot be reset. Originals stay on this device."):de('Eine bestehende Fassung bleibt erhalten. Bei gleicher Kennung entsteht eine neue Kopie.','La versione esistente viene conservata. Identificativo uguale crea una copia separata.',"Existing data is preserved. If the ID already exists, a separate copy is created.")),
+    out?'export':'import',out?de('Verschlüsseln','Cifra',"Encrypt"):de('Öffnen','Apri',"Open"))
 }
 function confirmRemove(what,u){
-  dialog(de('Vom Gerät entfernen?','Eliminare dal dispositivo?'),`<input type="hidden" name="id" value="${esc(u)}">${note(de('Dieser Eintrag wird dauerhaft aus dem Aufnahmeprojekt auf diesem Gerät entfernt. Vorhandene Sicherungen bleiben erhalten.','Questa voce sarà eliminata dal progetto locale. Le copie di sicurezza restano invariate.'))}`,what,de('Entfernen','Elimina'),true)
+  dialog(de('Vom Gerät entfernen?','Eliminare dal dispositivo?',"Remove from this device?"),`<input type="hidden" name="id" value="${esc(u)}">${note(de('Dieser Eintrag wird dauerhaft aus dem Aufnahmeprojekt auf diesem Gerät entfernt. Vorhandene Sicherungen bleiben erhalten.','Questa voce sarà eliminata dal progetto locale. Le copie di sicurezza restano invariate.',"This entry will be permanently removed from the survey project on this device. Existing backups will be kept."))}`,what,de('Entfernen','Elimina',"Remove"),true)
 }
 function number(s){
-  if(!/^\s*[0-9]+([.,][0-9]+)?\s*$/.test(s))throw Error(de('Bitte ein Maß in Millimetern eingeben.','Inserisci la misura in millimetri.'))
+  if(!/^\s*[0-9]+([.,][0-9]+)?\s*$/.test(s))throw Error(de('Bitte ein Maß in Millimetern eingeben.','Inserisci la misura in millimetri.',"Enter a measurement in millimetres."))
   return Number(s.trim().replace(',','.'))
 }
 
@@ -1402,7 +1578,9 @@ modal.addEventListener('submit',e=>{
   const data=new FormData(e.target),job=e.target.dataset.job,u=data.get('id')
   const s=k=>String(data.get(k)||'').trim(),opt=k=>s(k)==='-'?null:s(k)
   work(async()=>{
-    if(job==='create'){
+    if(job==='accept-task'){
+      await acceptTask()
+    }else if(job==='create'){
       const p=newProject(s('name'))
       await commit(p,[],[],null,true);setActive(current);tab='capture';await prefs()
     }else if(job==='area'){
@@ -1411,6 +1589,8 @@ modal.addEventListener('submit',e=>{
       selected=a.id;direction='n';await prefs()
     }else if(job==='dimension'){
       const c={id:u||id(),area:s('area'),a:s('a'),b:s('b'),role:s('role'),mm:number(s('mm')),sigma:number(s('sigma')),evidence:s('evidence'),image:opt('image'),recorded:Date.now()}
+      if(s('task'))bindReading(c,s('task'),s('reading'))
+      else if(c.a.startsWith('SURVEY/')||c.b.startsWith('SURVEY/'))throw Error(de('Diese Punktkennung gehört zu einer Nachmessung.','Questo codice appartiene a un incarico.',"This point ID belongs to a measurement request."))
       await update(p=>{if(u)Object.assign(p.controls.find(i=>i.id===u),c);else p.controls.push(c)})
     }else if(job==='move'){
       await update(p=>{const f=p.captures.find(v=>v.id===u);f.area=s('area')||f.area;f.side=s('side')})
@@ -1418,14 +1598,14 @@ modal.addEventListener('submit',e=>{
     else if(job==='remove-f')await update(p=>p.captures=p.captures.filter(f=>f.id!==u),[],[u])
     else if(job==='forget')await discard(u)
     else if(job==='export'){
-      progress(de('Schlüssel ableiten','Preparazione chiave'),0,1)
+      progress(de('Schlüssel ableiten','Preparazione chiave',"Deriving key"),0,1)
       await exportProject(data)
-      return de('Datei am Speicherort prüfen.','Controlla il file salvato.')
+      return de('Datei am Speicherort prüfen.','Controlla il file salvato.',"Check the saved file.")
     }else if(job==='import'){
-      progress(de('Kopie prüfen','Verifica copia'),0,1)
+      progress(de('Kopie prüfen','Verifica copia',"Verify backup"),0,1)
       await importProject(data)
     }else return
-    return de('Auf dem Gerät gespeichert.','Salvato sul dispositivo.')
+    return de('Auf dem Gerät gespeichert.','Salvato sul dispositivo.',"Saved on device.")
   },true,job==='create'||job==='area'||job==='import')
 })
 function choose(selector){
@@ -1437,18 +1617,23 @@ for(const input of document.querySelectorAll('body > input[type=file]')){
   input.addEventListener('change',()=>{
     const files=[...input.files],owner=fileOwner
     if(!files.length||!owner)return
+    if(input.id==='taskPick'){
+      input.value=''
+      work(()=>proposal(files[0]))
+      return
+    }
     const source=input.id==='filePick'?'file':'picker'
     work(async()=>{
       let n=0,last='',errors=[]
       for(const file of files){
         if(cancelled)break
         try{
-          progress(de('Datei','File')+' '+(n+1),n,files.length)
+          progress(de('Datei','File',"File")+' '+(n+1),n,files.length)
           last=await addEvidence(file,source,owner);n++
         }catch(e){if(!cancelled)errors.push(file.name+' · '+e.message)}
       }
       input.value=''
-      const count=n+' / '+files.length+' '+de('gesichert','salvati')
+      const count=n+' / '+files.length+' '+de('gesichert','salvati',"saved")
       if(errors.length)throw Error(count+' · '+errors[0])
       return count+(last?' · '+last:'')
     })
@@ -1467,12 +1652,17 @@ async function action(a,u){
   if(busy)return
   if(session){
     if(a==='stop')finishRecording()
-    else toast(de('Zuerst die laufende Aufnahme beenden.','Termina prima la registrazione.'),true)
+    else toast(de('Zuerst die laufende Aufnahme beenden.','Termina prima la registrazione.',"Stop recording first."),true)
     return
   }
   switch(a){
     case 'undo':case 'redo':await work(()=>replay(a==='redo'));break
     case 'inspect': await work(inspectArea);break
+    case 'load-task':choose('#taskPick');break
+    case 'hide-task':collapsedTasks.add(localTask(u).taskId);render();break
+    case 'show-task':collapsedTasks.delete(localTask(u).taskId);render();break
+    case 'main-reading':newReading(localTask(u),'M');break
+    case 'check-reading':newReading(localTask(u),'K');break
     case 'menu':
       if(matchMedia('(max-width: 899px)').matches)menuOpen=!menuOpen
       else {slim=!slim;await prefs()}
@@ -1480,19 +1670,19 @@ async function action(a,u){
     case 'close':closeModal();break
     case 'go':await go(u);break
     case 'projects':await go('projects');break
-    case 'language':language=de('it','de');await prefs();render();break
+    case 'language':language=de('it','en',"de");await prefs();render();break
     case 'search':if(current){await go('files');$('#filter').focus()}break
     case 'about':
-      dialog(de('Aufmaß · Hilfe','Rilievo · Aiuto'),`<ol>
-        <li>${de('Lege ein Projekt an. Wähle einen Ort und die zu belegende Seite.','Crea un progetto. Scegli il luogo e il lato da rilevare.')}</li>
-        <li>${de('Fotografiere zusammenhängende Bereiche mit sichtbarer Überlappung. Gehe für die nächste Aufnahme ein Stück zur Seite.','Fotografa zone contigue con sovrapposizione visibile. Spostati di lato per la foto successiva.')}</li>
-        <li>${de('Erfasse getrennte Strecken für den Maßstab und die Prüfung. Prüfe jede unklare Stelle vor dem Verlassen des Gebäudes.','Usa distanze separate per scala e verifica. Controlla le zone incerte prima di lasciare l’edificio.')}</li>
-        <li>${de('Unter Übergabe eine verschlüsselte Datei speichern und die Kopie prüfen.','Salva e verifica una copia cifrata in Consegna.')}</li></ol>
-        ${minor('search',de('Strg + K für die Suche · Esc zum Schließen','Ctrl + K per cercare · Esc per chiudere'))}
-        ${note(de('Nur freigegebene Motive aufnehmen. Bewegungsdaten sind optional. Sie belegen keine exakte Kamerapose.','Usa solo soggetti autorizzati. I dati di movimento opzionali non determinano la posa esatta.'))}
+      dialog(de('Aufmaß · Hilfe','Rilievo · Aiuto',"Survey help"),`<ol>
+        <li>${de('Lege ein Projekt an. Wähle einen Ort und die zu belegende Seite.','Crea un progetto. Scegli il luogo e il lato da rilevare.',"Create a project. Choose a location and the side to record.")}</li>
+        <li>${de('Fotografiere zusammenhängende Bereiche mit sichtbarer Überlappung. Gehe für die nächste Aufnahme ein Stück zur Seite.','Fotografa zone contigue con sovrapposizione visibile. Spostati di lato per la foto successiva.',"Capture adjacent areas with visible overlap. Move sideways before the next shot.")}</li>
+        <li>${de('Erfasse getrennte Strecken für den Maßstab und die Prüfung. Prüfe jede unklare Stelle vor dem Verlassen des Gebäudes.','Usa distanze separate per scala e verifica. Controlla le zone incerte prima di lasciare l’edificio.',"Use different distances for scale and checks. Review uncertain areas before leaving the building.")}</li>
+        <li>${de('Unter Übergabe eine verschlüsselte Datei speichern und die Kopie prüfen.','Salva e verifica una copia cifrata in Consegna.',"Under Transfer, save an encrypted file and check your copy.")}</li></ol>
+        ${minor('search',de('Strg + K für die Suche · Esc zum Schließen','Ctrl + K per cercare · Esc per chiudere',"Ctrl + K to search · Esc to close"))}
+        ${note(de('Nur freigegebene Motive aufnehmen. Bewegungsdaten sind optional. Sie belegen keine exakte Kamerapose.','Usa solo soggetti autorizzati. I dati di movimento opzionali non determinano la posa esatta.',"Only record what you have permission to capture. Motion data is optional and cannot establish the exact camera pose."))}
         <details><summary>Inter · SIL Open Font License</summary>${$('#licence').innerHTML}</details>`)
       break
-    case 'create':dialog(de('Neues Aufnahmeprojekt','Nuovo rilievo'),field('name',de('Projektname','Nome progetto'),'','required maxlength="100"')+note(de('Als erster Ort wird die Außenansicht angelegt.','Il primo luogo sarà l’esterno.')),'create',de('Anlegen','Crea'),false,'input');break
+    case 'create':dialog(de('Neues Aufnahmeprojekt','Nuovo rilievo',"New survey project"),field('name',de('Projektname','Nome progetto',"Project name"),'','required maxlength="100"')+note(de('Als erster Ort wird die Außenansicht angelegt.','Il primo luogo sarà l’esterno.',"The first location is the exterior.")),'create',de('Anlegen','Crea',"Create"),false,'input');break
     case 'open':
       await work(async()=>{
         const p=await read('projects',u)
@@ -1508,23 +1698,23 @@ async function action(a,u){
     case 'measure':dimension(u);break
     case 'evidence':await evidence(u);break
     case 'camera':await work(startCamera);break
-    case 'shoot':await work(async()=>await shoot()||de('Foto gespeichert.','Foto salvata.'));break
+    case 'shoot':await work(async()=>await shoot()||de('Foto gespeichert.','Foto salvata.',"Photo saved."));break
     case 'record':await work(startRecording);break
-    case 'sensors':await work(async()=>{await sensors();return motionOn?de('Sensoren angefragt. Nur empfangene Werte werden gespeichert.','Richiesti sensori. Solo i dati ricevuti vengono registrati.'):de('Sensoren aus.','Sensori disattivati.')});break
+    case 'sensors':await work(async()=>{await sensors();return motionOn?de('Sensoren angefragt. Nur empfangene Werte werden gespeichert.','Richiesti sensori. Solo i dati ricevuti vengono registrati.',"Sensor access requested. Only readings received will be stored."):de('Sensoren aus.','Sensori disattivati.',"Sensors off.")});break
     case 'system':
       stopCamera();render()
-      dialog(de('Systemkamera','Fotocamera di sistema'),actionRow('native-photo','photo',de('Foto aufnehmen','Scatta una foto'))+actionRow('native-video','video',de('Video aufnehmen','Registra un video'))+note(de('Die Systemkamera kann Ton, Ort und weitere Metadaten speichern. Es gelten die Geräteeinstellungen.','La fotocamera di sistema può registrare audio, posizione e metadati in base alle impostazioni del dispositivo.')));break
+      dialog(de('Systemkamera','Fotocamera di sistema',"Device camera"),actionRow('native-photo','photo',de('Foto aufnehmen','Scatta una foto',"Take photo"))+actionRow('native-video','video',de('Video aufnehmen','Registra un video',"Record video"))+note(de('Die Systemkamera kann Ton, Ort und weitere Metadaten speichern. Es gelten die Geräteeinstellungen.','La fotocamera di sistema può registrare audio, posizione e metadati in base alle impostazioni del dispositivo.',"The device camera may record audio, location and other metadata. Device settings apply.")));break
     case 'native-photo':choose('#photoPick');break
     case 'native-video':choose('#moviePick');break
     case 'files':choose('#filePick');break
     case 'original':
       await work(async()=>{
         const f=current.captures.find(f=>f.id===u),b=await blobFor(f)
-        if(!b||await fingerprint(b)!==f.checksum)throw Error(de('Original fehlt oder ist verändert.','Originale mancante o modificato.'))
+        if(!b||await fingerprint(b)!==f.checksum)throw Error(de('Original fehlt oder ist verändert.','Originale mancante o modificato.',"Original file missing or changed."))
         saveBlob(b,'KIONOV-'+f.id+'.'+f.ext)
       });break
     case 'remove-f':case 'remove-c':case 'forget':confirmRemove(a,u);break
-    case 'resume':await work(async()=>{await recover(pending.find(r=>r.id===u));return de('Wiedergabe des Abschnitts in Belege prüfen.','Verifica il video in Prove.')});break
+    case 'resume':await work(async()=>{await recover(pending.find(r=>r.id===u));return de('Wiedergabe des Abschnitts in Belege prüfen.','Verifica il video in Prove.',"Check playback of this section in Evidence.")});break
     case 'restore':passwordDialog(false);break
     case 'encrypt':passwordDialog(true);break
     case 'confirm':
@@ -1562,7 +1752,7 @@ document.addEventListener('keydown',e=>{
 })
 matchMedia('(max-width: 899px)').addEventListener('change',()=>{menuOpen=false;positionMenu()})
 openDb().then(()=>render(true)).catch(e=>{
-  $('#workspace').innerHTML=`<section class="pane"><h1>${de('Lokaler Speicher nicht bereit','Memoria locale non disponibile')}</h1>${note(e.message)}${note(de('Die Originale auf dem Gerät aufbewahren. Speicher und Berechtigungen prüfen, dann erneut öffnen.','Conserva gli originali. Controlla spazio e permessi, quindi riapri.'))}</section>`
+  $('#workspace').innerHTML=`<section class="pane"><h1>${de('Lokaler Speicher nicht bereit','Memoria locale non disponibile',"Local storage unavailable")}</h1>${note(e.message)}${note(de('Die Originale auf dem Gerät aufbewahren. Speicher und Berechtigungen prüfen, dann erneut öffnen.','Conserva gli originali. Controlla spazio e permessi, quindi riapri.',"Keep the original files on the device. Check storage and permissions, then reopen."))}</section>`
 })
 })();</script>
 </body>

@@ -20,6 +20,12 @@ Bis zu 20 Änderungen lassen sich während der Sitzung unter Aufnahme zurückneh
 
 In SURVEY unter **Aufnahmen → Mobiles Aufmaß** die Datei prüfen. Ein lokales Depot wählen und den passenden Ort als Messlauf vorbereiten. Der Browser speichert das Projekt unabhängig vom Desktop. Nach einer Nachmessung erneut eine verschlüsselte Kopie übertragen.
 
+## Kamera und Nachmessungen
+
+Über die Sprachschaltfläche wechseln Sie zwischen Deutsch, Italienisch und Englisch. Die Karte kennzeichnet fehlende Richtungen mit einem Strich, offene Ecken mit einem Fragezeichen. Ein Ausrufezeichen fordert einen zweiten Blickwinkel an. Eine Tilde zeigt eine Ähnlichkeit im Bildvergleich. Auch ein ähnlicher Hintergrund kann diesen Hinweis auslösen. In der laufenden Kamera gibt es Hinweise zu Bildschärfe und Bewegung. Lassen Sie bei einem Wechsel der Blickrichtung einen Teil der vorigen Wand im Bild. Prüfen Sie danach die gespeicherte Bildfolge. Ein Bildhinweis bestätigt weder Kameraposition noch Maße.
+
+Für eine verdeckte Brüstung wählen Sie in SURVEY am Desktop das Fenster und speichern den Nachmessauftrag. Kopieren Sie nur die kleine Datei `survey.retake.json` zum Gerät. Öffnen Sie in der bisherigen Aufnahme „Nachmessauftrag öffnen“, prüfen Sie Fenster, Ort und Stand und bestätigen Sie die Zuordnung. Messen Sie ab Fertigfußboden bis zur Unterkante der Öffnung. Wiederholen Sie die Messung unabhängig. Tragen Sie für beide Messungen die Unsicherheit und jeweils einen eigenen Beleg ein. Die App zeigt die Differenz. Sie können einen Auftrag einklappen und wieder öffnen. Die verschlüsselte Kopie enthält beide Beobachtungen. Die Auftragsanzeige liegt lokal im Browser. Bewahren Sie den ursprünglichen Auftrag auf. In einem anderen Projekt oder bei einem inzwischen geänderten Aufnahmeauftrag zuerst am Desktop die Zuordnung prüfen.
+
 ## Betrieb und Grenzen
 
 Die App läuft lokal aus einer eigenständigen Datei. Nur die Datei [Aufmass.html](Aufmass.html) ist für den Einstieg nötig. Die App hat keinen Server, keinen Kontozwang und keinen Upload. Aufnahmen und Belege liegen **unverschlüsselt im lokalen Browserspeicher**. Die Übertragungsdatei mit der Endung `.kaufnahme` ist verschlüsselt. Bewahre das Kennwort separat auf. Das SURVEY-Projektdepot enthält nach der Übernahme die lesbaren Originale. Es gehört mit der Projektdatei in einen geschützten lokalen Ordner.

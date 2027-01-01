@@ -212,7 +212,7 @@ pub(super) fn distances(
 ) {
     for c in m
         .measures()
-        .filter(|c| c.role == crate::aufnahme::Role::Control)
+        .filter(|c| c.role == crate::aufnahme::Role::Control && !auftrag::marked(c))
     {
         if lines
             .iter()

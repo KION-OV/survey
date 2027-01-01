@@ -231,3 +231,13 @@ dialog form{display:flex;flex-direction:column;max-height:calc(100dvh - var(--to
  .columns{grid-template-columns:minmax(0,1fr)}
  .dhead,.dfoot{padding:4px 12px}
 }
+
+#liveHint{position:absolute;inset:auto 10px 10px;padding:8px 10px;border-radius:6px;background:#0b1c2ee8;color:#fff;font-size:13px;font-weight:600;line-height:1.35;pointer-events:none}
+#liveHint:empty{display:none}
+@media (max-height:520px){#liveHint{font-size:12px;padding:6px 8px;bottom:5px}}
+
+.retakes{display:grid;gap:12px;margin:12px 0}
+.retake{padding:10px 12px;border-left:3px solid #00788c;background:#f1f8f9;overflow-wrap:anywhere}
+.retake .note{margin:4px 0 8px}
+
+.map-note{font-size:.77rem;line-height:1.45;margin:6px 0;color:var(--muted);text-align:center}

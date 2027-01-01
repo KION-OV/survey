@@ -5,6 +5,7 @@ mod fusion;
 mod messbild;
 mod raum;
 pub(crate) use messbild::Messbilder;
+mod auftrag;
 mod bestand;
 mod empfang;
 mod feld;
@@ -893,8 +894,9 @@ impl Survey {
             }
         }
         for i in selected {
-            for h in &i.holes {
+            for (n, h) in i.holes.iter().enumerate() {
                 if let Some(pair) = &h.sill {
+                    i.check_sill_target(n, &self.mobil, self.runs.get(&i.run), pair)?;
                     self.mobil.check_place(
                         self.runs.get(&i.run).map_or(&[], |r| r.files.as_slice()),
                         &[pair],

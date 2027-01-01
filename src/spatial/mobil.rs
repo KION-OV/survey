@@ -15,9 +15,9 @@ pub(super) struct Mobil {
     library: Library,
     locations: BTreeMap<String, PathBuf>,
     project: String,
-    room: String,
+    pub(super) room: String,
 }
-fn room(files: &[Value]) -> Option<(&str, &str)> {
+pub(super) fn room(files: &[Value]) -> Option<(&str, &str)> {
     let v = files.iter().find_map(|f| f.get("mobile"))?;
     Some((v["project"].as_str()?, v["room"].as_str()?))
 }
@@ -67,7 +67,28 @@ impl Mobil {
             .max_by_key(|s| s.data.revision)
             .map(Arc::as_ref)
     }
-    fn active(&self) -> Option<&Study> {
+    pub(super) fn context(&self, c: &crate::aufnahme::Measure) -> Resultat<Self> {
+        let mut ids = self
+            .library
+            .entries()
+            .iter()
+            .filter(|s| s.data.controls.contains(c))
+            .map(|s| &s.data.id)
+            .collect::<BTreeSet<_>>();
+        if ids.len() != 1 || self.point(&c.id) != Some(c) {
+            return Err("Mobilbeleg veraltet oder nicht eindeutig.".into());
+        }
+        let mut state = self.clone();
+        state.project = ids.pop_first().unwrap().clone();
+        state.room = c.area.clone();
+        Ok(state)
+    }
+    pub(super) fn location(&self) -> String {
+        self.active().map_or_else(String::new, |s| {
+            format!("{} · {}", s.data.name, s.data.place(&self.room))
+        })
+    }
+    pub(super) fn active(&self) -> Option<&Study> {
         self.latest(&self.project)
             .filter(|s| s.data.areas.iter().any(|a| a.id == self.room))
     }
@@ -159,7 +180,10 @@ impl Mobil {
                 ))
             }
         }
-        if !self.measures().any(|m| m.role == Role::Control) {
+        if !self
+            .measures()
+            .any(|m| m.role == Role::Control && !auftrag::marked(m))
+        {
             todo.push("Unabhängige Kontrollstrecke messen.".into())
         }
         todo
@@ -572,6 +596,7 @@ impl Mobil {
                 let c: crate::aufnahme::Measure =
                     serde_json::from_value(v.clone()).map_err(|_| "Kontrollstrecke unlesbar.")?;
                 if c.role != Role::Control
+                    || auftrag::marked(&c)
                     || self.point(&c.id) != Some(&c)
                     || d["label"] != c.id
                     || d["measured"].as_f64() != Some(c.mm / 1000.)
@@ -690,6 +715,11 @@ mod tests {
         let saved: Survey = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
         assert_eq!(saved, s);
         saved.mobil.verify_files(&rec).unwrap();
+        let task = auftrag::Auftrag::new(&saved.mobil, "F120", "Probe", "sill").unwrap();
+        let pair = task.pair(&saved.mobil).unwrap().unwrap();
+        assert_eq!(pair.check(4.).unwrap(), [0.9, 0.902]);
+        let other = auftrag::Auftrag::new(&saved.mobil, "F121", "Probe", "sill").unwrap();
+        assert!(other.pair(&saved.mobil).unwrap().is_none());
         rec[0]["sha"] = json!("falsch");
         assert!(saved.mobil.verify_files(&rec).is_err());
         std::fs::remove_dir_all(&root).unwrap();

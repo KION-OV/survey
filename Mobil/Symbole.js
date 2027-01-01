@@ -29,11 +29,11 @@ const iconPaths={
 const svg=(name,w=20)=>`<svg width="${w}" height="${w}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${iconPaths[name]||iconPaths.area}"/></svg>`
 const $=s=>document.querySelector(s)
 const esc=s=>String(s??'').replace(/[<>"'&]/g,k=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[k])
-const de=(a,b)=>language==='it'?b:a
+const de=(a,b,c)=>language==='it'?b:language==='en'?c:a
 const id=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('')
-const fmt=n=>new Intl.NumberFormat(language==='it'?'it-IT':'de-DE',{maximumFractionDigits:2}).format(n)
+const fmt=n=>new Intl.NumberFormat(de('de-DE','it-IT','en-GB'),{maximumFractionDigits:2}).format(n)
 const bytes=n=>n>1048576?fmt(n/1048576)+' MiB':fmt(n/1024)+' KiB'
-const time=t=>new Date(t).toLocaleString(language==='it'?'it-IT':'de-DE',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'})
+const time=t=>new Date(t).toLocaleString(de('de-DE','it-IT','en-GB'),{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'})
 const btn=(action,icon,label,cls='',attrs='')=>`<button type="button" class="${cls}" data-do="${action}" ${attrs}>${icon?svg(icon):''}${esc(label)}</button>`
 const icb=(action,icon,title,attr='')=>btn(action,icon,'','icon',`title="${esc(title)}" aria-label="${esc(title)}" ${attr}`)
 const field=(name,title,content='',attrs='')=>`<label class="field">${esc(title)}<input name="${name}" value="${esc(content)}" ${attrs}></label>`

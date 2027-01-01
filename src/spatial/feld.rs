@@ -10,7 +10,7 @@ pub(super) struct Reading {
     pub mobile: Option<Measure>,
 }
 impl Reading {
-    fn from(m: &Measure) -> Self {
+    pub(super) fn from(m: &Measure) -> Self {
         Self {
             source: m.evidence.clone(),
             mm: Some(m.mm),
@@ -68,10 +68,11 @@ impl Reading {
                     {
                         *self = Default::default();
                     }
-                    for c in m
-                        .measures()
-                        .filter(|c| c.role != Role::Scale && (c.role == Role::Control) == control)
-                    {
+                    for c in m.measures().filter(|c| {
+                        !auftrag::marked(c)
+                            && c.role != Role::Scale
+                            && (c.role == Role::Control) == control
+                    }) {
                         if ui
                             .selectable_label(
                                 self.mobile.as_ref() == Some(c),
@@ -164,6 +165,7 @@ impl Item {
             "Brüstung ab Fertigfußboden nachmessen. Zweite Messreihe als Kontrolle ergänzen.",
         )?;
         m.check_place(run.map_or(&[], |r| r.files.as_slice()), &[pair])?;
+        self.check_sill_target(n, m, run, pair)?;
         let [v, c] = pair.check(self.proof.tolerance * 1000.)?;
         if h.rect[3] <= 0. || h.rect[2] <= 0. {
             return Err("Zuerst lichte Höhe und Breite belegen.".into());
@@ -203,6 +205,12 @@ impl Item {
                     ui.label(
                         "Am selben Fenster ab Fertigfußboden messen. Lichte Höhe separat belegen.",
                     );
+                    if let Some(pair) = self.retake(n, ui, m, run) {
+                        self.holes[n].sill = Some(pair);
+                        self.holes[n].confirmed = false;
+                        self.holes[n].control.measured[1] = None;
+                        self.changed();
+                    }
                     if self.holes[n].sill.is_none() {
                         if ui.button("Verdeckung markieren und Maß öffnen").clicked() {
                             self.holes[n].sill = Some(Default::default());

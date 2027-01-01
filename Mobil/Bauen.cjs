@@ -3,7 +3,7 @@
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto')
 const read=file=>fs.readFileSync(path.resolve(__dirname,file),'utf8').trim()
 const data=(name,mime='image/png')=>'data:'+mime+';base64,'+fs.readFileSync(path.resolve(__dirname,'../assets/',name)).toString('base64')
-const script="(()=>{\n'use strict';\n"+['Symbole','Daten','Aufnehmen','Sichern','Pruefblick','Ansicht','Bedienung'].map(f=>read(f+'.js')).join('\n')+'\n})();'
+const script="(()=>{\n'use strict';\n"+['Symbole','Daten','Aufnehmen','Sichern','Pruefblick','Nachmessung','Ansicht','Bedienung'].map(f=>read(f+'.js')).join('\n')+'\n})();'
 new Function(script)
 const src='sha256-'+crypto.createHash('sha256').update(script.replaceAll('\r\n','\n')).digest('base64')
 let html=read('Fenster.html').replace('{{CSS}}',()=>read('../KIONOV-Design/App.css')+'\n'+read('Mobil.css'))
