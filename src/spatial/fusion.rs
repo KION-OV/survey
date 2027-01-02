@@ -268,6 +268,13 @@ pub(super) fn befund(ui: &mut Ui, obs: &Value) {
     if let Some(aktion) = auftrag["action"].as_str() {
         ui.label(crate::sprache::meldung(aktion));
     }
+    if let Some(blick) = auftrag::Blick::aus(obs) {
+        ui.colored_label(WARNUNG, blick.grund());
+        ui.label(blick.schritt());
+        for bild in liste(&obs["images"]) {
+            ansichten(ui, &bild["sight"]["foreground"]["lower"]["views"]);
+        }
+    }
     if let [u, v] = liste(&auftrag["aimM"]) {
         ui.label(crate::sprache::satz!(
             "Suchziel im Messlauf · Station {} · Höhe {}",

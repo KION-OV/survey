@@ -2095,6 +2095,7 @@ Grundrisse in lokalen Koordinaten · Ansicht und Maßstab je Modell	Piante in co
 Grundrissfoto	Foto della pianta	Plan photo
 Gruppe offen	Gruppo da definire	Group unassigned
 Gruppe wieder aufnehmen	Riprendi gruppo	Resume group
+Gruppe {gruppe} · Zwei Aufnahmen {ort} ({u:.1}° und {v:.1}°) zeigen {punkte} gemeinsame Punkte vor dem unteren Drittel der Öffnung. Die Unterkante könnte verdeckt sein.	Gruppo {gruppe} · Due riprese {ort} ({u:.1}° e {v:.1}°) mostrano {punkte} punti in comune davanti al terzo inferiore dell’apertura. Il bordo inferiore potrebbe essere nascosto.	Group {gruppe} · Two views {ort} ({u:.1}° and {v:.1}°) share {punkte} points in front of the lower third of the opening. The bottom edge may be obscured.
 Gruppe {n}	Gruppo {n}	Group {n}
 Gruppe {} Punkt {}	Gruppo {} punto {}	Group {} point {}
 Gruppe {} · Prüfwerte	Gruppo {} · Valori di controllo	Group {} · Check values
@@ -4493,6 +4494,8 @@ Zuerst laufende Berechnungen abschließen oder abbrechen.	Termina o annulla prim
 Zuerst lichte Höhe und Breite belegen.	Documenta prima altezza e larghezza nette.	Document clear height and width first.
 Zuerst zwei Punkte in Maßrichtung markieren.	Seleziona prima due punti nella direzione di misura.	Mark two points in the measurement direction first.
 Zugang	Accesso	Access
+Zugang prüfen und die Unterkante möglichst von links mit dem Fertigfußboden aufnehmen.	Verifica l’accesso e, se possibile, riprendi da sinistra il bordo inferiore insieme al pavimento finito.	Check access and, if possible, capture the bottom edge and finished floor together from the left.
+Zugang prüfen und die Unterkante möglichst von rechts mit dem Fertigfußboden aufnehmen.	Verifica l’accesso e, se possibile, riprendi da destra il bordo inferiore insieme al pavimento finito.	Check access and, if possible, capture the bottom edge and finished floor together from the right.
 Zugang?	Accesso?	Access?
 Zugehörige Wand auswählen	Seleziona parete associata	Select host wall
 Zugehöriges Rückgabepaket mit Messbericht auswählen	Seleziona il pacchetto di ritorno corrispondente con il rapporto di misura	Select matching return package with measurement report
@@ -4647,6 +4650,8 @@ uv hilft bei der Einrichtung. ffplay spielt Videobelege ab. Die Berechnung läuf
 uv konnte nicht bereitgestellt werden. {e}	Impossibile predisporre uv. {e}	Could not set up uv. {e}
 uv konnte nicht geladen werden. Alternativ ein lokales uv.exe auswählen. {e}	Impossibile scaricare uv. Puoi scegliere un uv.exe locale. {e}	Could not download uv. You can select a local uv.exe. {e}
 verdeckt · 	coperto · 	obstructed ·\x20
+von links	da sinistra	from the left
+von rechts	da destra	from the right
 vor	davanti	in front of
 vorläufig	provvisorio	provisional
 waagrechte	orizzontale	horizontal

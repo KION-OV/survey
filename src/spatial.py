@@ -472,10 +472,39 @@ class ImageTracks:
         return [dict(view=self.names[i],observations=int(counts[i]),**self.details[i])
                 for i in np.argsort(-counts,kind="stable")[:8] if counts[i]]
 
-    def sight(self,centers,idx,local,rect,step):
+    def lower_views(self,centers,midpoint,orientation,hits,chunks):
+        # A proposed next viewpoint is a hint, never a measurement. Opposite
+        # faces, mixed directions, a repeated camera or an incomplete sample
+        # give no basis for choosing a side. Positive means right when facing
+        # the wall, including when a segment uses a reversed plane normal.
+        hint=dict(rays=hits)
+        if hits>65536 or not chunks:
+            return hint
+        point,cam=np.concatenate(chunks).T
+        views=np.unique(cam)
+        x,_,depth=centers[views].T
+        if len(views)<2 or abs(orientation)<.99 or np.min(abs(depth))<.2 or np.min(depth)*np.max(depth)<=0:
+            return hint
+        angles=np.degrees(np.arctan2(-np.sign(depth*orientation)*(x-midpoint),abs(depth)))
+        lo,hi=int(angles.argmin()),int(angles.argmax())
+        if (min(abs(angles))<5. or max(abs(angles))>75. or angles[lo]*angles[hi]<=0
+                or angles[hi]-angles[lo]<3.):
+            return hint
+        first,last=views[lo],views[hi]
+        common=np.intersect1d(point[cam==first],point[cam==last])
+        if len(common)<3:
+            return hint
+        hint.update(points=len(common),indices=common[:3].tolist(),views=[
+            dict(view=self.names[views[k]],observations=len(common),angleDeg=float(angles[k]),
+                 **self.details[views[k]]) for k in (lo,hi)])
+        return hint
+
+    def sight(self,centers,idx,local,rect,step,orientation=1.):
         """Only rays with an actual image observation can contribute here."""
         l,r,s,t=rect
         result={}
+        hits=0
+        lower=[]
         if not len(idx):
             return result
         # A camera and a return on the same side of the wall can mask it.
@@ -495,6 +524,12 @@ class ImageTracks:
                 if not len(pick):
                     continue
                 entry=result.setdefault(name,dict(points=0,rays=0,counts=np.zeros(len(self.names),dtype=int)))
+                if name=="foreground":
+                    # The bottom third is a search region, not a sill height.
+                    chosen=pick[(v[pick]<s+(t-s)/3.)&self.usable[row[pick]]]
+                    hits+=len(chosen)
+                    if len(chosen) and hits<=65536:
+                        lower.append(np.column_stack([row[chosen],cam[chosen]]))
                 entry["points"]+=len(np.unique(row[pick]))
                 entry["rays"]+=len(pick)
                 entry["counts"]+=np.bincount(cam[pick],minlength=len(self.names))
@@ -504,6 +539,8 @@ class ImageTracks:
                     j=pick[p]
                     entry.update(index=int(row[j]),view=self.names[cam[j]],aimM=hit[j].tolist(),
                                  distance=dist[p])
+        if hits:
+            result["foreground"]["lower"]=self.lower_views(centers,(l+r)/2,orientation,hits,lower)
         for entry in result.values():
             del entry["distance"]
             entry["views"]=self.view_counts(entry.pop("counts"))
@@ -1611,7 +1648,7 @@ def search_instruction(record):
     return dict(side=side,aimM=aim,reason=reason,action=action)
 
 
-def opening_record(seed,x,z,depth,rows,surface,groups,eps,step,joint,centers):
+def opening_record(seed,x,z,depth,rows,surface,groups,eps,step,joint,centers,orientation):
     rims=[compare_rim(i,x,z,depth,rows,surface,seed,groups,step,eps) for i in range(4)]
     a,b,w,h=seed["rect"]
     # A missing position remains null. The rectangle then denotes only the
@@ -1669,7 +1706,7 @@ def opening_record(seed,x,z,depth,rows,surface,groups,eps,step,joint,centers):
         if source.images:
             off=local&~surface
             sight=source.images.sight(centers[k],rows[off,1],
-                                       np.column_stack([x[off],z[off],depth[off]]),(l,r,s,t),step)
+                                       np.column_stack([x[off],z[off],depth[off]]),(l,r,s,t),step,orientation)
             images.append(dict(group=k,views=source.images.views(rows[rim,1]),
                                contrary=int(face.sum()),insideViews=source.images.views(rows[face,1]),
                                sight=sight))
@@ -1785,6 +1822,8 @@ def inspect_face(coords,refs,geom,eps,stats,sources,joint=False,normal=None,slab
     stats["unresolved"]=[]
     summary=[]
     centers={}
+    axes=face_axes(geom,normal)
+    orientation=np.cross(axes[:,0],axes[:,2])[2]
     for k,source in groups.items():
         use=refs[:,0]==k
         on=use&surface
@@ -1792,7 +1831,7 @@ def inspect_face(coords,refs,geom,eps,stats,sources,joint=False,normal=None,slab
         info.update(points=int(on.sum()),context=int((use&~surface).sum()))
         if source.images and not slab:
             world=transform(source.images.centers,np.asarray(source.report["matrix"]))
-            centers[k]=(world-geom[:3])@face_axes(geom,normal)
+            centers[k]=(world-geom[:3])@axes
         if on.any():
             idx=refs[on,1]
             info.update(index=int(idx[0]),offsetM=float(np.median(depth[on])),
@@ -1831,7 +1870,7 @@ def inspect_face(coords,refs,geom,eps,stats,sources,joint=False,normal=None,slab
         stats["fusion"]["retake"]="Zu wenige verteilte Messpunkte. Wand mit seitlichem Versatz und sichtbaren Rändern erneut erfassen."
     seeds=opening_seeds(x,z,refs,surface,width,height,eps,groups)
     views={v["group"]:v["views"] for v in stats.get("images",[]) if v["group"] in groups}
-    image_seeds(seeds,groups,views,geom,face_axes(geom,normal),eps,x,z,surface,step)
+    image_seeds(seeds,groups,views,geom,axes,eps,x,z,surface,step)
     records=[]
     # Restrict all strip and depth diagnostics to a local window, including
     # displaced rims seen only in an individual station.
@@ -1845,7 +1884,7 @@ def inspect_face(coords,refs,geom,eps,stats,sources,joint=False,normal=None,slab
         idx=order[np.searchsorted(sorted_x,left):np.searchsorted(sorted_x,right,side="right")]
         idx=idx[(z[idx]>=bottom)&(z[idx]<=top)]
         selected={int(k):groups[int(k)] for k in np.unique(refs[idx,0])}
-        record=opening_record(seed,x[idx],z[idx],depth[idx],refs[idx],surface[idx],selected,eps,step,joint,centers)
+        record=opening_record(seed,x[idx],z[idx],depth[idx],refs[idx],surface[idx],selected,eps,step,joint,centers,orientation)
         attach_contours(record,seed,eps)
         records.append(record)
     resolve_openings(records,stats,eps)

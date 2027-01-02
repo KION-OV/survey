@@ -127,6 +127,33 @@ impl Bild<'_> {
           "marking":{"key":key,"row":row,"view":self.id(),"sha":self.datei["sha"],"pts":self.obs["pts"]}})
     }
 }
+/// Beide Hinweise müssen zu verschiedenen, benutzbaren Originalansichten
+/// derselben Bildgruppe gehören. Gleiche Dateinamen reichen nicht aus.
+pub(super) fn blickpaar(gruppe: &Value, dateien: &[Value], rand: &Value) -> Option<()> {
+    let size = gruppe["size"].as_u64()?;
+    if rand["indices"]
+        .as_array()?
+        .iter()
+        .any(|n| n.as_u64().is_none_or(|i| i >= size))
+    {
+        return None;
+    }
+    let bilder = ansichten(&gruppe["cameras"], dateien);
+    let [a, b] = rand["views"].as_array()?.as_slice() else {
+        return None;
+    };
+    let original = |v: &Value| {
+        let mut treffer = bilder.iter().filter(|x| v["view"] == x.id());
+        let x = treffer.next()?;
+        if treffer.next().is_some() || v["pts"] != x.obs["pts"] || v["seconds"] != x.obs["seconds"]
+        {
+            return None;
+        }
+        Some((x.datei["sha"].as_str()?, x.obs["pts"].as_i64()))
+    };
+    (original(a)? != original(b)?).then_some(())
+}
+
 fn ansichten<'a>(cameras: &'a Value, files: &'a [Value]) -> Vec<Bild<'a>> {
     let Some(cams) = cameras.as_object() else {
         return vec![];

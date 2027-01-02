@@ -1,5 +1,7 @@
 //! Offline-Nachmessung. Der Auftrag enthält keine Geometrie, Pfade oder Sollwerte.
 //! Seine Kennung stellt nur den fachlichen Bezug her. Sie ersetzt keinen Messbeleg.
+mod blick;
+pub(super) use blick::Blick;
 mod messbuch;
 mod planfenster;
 use super::feld::Pair;
@@ -9,6 +11,8 @@ use crate::aufnahme::{Measure, Role};
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Auftrag {
+    #[serde(skip)]
+    hinweis: Option<(Blick, String)>,
     #[serde(skip)]
     quelle: Option<(PathBuf, crate::plan::Bezug)>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -103,6 +107,7 @@ impl Auftrag {
             .to_owned();
         Ok(Self {
             quelle: None,
+            hinweis: None,
             viewpoint: None,
             locator: None,
             schema_version: "kionov.survey-retake/1",
@@ -219,7 +224,13 @@ impl Auftrag {
             ),
         }
     }
-    pub(crate) fn save(&self, ui: &mut Ui) {
+    pub(crate) fn save(&self, ui: &mut Ui, s: &Survey) {
+        self.speichern(
+            ui,
+            self.hinweis.as_ref().and_then(|(_, key)| s.runs.get(key)),
+        );
+    }
+    fn speichern(&self, ui: &mut Ui, lauf: Option<&Run>) {
         let key = ui.id().with((
             "retake",
             &self.task_id,
@@ -252,6 +263,9 @@ impl Auftrag {
                 ui.data_mut(|d| d.insert_temp(key.with("folge"), mit_folge));
             }
         }
+        if let Some((blick, _)) = &self.hinweis {
+            ui.label(blick.grund());
+        }
         let ort = key.with("blick");
         let mut blick = ui
             .data(|d| d.get_temp::<Option<Standpunkt>>(ort))
@@ -283,7 +297,7 @@ impl Auftrag {
             let status=rfd::FileDialog::new().pick_folder().ok_or_else(||"Abgebrochen.".to_string()).and_then(|dir|{
                 let path=dir.join("survey.retake.json");
                 let job=if mit_folge {self.clone()}else{self.ohne_folge()};
-                job.mit_standpunkt(blick).schreiben(&path)?;
+                job.mit_standpunkt(blick).schreiben(&path,lauf)?;
                 Ok("Auf dem Telefon im selben Aufnahmeprojekt „Nachmessauftrag öffnen“ wählen.".to_string())
             }).unwrap_or_else(|e|e);
             ui.data_mut(|d|d.insert_temp(key,status))
@@ -325,7 +339,7 @@ impl Item {
                     "Auftrag und Wandbezug des PLAN-Fensters stimmen nicht überein.".into(),
                 );
             }
-            return Ok(auftrag);
+            return Ok(auftrag.mit_befund(self, n, run));
         }
         let target = &o.id;
         let identity = sha(&(
@@ -340,7 +354,7 @@ impl Item {
             o.rect[2],
             o.rect[3],
         ));
-        Auftrag::new(m, target, &identity, "sill")
+        Ok(Auftrag::new(m, target, &identity, "sill")?.mit_befund(self, n, run))
     }
     pub(super) fn retake(
         &self,
@@ -359,7 +373,7 @@ impl Item {
             }
             Ok(job) => {
                 ui.label(m.location());
-                job.save(ui);
+                job.speichern(ui, run);
                 match job.pair(m) {
                     Err(e) => {
                         ui.colored_label(crate::design::WARNUNG, crate::sprache::meldung(e));

@@ -148,7 +148,11 @@ fn prepare(
             let i = &s.items[idx];
             for g in &i.proof.unresolved {
                 if let Some(hint) = g["retake"]["action"].as_str() {
-                    hints.insert(0, format!("{} · {}", i.id, crate::sprache::meldung(hint)));
+                    let mut text = meldung(hint);
+                    if let Some(blick) = auftrag::Blick::aus(g) {
+                        text.push_str(&format!(" {} {}", blick.grund(), blick.schritt()));
+                    }
+                    hints.insert(0, format!("{} · {text}", i.id));
                 }
             }
             for (n, h) in i.holes.iter().enumerate() {
@@ -166,8 +170,16 @@ fn prepare(
                             pair.value.source,
                             pair.control.source
                         ),
-                        _ => t("Brüstung ab Fertigfußboden messen und unabhängig kontrollieren.")
-                            .into(),
+                        _ => {
+                            let mass = t(
+                                "Brüstung ab Fertigfußboden messen und unabhängig kontrollieren.",
+                            );
+                            if let Some(blick) = i.sicht(n, s.runs.get(&i.run)) {
+                                format!("{} {} {mass}", blick.grund(), blick.schritt())
+                            } else {
+                                mass.into()
+                            }
+                        }
                     };
                     hints.insert(0, format!("{} · {} · {text}", i.level, h.id));
                 }
@@ -250,6 +262,7 @@ fn prepare(
             }
             current(p)?;
             let (ticket, wand) = auftrag::Auftrag::planfenster(&s.mobil, p, token)?;
+            let ticket = s.planblick(ticket, p, token);
             let label=satz!("{} · PLAN {} · {} · Wand {} · Brüstung und unabhängige Kontrolle am selben Fenster. Nur der Auftrag wird lokal gespeichert.",s.mobil.location(),p.bezug.revision,token,wand.token);
             let mut preview = apply(s, label);
             preview.ticket = Some(ticket);
@@ -300,7 +313,13 @@ fn prepare(
             if tool == "request" || !s.mobil.empty() {
                 let ticket = item.mobile_sill(n, &s.mobil, run, p)?;
                 let pair = ticket.pair(&s.mobil)?;
-                if tool == "request" || pair.is_none() && item.holes[n].sill.is_none() {
+                if tool == "request"
+                    || pair.is_none()
+                        && item.holes[n]
+                            .sill
+                            .as_ref()
+                            .is_none_or(|m| m == &feld::Pair::default())
+                {
                     let label=satz!("{} · {} · {} · Unterkante ab Fertigfußboden und unabhängige Kontrolle am selben Fenster. Nur der Auftrag wird lokal gespeichert.",s.mobil.location(),item.id,item.holes[n].id);
                     s.selected = ix;
                     let mut v = apply(s, label);
@@ -802,7 +821,9 @@ impl Dialog {
                 }
             }
             if let Some(ticket) = &v.ticket {
-                ui.add_enabled_ui(!busy && self.input.trim().is_empty(), |ui| ticket.save(ui));
+                ui.add_enabled_ui(!busy && self.input.trim().is_empty(), |ui| {
+                    ticket.save(ui, &f.survey)
+                });
             }
             let aktion = match &v.action {
                 Action::Storey(_) => "Geschoss zur Prüfung öffnen",

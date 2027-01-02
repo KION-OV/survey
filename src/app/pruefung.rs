@@ -533,7 +533,7 @@ fn mobilmessung(ui: &mut Ui, m: &Modell, f: &mut Formular, survey: &crate::spati
             match survey.auftrag_zeichnung(m,&f.ziel){
                 Err(e)=>{ui.colored_label(WARNUNG,crate::sprache::meldung(e));}
                 Ok(job)=>{
-                    job.save(ui);
+                    job.save(ui,survey);
                     match survey.mobilwerte(&job){
                         Ok(Some((b,w,spur)))=>{
                             ui.label(format!("{} m · {}   /   {} m · {}", dez(w.messung),b.quelle,dez(w.kontrolle),b.kontrolle));

@@ -71,7 +71,12 @@ impl Auftrag {
         );
         Ok((job, w))
     }
-    pub(in crate::spatial) fn schreiben(&self, path: &Path) -> Resultat<()> {
+    pub(in crate::spatial) fn schreiben(&self, path: &Path, lauf: Option<&Run>) -> Resultat<()> {
+        // Nur beim Speichern die Originale lesen. Die Vorschau bindet den
+        // Blick an den gespeicherten Befund, die Datei enthält keine Pfade.
+        if self.hinweis.is_some() {
+            lauf.ok_or("Messlauf unvollständig")?.verify()?;
+        }
         if let Some((source, bezug)) = &self.quelle {
             let stand = Plan::oeffnen(source, &false.into())?;
             if stand.bezug != *bezug {
@@ -134,7 +139,8 @@ impl Survey {
                     }
                     Ok((job,_))=>{
                         ui.label(self.mobil.location());
-                        job.save(ui);
+                        let job=self.planblick(job,p,id);
+                        job.save(ui,self);
                         match job.pair(&self.mobil) {
                             Err(e)=>{ui.colored_label(crate::design::WARNUNG,crate::sprache::meldung(e));}
                             Ok(Some(pair))=>{

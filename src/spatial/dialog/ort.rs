@@ -236,11 +236,17 @@ pub(super) fn vorbereiten(
     referenz: Option<&Referenz>,
 ) -> Resultat<Preview> {
     let mut entwurf = zuordnen(f, p, scope, v, last, selection, modell, referenz)?;
-    if v["tool"] == "request" {
-        if let (Some(ticket), Some(code)) = (&mut entwurf.ticket, v["args"]["viewpoint"].as_str()) {
-            let text = ticket.vorschlag(code)?;
+    if let Some(ticket) = &mut entwurf.ticket {
+        let wunsch = v["args"]["viewpoint"]
+            .as_str()
+            .filter(|_| v["tool"] == "request");
+        let text = match wunsch {
+            Some(code) => Some(crate::sprache::t(ticket.vorschlag(code)?).to_owned()),
+            None => ticket.hinweis(),
+        };
+        if let Some(text) = text {
             entwurf.label.push('\n');
-            entwurf.label.push_str(crate::sprache::t(text));
+            entwurf.label.push_str(&text);
         }
     }
     Ok(entwurf)
@@ -418,6 +424,64 @@ pub(in crate::spatial) fn fensterprobe(s: &Survey) {
         assert!(benannt(&mut prompt.to_owned(), s, Some(&m)).is_err());
     }
     assert_eq!(sha(&f), basis);
+
+    // Aus der Sichtlücke entsteht nur für das bewusst gewählte Fenster
+    // ein änderbarer Standpunkt. Der Messlauf bleibt hier ohne Freigabe.
+    let mut run = Run {
+        consent: true,
+        ..Default::default()
+    };
+    run.groups.push(json!({"size":9,"cameras":{
+        "1":{"view":"a","sha":"photo"},"2":{"view":"b","sha":"video"}
+    }}));
+    run.files = vec![
+        json!({"sha":"photo","observations":[{"view":"a","viewSize":[640,480]}]}),
+        json!({"sha":"video","observations":[{"view":"b","viewSize":[640,480],"pts":5}]}),
+    ];
+    let mut obs = json!({"issues":["foreground"],"rect":[1.,0.8,1.,1.4],
+    "images":[{"group":0,"sight":{"foreground":{"points":4,"lower":{
+        "rays":8,"points":4,"indices":[0,1,3],"views":[
+            {"view":"a","observations":4,"angleDeg":9.},
+            {"view":"b","pts":5,"observations":4,"angleDeg":25.}
+        ]}}}}]});
+    let mut wand = Item {
+        kind: "Wand".into(),
+        id: "W".into(),
+        run: "lauf".into(),
+        ..Default::default()
+    };
+    wand.source.quality = json!({"unresolved":[obs]});
+    wand.proof
+        .decisions
+        .push(json!({"observation":obs,"opening":true}));
+    wand.holes.push(Hole {
+        kind: "Fenster".into(),
+        id: format!("W/R{}", &sha(&obs)[..12]),
+        rect: [1., 0.8, 0., 0.],
+        sill: Some(Default::default()),
+        ..Default::default()
+    });
+    let auftrag = |w: &Item, r: &Run| w.mobile_sill(0, &f.survey.mobil, Some(r), &plan).unwrap();
+    let mut links = auftrag(&wand, &run);
+    assert!(links.hinweis().unwrap().contains("von links"));
+    let daten = serde_json::to_value(&links).unwrap();
+    assert_eq!(daten["viewpoint"], "left");
+    assert!(daten.get("hinweis").is_none());
+    assert_eq!(
+        links.schreiben(std::path::Path::new(""), None).unwrap_err(),
+        "Messlauf unvollständig"
+    );
+    links.vorschlag("right").unwrap();
+    let rechts = serde_json::to_value(links).unwrap();
+    assert_eq!(rechts["viewpoint"], "right");
+    assert_eq!(daten["taskId"], rechts["taskId"]);
+    obs["images"][0]["sight"]["foreground"]["lower"]["views"][0]["angleDeg"] = json!(-9.);
+    assert!(auftrag::Blick::aus(&obs).is_none());
+    wand.holes[0].rect[0] += 0.5;
+    assert!(auftrag(&wand, &run).hinweis().is_none());
+    wand.holes[0].rect[0] = 1.;
+    run.files[1]["observations"][0]["pts"] = json!(6);
+    assert!(auftrag(&wand, &run).hinweis().is_none());
 }
 
 #[cfg(test)]

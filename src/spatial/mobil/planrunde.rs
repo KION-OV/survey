@@ -91,8 +91,8 @@ fn fenster_von_plan_ueber_mobil_zur_vorschau() {
     assert!(ticket.vorschlag("arbitrary").is_err());
     ticket.vorschlag("left").unwrap();
     let path = root.join("survey.retake.json");
-    ticket.schreiben(&path).unwrap();
-    assert!(ticket.schreiben(&path).is_err());
+    ticket.schreiben(&path, None).unwrap();
+    assert!(ticket.schreiben(&path, None).is_err());
     let json: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
     assert_eq!(json["schemaVersion"], "kionov.survey-retake/3");
     assert_eq!(json["viewpoint"], "left");

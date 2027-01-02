@@ -417,6 +417,20 @@ class Fusion(unittest.TestCase):
         self.assertEqual(sorted(round(v["positionM"],2) for v in gap["secondaryEdges"]),[1.6,2.2])
         self.assertEqual(gap["images"][0]["sight"]["foreground"]["points"],len(z))
         self.assertEqual(gap["images"][0]["sight"]["through"]["points"],len(z))
+        # One camera pair to the left sees the same points in front of the
+        # lower edge. With the third, opposite view above we must abstain.
+        self.assertNotIn("views",gap["images"][0]["sight"]["foreground"]["lower"])
+        pair=self.block("new",np.vstack([wall(),bars]),shift=.5,frames=[None,0])
+        same=self.joint(base,pair)["quality"]["unresolved"][0]
+        lower=same["images"][0]["sight"]["foreground"]["lower"]
+        self.assertGreaterEqual(lower["points"],3)
+        self.assertEqual(len(set(lower["indices"])),3)
+        self.assertTrue(all(i>=len(wall()) for i in lower["indices"]))
+        a,b=lower["views"]
+        self.assertLess(a["angleDeg"]+3,b["angleDeg"])
+        self.assertLess(b["angleDeg"],-5)
+        self.assertEqual(b["pts"],0)
+        self.assertNotEqual(a["view"],b["view"])
         self.assertEqual(item["evidence"][1]["jointGroup"],1)
         self.assertEqual(item["evidence"][1]["group"],0)
         depth=self.joint(self.block("base",wall(depth=-.009)),self.block("new",wall(depth=.009)))
