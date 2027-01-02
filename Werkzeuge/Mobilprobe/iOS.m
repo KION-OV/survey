@@ -7,6 +7,7 @@
 @property(nonatomic,strong) WKWebView *web;
 @property(nonatomic,copy) NSString *phase;
 @property(nonatomic) BOOL done;
+@property(nonatomic) BOOL started;
 @end
 
 @implementation LocalProbe
@@ -35,6 +36,8 @@
 }
 
 - (void)webView:(WKWebView *)web didFinishNavigation:(WKNavigation *)navigation {
+    if (self.started) return;
+    self.started = YES;
     NSString *test = [NSString stringWithContentsOfURL:[NSBundle.mainBundle URLForResource:@"Bedienung" withExtension:@"js"]
                                               encoding:NSUTF8StringEncoding error:nil];
     if (!test) { [self fail:@"Testscript missing"]; return; }

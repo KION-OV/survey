@@ -3,6 +3,7 @@
     <uses-sdk android:minSdkVersion="34" android:targetSdkVersion="35"/>
     <application android:allowBackup="false" android:debuggable="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
-        <activity android:name=".Probe" android:exported="true"/>
+        <activity android:name=".Probe" android:exported="true"
+            android:configChanges="orientation|screenSize|keyboardHidden|uiMode|screenLayout|density"/>
     </application>
 </manifest>

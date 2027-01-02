@@ -18,7 +18,7 @@ mkdir "$ANDROID_AVD_HOME"
 test -c /dev/kvm
 # Give only the current job access to the runner's virtual CPU if necessary.
 if ! test -w /dev/kvm; then
-    getfacl /dev/kvm > "$folder/kvm.acl"
+    getfacl -p /dev/kvm > "$folder/kvm.acl"
     sudo setfacl -m "u:$(id -un):rw" /dev/kvm
 fi
 phone="survey-$GITHUB_RUN_ID"
@@ -59,7 +59,7 @@ test "$(device shell getprop ro.kernel.qemu | tr -d '\r')" = 1
 test "$(device emu avd name | head -n1 | tr -d '\r')" = "$phone"
 device shell getprop ro.build.version.release
 device shell dumpsys webviewupdate | head -n 12
-device install -t probe.apk
+device install --no-incremental -t probe.apk
 package=org.kionov.survey.localcheck
 for step in initial reopen; do
     device shell am start -W -n "$package/.Probe" --es phase "$step"
@@ -69,7 +69,7 @@ for step in initial reopen; do
     done
     device exec-out run-as "$package" cat "files/$step.json" > "$step.json" || true
     if ! python3 "$src/Ergebnis.py" "$folder" "$step"; then
-        device logcat -d -s AndroidRuntime chromium | tail -c 3400
+        device logcat -d -s SurveyCheck AndroidRuntime | tail -c 2000
         exit 1
     fi
     device shell am force-stop "$package"

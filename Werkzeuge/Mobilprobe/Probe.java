@@ -13,6 +13,7 @@ public final class Probe extends Activity {
     private WebView web;
     private String phase;
     private int attempts;
+    private boolean started;
 
     private void save(String value) {
         try {
@@ -47,6 +48,7 @@ public final class Probe extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         phase = "reopen".equals(getIntent().getStringExtra("phase")) ? "reopen" : "initial";
+        android.util.Log.i("SurveyCheck", "onCreate: " + phase + ", restored activity=" + (state!=null));
         web = new WebView(this);
         setContentView(web);
         web.getSettings().setJavaScriptEnabled(true);
@@ -56,7 +58,9 @@ public final class Probe extends Activity {
         web.getSettings().setAllowContentAccess(false);
         web.setWebViewClient(new WebViewClient() {
             @Override public void onPageFinished(WebView view, String url) {
-                if (!url.equals("file:///android_asset/Aufmass.html")) return;
+                android.util.Log.i("SurveyCheck", "page finished: " + phase + ", started=" + started);
+                if (started || !url.equals("file:///android_asset/Aufmass.html")) return;
+                started = true;
                 try (InputStream input = getAssets().open("Bedienung.js")) {
                     String script = new String(input.readAllBytes(), "UTF-8");
                     view.evaluateJavascript(script.replace("TEST_PHASE", phase) + "\n;true", ignored -> poll());

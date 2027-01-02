@@ -2,6 +2,8 @@
 // The native runner starts the second phase in a fresh application process.
 (phase => {
   'use strict'
+  if(window.surveyProbeRunning)return
+  window.surveyProbeRunning=true
   const result={phase,width:innerWidth,height:innerHeight,secure:isSecureContext,
     crypto:!!crypto.subtle,storage:!!window.indexedDB,steps:[]}
   const end=()=>{window.surveyTestResult=JSON.stringify(result)}
@@ -55,7 +57,9 @@
     await wait(()=>phase==='initial'?action('create'):action('measure'),'Start page')
     check(result.crypto&&result.storage,'WebCrypto or IndexedDB unavailable')
     if(phase==='initial'){
-      check((await read()).length===0,'Fresh app profile required')
+      const beforeStart=await read()
+      result.initialRevisions=beforeStart.map(p=>p.revision)
+      check(beforeStart.length===0,'Fresh app profile required')
       await tap('create');await submit({name:'Synthetische Ortsprobe'})
       await tap('add-area');await submit({name:'Erdgeschoss',kind:'level'})
       await tap('add-area');await submit({name:'Büro',kind:'room'})
