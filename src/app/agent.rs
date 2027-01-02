@@ -1192,6 +1192,7 @@ impl App {
                 let frage=if a.begehung {"Welche Zugänge, Treppen und Podeste sind in den gewählten Aufnahmen erkennbar?"}
                     else if m.waende.is_empty() && !ki.bilder() {"Welche Maße muss ich für die erste Wand vor Ort erfassen?"}
                     else {&bezug.frage};
+                let frage=crate::sprache::t(frage);
                 if ui.add(Button::new(RichText::new(frage).color(TEAL)).wrap().frame(false))
                     .on_hover_text(crate::sprache::t("In die Eingabe übernehmen und bearbeiten")).clicked(){a.vorlage(frage);}
                 if !m.lauf.is_empty() && a.nachrichten.is_empty(){

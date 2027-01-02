@@ -162,7 +162,7 @@ fn punkt(
                 .iter()
                 .find(|(k, _)| *k == p.objekt)
                 .map(|(_, n)| n.clone())
-                .unwrap_or_else(|| "Bauteil wählen".into());
+                .unwrap_or_else(|| crate::sprache::t("Bauteil wählen").into());
             let w = ui.available_width();
             ComboBox::from_id_salt("objekt")
                 .width(w)

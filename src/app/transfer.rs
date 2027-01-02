@@ -485,7 +485,9 @@ impl Platz {
                                     ui.label(txt(
                                         "Der Messlauf und die übrigen Bauteile bleiben erhalten.",
                                     ));
-                                    if ui.button(text).clicked() && *basis == messbuch::digest(m) {
+                                    if ui.button(crate::sprache::t(text)).clicked()
+                                        && *basis == messbuch::digest(m)
+                                    {
                                         aktion = SchrittPlan::Zurueck(alt);
                                     }
                                 }

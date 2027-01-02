@@ -123,7 +123,7 @@ impl Editor {
                     if crate::atelier::dist(w.a,a.b)<1e-5{lage.ab=a.laenge()-o.ab-o.breite;}
                     let oben=m.waende.iter().filter(|n|!n.fixiert && bereich(a,&lage,n).is_some()).collect::<Vec<_>>();
                     if !oben.is_empty()||v.weiter_in.is_some(){
-                        let label=v.weiter_in.as_deref().filter(|s|!s.is_empty()).unwrap_or("Innerhalb der Wand");
+                        let label=v.weiter_in.as_deref().filter(|s|!s.is_empty()).unwrap_or(crate::sprache::t("Innerhalb der Wand"));
                         ComboBox::from_id_salt("weiternachoben").selected_text(label).show_ui(ui,|ui|{
                             let aus=if w.id==v.nach||!o.weiter_in.is_empty(){Some(String::new())}else{None};
                             ui.selectable_value(&mut v.weiter_in,aus,crate::sprache::t("Innerhalb der Wand"));

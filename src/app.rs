@@ -1349,7 +1349,7 @@ impl App {
                 } else {
                     "Möchtest du den aktuellen Entwurf vor dem Wechsel speichern?"
                 };
-                ui.label(text);
+                ui.label(crate::sprache::t(text));
                 ui.add_space(6.);
                 ui.horizontal_wrapped(|ui|{
                     let name=if messung{"Zum Messbuch"}else if matches!(a, Aktion::Schliessen){"Speichern und schließen"}else{"Speichern und weiter"};

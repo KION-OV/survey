@@ -278,7 +278,7 @@ fn verlaufstaste(ui: &mut Ui, redo: bool, aktiv: bool) -> bool {
         hilfe,
         None,
     )
-    .on_hover_text(hilfe);
+    .on_hover_text(crate::sprache::t(hilfe));
     let farbe = if aktiv { INK } else { SUB.gamma_multiply(0.45) };
     let at = |x: f32, y: f32| r.rect.center() + vec2(if redo { -x } else { x }, y);
     let st = Stroke::new(1.6_f32, farbe);
@@ -1557,7 +1557,7 @@ impl App {
                                 .iter()
                                 .find(|z| self.aktives_element(z))
                                 .map(|z| z.titel())
-                                .unwrap_or_else(|| "Eigenschaften".into())
+                                .unwrap_or_else(|| crate::sprache::t("Eigenschaften").into())
                         };
                         let platz = (ui.available_width() - if agent { 75. } else { 37. }).max(68.);
                         ui.allocate_ui_with_layout(

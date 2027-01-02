@@ -428,7 +428,7 @@ impl Einrichtung {
             };
             ui.horizontal(|ui| {
                 ui.spinner();
-                ui.label(text);
+                ui.label(crate::sprache::t(text));
                 if ui.button(crate::sprache::t("Abbrechen")).clicked() {
                     self.pruefung = None;
                     self.hinweis = Some(("Vorgang abgebrochen.".into(), SUB));

@@ -194,15 +194,30 @@ impl Dialog {
         ui.label(bold(titel, 15.).color(farbe));
         for (i, g) in bericht.gruppen.iter().enumerate() {
             let zustand = if g.bereit() { "Bereit" } else { "Offen" };
-            ui.collapsing(format!("{} · {zustand}", AUFGABE[i]), |ui| {
-                ui.add(Label::new(txt(format!("{} · {}", g.quelle, g.pfad))).wrap());
-                for (ok, text) in &g.zeilen {
-                    ui.label(
-                        txt(format!("{} · {text}", if *ok { "OK" } else { "Offen" }))
+            ui.collapsing(
+                format!(
+                    "{} · {}",
+                    crate::sprache::t(AUFGABE[i]),
+                    crate::sprache::t(zustand)
+                ),
+                |ui| {
+                    ui.add(Label::new(txt(format!("{} · {}", g.quelle, g.pfad))).wrap());
+                    for (ok, text) in &g.zeilen {
+                        ui.label(
+                            txt(format!(
+                                "{} · {}",
+                                if *ok {
+                                    "OK"
+                                } else {
+                                    crate::sprache::t("Offen")
+                                },
+                                crate::sprache::meldung(text)
+                            ))
                             .color(if *ok { SUB } else { RED }),
-                    );
-                }
-            });
+                        );
+                    }
+                },
+            );
             if let Some((_, e)) = g.zeilen.iter().find(|z| !z.0) {
                 ui.label(txt(e).color(WARNUNG));
             }
@@ -313,7 +328,12 @@ impl Dialog {
                 "anlegen"
             };
             ui.collapsing(
-                format!("{} · Python {} · {aktion}", NAMEN[i], PYTHON[i]),
+                format!(
+                    "{} · Python {} · {}",
+                    NAMEN[i],
+                    PYTHON[i],
+                    crate::sprache::t(aktion)
+                ),
                 |ui| {
                     ui.label(txt(diagnose::pakete(i).collect::<Vec<_>>().join(", ")));
                 },
@@ -421,7 +441,7 @@ impl Dialog {
             } else {
                 "Zurück"
             };
-            if ui.button(text).clicked() {
+            if ui.button(crate::sprache::t(text)).clicked() {
                 schliessen = self.zurueck();
             }
             if self.seite == Seite::Stand && !self.wartet() && !self.sichtprobe {

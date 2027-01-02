@@ -1312,9 +1312,9 @@ fn item_editor(ui: &mut Ui, p: &Plan, item: &mut Item) -> Option<String> {
                     let mut candidate=trial.clone();
                     match nachtrag::update(&mut candidate,befund,key,n){
                         Ok(())=>{
-                            let label=if candidate.holes.len()>trial.holes.len(){"Neue Öffnung anlegen".to_string()}else{
-                                let id=trial.holes.iter().zip(&candidate.holes).find(|(a,b)|a!=b).map_or("unverändert",|(a,_)|a.id.as_str());
-                                format!("Öffnung {id} neu prüfen")
+                            let label=if candidate.holes.len()>trial.holes.len(){crate::sprache::t("Neue Öffnung anlegen").to_string()}else{
+                                let id=trial.holes.iter().zip(&candidate.holes).find(|(a,b)|a!=b).map_or(crate::sprache::t("unverändert"),|(a,_)|a.id.as_str());
+                                crate::sprache::satz!("Öffnung {id} neu prüfen")
                             };
                             let id=ui.id().with(("joint",n,sha(befund)));
                             let mut take=ui.data_mut(|d|d.get_temp::<bool>(id)).unwrap_or(false);
