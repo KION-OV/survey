@@ -216,6 +216,7 @@ Alle	Tutti	All
 Alle Achsen, Dicken und Höhen mit {:.5} multiplizieren.	Moltiplica tutti gli assi, gli spessori e le altezze per {:.5}.	Multiply all axes, thicknesses and heights by {:.5}.
 Alle Bauteile	Tutti gli elementi	All elements
 Alle Belege	Tutti i riscontri	All evidence
+Alle Bilder mit derselben Kamera, Brennweite und Bildgröße gemeinsam kalibrieren	Calibra insieme tutte le immagini della stessa fotocamera con focale e dimensioni identiche	Calibrate all images together using the same camera, focal length and image size
 Alle Detailwerte in mm. Belege und Lageunsicherheit oben gelten für beide vollständigen Messreihen. Bei anderen Quellen einen eigenen Abschnitt anlegen.	Valori di dettaglio in mm. I riscontri e l’incertezza della posizione indicati sopra valgono per entrambe le serie complete. Per fonti diverse crea un altro tratto.	All detail values in mm. The evidence and position uncertainty above apply to both complete series. Create a separate section for other sources.
 Alle Fenster zeigen	Mostra tutte le finestre	Show all windows
 Alle Messwerte eintragen, auch Null.	Inserisci tutti i valori misurati, compreso lo zero.	Enter every measured value, including zero.
@@ -291,6 +292,7 @@ Ansicht einpassen	Adatta vista	Fit view
 Ansicht offen · Wandhöhe fehlt	Vista incompleta · manca altezza parete	View pending · wall height missing
 Ansicht {name}	Vista {name}	View {name}
 Ansicht {} von {n}	Vista {} di {n}	View {} of {n}
+Ansicht {} von {}	Vista {} di {}	View {} of {}
 Ansicht · Dicke offen	Vista · spessore da definire	View · thickness pending
 Ansichten und Fenster	Viste e finestre	Views and windows
 Ansichtsband	Fascia in prospetto	Elevation strip
@@ -738,7 +740,13 @@ Bildlupe · Den Bereich innerhalb des Originals mit mindestens acht Pixeln je Ri
 Bildlupe · Fehlende Nummer oder ungeeignete Zielfrage.	Lente · Numero mancante o domanda non pertinente.	Magnifier · Missing number or unsuitable question.
 Bildlupe · Höchstens 16 Ausschnitte auswählen.	Lente · Seleziona fino a 16 ritagli.	Magnifier · Select up to 16 crops.
 Bildlupe · {}	Lente sull’immagine · {}	Image magnifier · {}
+Bildmarke außerhalb der Aufnahme oder Bildgröße fehlt. Aufnahme erneut auswerten.	Il punto è fuori dall’immagine o mancano le dimensioni. Elabora di nuovo la ripresa.	The point lies outside the image or the image size is missing. Process the capture again.
+Bildmarke doppelt oder einer anderen Aufnahme zugeordnet.	Il punto è duplicato o appartiene a un’altra ripresa.	The image mark is duplicated or belongs to a different capture.
+Bildmarke kann mit dieser Kamera nicht sicher zugeordnet werden.	La calibrazione di questa fotocamera non consente di localizzare il punto con sicurezza.	This camera cannot locate the marked point reliably.
 Bildmarken	Marcatori immagine	Image markers
+Bildmarken brauchen einen gemeinsamen Bildverband.	Le immagini con i punti segnati devono appartenere allo stesso blocco orientato.	Image marks need a common set of aligned images.
+Bildmarken und berechnete Lage stimmen nicht überein.	I segni sulle immagini non corrispondono alla posizione calcolata.	The marks do not match the calculated position.
+Bildmarken · {n}	Segni sulle immagini · {n}	Image marks · {n}
 Bildmaß	Misura da immagine	Image measurement
 Bildmaß eintragen	Registra misura da immagine	Record image measurement
 Bildmaß im Vergleich ändern	Modifica misura nel confronto	Edit image measurement in comparison
@@ -756,6 +764,9 @@ Bildnummern prüfen	Verifica numeri fotogrammi	Check frame numbers
 Bildnummern, durch Komma getrennt	Numeri immagini separati da virgole	Image numbers separated by commas
 Bildpaar ohne vollständige Gegenprüfung.	Coppia di immagini senza verifica incrociata completa.	Image pair lacks a complete cross-check.
 Bildprüfung und Begehung	Verifica immagini e sopralluogo	Image review and walkthrough
+Bildpunkt	Punto immagine	Image point
+Bildpunkt liegt hinter der Kamera. Markierungen prüfen.	Il punto si trova dietro la fotocamera. Controlla i segni sulle immagini.	The point is behind the camera. Check the image marks.
+Bildpunkt nicht eindeutig. Markierungen prüfen.	Il punto è ambiguo. Controlla i segni sulle immagini.	The point is ambiguous. Check the image marks.
 Bildpunkt oder Modellkoordinate ungültig.	Punto immagine o coordinata del modello non validi.	Invalid image point or model coordinate.
 Bildpunkt wählen. Station ab A und absolute Höhe Z oder eine Ecke der markierten Öffnung zuweisen.	Scegli un punto nell’immagine. Assegna la distanza da A e la quota assoluta Z oppure un angolo dell’apertura selezionata.	Select an image point. Assign the station from A and absolute Z elevation or a corner of the selected opening.
 Bildpunkt {:.5} / {:.5}	Punto immagine {:.5} / {:.5}	Image point {:.5} / {:.5}
@@ -1050,6 +1061,7 @@ Den laufenden Auftrag zuerst abschließen oder abbrechen.	Prima termina o annull
 Den offenen Beleg zuerst prüfen oder schließen.	Verifica o chiudi prima la ricevuta aperta.	Review or close the open receipt first.
 Denkstufe	Livello di ragionamento	Reasoning effort
 Denkstufe für diese Sitzung aktiv. Speichern fehlgeschlagen. {e}	Livello di ragionamento attivo per questa sessione. Salvataggio non riuscito. {e}	Reasoning level active for this session. Could not save. {e}
+Denselben Punkt in drei bis 32 verschiedenen Ansichten markieren.	Segna lo stesso punto in un minimo di tre e un massimo di 32 viste diverse.	Mark the same point in three to 32 different views.
 Depot fehlt.	Manca l’archivio.	Media store missing.
 Depot wählen und lokal übernehmen …	Scegli archivio e importa in locale …	Choose storage and import locally …
 Der Anbau liegt außerhalb des zugeordneten Kartenumrisses.	L’ampliamento è fuori dal perimetro cartografico associato.	The extension is outside the assigned map outline.
@@ -1430,6 +1442,7 @@ Eigenschaften von {titel}	Proprietà di {titel}	Properties of {titel}
 Eigenständige Schichtdecke. Öffnungen, Gefälle und Randanschlüsse in PLAN prüfen. Kein Ersatz durch eine gemessene Rechteckfläche.	Solaio stratificato indipendente. Verifica aperture, pendenze e raccordi in PLAN. Una superficie rettangolare misurata non sostituisce il solaio.	Separate layered slab. Check openings, slopes and edge connections in PLAN. A measured rectangular surface cannot replace this slab.
 Eigenverschattung	Auto-ombreggiamento	Self-shading
 Ein Bauteil im Grundriss, im Projektbaum oder in der Tabelle wählen.	Seleziona un elemento nella pianta, nell’albero del progetto o nella tabella.	Choose an element on the floor plan, in the project tree or in the table.
+Ein Bildpunkt wurde mehrfach verwendet. Verschiedene Punkte wählen.	Un punto è stato usato più volte. Scegli punti diversi.	An image point has been used more than once. Choose distinct points.
 Ein Geschoss öffnet den zugehörigen Grundriss.	Seleziona un piano per aprire la relativa pianta.	Select a storey to open its floor plan.
 Ein Innenhof im Anbau braucht einen eigenen belegten Plattenausschnitt.	Un cortile interno all’ampliamento richiede un foro documentato nella soletta.	A courtyard in the extension requires a separately documented slab opening.
 Ein Kontrollwert braucht die zugehörige Messung und eine eigene Kontrollkennung.	Il valore di controllo richiede la misura corrispondente e un proprio ID di controllo.	A check value requires its measurement and a separate check ID.
@@ -1756,6 +1769,7 @@ Führung · {name}	Guida · {name}	Guide · {name}
 Für --begehung ein Aufmaß mit gespeicherter Begehung einzeln öffnen.	Per --begehung apri un solo rilievo con sopralluogo salvato.	For --begehung, open one survey containing a saved walkthrough.
 Für Anschlüsse das Werkzeug umbau.wandfugen mit Beleg verwenden.	Per le giunzioni usa umbau.wandfugen con un riscontro.	Use umbau.wandfugen with evidence for joints.
 Für Aufnahme #{n} fehlt das aktuelle gemeinsame Bildpaar oder der angeforderte Standort.	Per la ripresa n. {n} manca la coppia di immagini comune attuale o la posizione richiesta.	Capture #{n} lacks the current shared image pair or requested viewpoint.
+Für Bildmarken braucht es drei verknüpfte Originalansichten. Ältere Aufnahmen erneut auswerten.	Servono tre immagini originali collegate. Elabora di nuovo le riprese precedenti.	Image marks need three linked original views. Process earlier captures again.
 Für Fensterbefunde ein einzelnes SURVEY-Aufmaß in 3D wählen.	Per i riscontri sulle finestre scegli un solo rilievo SURVEY in 3D.	Choose a single 3D SURVEY survey for window findings.
 Für Geometrie	Per la geometria	For geometry
 Für PLAN ein Modell mit Maßstabsbezug in Metern wählen.	Scegli per PLAN un modello in scala metrica.	Choose a model with a scale in metres for PLAN.
@@ -1770,6 +1784,7 @@ Für das Zurückstellen den Grund angeben. Den aktuellen Stand der Ablesung prü
 Für das gemeinsame 3D-Modell fehlt eine metrische Grundlage.	Manca un riferimento metrico per il modello 3D condiviso.	The shared 3D model needs a metric reference.
 Für das vollständige Aufmaß fehlen Werkzeuge.	Mancano strumenti per il rilievo completo.	Tools for the full survey are missing.
 Für den Bildabgleich Originale anhängen und Bildnummern oder Filmzeitpunkte auswählen.	Per il confronto allega gli originali e seleziona numeri di immagine o istanti video.	Attach originals and select image numbers or video timestamps for the comparison.
+Für den Bildpunkt fehlt ein dritter seitlich versetzter Blick.	Per questo punto serve una terza vista spostata lateralmente.	This point needs a third view from a different lateral position.
 Für den Dachvergleich einen kleineren Kartenausschnitt wählen.	Scegli un’area cartografica più piccola per il confronto del tetto.	Choose a smaller map area for roof comparison.
 Für den Detailblick eine Wand oder Öffnung mit --objekt wählen. Prüfstrahlen sind nur in der Sonnenansicht mit eingeblendeten Hindernissen möglich.	Per il dettaglio scegli una parete o apertura con --objekt. I raggi di verifica richiedono la vista solare con ostacoli visibili.	Select a wall or opening with --objekt for detail view. Check rays require sun view with obstacles visible.
 Für den Formvergleich ist der Medianversatz {:+.2} m abgezogen. Keine Höhenmessung. Punkt für Einzelwerte berühren.	Per il confronto delle forme si sottrae lo scostamento mediano {:+.2} m. Nessuna misura di altezza. Tocca un punto per i valori.	The median offset {:+.2} m is subtracted to compare shapes. No height measurement. Touch a point for values.
@@ -1898,6 +1913,7 @@ Gemeinsame Auswertung am Bauteil prüfen.	Verifica l’elaborazione congiunta su
 Gemeinsame Auswertung · Umriss und unbeteiligte Öffnungen bleiben erhalten.	Elaborazione congiunta · Contorno e aperture non interessate rimangono invariati.	Combined analysis · Outline and unrelated openings are preserved.
 Gemeinsame Bildmerkmale	Caratteristiche comuni delle immagini	Shared image features
 Gemeinsame Einheit aller XYZ-, LAS-, LAZ- und PLY-Dateien	Unità comune per i file XYZ, LAS, LAZ e PLY	Shared unit for all XYZ, LAS, LAZ and PLY files
+Gemeinsame Kamera verlangt gleiche Bildgröße und Ausrichtung.	Per una calibrazione comune le immagini devono avere le stesse dimensioni e lo stesso orientamento.	Joint camera calibration requires matching image size and orientation.
 Gemeinsame Kante prüfen	Verifica il bordo comune	Check shared edge
 Gemeinsame Strahlen im Bildpaar #{a} und #{b}. Untergrenze {:.1}° mit Bildfehlern. Keine Maßkontrolle.	Raggi comuni nella coppia di immagini #{a} e #{b}. Limite inferiore {:.1}° con errori di immagine. Le dimensioni restano da verificare.	Shared rays in image pair #{a} and #{b}. Lower bound {:.1}° including image errors. Dimensions remain unchecked.
 Gemeinsamer Abzug aus {} unveränderten Dachpunkten am Hauptteil.	Correzione comune da {} punti invariati sul tetto del corpo principale.	Common offset from {} unchanged roof points on the main building.
@@ -2114,6 +2130,7 @@ Horizontal	Orizzontale	Horizontal
 Horizontal {} m · ΔZ {} m	Orizzontale {} m · ΔZ {} m	Horizontal {} m · ΔZ {} m
 Hält nach dem aktuellen Ort an.	Pausa dopo questo luogo.	Pausing after the current location.
 Höchstens 16 Aussparungen pro Dach.	Massimo 16 fori per tetto.	Maximum 16 cut-outs per roof.
+Höchstens 32 Ansichten je Punkt.	Massimo 32 viste per punto.	Up to 32 views per point.
 Höchstens 48 Bilder auswählen.	Seleziona al massimo 48 immagini.	Select up to 48 images.
 Höchstens 48 Bilder pro Auftrag. Die Bildzahl im Video reduzieren oder getrennte Aufträge senden.	Massimo 48 immagini per richiesta. Riduci il numero di fotogrammi o invia richieste separate.	Maximum 48 images per request. Reduce the video frame count or send separate requests.
 Höchstens 96 Begehungen je Modellstand.	Massimo 96 sopralluoghi per revisione del modello.	Up to 96 walkthroughs per model revision.
@@ -2275,6 +2292,8 @@ KIONOV.survey · Beleg	KIONOV.survey · riscontro	KIONOV.survey · evidence
 KIONOV.survey · Messbericht · Entwurf\n{} · {} · {}\n{}\nDifferenzen = eingepasster Punkt − Ziel bzw. Entwurf − Kontrollmaß\n	KIONOV.survey · Rapporto di misura · Bozza\n{} · {} · {}\n{}\nDifferenze = punto allineato − obiettivo oppure bozza − misura di controllo\n	KIONOV.survey · Measurement report · Draft\n{} · {} · {}\n{}\nDifferences = fitted point − target or draft − check measurement\n
 Kamera {:+.2} m zum Gelände · {}	Camera {:+.2} m rispetto al terreno · {}	Camera {:+.2} m relative to terrain · {}
 Kameraabstand {:.2} {unit}	Distanza tra camere {:.2} {unit}	Camera distance {:.2} {unit}
+Kamerakalibrierung fehlt oder ist unplausibel.	La calibrazione della fotocamera manca o non è plausibile.	Camera calibration is missing or unreliable.
+Kameralösung unplausibel. Bildserie mit mehr Überdeckung aus seitlich versetzten Positionen wiederholen.	Calibrazione non plausibile. Ripeti la serie con maggiore sovrapposizione da posizioni laterali diverse.	Unreliable camera calibration. Repeat the series from different lateral positions with more overlap.
 Kamerapassung und Punktabgleich	Calibrazione fotocamera e confronto punti	Camera alignment and point matching
 Kameraposition offen. Überschneidende Zwischenansicht aufnehmen.	Posizione della camera non risolta. Aggiungi una vista intermedia con dettagli in comune.	Camera position unresolved. Take an intermediate view with overlapping detail.
 Kamerapositionen bestimmen und Bildverband aufbauen.	Determina le posizioni delle camere e costruisci il blocco di immagini.	Determine camera positions and build the image block.
@@ -2409,6 +2428,7 @@ Kennwort mit mindestens zwölf Zeichen eingeben.	Inserisci una password di almen
 Kennwort oder Aufnahmeprojekt ungültig. Es wurde nichts übernommen.	Password o file non valido. Nessun dato importato.	Invalid password or survey file. Nothing was imported.
 Klassische Bauteilzeichnung	Disegno classico a elementi	Classic element drawing
 Kleinste belegte Parallaxe {winkel:.2}°	Parallasse minima documentata {winkel:.2}°	Smallest documented parallax {winkel:.2}°
+Klicken setzt die Marke. Rechtsklick vergrößert den Bildausschnitt. Zum Verschieben ziehen.	Fai clic per segnare il punto. Clic destro per ingrandire. Trascina per spostare la vista.	Click to place a mark. Right-click to zoom in. Drag to pan.
 Konflikt	Conflitto	Conflict
 Konkurrierende Öffnungen getrennt von anderen Änderungen zurückstellen.	Rinvia le aperture in conflitto separatamente dalle altre modifiche.	Defer competing openings separately from other changes.
 Kontrollbeleg	Riscontro di verifica	Check record
@@ -2626,6 +2646,7 @@ Manuelle Laibungspunkte	Punti spalletta manuali	Manual reveal points
 Manuelles Aufmaß	Rilievo manuale	Manual survey
 Manuelles Dach · {}	Tetto manuale · {}	Manual roof · {}
 Manuelles Feldaufmaß · {} · unabhängige Kontrolle erforderlich	Rilievo manuale in sito · {} · Serve un controllo indipendente	Manual field survey · {} · Independent check required
+Marke entfernen	Rimuovi segno	Remove mark
 Marken + neue Kontrolle	Marcatori + nuova verifica	Markers + new check
 Markise	Tenda da sole	Awning
 Matrix und Rohwerte	Matrice e dati grezzi	Matrix and raw data
@@ -2985,6 +3006,7 @@ Noch keine Räume oder Aufnahmen in diesem Geschoss.	Nessun locale o ripresa su 
 Noch nicht berechnet	Da calcolare	Not yet calculated
 Noch nicht mit ChatGPT angemeldet. In „KI einrichten“ anmelden.	Accesso a ChatGPT non effettuato. Accedi da «Configura IA».	You are not signed in to ChatGPT. Sign in under “Set up AI”.
 Noch offen · {}	Da completare · {}	Still open · {}
+Noch {} seitlich versetzte Ansichten markieren.	Viste aggiuntive da segnare da posizioni laterali diverse · {}	Additional views to mark from different lateral positions · {}
 Nord	Nord	North
 Nord °	Nord °	North °
 Norden im Uhrzeigersinn ab Blatt-oben. UTC in Minuten leer lassen für MEZ/MESZ.	Nord in senso orario dall’alto del foglio. Per CET/CEST lascia vuoto lo scostamento UTC in minuti.	North clockwise from the top of the sheet. Leave UTC minutes blank for CET/CEST.
@@ -3010,6 +3032,7 @@ Nur Treppen	Solo scale	Stairs only
 Nur Wandmaße lokal zurücksetzen	Ripristina solo le misure locali della parete	Reset only local wall dimensions
 Nur aktives Geschoss	Solo piano attivo	Active storey only
 Nur als Zusatzbeleg behalten	Conserva solo come riscontro aggiuntivo	Keep as supporting evidence only
+Nur bei unverändertem Zoom, Bildausschnitt und gleicher Ausrichtung verwenden.	Usa solo con zoom, ritaglio e orientamento invariati.	Use only with unchanged zoom, crop and orientation.
 Nur das neu vorgeschlagene Maß aus der Vorschau entfernen. Über „Vorige Fassung“ rückgängig machen.	Rimuovi dall’anteprima solo la nuova misura proposta. Per annullare, scegli “Versione precedente”.	Remove only the newly proposed dimension from the preview. Undo with “Previous version”.
 Nur den Importbeleg mit zugehörigem Rückgabepaket und Messbericht ablegen.	Trascina solo la ricevuta con il relativo pacchetto di restituzione e il rapporto di misura.	Drop only the import receipt, the corresponding return package and the measurement report.
 Nur den belegten Achsabstand verwenden. Eine dargestellte Wandtiefe ist kein Maß.	Usa solo la distanza dall’asse documentata. La profondità grafica della parete non è una misura.	Use only the documented axis offset. Display depth is not a measured value.
@@ -3377,6 +3400,7 @@ Punkt entfernen	Rimuovi punto	Remove point
 Punkt ergänzen	Aggiungi punto	Add point
 Punkt fehlt	Punto mancante	Point missing
 Punkt in der Datei #{i}	Punto nel file n. {i}	Point in file #{i}
+Punkt in mehreren Bildern markieren	Segna un punto in più immagini	Mark a point in several images
 Punkt oder Bildnummer wählen. Mausrad und Ziehen bewegen beide Karten, Doppelklick passt sie ein. Türkis steht für bestandene Kontrollen, Orange für vorläufige Standorte.	Scegli il punto o il numero dell’immagine. Rotellina e trascinamento muovono entrambe le mappe. Doppio clic per adattarle. Turchese per controlli superati, arancione per posizioni provvisorie.	Choose a point or image number. Scroll and drag to move both maps. Double-click to fit. Turquoise indicates passed checks and orange provisional positions.
 Punkt oder Wandlänge prüfen.	Controlla il punto o la lunghezza della parete.	Check point or wall length.
 Punkt wählen	Seleziona punto	Select point
@@ -4724,6 +4748,7 @@ zurückgestellt	rinviato	deferred
 {} / {} ← {} / {} · {} von {} auf {}{}\n{v}\n{} · {}	{} / {} ← {} / {} · {} da {} a {}{}\n{v}\n{} · {}	{} / {} ← {} / {} · {} from {} to {}{}\n{v}\n{} · {}
 {} Abrufe über das Videowerkzeug	{} richieste tramite lo strumento video	{} requests through the video tool
 {} Anhänge · Auswahl prüfen	{} allegati · Verifica selezione	{} attachments · Review selection
+{} Ansichten · Winkel {:.1}° · größte Bildabweichung {:.2} px / 3 px {}	{} viste · angolo {:.1}° · scarto massimo {:.2} px / 3 px {}	{} views · angle {:.1}° · largest image error {:.2} px / 3 px {}
 {} Aufrufe	{} chiamate	{} calls
 {} Bauteile als IFC4 und Messvorschläge wieder gelesen · {}	{} elementi riletti come IFC4 e proposte di misura · {}	{} components read back as IFC4 and measurement proposals · {}
 {} Bauteile einschließlich Öffnungen	{} elementi incluse le aperture	{} elements including openings

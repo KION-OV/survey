@@ -72,6 +72,70 @@ class Fusion(unittest.TestCase):
         return self.run_job(dict(action="joint",base="base",blocks=[base,new],
                                  geom=geom or self.geom,resolution=.012))
 
+    def test_manual_images(self):
+        import copy
+        import cv2 as cv
+        block=self.block("trial",wall(),frames=[None,10,20,30])
+        group=block["groups"][0]
+        files=[]
+        paths=[]
+        targets=[[.511,0.,.458],[3.639,0.,.718],[1.113,0.,2.81],[3.473,0.,2.502]]
+        refs=[dict(group=0,label=f"P{i}",index=None,marks=[],target=p,check=i==3)
+              for i,p in enumerate(targets)]
+        rotation=np.array([[1.,0.,0.],[0.,0.,-1.],[0.,1.,0.]])
+        for i,cam in enumerate(group["cameras"].values()):
+            c=np.array(cam["center"])
+            path=self.worker["cache"]()/f"test{i}.jpg"
+            image=np.full((800,1200),80+i*20,np.uint8)
+            for ref in refs:
+                x,y,z=rotation@(ref["target"]-c)
+                xy=[600+500*x/z,400+500*y/z]
+                cv.circle(image,tuple(np.rint(xy).astype(int)),3,255,-1)
+                ref["marks"].append(dict(view=cam["view"],xy=xy))
+            path.write_bytes(cv.imencode(".jpg",image)[1].tobytes())
+            sha=self.worker["digest"](path)
+            for ref in refs:
+                ref["marks"][-1]["sha"]=sha
+            cam.update(sha=sha,camera="SIMPLE_RADIAL",parameters=[500.,600.,400.,0.],
+                       worldToCamera=np.column_stack([rotation,-rotation@c]).tolist())
+            files.append(dict(file=path.name,sha=sha,observations=[dict(view=cam["view"],scale=1.,viewSize=[1200,800])]))
+            paths.append(str(path))
+        job=dict(action="fit",groups=[group],limit=.01,resolution=.012,files=files,paths=paths,refs=refs)
+        output=self.run_job(job)
+        self.assertTrue(output["passed"])
+        self.assertLess(output["registration"][0]["checkMax"],1e-8)
+        self.assertTrue(output["items"])
+        self.assertEqual(len(output["registration"][0]["errors"][3]["marks"]),4)
+        shot=self.run_job(dict(action="frame",file=files[0],paths=paths,frame=0,marking=refs[0]["marks"][0]))
+        self.assertEqual(cv.imdecode(np.frombuffer(bytes.fromhex(shot["image"]),dtype=np.uint8),0).shape,(800,1200))
+        shifted=copy.deepcopy(job)
+        shifted["refs"][3]["target"][0]+=.15
+        result=self.run_job(shifted)
+        self.assertFalse(result["passed"])
+        self.assertAlmostEqual(result["registration"][0]["checkMax"],.15)
+        self.assertEqual(result["registration"][0]["matrix"],output["registration"][0]["matrix"])
+        wrong=copy.deepcopy(job)
+        wrong["refs"][3]["marks"][1]["xy"][1]+=8.
+        wrong["limit"]=.05
+        result=self.run_job(wrong)
+        self.assertLess(result["registration"][0]["checkMax"],.05)
+        self.assertFalse(result["passed"])
+        self.assertFalse(result["items"])
+        for which in ("twice","same","pts","outside","two","backward","mixed"):
+            query=copy.deepcopy(job)
+            ref=query["refs"][3]
+            marks=ref["marks"]
+            if which=="twice":marks[0]=marks[1]
+            if which=="same":ref["marks"]=query["refs"][0]["marks"]
+            if which=="pts":marks[0]["pts"]=0
+            if which=="outside":marks[0]["xy"][0]=-1
+            if which=="two":del marks[2:]
+            if which=="backward":query["groups"][0]["cameras"]["2"]["worldToCamera"][2][1]=-1
+            if which=="mixed":ref["index"]=10
+            with self.assertRaises(ValueError,msg=which):self.run_job(query)
+        Path(paths[0]).write_bytes(b"changed")
+        with self.assertRaises(ValueError):self.run_job(job)
+
     def test_registered_mixed_sources_keep_model_point_and_crop(self):
         points=wall()
         extra=np.array([[1.8,.009,1.4],[2.,.009,1.6],[2.2,.009,1.8]])

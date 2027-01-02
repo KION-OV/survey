@@ -140,6 +140,7 @@ def ingest(job):
                     scale = min(1.,2000/max(h,w))
                     im = cv.resize(im,None,fx=scale,fy=scale,interpolation=cv.INTER_AREA)
                     meta["scale"] = scale
+                    meta["viewSize"] = [int(im.shape[1]),int(im.shape[0])]
                     meta["sharpness"] = float(cv.Laplacian(im,cv.CV_32F).var())
                     small = cv.resize(im,(100,75),interpolation=cv.INTER_AREA)
                     if meta["sharpness"]<12:
@@ -163,16 +164,24 @@ def ingest(job):
             world=np.concatenate(projected)
             groups.append(dict(planes=spans,key=store_cloud(world),metric=True,
                                size=len(world),sample=sample(world)))
+        unreliable=set()
         if len(views)>=3:
             exe=os.environ.get("SURVEY_SFM_PYTHON")
             if not exe:
                 roots=Path(sys.executable).parents
                 require(len(roots)>2, "Zweites Python über SURVEY_SFM_PYTHON angeben")
                 exe=str(roots[2]/"venv"/("Scripts/python.exe" if os.name=="nt" else "bin/python"))
-            task=subprocess.run([exe,"-B","-I","-c",SFM,str(root)],stdout=subprocess.DEVNULL,
+            shared=bool(job.get("sameLens"))
+            if shared:
+                sizes={tuple(o["viewSize"]) for r in files for o in r.get("observations",[]) if o.get("view")}
+                require(len(sizes)==1,"Gemeinsame Kamera verlangt gleiche Bildgröße und Ausrichtung.")
+            task=subprocess.run([exe,"-B","-I","-c",SFM,str(root),"shared" if shared else "auto"],stdout=subprocess.DEVNULL,
                                 stderr=subprocess.PIPE,timeout=3600)
             require(task.returncode==0,task.stderr.decode(errors="replace")[-700:] or "Bildabgleich fehlgeschlagen")
+            unreliable=set(json.loads((root/"unreliable.json").read_text()))
             for model in json.loads((root/"summary.json").read_text()):
+                if shared:
+                    model["sameLens"]=True
                 k=model["index"]
                 points=np.load(root/f"{k}.npy")
                 tracks=np.load(root/f"{k}-tracks.npy")
@@ -190,6 +199,9 @@ def ingest(job):
         for rec in files:
             for obs in rec.get("observations",[]):
                 if "view" in obs and obs["view"] not in registered:
+                    if obs["view"] in unreliable:
+                        obs["reason"]="Kameralösung unplausibel. Bildserie mit mehr Überdeckung aus seitlich versetzten Positionen wiederholen."
+                        continue
                     obs["reason"]=("Mindestens drei scharfe Ansichten mit seitlichem Versatz aufnehmen."
                                    if len(views)<3 else "Kameraposition offen. Überschneidende Zwischenansicht aufnehmen.")
         return dict(groups=groups,files=files)
@@ -208,7 +220,7 @@ def verified_path(paths,rec):
     return path
 
 
-def image_evidence(paths,rec,obs,pixel=None,edge=None):
+def image_evidence(paths,rec,obs,pixel=None,edge=None,marking=None):
     """Decode only a verified original, with the original presentation timestamp."""
     path=verified_path(paths,rec)
     for im,meta in frames(path):
@@ -218,7 +230,16 @@ def image_evidence(paths,rec,obs,pixel=None,edge=None):
                 abs(meta.get("seconds",0)-obs.get("seconds",0))<1e-6,
                 "Zeitbezug des Videobilds stimmt nicht überein.")
         ratio=min(1.,960/im.shape[1],720/im.shape[0])
+        if marking is not None:
+            require(marking["view"]==obs.get("view") and marking["sha"]==rec["sha"] and
+                    marking.get("pts")==obs.get("pts") and not obs.get("reason"),
+                    "Bildmarke doppelt oder einer anderen Aufnahme zugeordnet.")
+            ratio=min(1.,2000/max(im.shape))
+            require(abs(ratio-obs.get("scale",0.))<1.e-9,"Bildmaßstab fehlt.")
         small=cv.resize(im,None,fx=ratio,fy=ratio,interpolation=cv.INTER_AREA)
+        if marking is not None:
+            require(list(small.shape[::-1])==obs.get("viewSize"),
+                    "Bildmarke außerhalb der Aufnahme oder Bildgröße fehlt. Aufnahme erneut auswerten.")
         rgb=cv.cvtColor(small,cv.COLOR_GRAY2BGR)
         if edge is not None:
             require(edge["view"]==obs.get("view") and edge["sha"]==rec["sha"] and
@@ -259,7 +280,11 @@ def frame_evidence(job):
     i=job["frame"]
     require(0<=i<len(rec["observations"]),"Videobild fehlt.")
     edge=job.get("edge")
-    image=image_evidence(job["paths"],rec,rec["observations"][i],edge=edge)
+    marking=job.get("marking")
+    require(not (marking and edge),"Bildmarke doppelt oder einer anderen Aufnahme zugeordnet.")
+    image=image_evidence(job["paths"],rec,rec["observations"][i],edge=edge,marking=marking)
+    if marking:
+        image["marking"]=marking
     if edge:
         image.update(side=edge["side"],edgeRun=edge.get("run"),key=edge["key"],view=edge["view"])
     return image
@@ -573,13 +598,19 @@ def register(job):
         pairs.add(pair)
         identifiers[key]=None
     all_fit=[r for r in job["refs"] if not r["check"]]
-    fit_sources={(stations[f["group"]]["key"],f["index"]) for f in all_fit}
+    fit_sources={(stations[f["group"]]["key"],f["index"]) for f in all_fit if f.get("index") is not None}
+    marked={m["sha"] for r in job["refs"] for m in r.get("marks",[])}
+    if marked:
+        sources={f["sha"]:f for f in job.get("files",[])}
+        require(marked.issubset(sources),"Quelle fehlt oder hat sich geändert")
+        for key in marked:
+            verified_path(job.get("paths",[]),sources[key])
     for line in distances:
         require(all((stations[line["group"]]["key"],ix) not in fit_sources for ix in line["indices"]),
                 "Für eine unabhängige Kontrollstrecke zwei Punkte außerhalb der Einpassung wählen")
     for r in job["refs"]:
         if r["check"]:
-            require((stations[r["group"]]["key"],r["index"]) not in fit_sources,
+            require(r.get("index") is None or (stations[r["group"]]["key"],r["index"]) not in fit_sources,
                     "Kontrollpunkt ist bereits ein Passpunkt der Aufnahme")
             require(not any(np.linalg.norm(np.subtract(r["target"],f["target"]))<1e-6 or
                             (r.get("label") and r["label"].strip().casefold()==f.get("label","").strip().casefold())
@@ -594,19 +625,19 @@ def register(job):
         fit=[r for r in refs if not r["check"]]
         check=[r for r in refs if r["check"]]
         require(len(fit)>=3 and check, f"Gruppe {number+1} · drei Passpunkte und unabhängigen Kontrollpunkt wählen")
-        require(len(set(r["index"] for r in refs))==len(refs) and
-                len(set(tuple(r["target"]) for r in refs))==len(refs),"Kontrollpunkte und Passpunkte müssen verschieden sein")
-        require(all(0<=r["index"]<len(points) for r in refs),"Punktnummer prüfen")
+        require(len(set(tuple(r["target"]) for r in refs))==len(refs),"Kontrollpunkte und Passpunkte müssen verschieden sein")
         labels=[r["label"].strip().casefold() for r in refs]
         require(all(labels) and len(set(labels))==len(refs),"Jeden Punkt der Station eindeutig benennen")
-        src=points[[r["index"] for r in fit]]
+        independent=[r for r in distances if r["group"]==number]
+        xyz,extra=locate_references(refs,independent,group,job.get("files",[]),points)
+        control=np.array([r["check"] for r in refs],dtype=bool)
+        src=xyz[~control]
         dst=np.array([r["target"] for r in fit])
         spread=np.linalg.svd(dst-dst.mean(0),compute_uv=False)
         require(spread[1] > max(2*job["limit"],spread[0]*.01),
                 "Passpunkte stärker verteilen. Ihre Querstreuung reicht für die geforderte Genauigkeit nicht.")
-        independent=[r for r in distances if r["group"]==number]
-        for ix in [r["index"] for r in check]+[ix for line in independent for ix in line["indices"]]:
-            require(np.min(np.linalg.norm(src-points[ix],axis=1))>1.e-9,
+        for point in list(xyz[control])+[points[ix] for line in independent for ix in line["indices"]]:
+            require(np.min(np.linalg.norm(src-point,axis=1))>1.e-9,
                     "Kontrolle und Einpassung verwenden denselben Quellpunkt")
         mat=similarity(src,dst,group["metric"])
         # Robust diagnostic fit. All submitted points still count for acceptance.
@@ -623,13 +654,18 @@ def register(job):
                 except ValueError:
                     pass
             good=np.linalg.norm(transform(src,mat)-dst,axis=1)<=job["limit"]
-            if good.sum()>=3:
-                mat=similarity(src[good],dst[good],group["metric"])
+            # A diagnostic consensus must not silently omit measured targets.
+            # Only keep the robust candidate if the worst submitted point improves.
+            full=similarity(src,dst,group["metric"])
+            mat=similarity(src[good],dst[good],group["metric"]) if good.sum()>=3 else full
+            if (np.max(np.linalg.norm(transform(src,full)-dst,axis=1)) <=
+                    np.max(np.linalg.norm(transform(src,mat)-dst,axis=1))):
+                mat=full
         aligned=transform(points,mat)
         errors=[]
-        for r in refs:
-            delta=aligned[r["index"]]-r["target"]
-            errors.append(dict(**r,source=points[r["index"]].tolist(),alignedM=aligned[r["index"]].tolist(),
+        for r,origin,coord,more in zip(refs,xyz,transform(xyz,mat),extra):
+            delta=coord-r["target"]
+            errors.append(dict(**r,**more,source=origin.tolist(),alignedM=coord.tolist(),
                                delta=delta.tolist(),residual=float(np.linalg.norm(delta))))
         lines=[]
         for line in independent:
@@ -670,7 +706,8 @@ def register(job):
         keep=np.all((points>=low)&(points<=high),axis=1)
         require(keep.sum()>=30,"Zu wenige Punkte im gewählten Bereich")
         points,indices=points[keep],indices[keep]
-    passed=all(r["maximum"]<=job["limit"] for r in reports)
+    passed=all(r["maximum"]<=job["limit"] and
+               all(e.get("triangulation",{}).get("maxPx",0.)<=3. for e in r["errors"]) for r in reports)
     if passed and job.get("focus"):
         focus=job["focus"]
         keep=selection(points,focus,job["resolution"])

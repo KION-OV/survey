@@ -13,7 +13,9 @@ out.mkdir()
 cpu = pc.Device.cpu
 extract = pc.FeatureExtractionOptions()
 extract.num_threads = 2
-pc.extract_features(db, images, device=cpu, extraction_options=extract)
+shared=(len(sys.argv)>2 and sys.argv[2]=="shared")
+pc.extract_features(db, images, device=cpu, extraction_options=extract,
+                    camera_mode=pc.CameraMode.SINGLE if shared else pc.CameraMode.AUTO)
 match = pc.FeatureMatchingOptions()
 match.num_threads = 2
 if len(list(images.glob("*.jpg")))>60:
@@ -40,10 +42,23 @@ def baseline_angle(rays):
 
 
 summary = []
+unreliable = set()
 for k, model in sorted(models.items()):
+    # A bundle may converge on repeated windows with a small average pixel error
+    # and impossible intrinsics. Do not retain any rays of that joint solution.
+    registered = [im for im in model.images.values() if im.has_pose]
+    if len(registered) < 3 or any(
+        model.cameras[im.camera_id].has_bogus_params(
+            options.min_focal_length_ratio, options.max_focal_length_ratio, options.max_extra_param
+        ) for im in registered
+    ):
+        unreliable.update(im.name for im in registered)
+        continue
     cameras = {}
     poses = {}
     for key, im in sorted(model.images.items()):
+        if not im.has_pose:
+            continue
         camera = model.cameras[im.camera_id]
         pose = im.cam_from_world()
         center = im.projection_center()
@@ -107,4 +122,5 @@ for k, model in sorted(models.items()):
     np.save(root/f"{k}.npy", np.array(points))
     np.save(root/f"{k}-tracks.npy", np.array(tracks))
     summary.append(dict(index=k, cameras=cameras, errorPx=model.compute_mean_reprojection_error(),weakParallax=weak,rejectedObservations=rejected,medianAngle=float(np.median(angles))))
+(root/"unreliable.json").write_text(json.dumps(sorted(unreliable)))
 (root/"summary.json").write_text(json.dumps(summary, allow_nan=False))

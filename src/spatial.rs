@@ -1,5 +1,6 @@
 //! Räumliches Aufmaß. Messläufe bleiben getrennt von bearbeitbaren Objekten.
 mod bildhinweis;
+mod bildpunkt;
 pub(crate) mod bruecke;
 pub(crate) mod dialog;
 mod fusion;
@@ -56,7 +57,9 @@ struct RefPoint {
     #[serde(default)]
     label: String,
     group: usize,
-    index: usize,
+    index: Option<usize>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    marks: Vec<bildpunkt::Marke>,
     target: [Option<f64>; 3],
     check: bool,
 }
@@ -194,6 +197,8 @@ pub struct Survey {
     unit: String,
     #[serde(default)]
     planes: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    same_lens: bool,
     paths: Vec<PathBuf>,
     capture: Capture,
     refs: Vec<RefPoint>,
@@ -520,14 +525,15 @@ impl Run {
             return Err("Messlauf unvollständig".into());
         }
         let mut roles = BTreeMap::new();
-        for r in &self.registration {
+        for (r, group) in self.registration.iter().zip(&self.groups) {
             messung::verify(r, self.limit)?;
+            bildpunkt::pruefen(r, group, &self.files)?;
             let errors = r["errors"].as_array().ok_or("Restfehler fehlen")?;
             let mut ids = BTreeSet::new();
             let mut fit = 0;
             let mut control = 0;
             for e in errors {
-                if !ids.insert(e["index"].as_u64().ok_or("Punkt fehlt")?)
+                if e["index"].as_u64().is_some_and(|i| !ids.insert(i))
                     || e["residual"]
                         .as_f64()
                         .is_none_or(|v| v < 0. || v > self.limit)
@@ -1903,6 +1909,10 @@ impl Survey {
         let origin = self.origin.clone();
         let unit = self.unit.clone();
         let use_planes = self.planes;
+        let old_lens = self.same_lens;
+        if self.paths != paths || !(active[0] || active[1]) {
+            self.same_lens = false;
+        }
         let previous_window = self.window;
         if active[1] {
             ui.label(crate::sprache::t(
@@ -1933,7 +1943,17 @@ impl Survey {
         } else {
             self.planes = false;
         }
-        if previous_window != self.window
+        if paths
+            .iter()
+            .any(|path| matches!(crate::fach::quelle(path), Some(0 | 1)))
+        {
+            ui.checkbox(&mut self.same_lens,crate::sprache::t("Alle Bilder mit derselben Kamera, Brennweite und Bildgröße gemeinsam kalibrieren"));
+            if self.same_lens {
+                ui.small(crate::sprache::t("Nur bei unverändertem Zoom, Bildausschnitt und gleicher Ausrichtung verwenden."));
+            }
+        }
+        if old_lens != self.same_lens
+            || previous_window != self.window
             || use_planes != self.planes
             || origin != self.origin
             || unit != self.unit
@@ -2040,11 +2060,11 @@ impl Survey {
                 if !self
                     .refs
                     .iter()
-                    .any(|r| r.group == group && r.index == index)
+                    .any(|r| r.group == group && r.index == Some(index))
                 {
                     self.refs.push(RefPoint {
                         group,
-                        index,
+                        index: Some(index),
                         ..Default::default()
                     });
                 }
@@ -2055,29 +2075,14 @@ impl Survey {
             {
                 self.refs.push(RefPoint {
                     group,
+                    index: Some(0),
                     ..Default::default()
                 });
             }
-            let mut del = None;
-            for (j, r) in self
-                .refs
-                .iter_mut()
-                .enumerate()
-                .filter(|(_, r)| r.group == group)
-            {
-                ui.push_id(j,|ui|{
- ui.horizontal_wrapped(|ui|{
- field(ui,crate::sprache::t("Messpunkt-ID"),&mut r.label);
- ui.add(DragValue::new(&mut r.index).range(0..=g.size.saturating_sub(1)).prefix("#"));
- for (v,label) in r.target.iter_mut().zip(["X","Y","Z"]){messung::optional(ui,label,v);}
- ui.selectable_value(&mut r.check,false,crate::sprache::t("Einpassen"));ui.selectable_value(&mut r.check,true,crate::sprache::t("Unabhängig prüfen"));
- if ui.button(crate::sprache::t("Original")).clicked(){launch=Some(json!({"action":"observe","paths":self.paths,"files":self.capture.files,"group":g,"point":r.index}));}
- if ui.button(crate::sprache::t("Entfernen")).clicked(){del=Some(j)}
- });});
+            if let Some(req) = bildpunkt::eingabe(ui, root, group, self) {
+                launch = Some(req);
             }
-            if let Some(i) = del {
-                self.refs.remove(i);
-            }
+            let g = &self.capture.groups[group];
             let fit_count = self
                 .refs
                 .iter()
@@ -2323,7 +2328,7 @@ impl Survey {
             let mut ok = true;
             if job["action"] == "capture" {
                 ok = self.consent && !self.origin.trim().is_empty() && !paths.is_empty();
-                job = json!({"action":"capture","paths":paths,"unit":self.unit,"planes":self.planes,"window":self.window});
+                job = json!({"action":"capture","paths":paths,"unit":self.unit,"planes":self.planes,"sameLens":self.same_lens,"window":self.window});
             } else if job["action"] == "fit" {
                 ok = self.consent
                     && !self.capture.groups.is_empty()
@@ -2336,7 +2341,7 @@ impl Survey {
                         .distances
                         .iter()
                         .all(|d| !d.label.trim().is_empty() && d.measured.is_some_and(|v| v > 0.));
-                job = json!({"action":"fit","focus":self.focus(),"files":self.capture.files,"bounds":self.crop.then_some(self.bounds),"groups":self.capture.groups,"refs":self.refs,"distances":self.distances,"limit":self.limit,"resolution":self.resolution});
+                job = json!({"action":"fit","paths":self.paths,"focus":self.focus(),"files":self.capture.files,"bounds":self.crop.then_some(self.bounds),"groups":self.capture.groups,"refs":self.refs,"distances":self.distances,"limit":self.limit,"resolution":self.resolution});
             }
             if ok {
                 job["context"] = json!(sha(self));
@@ -2856,6 +2861,33 @@ mod tests {
             .values()
             .flat_map(|c| c["connections"].as_array().unwrap())
             .any(|link| link["shared"].as_u64().unwrap() > 0));
+        let name = group["cameras"]
+            .as_object()
+            .unwrap()
+            .values()
+            .next()
+            .unwrap()["view"]
+            .as_str()
+            .unwrap();
+        let (file, frame) = result["files"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find_map(|f| {
+                f["observations"]
+                    .as_array()?
+                    .iter()
+                    .position(|o| o["view"] == name)
+                    .map(|i| (f, i))
+            })
+            .unwrap();
+        let mut job = json!({"action":"frame","file":file,"frame":frame,"paths":photos,
+            "marking":{"key":group["key"],"row":0,"view":name,"sha":file["sha"],"pts":file["observations"][frame]["pts"]}});
+        let original_mark = worker(job.clone()).unwrap();
+        assert_eq!(original_mark["marking"], job["marking"]);
+        assert!(original_mark["image"].is_string());
+        job["marking"]["view"] = json!("fremd");
+        assert!(worker(job).is_err());
         let original = |n: usize| {
             worker(
                 json!({"action":"observe","group":group,"point":0,"files":result["files"],"paths":photos,"viewIndex":n}),

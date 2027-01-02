@@ -292,16 +292,24 @@ pub(super) fn distances(
 }
 
 pub(super) fn report(group: &Value, limit: f64) -> String {
+    bericht(group, limit, crate::sprache::aktiv())
+}
+fn bericht(group: &Value, limit: f64, sprache: crate::sprache::Sprache) -> String {
     use std::fmt::Write;
+    let wort = |w: &'static str| crate::sprache::durch(w, sprache);
     let mut out = String::new();
     let _ = writeln!(
         out,
-        "Maßstab {} · Grenze {:.2} mm",
-        group["scale"],
-        limit * 1000.
+        "{}",
+        crate::sprache::satz!(
+            sprache,
+            "Maßstab {} · Grenze {:.2} mm",
+            group["scale"],
+            limit * 1000.
+        )
     );
     for (role, title) in [(false, "Einpassung"), (true, "Unabhängige Kontrollpunkte")] {
-        let _ = writeln!(out, "{title}");
+        let _ = writeln!(out, "{}", wort(title));
         let mut sq = 0.;
         let mut count = 0;
         let mut max = 0_f64;
@@ -322,38 +330,84 @@ pub(super) fn report(group: &Value, limit: f64) -> String {
             max = max.max(r);
             let _ = writeln!(
                 out,
-                "{} #{} · Ziel {} m · Δ XYZ ({:+.2}, {:+.2}, {:+.2}) mm · Betrag {:.2} mm {}",
-                pt["label"].as_str().unwrap_or("offen"),
-                pt["index"],
-                pt["target"],
-                d[0] * 1000.,
-                d[1] * 1000.,
-                d[2] * 1000.,
-                r * 1000.,
-                if r > limit { "über Grenze" } else { "" }
+                "{}",
+                crate::sprache::satz!(
+                    sprache,
+                    "{} #{} · Ziel {} m · Δ XYZ ({:+.2}, {:+.2}, {:+.2}) mm · Betrag {:.2} mm {}",
+                    pt["label"].as_str().unwrap_or(wort("offen")),
+                    pt["index"]
+                        .as_u64()
+                        .map(|i| i.to_string())
+                        .unwrap_or_else(|| wort("Bildpunkt").to_string()),
+                    pt["target"],
+                    d[0] * 1000.,
+                    d[1] * 1000.,
+                    d[2] * 1000.,
+                    r * 1000.,
+                    if r > limit { wort("über Grenze") } else { "" }
+                )
             );
+            if let Some(tri) = pt.get("triangulation") {
+                let maximum = tri["maxPx"].as_f64().unwrap_or(f64::INFINITY);
+                let _ = writeln!(
+                    out,
+                    "{}",
+                    crate::sprache::satz!(
+                        sprache,
+                        "{} Ansichten · Winkel {:.1}° · größte Bildabweichung {:.2} px / 3 px {}",
+                        pt["marks"].as_array().map_or(0, Vec::len),
+                        tri["angleDeg"].as_f64().unwrap_or_default(),
+                        maximum,
+                        if maximum > 3. {
+                            wort("über Grenze")
+                        } else {
+                            ""
+                        }
+                    )
+                );
+                for (m, e) in pt["marks"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .zip(tri["errorsPx"].as_array().into_iter().flatten())
+                {
+                    let _ = writeln!(
+                        out,
+                        "  {} · PTS {} · {} px · Δ {:.2} px",
+                        m["view"].as_str().unwrap_or("–"),
+                        m["pts"]
+                            .as_i64()
+                            .map(|v| v.to_string())
+                            .unwrap_or_else(|| "–".into()),
+                        m["xy"],
+                        e.as_f64().unwrap_or(f64::INFINITY)
+                    );
+                }
+            }
         }
         if count > 0 {
             let _ = writeln!(
                 out,
-                "{count} Punkte · RMS {:.2} mm · Maximum {:.2} mm",
-                (sq / count as f64).sqrt() * 1000.,
-                max * 1000.
+                "{}",
+                crate::sprache::satz!(
+                    sprache,
+                    "{count} Punkte · RMS {:.2} mm · Maximum {:.2} mm",
+                    (sq / count as f64).sqrt() * 1000.,
+                    max * 1000.
+                )
             );
         }
     }
     for line in group["distances"].as_array().into_iter().flatten() {
         if let Some(d) = line["deltaM"].as_f64() {
-            let _ = writeln!(
-                out,
-                "Kontrollstrecke {} · Punkte {} · berechnet {} m · gemessen {} m · Δ {:+.2} mm {}",
+            let _ = writeln!(out,"{}",crate::sprache::satz!(sprache,"Kontrollstrecke {} · Punkte {} · berechnet {} m · gemessen {} m · Δ {:+.2} mm {}",
                 line["label"],
                 line["indices"],
                 line["lengthM"],
                 line["measured"],
                 d * 1000.,
-                if d.abs() > limit { "über Grenze" } else { "" }
-            );
+                if d.abs() > limit { wort("über Grenze") } else { "" }
+            ));
         }
     }
     out
@@ -512,7 +566,12 @@ pub(super) fn text_mit_belegen(s: &Survey, p: &Plan, depot: &mobil::Mobil) -> St
                     );
                 }
                 for (g, r) in run.registration.iter().enumerate() {
-                    let _ = writeln!(out, "Gruppe {}\n{}", g + 1, report(r, run.limit));
+                    let _ = writeln!(
+                        out,
+                        "Gruppe {}\n{}",
+                        g + 1,
+                        bericht(r, run.limit, crate::sprache::Sprache::De)
+                    );
                     for d in r["distances"].as_array().into_iter().flatten() {
                         if let Ok(c) =
                             serde_json::from_value::<crate::aufnahme::Measure>(d["mobile"].clone())
@@ -562,7 +621,11 @@ pub(super) fn verify(group: &Value, limit: f64) -> Resultat<()> {
             return Err("Doppelte Punktkennung.".into());
         }
         if pt["check"] == false {
-            fit.insert(pt["index"].as_u64().ok_or("Punktindex fehlt")?);
+            if let Some(i) = pt["index"].as_u64() {
+                fit.insert(i);
+            } else if !pt["triangulation"].is_object() {
+                return Err("Punktindex fehlt".into());
+            }
         }
         let delta = serde_json::from_value::<[f64; 3]>(pt["delta"].clone())
             .map_err(|_| "Punktabweichung fehlt")?;

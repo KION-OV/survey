@@ -5,6 +5,7 @@ read during registration. Line identifiers refer to one checked source view.
 """
 import cv2 as cv
 import numpy as np
+import math
 
 
 def frame_edges(im):
@@ -29,14 +30,114 @@ def frame_edges(im):
     return np.round((lines[keep]+.5)*factor,2).tolist()
 
 
-def project_lines(camera,matrix,axes,base):
-    """Rectify the calibrated rays on the measured plane, including radial distortion."""
+def image_intersection(ref,cameras,views):
+    """Intersect observed rays first. Surveyed XYZ and the pass/check role never enter this fit."""
+    from scipy.optimize import least_squares
+    marks=ref["marks"]
+    require(ref.get("index") is None and 3<=len(marks)<=32,
+            "Denselben Punkt in drei bis 32 verschiedenen Ansichten markieren.")
+    rays=[]
+    used=set()
+    observations=[]
+    for mark in marks:
+        name=mark["view"]
+        cam=cameras.get(name)
+        rec,obs=views.get(name,({},{}))
+        key=(mark.get("sha"),mark.get("pts"))
+        require(cam and key[0] and key[0]==cam["sha"]==rec.get("sha") and key[1]==obs.get("pts")
+                and obs.get("timeBase")==mark.get("timeBase") and key not in used and not obs.get("reason"),
+                "Bildmarke doppelt oder einer anderen Aufnahme zugeordnet.")
+        used.add(key)
+        xy=np.asarray(mark["xy"],dtype=float)
+        dims=np.asarray(obs.get("viewSize",[]))
+        require(xy.shape==(2,) and dims.shape==(2,) and np.all((0<=xy)&(xy<dims)) and np.max(dims)<=2000,
+                "Bildmarke außerhalb der Aufnahme oder Bildgröße fehlt. Aufnahme erneut auswerten.")
+        cal=calibration(cam)
+        require(cal is not None,"Kamerakalibrierung fehlt oder ist unplausibel.")
+        ray,ok=unproject(xy.reshape(1,2),cal)
+        require(ok[0],"Bildmarke kann mit dieser Kamera nicht sicher zugeordnet werden.")
+        rays.append(ray[0]/np.linalg.norm(ray[0]))
+        observations.append((*cal,xy))
+    rays=np.array(rays)
+    angles=np.degrees(np.arccos(np.clip(abs(rays@rays.T),0,1)))
+    # Three observations from one position or a rotating phone are insufficient.
+    i,j=np.unravel_index(angles.argmax(),angles.shape)
+    angle=float(angles[i,j])
+    require(angle>=3. and np.any(np.minimum(angles[i],angles[j])>=1.5),
+            "Für den Bildpunkt fehlt ein dritter seitlich versetzter Blick.")
+    centers=np.asarray([o[1] for o in observations])
+    projection=np.eye(3)-rays[:,:,None]*rays[:,None,:]
+    initial=np.linalg.solve(projection.sum(axis=0),np.einsum("ijk,ik->j",projection,centers))
+    def residual(point):
+        result=[]
+        for rot,center,intrinsic,coeffs,pixel in observations:
+            q=rot@(point-center)
+            require(q[2]>1.e-9,"Bildpunkt liegt hinter der Kamera. Markierungen prüfen.")
+            result.extend(camera_pixels(q[:2]/q[2],intrinsic,coeffs)-pixel)
+        return np.array(result)
+    fit=least_squares(residual,initial,max_nfev=32)
+    require(fit.success and np.isfinite(fit.x).all(),"Bildpunkt nicht eindeutig. Markierungen prüfen.")
+    errors=np.linalg.norm(residual(fit.x).reshape(-1,2),axis=1)
+    # Check angle at the recovered point rather than on the supplied rays alone.
+    directions=fit.x-centers
+    directions/=np.linalg.norm(directions,axis=1)[:,None]
+    actual=np.degrees(np.arccos(np.clip(abs(directions@directions.T),0,1)))
+    i,j=np.unravel_index(actual.argmax(),actual.shape)
+    angle=float(actual[i,j])
+    require(angle>=3. and np.any(np.minimum(actual[i],actual[j])>=1.5),
+            "Für den Bildpunkt fehlt ein dritter seitlich versetzter Blick.")
+    return fit.x,dict(angleDeg=angle,maxPx=float(errors.max()),errorsPx=errors.tolist(),
+                      worstView=marks[int(errors.argmax())]["view"],limitPx=3.)
+
+
+def locate_references(refs,distances,group,files,points):
+    """Keep marked points separate from the cloud. They provide no extra surface or opening votes."""
+    manual=[r for r in refs if r.get("index") is None]
+    indexed=[r["index"] for r in refs if r.get("index") is not None]
+    require(len(set(indexed))==len(indexed) and all(0<=idx<len(points) for idx in indexed)
+            and all(not r.get("marks") for r in refs if r.get("index") is not None),"Punktnummer prüfen")
+    if not manual:
+        return np.array([points[r["index"]] for r in refs]),[{} for _ in refs]
+    require(not group["metric"] and group.get("tracks") and all(r.get("marks") for r in manual),
+            "Bildmarken brauchen einen gemeinsamen Bildverband.")
+    cameras=group["cameras"]
+    by_name={c["view"]:c for c in cameras.values()}
+    views=[(o["view"],(r,o)) for r in files for o in r.get("observations",[]) if o.get("view")]
+    require(len(by_name)==len(cameras) and len(views)==len(dict(views)),
+            "Bildname im Messlauf ist nicht eindeutig")
+    views=dict(views)
+    # Prevent a second use of the same pixels as a manual point and an indexed
+    # tie point (or endpoint of an independent check distance).
+    occupied={}
+    ids=set(indexed)|{i for d in distances for i in d["indices"]}
+    if ids:
+        flat=read_cloud(group["tracks"]).ravel()
+        tracks=flat[:len(flat)//4*4].reshape(-1,4)
+        for _,id_,x,y in tracks[np.isin(tracks[:,0],list(ids))]:
+            occupied.setdefault(cameras[str(int(id_))]["view"],[]).append([x,y])
+    raw=[]
+    diagnostics=[]
+    for r in refs:
+        if r.get("index") is not None:
+            raw.append(points[r["index"]])
+            diagnostics.append({})
+            continue
+        pt,details=image_intersection(r,by_name,views)
+        for mark in r["marks"]:
+            others=occupied.setdefault(mark["view"],[])
+            require(all(math.dist(mark["xy"],p)>1.5 for p in others),
+                    "Ein Bildpunkt wurde mehrfach verwendet. Verschiedene Punkte wählen.")
+            others.append(mark["xy"])
+        raw.append(pt)
+        diagnostics.append({"triangulation":details})
+    return np.array(raw),diagnostics
+
+
+def calibration(camera):
     kind=camera.get("camera")
-    lines=camera.get("imageEdges",[])
-    if not lines or kind not in ("SIMPLE_RADIAL","SIMPLE_PINHOLE","PINHOLE","RADIAL"):
-        return None
+    counts={"SIMPLE_RADIAL":4,"SIMPLE_PINHOLE":3,"PINHOLE":4,"RADIAL":5}
     pars=camera.get("parameters",[])
-    if len(pars)!={"SIMPLE_RADIAL":4,"SIMPLE_PINHOLE":3,"PINHOLE":4,"RADIAL":5}[kind]:
+    if kind not in counts or len(pars)!=counts[kind] or not np.isfinite(pars).all():
         return None
     if kind=="PINHOLE":
         fx,fy,x,y=pars
@@ -46,26 +147,45 @@ def project_lines(camera,matrix,axes,base):
         fy=fx
         k=0. if kind=="SIMPLE_PINHOLE" else pars[3]
         k2=pars[4] if kind=="RADIAL" else 0.
-    if min(fx,fy)<=0 or not np.isfinite(pars).all():
+    if min(fx,fy)<=0 or max(abs(k),abs(k2))>1.:
         return None
     pose=np.asarray(camera.get("worldToCamera",[]),dtype=float)
-    xy=np.asarray(lines[:48],dtype=float)
-    if pose.shape!=(3,4) or xy.ndim!=2 or xy.shape[1]!=4 or not np.isfinite(xy).all():
+    center=np.asarray(camera.get("center",[]),dtype=float)
+    if pose.shape!=(3,4) or center.shape!=(3,) or not np.isfinite(pose).all() or not np.isfinite(center).all():
         return None
     rot=pose[:,:3]
-    center=np.asarray(camera["center"])
-    if not np.allclose(rot@rot.T,np.eye(3),atol=1.e-6) or np.linalg.norm(rot@center+pose[:,3])>1.e-5:
+    if (not np.allclose(rot@rot.T,np.eye(3),atol=1.e-6) or np.linalg.det(rot)<0 or
+            np.linalg.norm(rot@center+pose[:,3])>1.e-5):
         return None
-    origin=(matrix[:3,:3]@center+matrix[:3,3]-base)@axes
+    return rot,center,np.array([[fx,0.,x],[0.,fy,y],[0.,0.,1.]]),np.array([k,k2,0.,0.,0.])
+
+
+def camera_pixels(uv,intrinsic,coeffs):
+    r2=np.sum(uv**2,axis=-1,keepdims=True)
+    return (uv*(1+r2*(coeffs[0]+coeffs[1]*r2)))*intrinsic.diagonal()[:2]+intrinsic[:2,2]
+
+
+def unproject(xy,cal):
+    rot,_,intrinsic,coeffs=cal
+    uv=cv.undistortPoints(xy,intrinsic,coeffs).reshape(-1,2)
+    ok=np.linalg.norm(camera_pixels(uv,intrinsic,coeffs)-xy,axis=1)<.25
+    # In a folded radial model a single pixel has several possible rays.
+    r2=np.sum(uv**2,axis=1)
+    ok&=1+3*coeffs[0]*r2+5*coeffs[1]*r2*r2>0
+    return np.column_stack([uv,np.ones(len(uv))])@rot,ok
+
+
+def project_lines(camera,matrix,axes,base):
+    """Rectify the calibrated rays on the measured plane, including radial distortion."""
+    xy=np.asarray(camera.get("imageEdges",[])[:48],dtype=float)
+    cal=calibration(camera)
+    if cal is None or xy.ndim!=2 or xy.shape[1]!=4 or not np.isfinite(xy).all():
+        return None
+    origin=(matrix[:3,:3]@cal[1]+matrix[:3,3]-base)@axes
     if not np.isfinite(origin).all() or abs(origin[2])<.15:
         return None
-    xy=xy.reshape(-1,2)
-    intrinsic=np.array([[fx,0.,x],[0.,fy,y],[0.,0.,1.]])
-    uv=cv.undistortPoints(xy,intrinsic,np.array([k,k2,0.,0.,0.])).reshape(-1,2)
-    r2=np.sum(uv**2,axis=1)
-    check=(uv*(1+r2*(k+k2*r2))[:,None])*[fx,fy]+[x,y]
-    ok=np.linalg.norm(check-xy,axis=1)<.25
-    rays=np.column_stack([uv,np.ones(len(uv))])@rot@matrix[:3,:3].T@axes
+    rays,ok=unproject(xy.reshape(-1,2),cal)
+    rays=rays@matrix[:3,:3].T@axes
     ok&=np.abs(rays[:,2])>.25*np.linalg.norm(rays,axis=1)
     scale=np.divide(-origin[2],rays[:,2],out=np.zeros(len(rays)),where=ok)
     uv=origin[:2]+scale[:,None]*rays[:,:2]

@@ -250,7 +250,7 @@ fn bezug<'a>(s: &'a Survey, data: &Value) -> Option<Option<(&'a Group, usize)>> 
     let g = s
         .refs
         .iter()
-        .filter(|r| r.index == i)
+        .filter(|r| r.index == Some(i))
         .filter_map(|r| s.capture.groups.get(r.group))
         .find(|g| g.key == data["key"] && i < g.size)?;
     Some(Some((g, i)))
@@ -259,6 +259,21 @@ fn bezug<'a>(s: &'a Survey, data: &Value) -> Option<Option<(&'a Group, usize)>> 
 pub(super) fn vorschau(ui: &mut Ui, root: Id, s: &Survey) -> Option<Value> {
     let a = ui.data(|d| d.get_temp::<Ansicht>(id()))?;
     let data = &*a.daten;
+    if !data["marking"].is_null() {
+        let marker = &data["marking"];
+        if !s.consent
+            || a.root != root
+            || !marker["row"]
+                .as_u64()
+                .and_then(|i| s.refs.get(i as usize))
+                .filter(|r| r.index.is_none())
+                .and_then(|r| s.capture.groups.get(r.group))
+                .is_some_and(|g| g.key == marker["key"])
+        {
+            schliessen(ui);
+        }
+        return None;
+    }
     let Some(punkt) = bezug(s, data).filter(|_| a.root == root) else {
         schliessen(ui);
         return None;
@@ -326,4 +341,15 @@ pub(super) fn vorschau(ui: &mut Ui, root: Id, s: &Survey) -> Option<Value> {
         );
     }
     req
+}
+
+pub(super) fn markierung(ui: &Ui, root: Id) -> Option<(Arc<Value>, TextureHandle, bool)> {
+    let ansicht = ui.data(|d| d.get_temp::<Ansicht>(id()))?;
+    if ansicht.root != root || !ansicht.daten["marking"].is_object() {
+        return None;
+    }
+    let neu = ui
+        .data_mut(|d| d.remove_temp::<bool>(id().with("neu")))
+        .unwrap_or_default();
+    Some((ansicht.daten, ansicht.bild?, neu))
 }
