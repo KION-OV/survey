@@ -387,6 +387,20 @@ fn markieren(ui: &mut Ui, id: Id, tex: &TextureHandle, bild: &Bild, r: &mut RefP
     ui.small(t("Klicken setzt die Marke. Rechtsklick vergrößert den Bildausschnitt. Zum Verschieben ziehen."));
 }
 
+pub(super) fn marke_laden(s: &Survey, zeile: usize, view: &str) -> Option<Value> {
+    let punkt = s.refs.get(zeile)?;
+    let gruppe = s.capture.groups.get(punkt.group)?;
+    if gruppe.metric || !s.consent || punkt.index.is_some() {
+        return None;
+    }
+    let marke = punkt.marks.iter().find(|m| m.view == view)?;
+    let bilder = ansichten(gruppe.info.get("cameras")?, &s.capture.files);
+    let bild = bilder
+        .iter()
+        .find(|b| b.id() == view && b.marke(marke.xy) == *marke)?;
+    Some(bild.laden(&s.paths, &gruppe.key, zeile))
+}
+
 pub(super) fn eingabe(ui: &mut Ui, root: Id, group: usize, s: &mut Survey) -> Option<Value> {
     let g = &s.capture.groups[group];
     let bilder = g
@@ -420,7 +434,7 @@ pub(super) fn eingabe(ui: &mut Ui, root: Id, group: usize, s: &mut Survey) -> Op
         .filter(|(_, r)| r.group == group)
     {
         ui.push_id(j,|ui|{
-            ui.horizontal_wrapped(|ui|{
+            let zeile=ui.horizontal_wrapped(|ui|{
                 field(ui,t("Messpunkt-ID"),&mut r.label);
                 if let Some(ix)=&mut r.index{
                     ui.add(DragValue::new(ix).range(0..=g.size.saturating_sub(1)).prefix("#"));
@@ -441,6 +455,7 @@ pub(super) fn eingabe(ui: &mut Ui, root: Id, group: usize, s: &mut Survey) -> Op
                 }
                 if ui.button(t("Entfernen")).clicked(){del=Some(j)}
             });
+            pruefstellen::sprung(ui,root,false,j,&zeile.response);
             if r.index.is_some(){return;}
             if r.marks.len()<3{
                 ui.colored_label(WARNUNG,crate::sprache::satz!("Noch {} seitlich versetzte Ansichten markieren.",3-r.marks.len()));
@@ -489,7 +504,7 @@ pub(super) fn eingabe(ui: &mut Ui, root: Id, group: usize, s: &mut Survey) -> Op
 }
 
 #[cfg(test)]
-fn testgruppe() -> (Value, Vec<Value>, Value) {
+pub(super) fn testgruppe() -> (Value, Vec<Value>, Value) {
     let mut cam = json!({});
     let mut bilder = Vec::new();
     let mut marken = Vec::new();

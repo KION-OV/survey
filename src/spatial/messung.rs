@@ -211,6 +211,7 @@ pub(super) fn controls(ui: &mut Ui, i: &mut Item) {
 
 pub(super) fn distances(
     ui: &mut Ui,
+    root: Id,
     lines: &mut Vec<Distance>,
     group: usize,
     size: usize,
@@ -260,7 +261,7 @@ pub(super) fn distances(
         .enumerate()
         .filter(|(_, r)| r.group == group)
     {
-        ui.push_id(("distance", n), |ui| {
+        let zeile = ui.push_id(("distance", n), |ui| {
             if let Some(c) = &line.mobile {
                 ui.label(format!(
                     "{} – {} · {} ± {} mm · {}",
@@ -285,6 +286,7 @@ pub(super) fn distances(
                 }
             });
         });
+        pruefstellen::sprung(ui, root, true, n, &zeile.response);
     }
     if let Some(n) = remove {
         lines.remove(n);

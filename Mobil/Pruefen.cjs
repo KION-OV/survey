@@ -225,6 +225,7 @@ async function suite(){
     levelId:level.id,areas:[{areaId:room.id,steps:[
       {code:'sill',target:'F120'},{code:'blur',captureId:base.captures[1].id,seconds:0.92},
       {code:'turn',side:'e'},{code:'depth',target:'W12 <b>Nord</b>'},
+      {code:'distance',target:'G1 · K-2 · A – B'},
       ...Array.from({length:10},(_,i)=>({code:'size',target:'W'+(20+i)}))
     ]}]}
   for(const changed of [{projectId:room.id},{sourceRevision:base.revision-1},{sourceChanged:base.changed-1},{levelId:outside.id},
@@ -243,6 +244,7 @@ async function suite(){
   assert.match(await p.locator('.field-notes').innerText(),/F120[^]*Brüstung[^]*Unscharf.jpg · 0.920 s[^]*Ost \/ Süd/)
   await tap('field-next')
   assert.match(await p.locator('.field-notes').innerText(),/W12 <b>Nord<\/b>/)
+  assert.match(await p.locator('.field-notes').innerText(),/G1 · K-2 · A – B[^]*Endpunkte[^]*unabhängig/)
   await tap('field-prev')
   await snap('Nachmessliste',320,640)
   await tap('language');await p.locator('html[lang=it]').waitFor({state:'attached'})

@@ -172,6 +172,13 @@ fn prepare(
                 }
             }
         }
+        hints.splice(
+            0..0,
+            pruefstellen::liste(&s.fit, s.limit)
+                .into_iter()
+                .take(3)
+                .map(|h| h.text()),
+        );
         let text = if hints.is_empty() {
             "Überdeckung der Bilder sowie Passpunkte und unabhängige Kontrollpunkte im Messlauf prüfen.".into()
         } else {

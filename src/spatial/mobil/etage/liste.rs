@@ -320,29 +320,11 @@ impl Ort {
         };
         if !f.passed || s.mobil.check_lines(&f.registration, grenze).is_err() {
             let alt = z.len();
-            for (n, g) in f.registration.iter().enumerate() {
-                for (j, e) in g["errors"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .chain(g["distances"].as_array().into_iter().flatten())
-                    .enumerate()
-                {
-                    if e["residual"].as_f64().is_some_and(|x| x.abs() > grenze)
-                        || e["triangulation"]["maxPx"].as_f64().is_some_and(|v| v > 3.)
-                    {
-                        let name = e["label"]
-                            .as_str()
-                            .map(str::trim)
-                            .filter(|x| auftrag::kennung(x))
-                            .map(str::to_owned)
-                            .unwrap_or_else(|| format!("#{}", j + 1));
-                        z.push(Schritt {
-                            target: format!("G{} · {name}", n + 1),
-                            ..Schritt::neu("failed")
-                        });
-                    }
-                }
+            for h in crate::spatial::pruefstellen::liste(f, grenze) {
+                z.push(Schritt {
+                    target: h.ziel(),
+                    ..Schritt::neu(if h.strecke { "distance" } else { "failed" })
+                });
             }
             if z.len() == alt {
                 z.push(Schritt::neu("failed"));

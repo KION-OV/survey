@@ -44,6 +44,11 @@
     "Allineamento o controllo da verificare. Identifica il punto sul posto e ripeti la misura in modo indipendente.",
     "Check alignment or residuals. Identify the point on site and remeasure it independently."
   ],
+  "distance": [
+    "Beide Endpunkte im Original prüfen und die Strecke unabhängig nachmessen.",
+    "Verifica entrambi gli estremi nell’originale e misura di nuovo la distanza in modo indipendente.",
+    "Check both endpoints in the original and measure the distance again independently."
+  ],
   "refresh": [
     "Quellen und Zuordnung im Messlauf erneut prüfen.",
     "Ricontrolla le fonti e le associazioni nella sessione di rilievo.",

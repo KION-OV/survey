@@ -24,6 +24,12 @@ Bei mehr als 350.000 Punkten wählt SURVEY Originalzeilen über die Station vert
 
 Bei komplexen Scans ist die Flächenauswahl nach der Einpassung zunächst leer. Eine Fläche im Bild oder in der Liste markieren, den zugehörigen Haken setzen und nur die geprüfte Auswahl als Entwurf übernehmen. Die übrigen Flächen bleiben für den nächsten Durchgang verfügbar. **Wandflächen ohne kleine Abschnitte** erleichtert die Vorauswahl. Auch Schränke oder Raumteiler können große senkrechte Flächen ergeben. Ungeprüfte kleine Teilflächen schließen keine Raumkontur. Überschneidet sich ein Vorschlag mit einer bereits übernommenen Seite, das betreffende Bauteil gezielt nachmessen. Wanddicke, Raumzuordnung und jede Öffnung separat belegen.
 
+## Eine Abweichung nachprüfen
+
+Wenn die Einpassung außerhalb der Grenzen liegt, zeigt die Liste die größte relative Überschreitung zuerst. Die Rolle jedes Punkts bleibt sichtbar. **Zum Eintrag** führt zur selben Gruppe und zur ursprünglichen Zeile. **Größte Bildabweichung ansehen** öffnet die Marke im betreffenden Originalbild. Diese Ansicht ist ein Ausgangspunkt für die Prüfung. Sie allein sagt nicht, welche Beobachtung falsch ist.
+
+Bei einer Kontrollstrecke bezeichnet Δ die berechnete Länge abzüglich der gemessenen Länge. **Original A** und **Original B** führen zu den beiden Endpunkten. Zuordnung, Einheit und die unabhängige Messung kontrollieren. Nach einer Korrektur neu einpassen. Solange die Grenze überschritten ist, bleibt die Übernahme gesperrt.
+
 ## Eine dokumentierte Kamera verwenden
 
 Bei identischer Optik, Auflösung und Ausrichtung zuerst die gemeinsame Kalibrierung wählen. Liegt für **genau diese Einstellung** ein Kalibrierprotokoll vor, **Kalibrierprotokoll verwenden und Kamerawerte festhalten** aktivieren. Den Beleg benennen, die Originalgröße nach Ausrichtung in Pixeln und die aktive Bildfläche in Millimetern eintragen. Dazu kommen die Kammerkonstante c und der Bildhauptpunkt in Millimetern. Das Koordinatensystem beginnt oben links, X wächst nach rechts und Y nach unten.
@@ -76,7 +82,7 @@ SURVEY berechnet nacheinander neue oder geänderte Abschnitte. Fehlende Aufnahme
 
 Die Zuordnung zum selben Geschoss liefert keine gemeinsame Lage. Dafür braucht jeder Raum einen geometrischen Bezug. Eine geänderte Dateiauswahl, eine andere Einheit oder der Wechsel der Bezugsebene verlangt eine erneute Berechnung des betroffenen Abschnitts. Ein geändertes Kontrollmaß muss erneut zugeordnet werden. Andere Abschnitte und bereits übernommene Bauteile bleiben getrennt.
 
-Unter **Nachmessliste für dieses Geschoss** findest du die offenen Punkte aus den Aufnahmen und den bereits angelegten Bauteilen. Die Liste nennt bei Bedarf Bild und Videosekunde, fehlende Seiten, unklare Eckanschlüsse, Kontrollpunkte und die betroffene Öffnung. Ein Übergang wird zur Sichtprüfung vorgeschlagen, wenn benachbarte registrierte Seiten weniger als zwölf gemeinsame Bildpunkte haben. Das ist eine Orientierungshilfe. Ein Kontrollpunkt gehört außerhalb der Einpassung.
+Unter **Nachmessliste für dieses Geschoss** findest du die offenen Punkte aus den Aufnahmen und den bereits angelegten Bauteilen. Die Liste nennt bei Bedarf Bild und Videosekunde, fehlende Seiten, unklare Eckanschlüsse, Kontrollpunkte, abweichende Kontrollstrecken und die betroffene Öffnung. Ein Übergang wird zur Sichtprüfung vorgeschlagen, wenn benachbarte registrierte Seiten weniger als zwölf gemeinsame Bildpunkte haben. Das ist eine Orientierungshilfe. Ein Kontrollpunkt gehört außerhalb der Einpassung.
 
 Wähle die Orte aus und speichere `survey.fieldlist.json`. Kennungen und Zeitangaben sind vertraulich. Übertrage die Datei lokal und öffne sie im selben Aufnahmestand auf dem Telefon über **Nachmessauftrag oder Liste öffnen**. Ein mit `G` bezeichneter Eintrag gehört zur jeweiligen Punktgruppe. `#` bezeichnet die laufende Nummer in der aktuellen Vorschau. Die Liste hat keine Freigabewirkung. Für die Brüstung eines bestimmten Fensters bleibt dessen eigener [Nachmessauftrag](#verdeckte-fensterbrüstung) erforderlich.
 

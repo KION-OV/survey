@@ -541,6 +541,7 @@ Beide Beobachtungen liegen vor. Im Messbuch prüfen.	Entrambe le osservazioni so
 Beide Bildpunkte innerhalb der entzerrten Fläche wählen.	Scegli entrambi i punti nell’area rettificata dell’immagine.	Choose both image points within the rectified area.
 Beide Enden der Messstrecke müssen benannte Passpunkte sein. Kontrollpunkte bleiben getrennt.	Le due estremità devono essere punti di appoggio identificati. Mantieni separati i punti di controllo.	Both endpoints must be named tie points. Keep check points separate.
 Beide Endpunkte der Messstrecke prüfen.	Verifica le due estremità della distanza misurata.	Check both endpoints of the measured distance.
+Beide Endpunkte im Original prüfen und die Strecke unabhängig nachmessen.	Verifica entrambi gli estremi nell’originale e misura di nuovo la distanza in modo indipendente.	Check both endpoints in the original and measure the distance again independently.
 Beide Endpunkte unabhängig in XYZ kontrollieren.	Verifica entrambe le estremità in XYZ in modo indipendente.	Check both endpoints independently in XYZ.
 Beide Fassaden frontal mit Fußbodenhöhen vergleichen	Confronta frontalmente le due facciate con le quote dei pavimenti	Compare both façades head-on with floor levels
 Beide Geschosse für den Vergleich auswählen.	Seleziona entrambi i piani da confrontare.	Select both storeys for comparison.
@@ -706,6 +707,7 @@ Bildabgleich · Unvollständige Antwort. {e}	Confronto immagini · risposta inco
 Bildabgleich · {n} von {} eingepasst	Allineamento immagini · {n} di {} allineate	Image alignment · {n} of {} aligned
 Bildabgleich · {} {:+.3} {} · Unsicherheit {:.3} {} · {} · {}	Confronto immagini · {} {:+.3} {} · incertezza {:.3} {} · {} · {}	Image comparison · {} {:+.3} {} · uncertainty {:.3} {} · {} · {}
 Bildabgleich, Lupe und 3D-Prüfung können mehrere Modellaufrufe mit den ausgewählten Belegen auslösen. Die lokale Prüfung läuft unabhängig davon.	Confronto immagini, lente e verifica 3D possono richiedere più chiamate al modello con i riscontri selezionati. La verifica locale è indipendente.	Image matching, magnification and 3D review may call the model several times with the selected evidence. Local checks run independently.
+Bildabweichung {:.2} / 3 px	Errore sull’immagine {:.2} / 3 px	Image error {:.2} / 3 px
 Bildannahme	Ipotesi da immagine	Image-based assumption
 Bildannahme ab Wandachse · {}	Stima da immagine a partire dall’asse della parete · {}	Image estimate from wall axis · {}
 Bildannahme · Die Zeichnung bleibt unverändert.	Stima da immagine · Il disegno resta invariato.	Image estimate · Drawing unchanged.
@@ -1189,6 +1191,7 @@ Die Auswahl ist ausgeblendet.	La selezione è nascosta.	Selection is hidden.
 Die Auswahl kannst du jederzeit unter Datei → KI einrichten ändern.	Puoi modificare la selezione in qualsiasi momento da File → Configura IA.	You can change your selection at any time under File → Set up AI.
 Die Außenlaibungen bleiben bei der Teilung stehen. Die Breite des letzten Felds ergibt sich aus dem Rest.	Le spallette esterne restano fisse nella divisione. L’ultimo campo occupa la larghezza residua.	Outer reveals stay fixed when splitting. The last panel takes the remaining width.
 Die Bezeichnung des Bezugsteils mit einer nachvollziehbaren Zuordnung belegen.	Documenta il nome della parte di riferimento con un’associazione verificabile.	Document the reference section name with a traceable match.
+Die Bildmarken an derselben Ecke vergleichen. Bei Verdeckung seitlich versetzt neu aufnehmen.	Confronta le marcature sullo stesso spigolo. Se è coperto, riprendilo da una posizione laterale.	Compare the marks at the same corner. If it is obscured, step to the side and take another photo.
 Die Bildnummern begrenzen die Auswahl. Für Video oder Ton die Nummern entfernen und den gewünschten Zeitraum wählen.	I numeri di immagine limitano la selezione. Per video o audio rimuovi i numeri e scegli l’intervallo desiderato.	Image numbers limit the selection. For video or audio, remove the numbers and select the time range.
 Die Breite fehlt.	Manca la larghezza.	Width is missing.
 Die Breite gehört zu einer geteilten Öffnung. Gemeinsame Laibungen unter Brüstung und Teilung prüfen.	La larghezza riguarda un’apertura suddivisa. Verifica le spallette comuni in Parapetto e suddivisione.	The width belongs to a divided opening. Check the shared reveals under Sill and division.
@@ -1457,6 +1460,7 @@ Ein Kontrollwert braucht die zugehörige Messung und eine eigene Kontrollkennung
 Ein Maß ist geprüft, wenn die Zeichnung und beide Messungen auch mit den eingetragenen Unsicherheiten innerhalb der Grenze liegen. Die Unsicherheiten werden beim Vergleich beider Messungen addiert.	Una dimensione è verificata se il disegno e le due misure rispettano il limite anche considerando le incertezze indicate. Nel confronto tra le due misure le incertezze si sommano.	A dimension passes when the drawing and both measurements are within the limit including the stated uncertainties. The two uncertainties are added when comparing the measurements.
 Ein Ort oder der Verweis auf einen anderen Ort ist ungültig.	Luogo o riferimento a un altro luogo non valido.	Invalid location or reference to another location.
 Ein Wandfuß hat zwei Endpunkte mit jeweils drei Koordinaten. Jede Koordinate zählt als eigenes Maß.	La base della parete ha due estremi con tre coordinate ciascuno. Ogni coordinata conta come misura distinta.	A wall base has two endpoints with three coordinates each. Each coordinate counts as a separate dimension.
+Ein Wert liegt außerhalb der Grenze.	Un valore è fuori limite.	One value is outside the limit.
 Ein anderer Belegsatz hat bereits dieselbe Projektrevision.	Un altro insieme di riscontri ha già la stessa revisione di progetto.	Another evidence set already has this project revision.
 Ein anderer Vorgang benutzt den Werkzeugordner. Später erneut prüfen.	Un’altra operazione usa la cartella degli strumenti. Riprova più tardi.	Another operation is using the tools folder. Check again later.
 Ein eindeutiges Fensterpaar auswählen.	Seleziona una coppia di finestre senza ambiguità.	Select an unambiguous window pair.
@@ -2095,6 +2099,7 @@ Gruppe {} · räumliche Überdeckung {:.1} %	Gruppo {} · sovrapposizione spazia
 Gruppe {} · {}	Gruppo {} · {}	Group {} · {}
 Gruppe {} · {} Stützpunkte	Gruppo {} · {} punti di supporto	Group {} · {} supporting points
 Gruppe {}\n{}	Gruppo {}\n{}	Group {}\n{}
+Größte Bildabweichung ansehen	Mostra l’errore maggiore sull’immagine	View largest image error
 Größte Kontrollabweichung {d:.3} m.	Scostamento massimo di controllo {d:.3} m.	Maximum check deviation {d:.3} m.
 Grün	Verde	Green
 Grün · Vorschau {:+.2}° · Passpunkte {vor:.2} m → {nach:.2} m · Kontrolle {}	Verde · Anteprima {:+.2}° · Punti di appoggio {vor:.2} m → {nach:.2} m · Controllo {}	Green · Preview {:+.2}° · Alignment points {vor:.2} m → {nach:.2} m · Check {}
@@ -2477,7 +2482,9 @@ Kontrollkoordinate prüfen.	Verifica la coordinata di controllo.	Check the contr
 Kontrollmaß	Misura di controllo	Check measurement
 Kontrollmaß geändert. Passpunkte behalten, Kontrollstrecke neu zuordnen.	Misura di controllo modificata. Punti conservati. Riassegna la distanza di controllo.	Check measurement changed. Alignment points retained. Reassign the check distance.
 Kontrollpaar	Coppia di controllo	Check pair
+Kontrollpunkt	Punto di controllo	Check point
 Kontrollpunkt fehlt.	Manca il punto di controllo.	Check point missing.
+Kontrollstrecke	Distanza di controllo	Check distance
 Kontrollstrecke ist nicht unabhängig.	Distanza di controllo non indipendente.	Check distance is not independent.
 Kontrollstrecke unlesbar.	Distanza di controllo illeggibile.	Check distance unreadable.
 Kontrollstrecke widersprüchlich oder über der Grenze.	Distanza di controllo incoerente o oltre il limite.	Check distance inconsistent or over the limit.
@@ -3185,6 +3192,8 @@ Original	Originale	Original
 Original #	Originale n. 	Original #
 Original #{k}	Originale #{k}	Original #{k}
 Original #{n}	Originale #{n}	Original #{n}
+Original A	Originale A	Original A
+Original B	Originale B	Original B
 Original ansehen	Vedi originale	View original
 Original bei {} abspielen	Riproduci l’originale da {}	Play original at {}
 Original bereitstellen	Fornisci originale	Provide original
@@ -3202,6 +3211,7 @@ Originalgröße in Pixeln	Dimensioni originali in pixel	Original size in pixels
 Originalpunkt {n} · Medianversatz der Gruppe {}	Punto originale {n} · Scostamento mediano del gruppo {}	Original point {n} · Median group offset {}
 Originalpunkt {punkt}	Punto originale {punkt}	Original point {punkt}
 Originalvideo an ChatGPT	Video originale a ChatGPT	Original video to ChatGPT
+Originalzuordnung prüfen.	Verifica il collegamento all’originale.	Check the link to the original.
 Ort fehlt.	Manca il luogo.	Location missing.
 Orte, Kennungen und Bildbezüge der Nachmessliste prüfen.	Verifica luoghi, codici e immagini dell’elenco dei rilievi.	Check the survey list’s locations, IDs and image references.
 Orthogonal	Ortogonale	Orthogonal
@@ -3287,7 +3297,7 @@ Passen bei {id} beide Laibungen, Unterkante und Sturz zu den verfügbaren Aufnah
 Passpaar	Coppia di appoggio	Tie point pair
 Passphrase der Aufnahme	Frase segreta del rilievo	Capture passphrase
 Passphrase eingeben, dann den Inhalt lokal prüfen. Erst die bestätigte Vorschau übernimmt Belege.	Inserisci la frase segreta e verifica il contenuto in locale. I riscontri vengono importati solo dopo la conferma dell’anteprima.	Enter the passphrase and check contents locally. Evidence is imported only after you confirm the preview.
-Passpunkt	Punto di appoggio	Tie point
+Passpunkt	Punto di appoggio	Ground control point
 Passpunkt ergänzen	Aggiungi punto di appoggio	Add tie point
 Passpunkte	Punti di appoggio	Tie points
 Passpunkte · RMS {:.1} mm · maximal {:.1} mm     Kontrolle · maximal {:.1} mm	Punti di appoggio · RMS {:.1} mm · massimo {:.1} mm     Controllo · massimo {:.1} mm	Alignment points · RMS {:.1} mm · max {:.1} mm     Check · max {:.1} mm
@@ -3437,6 +3447,7 @@ Punkt in der Datei #{i}	Punto nel file n. {i}	Point in file #{i}
 Punkt in mehreren Bildern markieren	Segna un punto in più immagini	Mark a point in several images
 Punkt oder Bildnummer wählen. Mausrad und Ziehen bewegen beide Karten, Doppelklick passt sie ein. Türkis steht für bestandene Kontrollen, Orange für vorläufige Standorte.	Scegli il punto o il numero dell’immagine. Rotellina e trascinamento muovono entrambe le mappe. Doppio clic per adattarle. Turchese per controlli superati, arancione per posizioni provvisorie.	Choose a point or image number. Scroll and drag to move both maps. Double-click to fit. Turquoise indicates passed checks and orange provisional positions.
 Punkt oder Wandlänge prüfen.	Controlla il punto o la lunghezza della parete.	Check point or wall length.
+Punkt vor Ort identifizieren und unabhängig nachmessen. Die Kontrolle vom Einpassen getrennt halten.	Identifica il punto sul posto e rilevalo di nuovo in modo indipendente. Escludilo dai punti di appoggio.	Identify the point on site and remeasure it independently. Keep this check separate from alignment.
 Punkt wählen	Seleziona punto	Select point
 Punkt {}	Punto {}	Point {}
 Punkt {} · {name} weicht um {:.1} mm ab.	Punto {} · {name} differisce di {:.1} mm.	Point {} · {name} differs by {:.1} mm.
@@ -3459,6 +3470,7 @@ Punktkennung fehlt	Manca l’ID del punto	Point ID missing
 Punktnummer prüfen	Verifica il numero del punto	Check the point number
 Punktpaar {} · Verschiedene vorhandene Eckpunkte im markierten Modellbereich und im amtlichen Umriss wählen.	Coppia {} · Scegli vertici esistenti distinti nell’area selezionata del modello e nel perimetro ufficiale.	Pair {} · Choose distinct existing corners in the selected model area and the official outline.
 Punktpaare in Modellkoordinaten	Coppie di punti in coordinate modello	Point pairs in model coordinates
+Punktzuordnung, Einheit und Zielkoordinaten der Einpassung prüfen.	Verifica la corrispondenza del punto, l’unità e le coordinate di riferimento per l’allineamento.	Check the point assignment, units and target coordinates for alignment.
 Putz	Intonaco	Plaster
 Python oder eine benötigte Laufzeitbibliothek fehlt. Umgebung reparieren.	Manca Python o una libreria necessaria. Ripara l’ambiente.	Python or a required runtime library is missing. Repair the environment.
 Python verwendet nicht die neu eingerichtete Umgebung.	Python non usa il nuovo ambiente.	Python is not using the new environment.
@@ -4268,6 +4280,7 @@ Was soll sich ändern?   „/“ für Vorschläge	Cosa vuoi cambiare?   “/” 
 Was wirft den Schatten?	Cosa proietta l’ombra?	What casts the shadow?
 Was zeigt die Nachaufnahme? Quelle und Entscheidung angeben.	Cosa mostra la nuova ripresa? Indica fonte e decisione.	What does the retake show? Record source and decision.
 Weder Mitte noch Laibung stimmen innerhalb der Prüfgrenze überein. Lage und Fensterzuordnung kontrollieren.	Né il centro né la spalletta coincidono entro la tolleranza. Verifica posizione e associazione della finestra.	Neither the centre nor the reveal matches within tolerance. Check the position and window match.
+Weiter	Avanti	Next
 Weiter in Wand	Prosegue nella parete	Continues into wall
 Weiter in {} · {}	Prosegue in {} · {}	Continues in {} · {}
 Weiter ›	Avanti ›	Next ›
@@ -4477,6 +4490,7 @@ Zugriff verweigert. Ordnerrechte und laufende Programme prüfen.	Accesso negato.
 Zulässige Abweichung	Scostamento ammesso	Allowed deviation
 Zum Auftrag	Vai all’incarico	Go to request
 Zum Einfügen auswählen. Bildnummer oder Zeitpunkt für das Fenster im Beleg ergänzen.	Seleziona per inserire. Aggiungi al riscontro il numero dell’immagine o l’istante video della finestra.	Select to insert. Add the window image number or timestamp to the record.
+Zum Eintrag	Vai alla voce	Go to entry
 Zum Feldaufmaß eine eingepasste Messfläche als Zusatzbeleg auswählen.	Scegli una superficie allineata come riscontro aggiuntivo per il rilievo sul posto.	Choose a fitted surface as additional evidence for the field survey.
 Zum Geschoss	Vai al piano	Go to storey
 Zum Importbeleg das gespeicherte PLAN-Modell öffnen.	Apri il modello PLAN salvato per verificare la ricevuta.	Open the saved PLAN model to review the import receipt.
@@ -4630,6 +4644,7 @@ zu prüfen	da verificare	to check
 zum Modell {:+.1} mm	rispetto al modello {:+.1} mm	from model {:+.1} mm
 zurückgestellt	rinviato	deferred
 {:.0} % direkt in der Öffnung	{:.0} % direttamente nell’apertura	{:.0} % directly in the opening
+{:.1} mm · Grenze {:.1} mm	{:.1} mm · Limite {:.1} mm	{:.1} mm · Limit {:.1} mm
 {:.1} px zu weit {}	{:.1} px troppo {}	{:.1} px too far {}
 {:.1} px zu {}	{:.1} px troppo {}	{:.1} px too {}
 {:.1} von {:.1} Sekunden Ton	{:.1} di {:.1} secondi di audio	{:.1} of {:.1} seconds of audio
@@ -4793,6 +4808,7 @@ zurückgestellt	rinviato	deferred
 {} (Seite {seite:.3} {}, kürzeste Originalkante ca. {eng:.0} px)	{} (lato {seite:.3} {}, bordo originale più corto circa {eng:.0} px)	{} (side {seite:.3} {}, shortest original edge about {eng:.0} px)
 {} / {} ← {} / {} · {} von {} auf {}{}\n{v}\n{} · {}	{} / {} ← {} / {} · {} da {} a {}{}\n{v}\n{} · {}	{} / {} ← {} / {} · {} from {} to {}{}\n{v}\n{} · {}
 {} Abrufe über das Videowerkzeug	{} richieste tramite lo strumento video	{} requests through the video tool
+{} Abweichungen · größte Grenzüberschreitung zuerst	Scostamenti fuori limite ({}), in ordine decrescente	Values outside the limits ({}), largest first
 {} Anhänge · Auswahl prüfen	{} allegati · Verifica selezione	{} attachments · Review selection
 {} Ansichten · Winkel {:.1}° · größte Bildabweichung {:.2} px / 3 px {}	{} viste · angolo {:.1}° · scarto massimo {:.2} px / 3 px {}	{} views · angle {:.1}° · largest image error {:.2} px / 3 px {}
 {} Aufrufe	{} chiamate	{} calls
@@ -5272,6 +5288,7 @@ zurückgestellt	rinviato	deferred
 Δ UK und Sturz jeweils ab unversetzter Geschosshöhe, rechts minus links. Weitere Werte beim Überfahren.	Δ bordo inferiore e architrave rispetto alla quota di piano senza dislivelli, destra meno sinistra. Passa sopra per altri valori.	Δ bottom and lintel relative to unshifted storey height, right minus left. Hover for more values.
 Δ Versatz {:+.3} m · Δ Unterkante {} · Δ Sturz {} · Δ Breite {:+.3} m\n{info}	Δ Scostamento {:+.3} m · Δ bordo inferiore {} · Δ architrave {} · Δ larghezza {:+.3} m\n{info}	Δ Offset {:+.3} m · Δ bottom edge {} · Δ lintel {} · Δ width {:+.3} m\n{info}
 Δ links {l:+.2} · Brüstung {s:+.2} · Breite {b:+.2} · Höhe {h:+.2} mm	Δ sinistra {l:+.2} · davanzale {s:+.2} · larghezza {b:+.2} · altezza {h:+.2} mm	Δ left {l:+.2} · sill {s:+.2} · width {b:+.2} · height {h:+.2} mm
+Δ {:+.1} mm · Grenze ±{:.1} mm	Δ {:+.1} mm · Limite ±{:.1} mm	Δ {:+.1} mm · Limit ±{:.1} mm
 Δ {:+.2} mm · kombinierte Unsicherheit {u:.2} mm · Grenze {limit:.2} mm prüfen.	Δ {:+.2} mm · incertezza combinata {u:.2} mm · verifica il limite {limit:.2} mm.	Δ {:+.2} mm · combined uncertainty {u:.2} mm · check limit {limit:.2} mm.
 ΔOst {:+.1} m · ΔSüd {:+.1} m · Z {:.2} bis {:.2} m	ΔEst {:+.1} m · ΔSud {:+.1} m · Z da {:.2} a {:.2} m	ΔEast {:+.1} m · ΔSouth {:+.1} m · Z {:.2} to {:.2} m
 „Setzen“ ändert den Modellwert nach der Vorschau. Leere Felder bleiben offen.	“Imposta” cambia il valore nel modello dopo l’anteprima. I campi vuoti restano da completare.	“Set” changes the model value after preview. Empty fields stay open.

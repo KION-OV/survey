@@ -19,6 +19,7 @@ pub(crate) use mobil::Panel as Aufnahme;
 mod nachtrag;
 mod profilvergleich;
 mod protokoll;
+mod pruefstellen;
 mod review;
 mod rueckgabe;
 mod verlauf;
@@ -2189,7 +2190,7 @@ impl Survey {
                 .count();
             ui.label(crate::sprache::satz!("{fit_count} Passpunkte · {check_count} unabhängige Kontrollpunkte · Koordinaten in m, auch Null ausdrücklich eintragen."));
             ui.label(crate::sprache::t("Optionale 3D-Kontrollstrecke · zwei Originalpunkte außerhalb der Einpassung wählen."));
-            messung::distances(ui, &mut self.distances, group, g.size, &self.mobil);
+            messung::distances(ui, root, &mut self.distances, group, g.size, &self.mobil);
             number(
                 ui,
                 crate::sprache::t("Kontrollgrenze in m"),
@@ -2272,6 +2273,11 @@ impl Survey {
                         "Gesperrt · Abweichungen je Gruppe prüfen und danach neu einpassen.",
                     )
                 });
+            }
+            if !self.fit.passed {
+                if let Some(req) = pruefstellen::zeigen(ui, root, self) {
+                    launch = Some(req);
+                }
             }
             if self.fit.passed {
                 if let Some(result) = self.form_ui(ui) {
@@ -2791,6 +2797,11 @@ mod tests {
         let failed = worker(job.clone()).unwrap();
         assert_eq!(failed["passed"], false);
         assert!(failed["items"].as_array().unwrap().is_empty());
+        let pruefung: Fit = serde_json::from_value(failed.clone()).unwrap();
+        let stellen = pruefstellen::liste(&pruefung, 0.012);
+        assert_eq!(stellen.len(), 1);
+        assert!(stellen[0].strecke);
+        assert_eq!(stellen[0].ziel(), "G1 · K-2");
         job["distances"][0]["measured"] = json!(4.005);
         let fit = worker(job).unwrap();
         assert_eq!(
