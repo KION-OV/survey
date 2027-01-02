@@ -4,16 +4,20 @@ use super::*;
 
 fn option(ui: &mut Ui, m: &Modell, ziel: Ziel, start: &mut Option<Ziel>) {
     let mass = ziel.wert(m).map_or_else(
-        || "offen".into(),
+        || crate::sprache::t("offen").into(),
         |w| {
             let v = match w {
                 Wert::Ort([x, y]) => format!("{x:.3} / {y:.3}"),
                 Wert::Zahl(v) => format!("{v:.3}"),
             };
-            format!("{} {}", v.replace('.', ","), ziel.einheit(m))
+            format!(
+                "{} {}",
+                v.replace('.', crate::sprache::dezimal()),
+                ziel.einheit(m)
+            )
         },
     );
-    let text = format!("{} · {mass}", ziel.name(m));
+    let text = format!("{} · {mass}", ziel.beschriftung(m));
     if ui.button(text).on_hover_text(ziel.hinweis(m)).clicked() {
         *start = Some(ziel);
         ui.close_menu();
@@ -25,18 +29,56 @@ impl Griffe {
         if self.blatt.width() < 128. || m.ebenen.get(b.ebene).is_none() {
             return None;
         }
-        let rechts = self.blatt.right_top() + vec2(-8., 7.);
-        let r = Rect::from_min_max(rechts - vec2(91., 0.), rechts + vec2(0., 31.));
+        // Das Menü bleibt auch im niedrigen Dreifachfenster über der Zeichnung.
+        let klein = self.blatt.height() < 130.;
+        let hoehe = if klein { 26. } else { 28. };
+        let rechts = self.blatt.right_top() + vec2(-8., if klein { 2. } else { 7. });
+        // Bei kurzen Maßketten können die beiden Richtungsmarken genau
+        // unter dem englischen Menütitel liegen. Zuerst den Titel kürzen,
+        // erst danach auf eine freie Ecke derselben Zeichnung ausweichen.
+        let feld = |titel: &str| {
+            let breite = ui
+                .painter()
+                .layout_no_wrap(titel.into(), TextStyle::Button.resolve(ui.style()), INK)
+                .size()
+                .x
+                + 2. * ui.spacing().button_padding.x
+                + 5.;
+            Rect::from_min_max(
+                rechts - vec2(breite, 0.),
+                rechts + vec2(0., hoehe + if klein { 0. } else { 3. }),
+            )
+        };
+        let mut titel = crate::sprache::t("Maße …");
+        let mut r = feld(titel);
+        if r.intersects(self.masskette) {
+            titel = crate::sprache::t("Maße…");
+            r = feld(titel);
+            if r.intersects(self.masskette) {
+                let links = vec2(self.blatt.left() + 8. - r.left(), 0.);
+                let unten = vec2(0., self.blatt.bottom() - 3. - r.bottom());
+                if let Some(frei) = [links, unten, links + unten]
+                    .into_iter()
+                    .map(|versatz| r.translate(versatz))
+                    .find(|f| {
+                        !f.intersects(self.masskette)
+                            && self.ziele.iter().all(|z| !f.expand(10.).contains(z.ort))
+                    })
+                {
+                    r = frei;
+                }
+            }
+        }
         let mut leiste = ui.new_child(
             UiBuilder::new()
                 .id_salt("masswahl")
                 .max_rect(r)
                 .layout(Layout::right_to_left(Align::Center)),
         );
-        leiste.spacing_mut().interact_size.y = 28.;
+        leiste.spacing_mut().interact_size.y = hoehe;
         let mut start = None;
         leiste
-            .menu_button(crate::sprache::t("Maße …"), |ui| {
+            .menu_button(titel, |ui| {
                 ui.set_max_width(315.);
                 ui.spacing_mut().interact_size.y = 29.;
                 ScrollArea::vertical()
@@ -138,10 +180,11 @@ impl Aktion {
                 ui.set_width((c.screen_rect().width() - 68.).clamp(185., 300.));
                 let ziel = self.ziel;
                 let einheit = ziel.einheit(&self.basis).to_owned();
-                ui.label(bold(ziel.name(&self.basis), 15.));
-                let vorher = ziel
-                    .wert(&self.basis)
-                    .map_or_else(|| "offen".into(), |w| format!("{} {einheit}", w.text()));
+                ui.label(bold(ziel.beschriftung(&self.basis), 15.));
+                let vorher = ziel.wert(&self.basis).map_or_else(
+                    || crate::sprache::t("offen").into(),
+                    |w| format!("{} {einheit}", w.text()),
+                );
                 ui.label(txt(crate::sprache::satz!("Bisher · {vorher}")));
                 let erkl = ziel.hinweis(&self.basis);
                 ScrollArea::vertical()
@@ -158,7 +201,7 @@ impl Aktion {
                 let mut enter = false;
                 for (i, name) in namen.iter().enumerate() {
                     ui.horizontal(|ui| {
-                        ui.label(*name);
+                        ui.label(crate::sprache::t(name));
                         let mut feld = TextEdit::singleline(&mut self.feld[i])
                             .id(id.with(i))
                             .hint_text(crate::sprache::t("offen"))
@@ -192,7 +235,7 @@ impl Aktion {
                     self.aktualisieren(self.lesen());
                 }
                 if let Some(e) = &self.fehler {
-                    ui.label(txt(e).color(RED));
+                    ui.label(txt(crate::sprache::meldung(e)).color(RED));
                 } else if self.vorschau.is_some() {
                     if let Some(wert) = self.letzter_wert {
                         ui.label(

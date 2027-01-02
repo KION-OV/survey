@@ -737,7 +737,9 @@ pub(super) fn inspection(ui: &mut Ui, item: &mut Item) -> bool {
         }
     }
     if !checks.is_empty() {
-        ui.label("Offene Sichtprüfung · Station und Höhe ab Wandanfang in Metern");
+        ui.label(crate::sprache::t(
+            "Offene Sichtprüfung · Station und Höhe ab Wandanfang in Metern",
+        ));
         for (n, (reason, [u, v], action)) in checks.iter().enumerate() {
             ui.push_id(("inspection", n), |ui| {
                 ui.colored_label(crate::design::WARNUNG, crate::sprache::meldung(reason));

@@ -22,17 +22,36 @@ pub(super) fn zeichnungsbeleg(i: &Item) -> bool {
     i.source.quality.get("zeichnung").is_some() || i.id.starts_with("Z-")
 }
 pub(super) fn protokoll(i: &Item) -> String {
+    protokoll_fuer(i, crate::sprache::Sprache::De)
+}
+
+fn protokoll_fuer(i: &Item, sprache: crate::sprache::Sprache) -> String {
+    use crate::sprache::{durch, satz};
+    let wort = |s: &'static str| durch(s, sprache);
     use std::fmt::Write;
     let Ok(d) = daten(i) else {
         return String::new();
     };
-    let mut text = format!(
-        "Aufmaß {} · Wand {} · Stand {}\n",
-        d.projekt, d.wand, d.stand
+    let mut text = satz!(
+        sprache,
+        "Aufmaß {} · Wand {} · Stand {}",
+        d.projekt,
+        d.wand,
+        d.stand
     );
-    let _ = writeln!(text, "Lagebezug {} · {}", d.bezug.beleg, d.transformation);
+    text.push('\n');
+    let _ = writeln!(
+        text,
+        "{}",
+        satz!(
+            sprache,
+            "Lagebezug {} · {}",
+            d.bezug.beleg,
+            d.transformation
+        )
+    );
     for r in &d.reihen {
-        let _ = writeln!(text, "{}", r.ziel.titel());
+        let _ = writeln!(text, "{}", r.ziel.titel_fuer(sprache));
         for (k, (p, wert)) in r.werte.iter().zip(&r.zeichnung).enumerate() {
             let (Some(a), Some(b), Some(c)) = (wert, p.messung, p.kontrolle) else {
                 continue;
@@ -40,10 +59,10 @@ pub(super) fn protokoll(i: &Item) -> String {
             let beleg = r.fuer(k);
             let f = |v: Option<f64>| {
                 v.map(|u| format!("{u:.2}"))
-                    .unwrap_or_else(|| "offen".into())
+                    .unwrap_or_else(|| wort("offen").into())
             };
-            let _=writeln!(text,"{} · Zeichnung {:.4} m · {} {} {:.4} m ± {} mm · Kontrolle {} {:.4} m ± {} mm · Δ Zeichnung {:+.2} / {:+.2} mm · Grenze {} mm",
-                r.ziel.namen().get(k).copied().unwrap_or("Maß"),a,beleg.methode.text(),beleg.quelle,b,f(beleg.genauigkeit_mm),beleg.kontrolle,c,f(beleg.kontrollgenauigkeit_mm),(a-b)*1000.,(a-c)*1000.,f(beleg.grenze_mm));
+            let _=writeln!(text,"{}",satz!(sprache,"{} · Zeichnung {:.4} m · {} {} {:.4} m ± {} mm · Kontrolle {} {:.4} m ± {} mm · Δ Zeichnung {:+.2} / {:+.2} mm · Grenze {} mm",
+                wort(r.ziel.namen().get(k).copied().unwrap_or("Maß")),a,wort(beleg.methode.text()),beleg.quelle,b,f(beleg.genauigkeit_mm),beleg.kontrolle,c,f(beleg.kontrollgenauigkeit_mm),(a-b)*1000.,(a-c)*1000.,f(beleg.grenze_mm)));
         }
     }
     for b in &d.bildmasse {
@@ -55,32 +74,39 @@ pub(super) fn protokoll(i: &Item) -> String {
             .copied()
             .flatten()
             .map_or_else(
-                || "offen".into(),
+                || wort("offen").into(),
                 |x| format!("{:+.2} mm", (b.wert - x) * 1000.),
             );
         let status = if b.zurueckgestellt.is_empty() {
-            "Hinweis".to_string()
+            wort("Hinweis").to_string()
         } else {
-            format!("zurückgestellt · {}", b.zurueckgestellt)
+            satz!(sprache, "zurückgestellt · {}", b.zurueckgestellt)
         };
         let lage = if b.ausserhalb {
-            " · außerhalb der Passpunkte"
+            wort(" · außerhalb der Passpunkte")
         } else {
             ""
         };
-        let _=writeln!(text,"Bild {} · {} · Ablesung {:.4} m · Bild minus Modell {} · {}{} · keine unabhängige Messung",b.bild,b.name(),b.wert,diff,status,lage);
+        let objekt = b.ziel.objekt().unwrap_or_else(|| wort("Bauteil"));
+        let name = format!(
+            "{} · {}",
+            objekt,
+            wort(b.ziel.namen().get(b.feld).copied().unwrap_or("Maß"))
+        );
+        let _=writeln!(text,"{}",satz!(sprache,"Bild {} · {} · Ablesung {:.4} m · Bild minus Modell {} · {}{} · keine unabhängige Messung",b.bild,name,b.wert,diff,status,lage));
     }
     text
 }
 pub(super) fn zeichnungsobjekt(ui: &mut Ui, p: &Plan, i: &mut Item) {
-    ui.label("Mit dem Messbuch verknüpft. Änderungen an Maßen und Kontrollen im eigenen Aufmaß vornehmen und die gespeicherte Zeichnung unter Übergabe erneut zuordnen.");
-    ui.collapsing("Zeichnung, Messbelege und Abweichungen", |ui| {
-        ui.label(protokoll(i));
+    use crate::sprache::{aktiv, t};
+    ui.label(t("Mit dem Messbuch verknüpft. Änderungen an Maßen und Kontrollen im eigenen Aufmaß vornehmen und die gespeicherte Zeichnung unter Übergabe erneut zuordnen."));
+    ui.collapsing(t("Zeichnung, Messbelege und Abweichungen"), |ui| {
+        ui.label(protokoll_fuer(i, aktiv()));
     });
     if i.old_base.is_some() {
         ui.colored_label(
             crate::design::WARNUNG,
-            "Neue PLAN-Revision. Koordinaten und Ziele neu zuordnen.",
+            t("Neue PLAN-Revision. Koordinaten und Ziele neu zuordnen."),
         );
         i.accepted = false;
         return;
@@ -89,20 +115,25 @@ pub(super) fn zeichnungsobjekt(ui: &mut Ui, p: &Plan, i: &mut Item) {
     ui.add_enabled_ui(!i.locked, |ui| {
         review::target_ui(ui, i, p);
     });
-    ui.label(rueckgabe::wandtext(i.geom));
+    ui.label(rueckgabe::wandtext_fuer(i.geom, aktiv()));
     review::height(ui, i, p);
     for h in &mut i.holes {
         ui.push_id(&h.id.clone(), |ui| {
             ui.separator();
-            ui.strong(format!("{} · {}", h.kind, rueckgabe::masse(h.rect)));
-            ui.label(format!(
-                "Messung {} · Kontrolle {}",
-                h.evidence, h.control.reference
+            ui.strong(format!(
+                "{} · {}",
+                t(&h.kind),
+                rueckgabe::masse_fuer(h.rect, aktiv())
             ));
-            ui.checkbox(&mut h.locked, "Zuordnung fixieren");
+            ui.label(crate::sprache::satz!(
+                "Messung {} · Kontrolle {}",
+                h.evidence,
+                h.control.reference
+            ));
+            ui.checkbox(&mut h.locked, t("Zuordnung fixieren"));
             ui.add_enabled_ui(!h.locked && !i.locked, |ui| {
                 review::oeffnungsziel(ui, h, &i.target, p);
-                ui.checkbox(&mut h.confirmed, "Rand und Bezug geprüft");
+                ui.checkbox(&mut h.confirmed, t("Rand und Bezug geprüft"));
             });
         });
     }
@@ -539,7 +570,7 @@ impl Survey {
             }
         });
         if let Some(info) = ui.data(|d| d.get_temp::<String>(key)) {
-            ui.label(info);
+            ui.label(crate::sprache::meldung(info));
         }
         let fokus = self.request.as_ref().map(|q| Focus::resolve(p, q));
         if let Some(Ok(f)) = &fokus {
@@ -553,7 +584,7 @@ impl Survey {
             ui.collapsing(
                 crate::sprache::satz!("{} · {} · {} Öffnungen", i.id, i.level, i.holes.len()),
                 |ui| match self.plan_teil(i) {
-                    Ok(objekt) => rueckgabe::vergleich(&objekt, p).zeigen(ui),
+                    Ok(objekt) => rueckgabe::vergleich_anzeigen(ui, &objekt, p),
                     Err(e) => {
                         ui.colored_label(crate::design::WARNUNG, crate::sprache::meldung(e));
                     }
@@ -651,10 +682,13 @@ impl Survey {
                 aenderungen.push(format!(
                     "{} · {}",
                     ziel.id,
-                    rueckgabe::differenz(h.rect, ziel.rect)
+                    rueckgabe::differenz_fuer(h.rect, ziel.rect, crate::sprache::aktiv())
                 ));
             }
-            aenderungen.push(format!("Bisher · {}", rueckgabe::wandtext(alt.geom)));
+            aenderungen.push(crate::sprache::satz!(
+                "Bisher · {}",
+                rueckgabe::wandtext_fuer(alt.geom, crate::sprache::aktiv())
+            ));
             if alt.edited {
                 aenderungen.push("Die neue Messung ersetzt lokale Änderungen an diesem Kandidaten. Der alte Stand bleibt über Rücknahme erreichbar.".into());
             }
@@ -747,10 +781,10 @@ impl Survey {
     pub(crate) fn auftragsstatus(&self, p: &Plan) -> String {
         match self.request.as_ref(){
             Some(r)=>match Focus::resolve(p,r){
-                Err(e)=>e,
-                Ok(_)=>format!("Auftrag {} · {} · {} Bauteile ausgewählt",r["operationId"].as_str().unwrap_or("ohne Kennung"),p.bezug.revision,self.items.iter().filter(|i|i.accepted).count()),
+                Err(e)=>crate::sprache::meldung(e),
+                Ok(_)=>crate::sprache::satz!("Auftrag {} · {} · {} Bauteile ausgewählt",r["operationId"].as_str().unwrap_or_else(||crate::sprache::t("ohne Kennung")),p.bezug.revision,self.items.iter().filter(|i|i.accepted).count()),
             },
-            None=>"Kein Auftrag verknüpft. Die Rückgabe bleibt bis zur ausdrücklichen Auswahl im Messlauf gesperrt.".into(),
+            None=>crate::sprache::t("Kein Auftrag verknüpft. Die Rückgabe bleibt bis zur ausdrücklichen Auswahl im Messlauf gesperrt.").into(),
         }
     }
 }

@@ -2,6 +2,7 @@
 //! Dieselbe Prüfung liefert Vorschau, lokalen Änderungsbericht und Exportsperren.
 use super::*;
 use crate::plan::Bauteil;
+use crate::sprache::{durch, satz, Sprache};
 
 const EPS: f64 = 1e-8;
 
@@ -119,7 +120,11 @@ pub(super) fn schnitt(a: [f64; 4], b: [f64; 4]) -> bool {
 }
 
 pub(super) fn masse(r: [f64; 4]) -> String {
-    format!(
+    masse_fuer(r, Sprache::De)
+}
+pub(super) fn masse_fuer(r: [f64; 4], sprache: Sprache) -> String {
+    satz!(
+        sprache,
         "Station {:.4} · links {:.4} · Brüstung {:.4} · {:.4} × {:.4} m",
         r[0] + r[2] / 2.,
         r[0],
@@ -130,24 +135,33 @@ pub(super) fn masse(r: [f64; 4]) -> String {
 }
 
 pub(super) fn differenz(alt: [f64; 4], neu: [f64; 4]) -> String {
+    differenz_fuer(alt, neu, Sprache::De)
+}
+pub(super) fn differenz_fuer(alt: [f64; 4], neu: [f64; 4], sprache: Sprache) -> String {
     let [l, s, b, h] = std::array::from_fn(|k| (neu[k] - alt[k]) * 1000.);
-    format!("Δ links {l:+.2} · Brüstung {s:+.2} · Breite {b:+.2} · Höhe {h:+.2} mm")
+    satz!(
+        sprache,
+        "Δ links {l:+.2} · Brüstung {s:+.2} · Breite {b:+.2} · Höhe {h:+.2} mm"
+    )
 }
 
-pub(super) fn wandtext(g: [f64; 7]) -> String {
+pub(super) fn wandtext_fuer(g: [f64; 7], sprache: Sprache) -> String {
     let d = if g[6] > 0. {
         format!("{:.4} m", g[6])
     } else {
-        "offen".into()
+        durch("offen", sprache).into()
     };
     let achse = if g[6] > 0. {
         Achse::aufmass(g).text()
     } else {
-        "Achse offen".into()
+        durch("Achse offen", sprache).into()
     };
-    format!(
+    satz!(
+        sprache,
         "{achse} · Fuß {:+.4} · Länge {:.4} · Höhe {:.4} m · Dicke {d}",
-        g[2], g[4], g[5]
+        g[2],
+        g[4],
+        g[5]
     )
 }
 
@@ -164,7 +178,7 @@ impl Vergleich {
             ui.label(s.as_str());
         }
         for s in &self.fehler {
-            ui.colored_label(crate::design::WARNUNG, s.as_str());
+            ui.colored_label(crate::design::WARNUNG, crate::sprache::meldung(s));
         }
         if self.fehler.is_empty() && !self.aenderung {
             ui.label(crate::sprache::t(
@@ -174,7 +188,15 @@ impl Vergleich {
     }
 }
 
+// Alle Mess- und Exportnachweise behalten die Sprache des Vertrags. Nur
+// die unmittelbar angezeigte Vorschau verwendet die Sprache des Fensters.
 pub(super) fn vergleich(i: &Item, p: &Plan) -> Vergleich {
+    vergleich_fuer(i, p, Sprache::De)
+}
+pub(super) fn vergleich_anzeigen(ui: &mut Ui, i: &Item, p: &Plan) {
+    vergleich_fuer(i, p, crate::sprache::aktiv()).zeigen(ui);
+}
+fn vergleich_fuer(i: &Item, p: &Plan, sprache: Sprache) -> Vergleich {
     let mut res = Vergleich::default();
     let [_, _, _, _, l, h, d] = i.geom;
     if i.kind != "Wand" {
@@ -184,19 +206,25 @@ pub(super) fn vergleich(i: &Item, p: &Plan) -> Vergleich {
     }
     if i.target.is_empty() {
         res.zeilen
-            .push(format!("{} · Neue Wand · {}", i.level, i.id));
+            .push(satz!(sprache, "{} · Neue Wand · {}", i.level, i.id));
         res.aenderung = true;
     } else {
-        res.zeilen
-            .push(format!("{} · {} → PLAN-Wand {}", i.level, i.id, i.target));
+        res.zeilen.push(satz!(
+            sprache,
+            "{} · {} → PLAN-Wand {}",
+            i.level,
+            i.id,
+            i.target
+        ));
     }
-    res.zeilen.push(format!(
+    res.zeilen.push(satz!(
+        sprache,
         "Entwurf · {} · {}",
-        wandtext(i.geom),
+        wandtext_fuer(i.geom, sprache),
         if i.proof.reversed {
-            "gewendet, Stationen gespiegelt"
+            durch("gewendet, Stationen gespiegelt", sprache)
         } else {
-            "Messrichtung"
+            durch("Messrichtung", sprache)
         }
     ));
     if d <= 0. || l <= 0. || h <= 0. || !i.geom.iter().all(|n| n.is_finite()) {
@@ -217,7 +245,8 @@ pub(super) fn vergleich(i: &Item, p: &Plan) -> Vergleich {
     let achse = Achse::aufmass(i.geom);
     if let Some(w) = alt {
         let vor = Achse::plan(w);
-        res.zeilen.push(format!(
+        res.zeilen.push(satz!(
+            sprache,
             "PLAN · {} · Länge {:.4} · Höhe {:.4} · Dicke {:.4} m",
             vor.text(),
             w.laenge(),
@@ -228,7 +257,7 @@ pub(super) fn vergleich(i: &Item, p: &Plan) -> Vergleich {
             let da = abstand(achse.a, vor.a);
             let db = abstand(achse.b, vor.b);
             let delta = [l - w.laenge(), h - w.hoehe, d - w.dicke];
-            res.zeilen.push(format!("Achse Δ {:.3}° · Weg A {:.2} · B {:.2} mm · Δ Länge {:+.2} · Höhe {:+.2} · Dicke {:+.2} mm",
+            res.zeilen.push(satz!(sprache,"Achse Δ {:.3}° · Weg A {:.2} · B {:.2} mm · Δ Länge {:+.2} · Höhe {:+.2} · Dicke {:+.2} mm",
                 review::axis_angle(i,w),da*1000.,db*1000.,delta[0]*1000.,delta[1]*1000.,delta[2]*1000.));
             // Die Z-Abweichung wird geprüft, PLAN setzt den Fuß selbst am Geschoss.
             res.aenderung = da > EPS || db > EPS || delta.iter().any(|d| d.abs() > EPS);
@@ -264,12 +293,15 @@ pub(super) fn vergleich(i: &Item, p: &Plan) -> Vergleich {
             res.fehler.push(format!("{id} · Typ, Sichtbeleg, Grenzen und Bestätigung prüfen. Türen müssen am Fuß beginnen."));
         }
         let ziel = if o.target.is_empty() {
-            "neu"
+            durch("neu", sprache)
         } else {
             o.target.as_str()
         };
-        res.zeilen
-            .push(format!("{art} {id} → {ziel} · {}", masse(o.rect)));
+        res.zeilen.push(format!(
+            "{} {id} → {ziel} · {}",
+            durch(art, sprache),
+            masse_fuer(o.rect, sprache)
+        ));
         if o.target.is_empty() {
             res.aenderung = true;
         } else if !ziele.insert(o.target.as_str()) {
@@ -283,8 +315,8 @@ pub(super) fn vergleich(i: &Item, p: &Plan) -> Vergleich {
                     res.zeilen.push(format!(
                         "PLAN {} · {} · {}",
                         t.token,
-                        masse(r),
-                        differenz(r, o.rect)
+                        masse_fuer(r, sprache),
+                        differenz_fuer(r, o.rect, sprache)
                     ));
                     res.aenderung |= (0..4).any(|k| (o.rect[k] - r[k]).abs() > EPS);
                 }
@@ -306,7 +338,8 @@ pub(super) fn vergleich(i: &Item, p: &Plan) -> Vergleich {
                     let station = r[0] + r[2] / 2.;
                     let (s, c) = i.geom[3].to_radians().sin_cos();
                     let lage = if d > 0. {
-                        format!(
+                        satz!(
+                            sprache,
                             " · neue Mitte ({:.4}, {:.4}) m",
                             achse.a[0] + station * c,
                             achse.a[1] + station * s
@@ -314,10 +347,11 @@ pub(super) fn vergleich(i: &Item, p: &Plan) -> Vergleich {
                     } else {
                         String::new()
                     };
-                    res.zeilen.push(format!(
+                    res.zeilen.push(satz!(
+                        sprache,
                         "{} · bleibt an der bisherigen Station · {}{lage}",
-                        o.label(),
-                        masse(r)
+                        format!("{} · {}", durch(&o.art, sprache), o.token),
+                        masse_fuer(r, sprache)
                     ));
                     if !passt(r, l, h) {
                         res.fehler.push(format!("{} passt nach der Änderung nicht mehr in die Wand. Wandmaß prüfen oder die Öffnung ausdrücklich zuordnen.",o.label()));
@@ -443,6 +477,17 @@ mod tests {
         let same = vergleich(&i, &p);
         assert!(same.fehler.is_empty() && !same.aenderung);
         assert!(same.zeilen.iter().any(|s| s.contains("4.5000")));
+        Sprache::En.aktivieren();
+        let v = vergleich_fuer(&i, &p, crate::sprache::aktiv());
+        assert_eq!(v.aenderung, same.aenderung);
+        assert_eq!(v.fehler, same.fehler);
+        assert!(v
+            .zeilen
+            .iter()
+            .any(|s| s.contains("4.5000") && s.contains("0.9000")));
+        assert_eq!(vergleich(&i, &p).zeilen, same.zeilen);
+        Sprache::De.aktivieren();
+
         i.geom[4] = 4.9;
         assert!(vergleich(&i, &p)
             .fehler

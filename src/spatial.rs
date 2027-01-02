@@ -2641,7 +2641,7 @@ impl Survey {
             {
                 ui.strong(&entry.id);
                 match self.plan_teil(entry) {
-                    Ok(teil) => rueckgabe::vergleich(&teil, p).zeigen(ui),
+                    Ok(teil) => rueckgabe::vergleich_anzeigen(ui, &teil, p),
                     Err(msg) => {
                         ui.colored_label(crate::design::WARNUNG, msg);
                     }

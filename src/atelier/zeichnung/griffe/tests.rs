@@ -41,6 +41,26 @@ fn letzte_eingabe_entscheidet_auch_nach_gueltiger_vorschau() {
     }
     assert_eq!(m.waende[0].oeffnungen[0].hoehe, Some(1.));
     assert!(m.hinweise.is_empty());
+
+    // Eine Sprachwahl darf weder den Wert beim erneuten Öffnen
+    // noch die gespeicherte Änderung der Brüstung beeinflussen.
+    use crate::sprache::Sprache;
+    let ziel = Ziel::Oeffnung(0, 0, Kante::Unterkante);
+    let original = ziel.vorschau(&m, Wert::Zahl(0.9)).unwrap().unwrap();
+    for (sprache, neu) in [
+        (Sprache::De, "0,9"),
+        (Sprache::It, "0,9"),
+        (Sprache::En, "0.9"),
+    ] {
+        sprache.aktivieren();
+        let mut a = Aktion::neu(&b, &m, ziel, None);
+        a.feld[0] = neu.into();
+        a.aktualisieren(a.lesen());
+        assert_eq!(a.vorschau.as_ref(), Some(&original));
+        let erneut = Aktion::neu(&b, &original, ziel, None);
+        assert_eq!(erneut.lesen().unwrap(), Wert::Zahl(0.9));
+    }
+    Sprache::De.aktivieren();
 }
 
 #[test]

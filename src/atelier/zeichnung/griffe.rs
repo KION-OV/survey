@@ -86,6 +86,7 @@ struct Griff {
 
 pub(super) struct Griffe {
     pub blatt: Rect,
+    pub masskette: Rect,
     pub vorschau: bool,
     pub rahmen: Option<(f64, f64)>,
     aktiv: bool,
@@ -109,6 +110,7 @@ impl Griffe {
     fn neu(aktiv: bool, vorschau: bool) -> Self {
         Self {
             blatt: Rect::NOTHING,
+            masskette: Rect::NOTHING,
             vorschau,
             rahmen: None,
             aktiv,
@@ -279,7 +281,7 @@ impl Griffe {
                     .on_hover_cursor(CursorIcon::PointingHand)
                     .on_hover_ui(|ui| {
                         ui.set_max_width(290.);
-                        ui.label(bold(ziel.name(m), 13.));
+                        ui.label(bold(ziel.beschriftung(m), 13.));
                         ui.label(txt(ziel.hinweis(m)));
                         ui.label(txt("Anklicken und Maß eingeben"));
                     });
@@ -363,10 +365,13 @@ impl Griffe {
                 _ => CursorIcon::ResizeVertical,
             };
             antwort.on_hover_cursor(cursor).on_hover_ui(|ui| {
-                let wert = g.ziel.wert(m).map_or_else(|| "offen".into(), Wert::anzeige);
+                let wert = g
+                    .ziel
+                    .wert(m)
+                    .map_or_else(|| crate::sprache::t("offen").into(), Wert::anzeige);
                 ui.set_max_width(320.);
                 ui.label(bold(
-                    format!("{} · {wert} {}", g.ziel.name(m), g.ziel.einheit(m)),
+                    format!("{} · {wert} {}", g.ziel.beschriftung(m), g.ziel.einheit(m)),
                     13.,
                 ));
                 ui.label(txt(tipp));
@@ -597,12 +602,13 @@ impl Editor {
                 zug.weg(ui, a);
                 let wert = a.letzter_wert.map_or_else(String::new, Wert::anzeige);
                 let text = if let Some(e) = &a.fehler {
-                    format!("{e} · Esc bricht ab")
+                    let e = crate::sprache::meldung(e);
+                    crate::sprache::satz!("{e} · Esc bricht ab")
                 } else {
                     let alt = a.ziel.wert(m).map_or_else(String::new, Wert::anzeige);
-                    format!(
+                    crate::sprache::satz!(
                         "Vorschau · {} · {alt} → {wert} {} · Esc bricht ab",
-                        a.ziel.name(m),
+                        a.ziel.beschriftung(m),
                         a.ziel.einheit(m)
                     )
                 };
@@ -618,7 +624,7 @@ impl Editor {
                 c.request_repaint();
             } else if let Some((text, bis)) = &self.fehler {
                 if zeit < *bis {
-                    hinweis(ui, g.blatt, text, true);
+                    hinweis(ui, g.blatt, &crate::sprache::meldung(text), true);
                     c.request_repaint_after(std::time::Duration::from_secs_f64(*bis - zeit));
                 } else {
                     self.fehler = None;

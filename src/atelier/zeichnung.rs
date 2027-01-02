@@ -1271,14 +1271,34 @@ impl Blatt {
         } else {
             format!("{kopf} · {}", w.staffel)
         };
-        let titel = if r.width() < 285. {
-            format!("{} · A → B", w.id)
-        } else {
-            titel
-        };
-        let galley = p.layout(titel, sem(12.), INK, (r.width() - 108.).max(40.));
-        p.with_clip_rect(r)
-            .galley(r.left_top() + vec2(12., 10.), galley, INK);
+        // Oberhalb der Wand ist in der geteilten Ansicht nur eine Zeile frei.
+        // Der Platz rechts gehört dem Maßmenü. Die Richtung A → B bleibt
+        // auch bei einem verkürzten Titel am Blatt erkennbar.
+        let breite = r.width()
+            - if griffe.blatt.width() >= 128. {
+                120.
+            } else {
+                24.
+            };
+        if breite >= 24. {
+            let zeile = |wort| {
+                let mut job = text::LayoutJob::simple_singleline(wort, sem(12.), INK);
+                job.wrap = text::TextWrapping::truncate_at_width(breite);
+                p.layout_job(job)
+            };
+            let mut galley = zeile(titel);
+            if galley.elided {
+                galley = zeile(format!("{} · A → B", w.id));
+                if galley.elided {
+                    galley = zeile(format!("A → B · {}", w.id));
+                }
+            }
+            p.with_clip_rect(r).galley(
+                r.left_top() + vec2(12., if r.height() < 130. { 6. } else { 10. }),
+                galley,
+                INK,
+            );
+        }
         if open > 0 {
             p.text(
                 r.center_bottom() - vec2(0., 10.),

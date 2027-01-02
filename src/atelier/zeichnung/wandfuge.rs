@@ -28,7 +28,7 @@ pub(super) fn zeichnen(b: &Blatt, p: &Painter, r: Rect, m: &Modell) -> bool {
     let klein = r.width() < 500.;
     let beide = r.width() >= 600.;
     let einheit = if m.einheit == "m" { "m" } else { "rel." };
-    let zahl = |z: f64| format!("{z:+.3}").replace('.', ",");
+    let zahl = |z: f64| format!("{z:+.3}").replace('.', crate::sprache::dezimal());
     let text = |v: &str| {
         v.chars()
             .take(if klein { 15 } else { 32 })
@@ -37,7 +37,7 @@ pub(super) fn zeichnen(b: &Blatt, p: &Painter, r: Rect, m: &Modell) -> bool {
     let title = if klein {
         format!("{} → {}", text(&f.unten), text(&f.oben))
     } else {
-        format!(
+        crate::sprache::satz!(
             "Wandanschluss  ·  {} → {}  ·  {:.3} {einheit}",
             text(&f.unten),
             text(&f.oben),
@@ -90,7 +90,7 @@ pub(super) fn zeichnen(b: &Blatt, p: &Painter, r: Rect, m: &Modell) -> bool {
         p.text(
             pos2(x, t - 26.),
             Align2::CENTER_TOP,
-            name,
+            crate::sprache::t(name),
             sem(12.5),
             if korrigiert { TEAL } else { WARNUNG },
         );
@@ -189,10 +189,11 @@ pub(super) fn zeichnen(b: &Blatt, p: &Painter, r: Rect, m: &Modell) -> bool {
     } else {
         "Offen"
     };
+    let status = crate::sprache::t(status);
     let hinweis = if klein {
         format!("{status} · Δ {:.3} {einheit}", f.ueberdeckung)
     } else {
-        format!(
+        crate::sprache::satz!(
             "{status}  ·  Überdeckung vor Bindung {:.3} {einheit}  ·  Anschluss {} {einheit}",
             f.ueberdeckung,
             zahl(f.anschluss_z)
@@ -208,11 +209,11 @@ pub(super) fn zeichnen(b: &Blatt, p: &Painter, r: Rect, m: &Modell) -> bool {
     p.text(
         r.left_bottom() + vec2(12., -10.),
         Align2::LEFT_BOTTOM,
-        if klein {
+        crate::sprache::t(if klein {
             "Nennhöhen ohne Dachprofil"
         } else {
             "Gestrichelt · Eingabehöhe der unteren Wand vor der Bindung, ohne Dachprofil"
-        },
+        }),
         sem(11.5),
         SUB,
     );

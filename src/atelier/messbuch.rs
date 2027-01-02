@@ -211,7 +211,7 @@ impl Ziel {
     pub fn anzeige(&self) -> String {
         self.titel_fuer(crate::sprache::aktiv())
     }
-    fn titel_fuer(&self, sprache: crate::sprache::Sprache) -> String {
+    pub(crate) fn titel_fuer(&self, sprache: crate::sprache::Sprache) -> String {
         match self {
             Self::Wand(id) => crate::sprache::satz!(sprache, "{id} · Wandmaße"),
             Self::Dicke(id) => crate::sprache::satz!(sprache, "{id} · Dicke"),

@@ -418,7 +418,7 @@ impl Platz {
                         ui.label(crate::sprache::meldung(t));
                     }
                     for t in &v.hinweise {
-                        ui.label(txt(t).color(WARNUNG));
+                        ui.label(txt(crate::sprache::meldung(t)).color(WARNUNG));
                     }
                     if primary(ui, crate::sprache::t("Ins Aufmaß übernehmen")).clicked() {
                         if *basis != messbuch::digest(&(m, s, &self.auswahl)) {
@@ -716,16 +716,20 @@ impl Platz {
         if let Some((basis, v)) = &self.vorschau {
             ui.separator();
             let [x, y, z, theta, l, h, t] = v.lage;
-            ui.label(title(&format!("{} · {}", v.status, v.id), 18.));
+            ui.label(title(
+                &format!("{} · {}", crate::sprache::t(&v.status), v.id),
+                18.,
+            ));
             ui.label(crate::sprache::satz!("Vorderkante ({x:.3}, {y:.3}, {z:.3}) m · Richtung {theta:.2}° · Länge {l:.3} m · Höhe {h:.3} m · Dicke {t:.3} m"));
-            ui.label(&v.nachweis);
+            ui.label(crate::sprache::meldung(&v.nachweis));
             for (art, [ab, br, breite, hoehe]) in &v.oeffnungen {
+                let art = crate::sprache::t(art);
                 ui.label(crate::sprache::satz!(
                     "{art} · Station {ab:.3} m · Brüstung {br:.3} m · {breite:.3} × {hoehe:.3} m"
                 ));
             }
             for t in &v.hinweise {
-                ui.label(txt(t).color(WARNUNG));
+                ui.label(txt(crate::sprache::meldung(t)).color(WARNUNG));
             }
             ui.label(txt("Diese Übernahme legt einen lokalen Kandidaten an. Vor der Rückgabe Zielwand, Öffnungen und Richtung im Messlauf ausdrücklich bestimmen."));
             if primary(ui, crate::sprache::t("Im Messlauf weiterprüfen")).clicked() {

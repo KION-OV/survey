@@ -37,6 +37,7 @@
  · Vorschläge {} · Sichtlücken {}	 · Proposte {} · zone non visibili {}	 · Proposals {} · blind spots {}
  · Web	 · web	 · web
  · Zeitstempel {pts}	 · Data e ora {pts}	 · Timestamp {pts}
+ · außerhalb der Passpunkte	 · fuori dai punti di appoggio	 · outside the reference points
  · außerhalb der Prüfgrenze	 · fuori tolleranza	 · outside tolerance
  · fixiert	 · bloccato	 · locked
  · neue Mitte ({:.4}, {:.4}) m	 · Nuovo centro ({:.4}, {:.4}) m	 · New centre ({:.4}, {:.4}) m
@@ -113,6 +114,9 @@ Ab Fertigfußboden bis zur Unterkante messen. Eine zweite Beobachtung mit eigene
 Ab Fertigfußboden messen und unabhängig kontrollieren. Die PLAN-Maße dienen nur zur Zuordnung.	Misura dal pavimento finito e controlla in modo indipendente. Le misure PLAN servono solo per l’associazione.	Measure from the finished floor and check independently. PLAN dimensions only identify the target.
 Ab Wandachse · Seite {:+}	Dall’asse della parete · Lato {:+}	From wall axis · Side {:+}
 Ab Wandachse · {}	Dall’asse della parete · {}	From wall axis · {}
+Ab Wandfuß. Der Sturz bleibt stehen.	Dalla base della parete. L’architrave resta fisso.	Measured from the wall base. The lintel stays in place.
+Ab Wandfuß. Die Unterkante bleibt stehen.	Dalla base della parete. Il bordo inferiore resta fisso.	Measured from the wall base. The bottom edge stays in place.
+Ab Wandfuß. Eine vorhandene lichte Höhe bleibt erhalten.	Dalla base della parete. L’eventuale altezza netta resta invariata.	Measured from the wall base. Any existing clear height stays the same.
 Abbrechen	Annulla	Cancel
 Abbruch läuft. Einen begonnenen Wechsel nimmt SURVEY zurück.	Annullamento in corso. SURVEY ripristina la configurazione precedente se il cambio è iniziato.	Cancelling. SURVEY rolls back any switch already started.
 Abgebrochen	Annullato	Cancelled
@@ -151,6 +155,7 @@ Abstand ab Wandende zur rechten Laibung	Distanza dalla fine della parete alla sp
 Abstand oder Höhenunterschied zwischen zwei Modellpunkten prüfen	Verifica distanza o dislivello tra due punti del modello	Check distance or height difference between two model points
 Abstand vom Wandanfang	Distanza dall’inizio della parete	Distance from wall start
 Abstand vom Wandende	Distanza dalla fine della parete	Distance from wall end
+Abstand vom Wandende B bis zur zweiten Laibung. Die Breite bleibt gleich.	Distanza dall’estremità B della parete alla seconda spalletta. La larghezza resta invariata.	Distance from wall end B to the second reveal. The width stays the same.
 Abstand zur Hauptkontur {d:.3} {}	Distanza dal contorno principale {d:.3} {}	Distance from main outline {d:.3} {}
 Abstand zwischen Wandanfang A und erster Laibung	Distanza tra inizio della parete A e prima spalletta	Distance from wall start A to first reveal
 Abstand {:.3} · Brüstung {:.3} · Breite {:.3} · Höhe {:.3} m	Distanza {:.3} · Davanzale {:.3} · Larghezza {:.3} · Altezza {:.3} m	Distance {:.3} · Sill {:.3} · Width {:.3} · Height {:.3} m
@@ -159,6 +164,7 @@ Abweichende Geometrie. Vorschau aktualisieren.	Geometria diversa. Aggiorna l’a
 Abweichende Messungen und Kontrollen vergleichen	Confronta misure e controlli discordanti	Compare conflicting measurements and checks
 Abweichende Objektzuordnung im Verlauf.	Associazione degli oggetti diversa nella cronologia.	Different object match in history.
 Abweichende oder unsichere Kanten begründen.	Motiva gli scostamenti o i bordi incerti.	Explain any deviations or uncertain edges.
+Abweichender Fachtyp, beide als {} dargestellt	Tipi di elemento diversi, entrambi rappresentati come {}	Different element types, both shown as {}
 Abweichung	Scostamento	Deviation
 Abweichung fehlt	Manca lo scostamento	Deviation missing
 Abweichung oder Änderung	Scostamento o modifica	Deviation or change
@@ -262,6 +268,7 @@ Anderes Vergleichsmodell	Altro modello di confronto	Other comparison model
 Andocken	Aggancia	Dock
 Anfang	Inizio	Start
 Angaben passen nicht zum Messprofil.	Dati incompatibili con il profilo di misura.	Entries do not match the measurement profile.
+Anklicken und Maß eingeben	Fai clic per inserire la misura	Click to enter the measurement
 Anlage	Impianto	Equipment
 Anmeldung erneut prüfen	Ricontrolla accesso	Recheck sign-in
 Anmeldung noch nicht geprüft.	Accesso non ancora verificato.	Sign-in not checked yet.
@@ -337,6 +344,9 @@ Aufbau übernehmen	Applica stratigrafia	Apply build-up
 Aufdruck {a:.2} m²	Superficie indicata {a:.2} m²	Printed area {a:.2} m²
 Aufmaß	Rilievo	Survey
 Aufmaß mit zwei Geschossen erkunden	Esplora un rilievo su due piani	Explore a two-storey survey
+Aufmaß nicht lesbar. Zuordnung prüfen. {e}	Rilievo illeggibile. Verifica l’associazione. {e}	Cannot read the survey. Check the assignment. {e}
+Aufmaß {} · Wand {} · Stand {}	Rilievo {} · Parete {} · Versione {}	Survey {} · Wall {} · Revision {}
+Aufmaß {} · {}. Lage und Maße kontrolliert. PLAN-Ziel und Öffnungen einzeln bestätigen.	Rilievo {} · {}. Posizione e misure verificate. Conferma singolarmente la destinazione PLAN e le aperture.	Survey {} · {}. Position and dimensions checked. Confirm the PLAN target and each opening separately.
 Aufmaß · Arbeitsstand	Rilievo · in lavorazione	Survey · work in progress
 Aufmaß öffnen …	Apri rilievo …	Open survey …
 Aufmaß, registrierte Quellen und IFC	Rilievo, fonti registrate e IFC	Survey, registered sources and IFC
@@ -378,13 +388,16 @@ Auftrag aktuell und verknüpft.	Incarico aggiornato e collegato.	Task up to date
 Auftrag eingeben.	Inserisci una richiesta.	Enter a request.
 Auftrag für die Begehung eingeben.	Inserisci una richiesta per il sopralluogo.	Enter a walkthrough request.
 Auftrag gebunden	Incarico collegato	Request linked
+Auftrag gewechselt. Bauteilauswahl neu prüfen.	Incarico cambiato. Verifica di nuovo gli elementi selezionati.	Request changed. Review the selected elements again.
 Auftrag geändert oder Ergebnis leer. Bitte neu prüfen.	Richiesta cambiata o risultato vuoto. Controlla di nuovo.	Request changed or empty result. Check again.
 Auftrag und Messlauf	Incarico e rilievo	Request and survey run
+Auftrag und Quellstand geprüft.	Incarico e versione di origine verificati.	Request and source revision checked.
 Auftrag und Wandbezug des PLAN-Fensters stimmen nicht überein.	La richiesta non corrisponde alla parete della finestra PLAN.	Request and PLAN window wall reference do not match.
 Auftrag unterbrochen.	Incarico interrotto.	Request interrupted.
 Auftrag veraltet	Incarico scaduto	Outdated request
 Auftrag vorbereiten	Prepara incarico	Prepare request
 Auftrag vorbereitet. Ergebnis im Aufmaß prüfen.	Richiesta preparata. Verifica il risultato nel rilievo.	Request prepared. Check the result in the survey.
+Auftrag {} · {} · {} Bauteile ausgewählt	Incarico {} · {} · Elementi selezionati {}	Request {} · {} · Selected elements {}
 Auftrag · {}	Incarico · {}	Request · {}
 Auftrag ändern …	Modifica incarico …	Edit request …
 Auftragsbereich fehlt.	Manca l’ambito della richiesta.	Request scope missing.
@@ -430,6 +443,7 @@ Auswahl der Bildlupe durch {kennung}	Selezione della lente da {kennung}	Magnifie
 Auswahl für die Nachprüfung verwenden	Usa la selezione per una nuova verifica	Use selection for recheck
 Auswahl geprüft. Die CAD- und Bindungsprüfung erfolgt in PLAN.	Selezione verificata. PLAN controllerà la geometria CAD e i collegamenti.	Selection checked. PLAN will check CAD geometry and links.
 Auswahl leeren	Azzera selezione	Clear selection
+Auswahl oder Entwurf geändert. Bitte das Maß erneut wählen.	La selezione o la bozza è cambiata. Seleziona di nuovo la misura.	The selection or draft has changed. Select the measurement again.
 Auswahl prüfen und anhängen	Verifica e allega selezione	Review and attach selection
 Auswahl zur Prüfung angefordert.	Selezione richiesta per la verifica.	Selection requested for review.
 Auswahl · {} von {} Maßen geprüft	Selezione · {} misure verificate su {}	Selection · {} of {} dimensions checked
@@ -477,6 +491,7 @@ Bauteil aus dieser Richtung verdeckt	Elemento nascosto da questa direzione	Compo
 Bauteil fehlt	Manca l’elemento	Element missing
 Bauteil filtern	Filtra elemento	Filter element
 Bauteil hinzufügen	Aggiungi elemento	Add element
+Bauteil im Messlauf fehlt.	Elemento assente dal rilievo.	Element missing from survey run.
 Bauteil im Modell auswählen	Seleziona elemento nel modello	Select element in model
 Bauteil im Modell, im Baum oder in der Tabelle wählen.	Scegli un elemento nel modello, nell’albero o nella tabella.	Select an element in the model, tree or table.
 Bauteil im aktuellen Entwurf nicht gefunden.	Elemento non trovato nella bozza corrente.	Component not found in the current draft.
@@ -696,6 +711,7 @@ Bild während der Auswahl verändert.	Immagine modificata durante la selezione.	
 Bild {idx} / {}	Immagine {idx} / {}	Image {idx} / {}
 Bild {} · Die Grenze schneidet die eingepasste Fassadenachse.	Immagine {} · Il limite taglia l’asse della facciata allineato.	Image {} · The boundary cuts the fitted façade axis.
 Bild {} · Die Korrektur berührt unabhängige Grundrisspunkte.	Immagine {} · La correzione interessa punti indipendenti in pianta.	Image {} · The correction affects independent plan points.
+Bild {} · {} · Ablesung {:.4} m · Bild minus Modell {} · {}{} · keine unabhängige Messung	Immagine {} · {} · Lettura {:.4} m · Immagine meno modello {} · {}{} · misura non indipendente	Image {} · {} · Reading {:.4} m · Image minus model {} · {}{} · no independent measurement
 Bild {} · {} · {} m	Immagine {} · {} · {} m	Image {} · {} · {} m
 Bild- oder Wandbezug geändert	Riferimento immagine o parete cambiato	Image or wall reference changed
 Bild- und Modellpunkte müssen voneinander unabhängig sein.	I punti immagine e i punti del modello devono essere indipendenti.	Image and model points must be independent.
@@ -807,6 +823,7 @@ Bisher gibt es keine Änderungen im Verlauf.	La cronologia è ancora vuota.	No c
 Bisher ist nur die Vorderkante eingetragen. Mit der Dicke auch die Achse übernehmen.	È stato registrato solo il bordo anteriore. Applica anche l’asse insieme allo spessore.	Only the front edge is recorded. Apply the axis together with thickness.
 Bisher m	Prima m	Previous m
 Bisher · {vorher}	Prima · {vorher}	Previous · {vorher}
+Bisher · {}	Precedente · {}	Previous · {}
 Bisherige Bildnummern lösen	Rimuovi numeri fotogrammi precedenti	Clear previous frame numbers
 Bisherige Eingaben	Dati precedenti	Previous inputs
 Bisherige Einpassung beibehalten	Mantieni allineamento attuale	Keep current alignment
@@ -824,11 +841,15 @@ Bitte das ausführbare Programm {name} auswählen.	Seleziona il programma esegui
 Bitte den Kartenbezug zuerst bestätigen.	Conferma prima il riferimento cartografico.	Confirm the map reference first.
 Bitte den Umriss in der Lageansicht zuordnen.	Associa il perimetro nella vista di posizione.	Match the outline in the location view.
 Bitte den laufenden Import beenden oder abbrechen.	Termina o annulla l’importazione in corso.	Finish or cancel the import in progress.
+Bitte die Ansicht drehen oder das Maß eingeben.	Ruota la vista o inserisci la misura.	Rotate the view or enter the measurement.
 Bitte die Herleitung oder den Messbeleg angeben.	Indica il calcolo o il riscontro di misura.	Provide the calculation or measurement record.
 Bitte die Lage des Hauses zuordnen.	Associa la posizione della casa.	Match the house location.
 Bitte die Vorschau am aktuellen Stand erneut öffnen.	Riapri l’anteprima sulla versione attuale.	Reopen the preview for the current version.
+Bitte die Wand erneut auswählen.	Seleziona di nuovo la parete.	Select the wall again.
+Bitte die Wand erneut wählen.	Seleziona di nuovo la parete.	Select the wall again.
 Bitte die installierte Anwendung KIONOV.plan auswählen.	Seleziona l’applicazione KIONOV.plan installata.	Select the installed KIONOV.plan application.
 Bitte die neuen Zielebenen mitgeben.	Indica i nuovi livelli di destinazione.	Provide the new target levels.
+Bitte die zu vergleichenden Geschosspaare angeben.	Indica le coppie di piani da confrontare.	Select the storey pairs to compare.
 Bitte die zugehörige Wand wiederherstellen.	Ripristina la parete corrispondente.	Restore the associated wall.
 Bitte ein Fenster auswählen.	Seleziona una finestra.	Select a window.
 Bitte ein eigenständiges Aufmaß wählen.	Scegli un rilievo autonomo.	Choose a standalone survey.
@@ -836,7 +857,9 @@ Bitte eine Modelladresse eingeben.	Inserisci l’indirizzo del modello.	Enter a 
 Bitte eine markierte Ecke anklicken.	Fai clic su un angolo evidenziato.	Click a marked corner.
 Bitte eine reguläre Datei wählen.	Scegli un file regolare.	Choose a regular file.
 Bitte einen SURVEY-Entwurf wählen.	Seleziona una bozza SURVEY.	Choose a SURVEY draft.
+Bitte einen Zahlenwert in {einheit} eingeben.	Inserisci un valore numerico in {einheit}.	Enter a number in {einheit}.
 Bitte einen eigenen SURVEY-Entwurf als Bezug wählen.	Scegli una tua bozza SURVEY come riferimento.	Choose one of your SURVEY drafts as reference.
+Bitte einen endlichen Zahlenwert eingeben.	Inserisci un numero finito.	Enter a finite number.
 Bitte einen neuen Dateinamen mit der Endung .json verwenden.	Usa un nuovo nome file con estensione .json.	Use a new file name ending in .json.
 Bitte einen neuen Namen wählen. {e}	Scegli un altro nome. {e}	Choose a new name. {e}
 Bitte entweder ein Modell oder einzelne Wandänderungen vorschlagen.	Proponi un modello oppure singole modifiche alle pareti.	Propose a model or individual wall changes.
@@ -880,6 +903,7 @@ Brüstung ab Fuß	Davanzale dal piede	Sill from base
 Brüstung braucht einen unabhängigen Kontrollbeleg.	Il davanzale richiede un riscontro di controllo indipendente.	Sill height requires independent check evidence.
 Brüstung im Entwurf übernehmen	Usa l’altezza del davanzale nella bozza	Apply sill height to draft
 Brüstung neu von Hand erfassen	Inserisci a mano una nuova misura del davanzale	Enter a new sill measurement manually
+Brüstung offen.	Davanzale da verificare.	Sill height unresolved.
 Brüstung und Teilung …	Davanzale e suddivisione …	Sill and divisions …
 Brüstung verdeckt? Unter Aufnahmen ein mobiles Projekt und den Ort wählen. Hier lässt sich anschließend der Nachmessauftrag speichern.	Davanzale coperto? In Acquisizioni scegli il progetto mobile e il luogo. Poi salva qui la richiesta di una nuova misura.	Sill obscured? Select a mobile project and location under Captures. Then save the remeasurement request here.
 Brüstung vor Ort messen	Rileva l’altezza del davanzale sul posto	Measure sill height on site
@@ -914,6 +938,7 @@ Dach {} · Seite {}	Tetto {} · lato {}	Roof {} · side {}
 Dach {} · {}	Tetto {} · {}	Roof {} · {}
 Dach {} · {} · Traufe {:.3}	Tetto {} · {} · gronda {:.3}	Roof {} · {} · eaves {:.3}
 Dach {}.{} · {}	Tetto {}.{} · {}	Roof {}.{} · {}
+Dach {}{teil} · {wort}	Tetto {}{teil} · {wort}	Roof {}{teil} · {wort}
 Dach · Form, ansteigende Eckkoordinaten, Traufhöhe, Neigung und Dicke prüfen.	Tetto · Verifica forma, coordinate crescenti dei vertici, quota di gronda, pendenza e spessore.	Roof · Check shape, increasing corner coordinates, eaves height, slope and thickness.
 Dach · Winkel zwischen −360 und 360 Grad angeben.	Tetto · Inserisci un angolo tra −360 e 360 gradi.	Roof · Enter an angle between −360 and 360 degrees.
 Dachanschluss zu komplex	Raccordo con il tetto troppo complesso	Roof junction too complex
@@ -935,6 +960,7 @@ Dachflächen	Falde	Roof surfaces
 Dachform · absolute Höhe offen	Forma tetto · quota assoluta da definire	Roof shape · absolute elevation unknown
 Dachgeschoss mehrdeutig	Piano del tetto ambiguo	Ambiguous roof storey
 Dachgeschoss nicht auflösbar	Piano del tetto non identificabile	Roof storey cannot be identified
+Dachhöhe	Altezza del tetto	Roof height
 Dachkontur fehlt	Manca il contorno del tetto	Roof outline missing
 Dachkörper fehlt	Manca il volume del tetto	Roof body missing
 Dachmedian als Sichtbezug	Quota mediana tetto come riferimento visivo	Median roof elevation as visual reference
@@ -962,9 +988,12 @@ Darstellungsdetails	Dettagli grafici	Display details
 Darstellungsdetails fehlen.	Mancano i dettagli di visualizzazione.	Display details missing.
 Darstellungsgruppen des Anbaus nur neuen konkreten Wand- und Öffnungskennungen zuordnen.	Associa i gruppi grafici dell’ampliamento solo agli ID di nuove pareti e aperture specifiche.	Assign extension display groups only to specific new wall and opening IDs.
 Das Atelierhaus separat öffnen.	Apri Atelierhaus separatamente.	Open Atelierhaus separately.
+Das Aufmaß braucht einen nachgewiesenen metrischen Maßstab.	Il rilievo richiede una scala metrica documentata.	The survey needs a documented metric scale.
 Das Aufmaß fehlt.	Rilievo mancante.	Survey missing.
 Das Aufnahmeziel gehört nicht zu diesem mobilen Ort.	L’obiettivo di ripresa non appartiene a questo luogo del rilievo mobile.	The capture target does not belong to this mobile location.
+Das Ausgangsmaß fehlt.	Manca la misura iniziale.	The original measurement is missing.
 Das Bauteil entfällt.	L’elemento viene rimosso.	The element will be removed.
+Das Bauteil ist nicht mehr vorhanden. Bitte erneut auswählen.	L’elemento non esiste più. Selezionalo di nuovo.	The element no longer exists. Select it again.
 Das Bauteil liegt außerhalb der gewählten Ansicht.	L’elemento è fuori dalla vista selezionata.	The component is outside the selected view.
 Das Bauteil wurde weiterbearbeitet. Die Rücknahme würde spätere Änderungen überschreiben.	Elemento modificato nel frattempo. L’annullamento sovrascriverebbe modifiche successive.	The component was edited further. Undo would overwrite later changes.
 Das Beispiel braucht eine eigene Kennung ohne Aufnahmequellen.	L’esempio richiede un ID proprio senza fonti di rilievo.	The example needs its own ID without capture sources.
@@ -994,6 +1023,7 @@ Das Quellmaß fehlt.	Manca la misura di origine.	Source dimension missing.
 Das Schema der Projektdatei wurde verändert.	Lo schema del file di progetto è stato modificato.	Project file schema changed.
 Das Ziel bleibt aktiv. Die bisherige Öffnung bleibt mit Maßen und Herkunft im Nachweis.	La destinazione rimane attiva. L’apertura precedente resta documentata con misure e origine.	The target stays active. The previous opening is kept in the record with dimensions and source.
 Das Ziel ist im geöffneten Stand nicht mehr enthalten.	La destinazione non è più presente nella versione aperta.	The target is no longer in the open version.
+Das gespeicherte Aufmaß hat sich geändert. Datei noch einmal öffnen.	Il rilievo salvato è cambiato. Riapri il file.	The saved survey has changed. Reopen the file.
 Das gewählte Aufnahmegeschoss gehört nicht eindeutig zum Auftrag.	Il piano di rilievo scelto non corrisponde in modo univoco all’incarico.	The selected survey storey cannot be matched to the request unambiguously.
 Das gewählte Aufnahmegeschoss gehört zum Auftrag.	Il piano di rilievo scelto rientra nell’incarico.	The selected survey storey is part of the request.
 Das gewählte Bauteil fehlt.	Manca l’elemento selezionato.	Selected component missing.
@@ -1079,6 +1109,7 @@ Depot fehlt.	Manca l’archivio.	Media store missing.
 Depot wählen und lokal übernehmen …	Scegli archivio e importa in locale …	Choose storage and import locally …
 Der Anbau liegt außerhalb des zugeordneten Kartenumrisses.	L’ampliamento è fuori dal perimetro cartografico associato.	The extension is outside the assigned map outline.
 Der Aufruf startet einen anderen Interpreter · {}	Il comando avvia un altro interprete · {}	The command starts a different interpreter · {}
+Der Auftrag gilt für ein bestimmtes Objekt. Vor der Ausgabe die zugehörige PLAN-Wand ausdrücklich auswählen.	L’incarico riguarda un oggetto specifico. Seleziona la parete PLAN corrispondente prima di esportare.	The request targets a specific object. Select the corresponding PLAN wall before export.
 Der Beleg konnte nicht sicher angelegt werden. Freien Speicher und Zugriffsrechte des lokalen Ordners prüfen. {e}	Impossibile creare il riscontro in sicurezza. Controlla spazio libero e permessi della cartella locale. {e}	Cannot safely create the evidence file. Check free space and local folder permissions. {e}
 Der Bereich enthält keine vollständige Wand.	L’area non contiene pareti complete.	The area contains no complete wall.
 Der Bezug ist nicht verfügbar.	Riferimento non disponibile.	Reference unavailable.
@@ -1119,6 +1150,7 @@ Der Vermerk ändert keine Maße und gibt nichts frei.	La nota non modifica le mi
 Der Videoleser benötigt Funktionsaufrufe. Bildfolge wählen oder die Modellfunktionen prüfen.	Il lettore video richiede chiamate a funzioni. Scegli la sequenza di immagini o verifica le funzioni del modello.	The video reader requires function calls. Choose a frame sequence or check the model’s capabilities.
 Der Wand ist kein Messlauf zugeordnet.	Nessun rilievo associato alla parete.	No survey run assigned to this wall.
 Der Wandanschluss liegt in einer Öffnung.	La giunzione della parete cade in un’apertura.	The wall joint lies inside an opening.
+Der Wandkopf folgt einem Dach. Das Profil im Soll-Ist-Abgleich prüfen. Es lässt sich nicht durch eine rechteckige Wand ersetzen.	La sommità della parete segue il tetto. Verifica il profilo nel confronto tra progetto e rilievo. Una parete rettangolare non può sostituirlo.	The wall top follows a roof. Check the profile against the design. A rectangular wall cannot represent it.
 Der aktive Aufnahmeort gehört nicht zu diesem Bauteil.	Il luogo attivo non corrisponde a questo elemento.	The active capture location does not belong to this component.
 Der aktive zweite Pfad ist ohne erstes Python unklar. Beide Umgebungen einrichten oder beide Pfade angeben.	Il secondo percorso è ambiguo senza il primo interprete Python. Configura entrambi gli ambienti o indica entrambi i percorsi.	The second path is ambiguous without the first Python interpreter. Set up both environments or specify both paths.
 Der ausgewählte Kartenumriss fehlt.	Manca il perimetro selezionato sulla mappa.	Selected map outline missing.
@@ -1167,6 +1199,7 @@ Dicke aus gemessener Gegenfläche	Spessore dalla faccia opposta misurata	Thickne
 Dicke benötigt einen Messbeleg und eine separate Kontrollmessung.	Lo spessore richiede una misura documentata e un controllo separato.	Thickness requires measurement evidence and a separate check.
 Dicke fehlt für IFC.	Spessore mancante per IFC.	Thickness missing for IFC.
 Dicke im Messlauf belegen oder ausdrücklich offenlassen.	Documenta lo spessore nel rilievo o lascialo esplicitamente aperto.	Document thickness in the survey run or explicitly leave it open.
+Dicke nicht belegt.	Spessore senza riscontro.	Thickness lacks evidence.
 Dicke offen	Spessore da definire	Thickness pending
 Dicke offen · kein IFC	Spessore da verificare · IFC non disponibile	Thickness pending · no IFC
 Dicke offen.	Spessore da definire.	Thickness unknown.
@@ -1197,11 +1230,13 @@ Die Außenlaibungen bleiben bei der Teilung stehen. Die Breite des letzten Felds
 Die Bezeichnung des Bezugsteils mit einer nachvollziehbaren Zuordnung belegen.	Documenta il nome della parte di riferimento con un’associazione verificabile.	Document the reference section name with a traceable match.
 Die Bildmarken an derselben Ecke vergleichen. Bei Verdeckung seitlich versetzt neu aufnehmen.	Confronta le marcature sullo stesso spigolo. Se è coperto, riprendilo da una posizione laterale.	Compare the marks at the same corner. If it is obscured, step to the side and take another photo.
 Die Bildnummern begrenzen die Auswahl. Für Video oder Ton die Nummern entfernen und den gewünschten Zeitraum wählen.	I numeri di immagine limitano la selezione. Per video o audio rimuovi i numeri e scegli l’intervallo desiderato.	Image numbers limit the selection. For video or audio, remove the numbers and select the time range.
+Die Breite bleibt gleich. Beide Laibungen verschieben sich.	La larghezza resta invariata. Si spostano entrambe le spallette.	Both reveals move together. The width stays the same.
 Die Breite fehlt.	Manca la larghezza.	Width is missing.
 Die Breite gehört zu einer geteilten Öffnung. Gemeinsame Laibungen unter Brüstung und Teilung prüfen.	La larghezza riguarda un’apertura suddivisa. Verifica le spallette comuni in Parapetto e suddivisione.	The width belongs to a divided opening. Check the shared reveals under Sill and division.
 Die CAD-Geometrie stimmt mit PLAN überein.	La geometria CAD corrisponde a PLAN.	CAD geometry matches PLAN.
 Die ChatGPT-Anmeldung bleibt erhalten.	L’accesso a ChatGPT rimane attivo.	You stay signed in to ChatGPT.
 Die Datei bleibt hier. Der KI-Agent erhält den Überblick und kann weitere Abschnitte im gewählten Zeitraum abrufen. Bilder und gewählter Ton gehen an das ausgewählte Modell.	Il file rimane qui. L’Agent riceve una panoramica e può richiedere altri estratti nell’intervallo scelto. Le immagini e l’audio selezionato vengono inviati al modello scelto.	The file stays here. The Agent receives an overview and can request more sections within the chosen time range. Images and selected audio go to the selected model.
+Die Datei enthält keine eigene Zeichnung.	Il file non contiene un disegno del rilievo.	The file contains no survey drawing.
 Die Datei hat einen anderen Prüfwert als die ausgewertete Aufnahme.	Il valore di controllo del file differisce dalla ripresa analizzata.	The file checksum differs from the analysed capture.
 Die Datenbankstruktur ist beschädigt.	Struttura del database danneggiata.	Database structure damaged.
 Die Dicke ist nicht belegt.	Spessore senza riscontro.	Thickness lacks evidence.
@@ -1231,6 +1266,7 @@ Die Meldung passt zum geöffneten Modellstand.	La ricevuta corrisponde alla vers
 Die Messfläche allein belegt keine Dicke. Gegenfläche oder separates Feldmaß prüfen.	La sola superficie rilevata non dimostra lo spessore. Verifica la faccia opposta o una misura separata in sito.	The measured surface alone does not establish thickness. Check the opposite face or a separate field measurement.
 Die Messfunktion liest Modellabstände. Das Messbuch führt unabhängige Kontrollen.	Lo strumento misura distanze nel modello. I controlli indipendenti sono nel libretto.	The measuring tool reads model distances. The field book holds independent checks.
 Die Messreihe fehlt.	Manca la serie di misure.	Measurement series missing.
+Die Messreihe hat eine andere Anzahl Maße.	La serie contiene un numero diverso di misure.	The series has a different number of measurements.
 Die Messstrecke braucht zwei verschiedene Passpunkte.	La distanza richiede due punti di appoggio diversi.	The distance requires two distinct tie points.
 Die Messstrecke weicht im metrischen Modell um {:+.1} mm ab.	La distanza nel modello metrico differisce di {:+.1} mm.	The distance in the metric model differs by {:+.1} mm.
 Die Nachaufnahme auf einen kleineren Abschnitt begrenzen.	Limita la nuova ripresa a un tratto più piccolo.	Limit the retake to a smaller section.
@@ -1266,6 +1302,7 @@ Die Teilplatten überlagern sich.	Le solette parziali si sovrappongono.	Partial 
 Die Teilung passt nicht mehr vollständig zum Befund. Lage und Zwischenräume prüfen.	La divisione non corrisponde più del tutto ai riscontri. Verifica posizione e intervalli.	The division no longer fully matches the evidence. Check position and gaps.
 Die Tür muss am Wandfuß beginnen.	La porta deve iniziare alla base della parete.	Door must start at the wall base.
 Die Umgebung braucht eine Zuordnung in Metern.	Il contesto richiede un’associazione in metri.	Surroundings require a match in metres.
+Die Unterkante bleibt unverändert.	Il bordo inferiore resta fisso.	The bottom edge stays in place.
 Die Verbindung der Brüstung zum mobilen Messpaar ist unvollständig.	Collegamento incompleto tra davanzale e coppia di misure mobili.	Incomplete link between sill and mobile measurement pair.
 Die Verbindung zwischen Messlauf und Zeichnung ist unvollständig.	Collegamento incompleto tra rilievo e disegno.	Incomplete link between survey run and drawing.
 Die Version von uv hat sich geändert. Erneut prüfen.	La versione di uv è cambiata. Verifica di nuovo.	The uv version has changed. Check again.
@@ -1296,6 +1333,7 @@ Die bisherigen Messwerte stammen aus einem anderen Bearbeitungsstand. Bei verän
 Die durchgehende Öffnung im darunterliegenden Geschoss bearbeiten.	Modifica l’apertura passante al piano inferiore.	Edit the through opening on the storey below.
 Die eingegebenen Punkte oder der Vorschlag wurden noch nicht in den linken Entwurf übernommen.	I punti inseriti o la proposta non sono ancora stati applicati alla bozza a sinistra.	Entered points or the proposal have yet to be applied to the left draft.
 Die erste Laibung bleibt bei {:.4} m. Die zweite liegt danach bei {:.4} m ab Wandanfang.	La prima spalletta rimane a {:.4} m. La seconda sarà a {:.4} m dall’inizio della parete.	The first reveal stays at {:.4} m. The second will be {:.4} m from the wall start.
+Die erste Laibung bleibt stehen.	La prima spalletta resta fissa.	The first reveal stays in place.
 Die fixierte Wand {} muss mit ihren Öffnungen erhalten bleiben.	La parete bloccata {} e le sue aperture devono essere conservate.	The locked wall {} and its openings must be preserved.
 Die früheren Ansätze bleiben unter Eigenschaften → Zurückgestellte Öffnungen verfügbar.	Le proposte precedenti restano disponibili in Proprietà → Aperture rinviate.	Earlier proposals remain available under Properties → Deferred openings.
 Die früheren Zuordnungen bleiben gespeichert. Gezählt und gezeichnet sind nur die aktiven Varianten.	Le associazioni precedenti restano salvate. Solo le varianti attive vengono conteggiate e disegnate.	Earlier assignments are saved. Only active variants are counted and drawn.
@@ -1313,6 +1351,7 @@ Die letzten 80 lokalen Änderungen bleiben bis zum Projektwechsel oder Schließe
 Die lokale Projektdatei konnte nicht verarbeitet werden. {e}	Impossibile elaborare il file di progetto locale. {e}	Could not process local project file. {e}
 Die mobilen Maße und die Messfläche müssen zum selben Projekt und Ort gehören.	Misure mobili e superficie rilevata devono appartenere allo stesso progetto e luogo.	Mobile measurements and surveyed surface must belong to the same project and location.
 Die neue Achslage gehört zur gemessenen Dicke. Achse erhalten oder Dicke gemeinsam übernehmen.	La nuova posizione dell’asse dipende dallo spessore rilevato. Mantieni l’asse o applica anche lo spessore.	The new axis position depends on the measured thickness. Keep the axis or apply the thickness as well.
+Die neue Messung ersetzt lokale Änderungen an diesem Kandidaten. Der alte Stand bleibt über Rücknahme erreichbar.	La nuova misura sostituisce le modifiche locali a questa proposta. Puoi usare Annulla per tornare alla versione precedente.	The new measurement replaces local edits to this proposal. Undo restores the previous version.
 Die neue Umgebung fehlt.	Nuovo ambiente mancante.	New environment missing.
 Die neue Zuordnung ist mehrdeutig.	La nuova associazione è ambigua.	The new assignment is ambiguous.
 Die obere Wand muss innerhalb der unteren beginnen und über deren Eingabehöhe hinausreichen. Höhenbezug prüfen.	La parete superiore deve iniziare all’interno di quella inferiore e superarne l’altezza indicata. Verifica il riferimento altimetrico.	The upper wall must start within the lower wall and extend above its specified height. Check the elevation datum.
@@ -1322,10 +1361,12 @@ Die passende amtliche Ecke anklicken.	Clicca l’angolo corrispondente nella map
 Die sichere Verbindung zur Paketquelle ist fehlgeschlagen. Zertifikate prüfen.	Connessione sicura alla fonte dei pacchetti non riuscita. Verifica i certificati.	Secure connection to the package source failed. Check certificates.
 Die ursprüngliche Wand fehlt.	Manca la parete originale.	Original wall missing.
 Die ursprünglichen Höhen und Dachzuordnungen gelten wieder.	Si applicano di nuovo le altezze e le associazioni al tetto originali.	Original heights and roof links apply again.
+Die verknüpfte Wand liegt auf einem anderen Geschoss. Zuerst ihre Zuordnung prüfen.	La parete collegata si trova su un altro piano. Verifica prima l’associazione.	The linked wall is on another storey. Check its assignment first.
 Die vorgegebene Kalibrierung wurde verändert.	La calibrazione impostata è stata modificata.	The specified calibration has changed.
 Die vorgeschlagene Dicke ist kein bestätigtes Aufmaß.	Lo spessore proposto è ancora da verificare sul posto.	The proposed thickness is unconfirmed.
 Die vorherige Öffnung samt Darstellung wiederherstellen. Getrennte Änderungen an anderen Details bleiben erhalten.	Ripristina l’apertura precedente con la visualizzazione originale. Le modifiche indipendenti ad altri dettagli restano invariate.	Restore the previous opening and display. Separate changes to other details are kept.
 Die zwei Anschlusswände angeben.	Indica le due pareti collegate.	Specify both connecting walls.
+Die zweite Laibung bleibt stehen.	La seconda spalletta resta fissa.	The second reveal stays in place.
 Die Änderung kollidiert mit einer Rückstellung. Zuerst wieder aufnehmen. {e}	La modifica è in conflitto con una proposta rinviata. Prima riprendila. {e}	The change conflicts with a deferral. Resume it first. {e}
 Die Änderung würde eine Wandecke lösen. Den Anschluss im Grundriss verschieben.	La modifica separerebbe un angolo della parete. Sposta il nodo in pianta.	The change would disconnect a wall corner. Move the joint in plan.
 Die Änderung würde einen T-Anschluss lösen.	La modifica separerebbe un giunto a T.	The change would disconnect a T-junction.
@@ -1345,15 +1386,18 @@ Diese Medienkennung verweist bereits auf ein anderes Original. Ersatzaufnahme mi
 Diese Messung ist bereits im aktuellen Stand eingetragen.	Questa misura è già registrata nella revisione corrente.	This measurement is already recorded in the current revision.
 Diese Mobilbelege gehören zu einem anderen Fenster oder Aufnahmestand.	Questi riscontri mobili appartengono a un’altra finestra o revisione del rilievo.	This mobile evidence belongs to a different window or capture revision.
 Diese PLAN-Datei ist nicht ausführbar.	Questo file di PLAN non è eseguibile.	This PLAN file is not executable.
+Diese Position liegt außerhalb der Perspektive.	Questa posizione è fuori dalla vista prospettica.	This position is outside the perspective view.
 Diese Schrägfläche ist bereits als Entwurf vorhanden.	Questa superficie inclinata è già presente come bozza.	A draft of this sloping surface already exists.
 Diese Stunde entfällt bei der Umstellung auf Sommerzeit.	Quest’ora viene saltata nel passaggio all’ora legale.	This hour is skipped when daylight saving time starts.
 Diese Verbindung ist für Text eingerichtet. Unter „KI einrichten“ ein Modell mit Bildeingabe auswählen.	Questa connessione è configurata per il testo. In «Configura IA» scegli un modello che accetti immagini.	This connection is set up for text. Select a model with image input under “Set up AI”.
+Diese Wand aus demselben Aufmaß ist bereits zugeordnet.	Questa parete dello stesso rilievo è già associata.	This wall from the same survey is already assigned.
 Diese Wand endet am Fuß der Anschlusswand. Die Höhe dort korrigieren.	Questa parete termina alla base della parete collegata. Correggi lì l’altezza.	This wall ends at the base of the connecting wall. Correct the height there.
 Diese Wand ist nicht im gewählten Bereich. Welche Wand soll ich verwenden?	Questa parete non è nell’area selezionata. Quale parete devo usare?	This wall is outside the selected area. Which wall should I use?
 Diese Wand von der Dachfläche lösen	Scollega la parete dalla falda	Unlink wall from roof surface
 Diese Öffnung gehört zur Zeichnung. Soll ich die Brüstung im Messbuch prüfen oder einen Nachmessauftrag vorbereiten?	Questa apertura appartiene al disegno. Vuoi verificare il davanzale nel libretto o preparare una richiesta di nuova misura?	This opening belongs to the drawing. Shall I check the sill in the field book or prepare a remeasurement request?
 Diese Öffnung ist keinem Messobjekt zugeordnet.	Questa apertura non è associata a un oggetto rilevato.	This opening has no measured object assigned.
 Diese Öffnung ist schon zurückgestellt oder der Grund fehlt.	L’apertura è già stata rinviata o manca la motivazione.	This opening is already deferred or the reason is missing.
+Diese Öffnung läge außerhalb der Wand.	L’apertura uscirebbe dalla parete.	This opening would extend beyond the wall.
 Diese Übernahme legt einen lokalen Kandidaten an. Vor der Rückgabe Zielwand, Öffnungen und Richtung im Messlauf ausdrücklich bestimmen.	L’operazione crea una proposta locale. Prima della restituzione indica espressamente la parete di destinazione, le aperture e il verso nel rilievo.	This creates a local candidate. Before returning it, specify the target wall, openings and direction in the survey run.
 Dieselbe Bildstrecke ist bereits im Messbuch.	La stessa distanza sull’immagine è già nel libretto.	The same image distance is already in the field book.
 Dieser Abschnitt ist bereits geöffnet.	La zona è già aperta.	This area is already open.
@@ -1376,6 +1420,7 @@ Differenz fehlt	Manca la differenza	Difference missing
 Differenz {:+.1} mm	Differenza {:+.1} mm	Difference {:+.1} mm
 Differenzen in mm · Bild minus Vergleichswert. Die Kontrolle der Entzerrung belegt keine Maßgenauigkeit.	Differenze in mm · Immagine meno riferimento. Il controllo della rettifica non dimostra l’accuratezza delle misure.	Differences in mm · Image minus reference. Checking rectification does not establish dimensional accuracy.
 Differenzen in mm. Δ M und Δ K vergleichen das Modell mit Messung und Kontrolle. M − K vergleicht beide Belege.	Differenze in mm. Δ M e Δ K confrontano il modello con misura e controllo. M − K confronta i due riscontri.	Differences in mm. Δ M and Δ K compare the model with the measurement and check. M − K compares the two records.
+Direkt gemessene Wandlänge und räumliche Vorderkante widersprechen sich. Beide Messungen prüfen.	La lunghezza misurata e il bordo anteriore nello spazio non coincidono. Verifica entrambe le misure.	The measured wall length and the 3D front edge disagree. Check both measurements.
 Direktes Feldaufmaß im PLAN-System	Misure sul posto in coordinate PLAN	Field survey in PLAN coordinates
 Direktes Feldaufmaß unvollständig oder mit Aufnahmedaten vermischt.	Rilievo diretto incompleto o mescolato con dati di ripresa.	Direct field survey incomplete or mixed with capture data.
 Direktvideo benötigt den ganzen Film.	Per il video diretto serve il filmato completo.	Direct video requires the whole recording.
@@ -1441,6 +1486,7 @@ Eigene Kontur auf derselben Ausgangshöhe. Der Versatz gilt für die gesamte Pla
 Eigene Messkennung für den Umriss angeben.	Assegna un ID di misura specifico al contorno.	Provide a separate measurement ID for the outline.
 Eigene Notiz	Nota personale	Personal note
 Eigene Plattenkonturen	Contorni piastra personalizzati	Custom plate outlines
+Eigene Wandhöhe ab Wandfuß. Die Geschosshöhe bleibt erhalten.	Altezza della singola parete a partire dalla base. L’altezza del piano resta invariata.	Height of this wall from its base. The storey height stays the same.
 Eigene Zuordnung	Abbinamento manuale	Manual mapping
 Eigene Öffnung an der Zielwand	Apertura separata sulla parete di destinazione	Separate opening on target wall
 Eigenen Entwurf wählen.	Scegli una tua bozza.	Choose your own draft.
@@ -1458,9 +1504,11 @@ Eigenständige Schichtdecke. Öffnungen, Gefälle und Randanschlüsse in PLAN pr
 Eigenverschattung	Auto-ombreggiamento	Self-shading
 Ein Bauteil im Grundriss, im Projektbaum oder in der Tabelle wählen.	Seleziona un elemento nella pianta, nell’albero del progetto o nella tabella.	Choose an element on the floor plan, in the project tree or in the table.
 Ein Bildpunkt wurde mehrfach verwendet. Verschiedene Punkte wählen.	Un punto è stato usato più volte. Scegli punti diversi.	An image point has been used more than once. Choose distinct points.
+Ein Flachdach hat keinen First. Die Dachhöhe bearbeiten.	Un tetto piano non ha colmo. Modifica l’altezza del tetto.	A flat roof has no ridge. Edit the roof height.
 Ein Geschoss öffnet den zugehörigen Grundriss.	Seleziona un piano per aprire la relativa pianta.	Select a storey to open its floor plan.
 Ein Innenhof im Anbau braucht einen eigenen belegten Plattenausschnitt.	Un cortile interno all’ampliamento richiede un foro documentato nella soletta.	A courtyard in the extension requires a separately documented slab opening.
 Ein Kontrollwert braucht die zugehörige Messung und eine eigene Kontrollkennung.	Il valore di controllo richiede la misura corrispondente e un proprio ID di controllo.	A check value requires its measurement and a separate check ID.
+Ein Maß in m, cm oder mm eingeben.	Inserisci una misura in m, cm o mm.	Enter a measurement in m, cm or mm.
 Ein Maß ist geprüft, wenn die Zeichnung und beide Messungen auch mit den eingetragenen Unsicherheiten innerhalb der Grenze liegen. Die Unsicherheiten werden beim Vergleich beider Messungen addiert.	Una dimensione è verificata se il disegno e le due misure rispettano il limite anche considerando le incertezze indicate. Nel confronto tra le due misure le incertezze si sommano.	A dimension passes when the drawing and both measurements are within the limit including the stated uncertainties. The two uncertainties are added when comparing the measurements.
 Ein Ort oder der Verweis auf einen anderen Ort ist ungültig.	Luogo o riferimento a un altro luogo non valido.	Invalid location or reference to another location.
 Ein Wandfuß hat zwei Endpunkte mit jeweils drei Koordinaten. Jede Koordinate zählt als eigenes Maß.	La base della parete ha due estremi con tre coordinate ciascuno. Ogni coordinata conta come misura distinta.	A wall base has two endpoints with three coordinates each. Each coordinate counts as a separate dimension.
@@ -1481,6 +1529,7 @@ Eine Aufnahme öffnet das Original mit Modellkanten.	Seleziona un’acquisizione
 Eine Balkonreihe in einem eigenen Vorschlag korrigieren.	Correggi una fila di balconi in una proposta separata.	Correct a row of balconies in a separate proposal.
 Eine Bild- oder Videodatei wählen.	Scegli un’immagine o un video.	Select an image or video file.
 Eine Bildkontrolle ersetzt keine Messung am Bau.	La verifica sull’immagine non sostituisce una misura sul posto.	An image check cannot replace a site measurement.
+Eine Ebene kommt mehrfach vor.	Un piano è ripetuto.	The same level occurs more than once.
 Eine Grundrissaufnahme des gewählten Geschosses verwenden.	Usa un’immagine della pianta del piano selezionato.	Use a plan image of the selected storey.
 Eine Kartenkontur als bearbeitbaren Anbau vorschlagen. Lage und Fußbodenhöhen bleiben Annahmen bis zur Maßkontrolle.	Proponi un contorno cartografico come ampliamento modificabile. Posizione e quote dei pavimenti restano ipotesi fino al controllo delle misure.	Propose a map outline as an editable extension. Position and floor levels remain assumptions until checked.
 Eine Korrektur für diesen Vorschlag eingeben	Inserisci una correzione per questa proposta	Enter a correction to this proposal
@@ -1545,6 +1594,7 @@ Einpassen	Adatta	Fit
 Einpassen und Flächen erkennen	Allinea e riconosci superfici	Align and detect surfaces
 Einpassung	Allineamento	Alignment
 Einpassung RMS {:.3} {} · {check}	Allineamento RMS {:.3} {} · {check}	Alignment RMS {:.3} {} · {check}
+Einpassung außerhalb der Grenze. Maximaler Passfehler {:.2} mm, Kontrollabweichung {:.2} mm.	Allineamento oltre il limite. Errore massimo {:.2} mm, scostamento di controllo {:.2} mm.	Registration exceeds the limit. Maximum fit error {:.2} mm, check deviation {:.2} mm.
 Einpassung für dieses Bauteil korrigieren	Correggi l’allineamento di questo elemento	Correct alignment for this element
 Einpassung korrigieren · {} · {}	Correggi allineamento · {} · {}	Correct alignment · {} · {}
 Einpassung und unabhängige Kontrollen innerhalb der Grenze.	Allineamento e controlli indipendenti entro il limite.	Alignment and independent checks within limit.
@@ -1634,6 +1684,7 @@ Erst die Vorschau prüfen.	Controlla prima l’anteprima.	Review the preview fir
 Erst ein Geschoss wählen.	Scegli prima un piano.	Choose a storey first.
 Erste Hinweise	Prime segnalazioni	First warnings
 Erste Laibung	Prima spalletta	First reveal
+Erste Laibung ab A	Prima spalletta da A	First reveal from A
 Erste Laibung und Breite entlang der Achse. Brüstung ab lokalem Fuß.	Prima spalletta e larghezza lungo l’asse. Altezza del davanzale dalla base locale.	First reveal and width along axis. Sill height from local base.
 Erste Station muss bei A liegen. Letzte Stufenkante mit B und Gesamthöhe abgleichen.	La prima progressiva deve essere in A. Verifica l’ultimo bordo del gradino rispetto a B e all’altezza totale.	First station must be at A. Check the last step edge against B and total height.
 Erstelle aus den ausgewählten Aufnahmen einen bearbeitbaren Entwurf. Zeige unsichere Kanten und lass fehlende Maße offen.	Crea una bozza modificabile dalle riprese selezionate. Evidenzia i bordi incerti e lascia aperte le misure mancanti.	Create an editable draft from the selected captures. Highlight uncertain edges and leave missing dimensions open.
@@ -1680,6 +1731,7 @@ Fehler beim Wiederlesen des Verlaufs.	Errore di rilettura della cronologia.	Hist
 Feldaufmaß	Rilievo sul posto	Field survey
 Feldaufmaß bereits vorhanden.	Rilievo sul posto già presente.	Field survey already exists.
 Feldaufmaß eingeben	Inserisci misure sul posto	Enter field measurements
+Feldaufmaß nicht eingetragen.	Manca il rilievo sul posto.	Field survey missing.
 Feldaufmaß und unabhängige Kontrolle brauchen getrennte Kennungen.	Il rilievo in sito e il controllo indipendente richiedono ID distinti.	Field survey and independent check require separate IDs.
 Feldaufmaß {} · Lagekontrolle {} · A {:.2} mm · B {:.2} mm	Rilievo sul posto {} · controllo posizione {} · A {:.2} mm · B {:.2} mm	Field survey {} · position check {} · A {:.2} mm · B {:.2} mm
 Feldaufmaß · {kennung} · unabhängige Kontrolle prüfen	Rilievo in sito · {kennung} · Verifica il controllo indipendente	Field survey · {kennung} · Review independent check
@@ -1720,6 +1772,7 @@ First Z	Colmo Z	Ridge Z
 Fit	Adatta	Fit
 Fixiert	Bloccato	Locked
 Fixierung oder Gegenflächenbezug zuerst am betroffenen Bauteil prüfen.	Verifica prima il blocco o il riferimento alla faccia opposta sull’elemento interessato.	Check the lock or the opposite face reference on the affected element first.
+Fixierung oder Nachaufnahme zuerst an der bestehenden Wand klären.	Controlla prima il blocco o la nuova acquisizione della parete esistente.	Check the lock or retake on the existing wall first.
 Flach	Piano	Flat
 Flucht der gewählten Wand	Allinea alla parete scelta	Align to selected wall
 Fläche	Superficie	Surface
@@ -1760,6 +1813,7 @@ Frühere PLAN-Revision neu zuordnen	Riabbina versione PLAN precedente	Remap earl
 Frühere Platte nicht mehr vorhanden.	Soletta precedente non più presente.	Previous slab no longer present.
 Frühere Revision. Erst neu einpassen und ausdrücklich zuordnen.	Revisione precedente. Prima ripeti l’allineamento e conferma l’associazione.	Earlier revision. Realign and explicitly assign first.
 Frühere Werte in die Eingabe laden	Carica valori precedenti nel modulo	Load earlier values into form
+Frühere Zurückstellungen vor der Rückgabe erneut prüfen.	Prima della consegna verifica di nuovo gli elementi rinviati.	Review previously deferred elements before transfer.
 Früheren Stand wiederherstellen	Ripristina versione precedente	Restore previous version
 Früherer Befund · geändert	Esito precedente · modificato	Earlier finding · changed
 Früherer Entwurf enthält leere oder doppelte Objektkennungen.	La bozza precedente contiene identificativi oggetto vuoti o duplicati.	The previous draft contains empty or duplicate object IDs.
@@ -1805,6 +1859,7 @@ Für das Originalvideo genau einen ganzen Film auswählen.	Per inviare il video 
 Für das Zurückstellen den Grund angeben. Den aktuellen Stand der Ablesung prüfen.	Indica il motivo del rinvio. Verifica lo stato attuale della lettura.	Give a reason for deferral. Check the current reading.
 Für das gemeinsame 3D-Modell fehlt eine metrische Grundlage.	Manca un riferimento metrico per il modello 3D condiviso.	The shared 3D model needs a metric reference.
 Für das vollständige Aufmaß fehlen Werkzeuge.	Mancano strumenti per il rilievo completo.	Tools for the full survey are missing.
+Für den Bestand zuerst eine echte PLAN-Datei öffnen.	Apri prima un file PLAN del fabbricato esistente.	Open a PLAN file for the existing building first.
 Für den Bildabgleich Originale anhängen und Bildnummern oder Filmzeitpunkte auswählen.	Per il confronto allega gli originali e seleziona numeri di immagine o istanti video.	Attach originals and select image numbers or video timestamps for the comparison.
 Für den Bildpunkt fehlt ein dritter seitlich versetzter Blick.	Per questo punto serve una terza vista spostata lateralmente.	This point needs a third view from a different lateral position.
 Für den Dachvergleich einen kleineren Kartenausschnitt wählen.	Scegli un’area cartografica più piccola per il confronto del tetto.	Choose a smaller map area for roof comparison.
@@ -1943,6 +1998,7 @@ Gemeinsamer Abzug aus {} unveränderten Dachpunkten am Hauptteil.	Correzione com
 Gemeinsamer Bezug	Riferimento comune	Common reference
 Gemeinsamer Bezug · RMS {r:.3} m · max. {h:.3} m	Riferimento comune · RMS {r:.3} m · max {h:.3} m	Common reference · RMS {r:.3} m · max {h:.3} m
 Gemeinsamer Bezug über die Karte oder die geprüften Punkte.	Riferimento comune tramite mappa o punti verificati.	Shared reference via map or checked points.
+Gemeinsamer Knoten von {}. Öffnungen behalten den Abstand zum jeweils festen Ende. Platten bleiben unverändert.	Nodo comune a {}. Le aperture mantengono la distanza dalla rispettiva estremità fissa. Le solette restano invariate.	Shared point of {}. Each opening keeps its distance from the fixed end of its wall. Slabs stay in place.
 Gemeinsamer Rand {seite} · {anzahl} Punkte in {streifen} von 10 Streifen · {weg} zusätzlich beobachtet. Anschluss vor Ort prüfen.	Bordo comune {seite} · {anzahl} punti in {streifen} strisce su 10 · estensione rilevata di {weg}. Verifica il raccordo sul posto.	Shared edge {seite} · {anzahl} points in {streifen} of 10 strips · additional span observed {weg}. Check the junction on site.
 Gemeinsamer Rand · Belegpunkt in Gruppe {} · Zeile {}	Bordo comune · punto nel gruppo {} · riga {}	Shared edge · reference point in group {} · row {}
 Gemeinsames 3D-Modell	Modello 3D condiviso	Shared 3D model
@@ -2016,6 +2072,7 @@ Geschosskontur	Contorno del piano	Storey outline
 Geschosskote als Zahlenwert einsetzen. Gemeinsame Höhe separat belegen.	Inserisci la quota di piano come numero. Documenta separatamente la quota comune.	Insert storey elevation as a number. Document the shared elevation separately.
 Geschosslisten in PLAN widersprechen sich.	Gli elenchi dei piani in PLAN non corrispondono.	Storey lists in PLAN disagree.
 Geschossmaße prüfen	Verifica misure del piano	Check storey dimensions
+Geschosspaar prüfen. Links ist PLAN, rechts das metrische Aufmaß.	Verifica i due piani. PLAN è a sinistra e il rilievo in metri a destra.	Check the storey pair. PLAN is on the left and the metric survey on the right.
 Geschosspaare angeben.	Indica le coppie di piani.	Specify storey pairs.
 Geschosspaare prüfen.	Verifica le coppie di piani.	Check storey pairs.
 Geschosspaare wie 0/0,1/1 angeben.	Indica le coppie di piani come 0/0,1/1.	Enter storey pairs such as 0/0,1/1.
@@ -2024,6 +2081,7 @@ Geschossplatten	Solai interpiano	Floor slabs
 Geschossplatten und Schnittkanten	Solai e bordi di taglio	Slabs and cut edges
 Geschossumriss und Bodenplatte	Contorno piano e soletta	Storey outline and floor slab
 Geschossübergreifende Öffnung	Apertura su più piani	Multi-storey opening
+Geschossübergreifende Öffnung im Wandfuß. Zusammenhängend in der Raumstudie prüfen.	L’apertura alla base della parete attraversa più piani. Verificala per intero nello studio spaziale.	The opening at the wall base spans storeys. Check the entire opening in the spatial study.
 Geschossübergreifende Öffnung oder anderer Öffnungstyp. Bezug einzeln prüfen.	Apertura su più piani o tipo diverso. Verifica il riferimento separatamente.	Multi-storey opening or different opening type. Check reference separately.
 Geschützte .kaufnahme lokal prüfen und Räume zuordnen	Verifica in locale il file .kaufnahme protetto e associa i vani	Check protected .kaufnahme locally and link rooms
 Gespeichert und geprüft. Die vorherige Fassung liegt im Ordner SURVEY-Verlauf.	Salvato e verificato. La versione precedente si trova nella cartella SURVEY-Verlauf.	Saved and checked. The previous version is in the SURVEY-Verlauf folder.
@@ -2070,6 +2128,7 @@ Gleiche Karte, Blickrichtung und Größe je Meter · Z ab jeweiligem Modellnullp
 Gleiche Projektkennung oder derselbe Lauf. Für Korrekturen ein unabhängig erstelltes Aufmaß öffnen.	Stesso ID progetto o stesso rilievo. Per le correzioni apri un rilievo indipendente.	Same project ID or run. Open an independent survey for corrections.
 Gleiche Tiefenkante am ungesicherten Rand einer anderen Sichtlücke · Gruppe {} Punkt {point}	Stesso salto di profondità sul bordo incerto di un’altra zona non visibile · gruppo {} punto {point}	Same depth edge at the uncertain boundary of another occlusion · group {} point {point}
 Gleicher Aufnahmestand. Im bisherigen Depot fehlende Originale ergänzen oder die Mobilbelege im neu gewählten Depot verknüpfen.	Stessa revisione. Ripristina gli originali mancanti nell’archivio esistente o collega i riscontri mobili a quello nuovo.	Same capture revision. Restore missing originals in the existing folder or link mobile evidence to the newly selected folder.
+Gleicher Fachtyp	Stesso tipo di elemento	Same element type
 Gleicher Höhenbezug · {d:.3} m	Stesso riferimento altimetrico · {d:.3} m	Same height datum · {d:.3} m
 Gleicher Kartenumriss · freie Blickrichtungen	Stesso perimetro sulla mappa · direzioni indipendenti	Same map outline · independent view directions
 Gleicher Maßstab	Stessa scala	Same scale
@@ -2355,6 +2414,7 @@ Kartenkontur wiederherstellen	Ripristina contorno mappa	Restore map outline
 Kartenumriss · {}	Contorno cartografico · {}	Map outline · {}
 Kartenzuordnung, Begründung, Winkel und Darstellungsmaßstab prüfen. Bei Metern ist der Faktor 1.	Verifica associazione cartografica, motivazione, angolo e scala di visualizzazione. In metri il fattore è 1.	Check map assignment, reason, angle and display scale. The factor is 1 for metres.
 Katalogbeispiel	Esempio da catalogo	Catalogue example
+Kein Auftrag verknüpft. Die Rückgabe bleibt bis zur ausdrücklichen Auswahl im Messlauf gesperrt.	Nessun incarico collegato. Per la consegna seleziona esplicitamente gli elementi nel rilievo.	No request linked. Select elements in the survey run to enable transfer.
 Kein Bauteil mit der Kennung {id}.	Nessun elemento con ID {id}.	No component with ID {id}.
 Kein Beleg vorhanden.	Nessuna ricevuta disponibile.	No receipt available.
 Kein Benutzerordner für die KI-Einstellungen verfügbar.	Nessuna cartella utente disponibile per le impostazioni IA.	No user folder available for AI settings.
@@ -2371,6 +2431,7 @@ Kein Treffer. Öffne den Filter und prüfe die Auswahl.	Nessun risultato. Apri i
 Kein Vorschlag vorhanden.	Nessuna proposta disponibile.	No proposal available.
 Kein auswertbarer Adresspunkt.	Nessun punto indirizzo utilizzabile.	No usable address point.
 Kein direkter PLAN-Auftrag für dieses Modul.	Nessuna richiesta PLAN diretta per questo modulo.	No direct PLAN request for this module.
+Kein eindeutig gemeinsamer Kartenbezug.	Nessun riferimento cartografico comune univoco.	No unambiguous shared map reference.
 Kein eindeutiger Achstreffer. Übernahme in PLAN offen.	Nessuna corrispondenza univoca dell’asse. Importazione in PLAN in sospeso.	No unique axis match. PLAN import pending.
 Kein eindeutiger Aufmaßauftrag.	Richiesta di rilievo ambigua.	Ambiguous survey request.
 Kein eindeutiger gemeinsamer Plattenanschluss. Wandachse, Ebenen und Wiederholungen prüfen.	Giunto comune tra solette ambiguo. Verifica asse della parete, livelli e ripetizioni.	Ambiguous shared slab joint. Check wall axis, levels and repetitions.
@@ -2532,6 +2593,10 @@ Korrekturen beziehen sich auf die Nachher-Fassung.	Le correzioni si riferiscono 
 Korrekturen und Sperren übernommen. Frühere Ziele dienen als Hinweis. Jede Fläche neu einpassen, zuordnen und kontrollieren.	Correzioni e blocchi acquisiti. Le destinazioni precedenti servono da riferimento. Riallinea, assegna e verifica ogni superficie.	Corrections and locks carried over. Previous targets are for reference. Realign, assign and check each surface.
 Korrigieren	Correggi	Correct
 Kote Z	Quota Z	Elevation Z
+Kote ab Modellnull einschließlich Höhenversatz.	Quota rispetto allo zero del modello, incluso il dislivello.	Elevation above model zero including the height offset.
+Kote ab Modellnull einschließlich Höhenversatz. Bei gleicher Neigung bewegt sich der First mit.	Quota rispetto allo zero del modello, incluso il dislivello. A parità di pendenza si sposta anche il colmo.	Elevation above model zero including the height offset. The ridge moves with the eaves at the same slope.
+Kote ab Modellnull einschließlich Höhenversatz. Die Traufe bleibt stehen, die Neigung ändert sich.	Quota rispetto allo zero del modello, incluso il dislivello. La gronda resta fissa e cambia la pendenza.	Elevation above model zero including the height offset. The eaves stay in place and the slope changes.
+Kote der Bezugsebene ab Modellnull. Abhängige Höhenversätze werden neu berechnet. Absolute Koten bleiben erhalten.	Quota del piano di riferimento rispetto allo zero del modello. I dislivelli collegati vengono ricalcolati. Le quote assolute restano invariate.	Reference level above model zero. Related height offsets are recalculated. Absolute elevations stay the same.
 Kote links	Quota a sinistra	Left elevation
 Kote rechts	Quota a destra	Right elevation
 Kreis	Cerchio	Circle
@@ -2555,7 +2620,9 @@ Lage · {}	Posizione · {}	Location · {}
 Lage, Art und Abmessungen vor Ort prüfen.	Verifica posizione, tipo e dimensioni in loco.	Check position, type and dimensions on site.
 Lage- und Maßkontrolle getrennt belegen.	Documenta separatamente i controlli di posizione e dimensione.	Document position and dimension checks separately.
 Lageabweichung {:.2} mm über der Grenze.	Scarto di posizione {:.2} mm oltre il limite.	Position deviation {:.2} mm above limit.
+Lagebeleg fehlt.	Manca il riscontro della posizione.	Position evidence missing.
 Lagebeleg unvollständig.	Riscontro di posizione incompleto.	Position evidence incomplete.
+Lagebezug {} · {}	Riferimento spaziale {} · {}	Spatial reference {} · {}
 Lagegrenze in m	Tolleranza di posizione in m	Position tolerance in m
 Lagekontrolle fehlt.	Manca il controllo della posizione.	Position check missing.
 Lagemessung · Quelle und Datum	Rilievo della posizione · Fonte e data	Position survey · Source and date
@@ -2601,6 +2668,7 @@ Leuchte	Apparecchio di illuminazione	Light fixture
 Lichte Höhe	Altezza netta	Clear height
 Lichte Höhe und vorhandener Plattenaufbau passen nicht zwischen die Fußböden.	Altezza netta e stratigrafia del solaio superano lo spazio tra i pavimenti.	Clear height and existing slab build-up do not fit between floor levels.
 Lichte Maße und Versatz gegenüber der gemessenen Fassadentiefe prüfen.	Verifica le misure nette e lo scostamento rispetto alla profondità rilevata della facciata.	Check clear dimensions and offset against measured façade depth.
+Lichte Öffnungshöhe	Altezza netta dell’apertura	Clear opening height
 Lichter Abschluss	Limite netto superiore	Clear upper limit
 Linearer Wandkopf\n	Sommità lineare della parete\n	Linear wall top\n
 Linie	Linea	Line
@@ -2714,8 +2782,10 @@ Maße und Belege im Messbuch öffnen	Apri misure e riscontri nel libretto	Open m
 Maße und Belege prüfen	Verifica misure e riscontri	Check measurements and evidence
 Maße und Prüfstand für diese Sitzung zum Vergleich merken	Memorizza misure e stato delle verifiche per il confronto in questa sessione	Remember dimensions and check status for comparison this session
 Maße …	Misure …	Dimensions …
+Maße…	Quote…	Dims…
 Maßgruppe unvollständig.	Gruppo di misure incompleto.	Incomplete dimension group.
 Maßkontrolle	Verifica misure	Check measurements
+Maßkontrolle und Einpassung brauchen getrennte Belege.	Il controllo della misura e l’allineamento richiedono riscontri distinti.	The measurement check and registration need separate evidence.
 Maßkontrolle und Unsicherheit	Controllo dimensioni e incertezza	Dimension check and uncertainty
 Maßprüfung im Entwurf vollständig.	Verifica dimensionale della bozza completa.	Dimension checks in draft complete.
 Maßstab aus Strecke	Scala da distanza nota	Scale from distance
@@ -2746,6 +2816,7 @@ Mehrere Öffnungen passen. Welche einzelne Öffnung soll ich zuerst prüfen? Bit
 Mehrere Öffnungen überlagert. Zuordnung manuell prüfen.	Più aperture sovrapposte. Verifica manualmente l’associazione.	Several openings overlap. Check the match manually.
 Mehrfache Wandzuordnung.	Parete associata più volte.	Wall matched multiple times.
 Mehrfachkante mit {} · Bestehende Wand als Ziel wählen.	Bordo duplicato con {} · Scegli come destinazione la parete esistente.	Duplicate edge with {} · Choose the existing wall as target.
+Mehrfachkante mit {} · Bestehende Wand und Messzuordnung prüfen.	Bordo duplicato con {} · Verifica la parete esistente e l’associazione della misura.	Duplicate edge with {} · Check the existing wall and measurement assignment.
 Mein Aufmaß	Il mio rilievo	My survey
 Meinst du die Wand, ein Fenster oder eine Sichtlücke an der Wand?	Intendi la parete, una finestra o una zona non visibile della parete?	Do you mean the wall, a window or a blind spot on the wall?
 Meinst du eine Decke, eine Dachfläche, eine Fassade, einen Treppenlauf, ein sichtbares Gerät oder eine sichtbare Leitung?	Intendi un solaio, una falda, una facciata, una rampa di scale, un apparecchio visibile o una tubazione a vista?	Do you mean a slab, roof surface, façade, flight of stairs, visible equipment or a visible pipe?
@@ -2808,6 +2879,7 @@ Messpunkte	Punti rilevati	Measured points
 Messpunkte geladen. Korrektur neu einpassen und Fläche wählen.	Punti rilevati caricati. Riallinea la correzione e scegli la superficie.	Measured points loaded. Realign the correction and choose a surface.
 Messrichtung	Direzione di misura	Measurement direction
 Messrichtung quer zur Sehne. Achse prüfen.	Direzione di misura trasversale alla corda. Verifica l’asse.	Measurement direction across the chord. Check the axis.
+Messstand aktualisieren	Aggiorna rilievo	Update survey
 Messstand geändert. Werte vergleichen.	Rilievo modificato. Confronta i valori.	Survey revision changed. Compare values.
 Messstation ergänzen	Aggiungi stazione di misura	Add measurement station
 Messstatus · lokal	Stato misure · locale	Measurement status · local
@@ -2818,18 +2890,21 @@ Messung auch als Modellwert vorschlagen	Proponi la misura anche come valore del 
 Messung eintragen	Registra misura	Record measurement
 Messung fehlt.	Misura mancante.	Missing measurement.
 Messung im Entwurf eingetragen. Mit Strg+S sichern.	Misura registrata nella bozza. Salva con Ctrl+S.	Measurement added to draft. Save with Ctrl+S.
+Messung oder Kontrolle fehlt.	Manca la misura o il controllo.	Measurement or check missing.
 Messung offen	Misura da completare	Measurement pending
 Messung und Bestand verbinden	Collega misure e stato di fatto	Link measurements to existing elements
 Messung und Kontrolle teilen einen Beleg.	Misura e controllo usano lo stesso riscontro.	Measurement and check share evidence.
 Messung und Modell übernehmen	Applica misura e modello	Apply measurement and model
 Messung {a} mm · Kontrolle {b} mm	Misura {a} mm · controllo {b} mm	Measurement {a} mm · check {b} mm
 Messung {} mm · Kontrolle {} mm · {} und {}	Misura {} mm · controllo {} mm · {} e {}	Measurement {} mm · check {} mm · {} and {}
+Messung {} · Kontrolle {}	Misura {} · Controllo {}	Measurement {} · Check {}
 Messung {} · {} · {}	Misura {} · {} · {}	Measurement {} · {} · {}
 Messung · {}	Misura · {}	Measurement · {}
 Messungen am Bestand	Misure sullo stato di fatto	As-built measurements
 Messunsicherheit	Incertezza di misura	Measurement uncertainty
 Messunsicherheiten und zulässige Abweichung prüfen. Falls nötig genauer nachmessen.	Verifica le incertezze di misura e lo scostamento ammesso. Se necessario ripeti la misura con più precisione.	Check measurement uncertainties and the allowed deviation. Remeasure more precisely if needed.
 Messwand	Parete rilevata	Surveyed wall
+Messwand fehlt.	Manca la parete rilevata.	Measured wall missing.
 Messwand läuft nicht parallel zur Zielwand. Ausrichtung der Einpassung prüfen.	La parete rilevata non è parallela alla parete di destinazione. Verifica l’orientamento dell’allineamento.	Surveyed wall is not parallel to the target wall. Check fit orientation.
 Messwand zugeordnet. Zielwand, Achse und Öffnungen prüfen. Es wurde nichts an PLAN übergeben.	Parete rilevata associata. Verifica parete di destinazione, asse e aperture. Nessun dato trasmesso a PLAN.	Surveyed wall linked. Check target wall, axis and openings. Nothing was transferred to PLAN.
 Messwert fehlt.	Manca il valore misurato.	Measured value missing.
@@ -2863,6 +2938,7 @@ Mit W eine Wand zeichnen oder Aufnahmen hinzufügen	Disegna una parete con W o a
 Mit anderem Aufmaß vergleichen …	Confronta con un altro rilievo …	Compare with another survey …
 Mit deinem ChatGPT-Konto nutzt der KI-Agent GPT-6.3 für Pläne, Fotos, Videos und Fragen zum Aufmaß.	Con il tuo account ChatGPT l’Agent usa GPT-6.3 per disegni, foto, video e domande sul rilievo.	With your ChatGPT account, the Agent uses GPT-6.3 for plans, photos, videos and survey questions.
 Mit dem Dach ausblenden	Nascondi con il tetto	Hide with roof
+Mit dem Messbuch verknüpft. Änderungen an Maßen und Kontrollen im eigenen Aufmaß vornehmen und die gespeicherte Zeichnung unter Übergabe erneut zuordnen.	Collegato al libretto misure. Modifica misure e controlli nel rilievo, salva il disegno e associalo di nuovo in Consegna.	Linked to the field book. Edit measurements and checks in your survey, save the drawing and link it again in Transfer.
 Mit dem Prüfplan als Entwurf übernehmen.	Applica come bozza con il piano di verifica.	Apply as draft with the check plan.
 Mit denselben Bildern vorbereiten	Prepara con le stesse immagini	Prepare with the same images
 Mit der Bestätigung darf uv fehlende Python-Laufzeiten und Pakete von GitHub und PyPI laden. Laufzeiten und Cache können nach der Rücknahme erhalten bleiben.	Confermando, autorizzi uv a scaricare da GitHub e PyPI gli ambienti Python e i pacchetti mancanti. Gli ambienti e la cache possono rimanere dopo il ripristino.	Confirmation allows uv to download missing Python runtimes and packages from GitHub and PyPI. Runtimes and cache may remain after rollback.
@@ -2998,6 +3074,7 @@ Navigation wechseln	Cambia navigazione	Toggle navigation
 Neigung	Inclinazione	Slope
 Neigung %	Pendenza %	Slope %
 Neigung der einzelnen Dachflächen	Pendenza delle singole falde	Slope of each roof surface
+Neigung in Prozent bei gleicher Traufe und Spannweite.	Pendenza in percentuale a parità di gronda e luce.	Slope as a percentage with the same eaves height and span.
 Neigung, Abdeckung oder Restfehler der Messfläche ungültig.	Pendenza, copertura o errore residuo della superficie non validi.	Invalid measured surface slope, coverage or residual error.
 Nein	No	No
 Nennhöhen auf derselben Achse. Die Bindung ist ein Entwurf. Wandstärken und konstruktive Anschlüsse gesondert prüfen.	Altezze nominali sullo stesso asse. Il collegamento è una bozza. Verifica separatamente spessori e raccordi costruttivi.	Nominal heights on the same axis. The link is a draft. Check wall thicknesses and structural joints separately.
@@ -3016,6 +3093,8 @@ Neue Einpassung und Umriss übernehmen	Applica nuovo allineamento e contorno	App
 Neue Einpassung übernehmen · Entwurf behalten	Applica nuovo allineamento · Mantieni bozza	Apply new alignment · Keep draft
 Neue Gruppen der Nachaufnahme mit Beleg und ausschließlich für die neu ergänzten Öffnungen angeben.	Indica nuovi gruppi di riprese con riscontri solo per le aperture appena aggiunte.	Provide documented retake groups only for newly added openings.
 Neue Messreihe	Nuova serie di misure	New measurement series
+Neue Messwand zuordnen	Associa nuova parete rilevata	Assign new measured wall
+Neue PLAN-Revision. Koordinaten und Ziele neu zuordnen.	Nuova revisione di PLAN. Riassocia coordinate e destinazioni.	New PLAN revision. Reassign coordinates and targets.
 Neue PLAN-Zeichnung mit Endung .json wählen.	Scegli un nuovo disegno PLAN con estensione .json.	Choose a new PLAN drawing with the .json extension.
 Neue PLAN-Zeichnung · freie Datei wählen	Nuovo disegno PLAN · Scegli un file libero	New PLAN drawing · Choose an unused file name
 Neue Quellen ergänzen und die Einpassung erneut prüfen	Aggiungi nuove fonti e ricontrolla l’allineamento	Add new sources and recheck alignment
@@ -3413,6 +3492,7 @@ Prüfen	Verifica	Check
 Prüfergebnis und frühere Messungen	Esito e misure precedenti	Check result and previous measurements
 Prüffrage anpassen	Modifica domanda di verifica	Edit review question
 Prüfgrenze	Tolleranza	Tolerance
+Prüfgrenze fehlt.	Manca il limite di verifica.	Check limit missing.
 Prüfgrenze in mm	Tolleranza di verifica in mm	Check tolerance in mm
 Prüfgrenze {:.1} mm {ergebnis} · Suchradius {} m · Maximaler Passfehler {:.1} mm · Kontrolle {:.1} mm	Limite di verifica {:.1} mm {ergebnis} · raggio di ricerca {} m · errore massimo di allineamento {:.1} mm · controllo {:.1} mm	Check limit {:.1} mm {ergebnis} · search radius {} m · maximum fit error {:.1} mm · check {:.1} mm
 Prüfgrenze überschritten. Der Bezug bleibt offen.	Limite di verifica superato. Il riferimento resta da verificare.	Check limit exceeded. The reference remains unresolved.
@@ -3523,6 +3603,7 @@ Rahmen	Telaio	Frame
 Rahmen und Laibung von beiden Seiten getrennt messen. Kameraeinpassung prüfen.	Misura separatamente telaio e spalletta da entrambi i lati. Verifica l’allineamento della fotocamera.	Measure frame and reveal separately from both sides. Check camera alignment.
 Rahmen, Füllungen und Ausbaudetails dienen der Darstellung. Für die freien Öffnungen „Baukörper“ wählen.	Telai, pannelli e finiture servono alla visualizzazione. Per le aperture libere scegli «Volumi».	Frames, panels and fit-out details are for display. Choose “Building solids” to see clear openings.
 Rand offen	Bordo da verificare	Open edge
+Rand und Bezug geprüft	Bordo e riferimento verificati	Edge and reference checked
 Rand und Brüstung am Original und vor Ort prüfen.	Verifica bordo e parapetto sull’originale e in loco.	Check edge and sill on the original and on site.
 Rand vor Ort prüfen	Verifica il bordo sul posto	Check edge on site
 Randstreuung, Verdeckung oder widersprechende Punkte im Ausschnitt prüfen	Verifica dispersione del bordo, ostacoli o punti discordanti nel dettaglio	Check edge scatter, occlusion or conflicting points in the detail
@@ -3587,6 +3668,7 @@ Räumlich	Spaziale	Spatial
 Räumlich rekonstruieren	Ricostruisci in 3D	Reconstruct in 3D
 Räumliche Bildregistrierung	Registrazione spaziale delle immagini	Spatial image registration
 Räumliche Bildregistrierung prüfen …	Verifica della registrazione spaziale delle immagini …	Checking spatial image registration …
+Räumliche Lage samt Unsicherheiten und Einpassung {:.2} mm übersteigt {:.2} mm. Endpunkte erneut aufnehmen.	Lo scostamento spaziale con incertezze e allineamento di {:.2} mm supera {:.2} mm. Rileva di nuovo gli estremi.	The position deviation including uncertainty and registration is {:.2} mm, above {:.2} mm. Measure the endpoints again.
 Räumliches Aufmaß	Rilievo 3D	3D survey
 Rückfrage · Begehung {}	Chiarimento · Sopralluogo {}	Follow-up · Walkthrough {}
 Rückgabe an PLAN	Restituzione a PLAN	Return to PLAN
@@ -3795,6 +3877,7 @@ Suchpfad	Percorso di ricerca	Search path
 Suchradius	Raggio di ricerca	Search radius
 Suchradius bis {:.1} mm	Raggio di ricerca fino a {:.1} mm	Search radius up to {:.1} mm
 Suchradius in Metern angeben.	Indica il raggio di ricerca in metri.	Enter search radius in metres.
+Suchradius zwischen 0,02 und 5 m wählen.	Scegli un raggio di ricerca fra 0,02 e 5 m.	Choose a search radius between 0.02 and 5 m.
 Suchradius {}	Raggio di ricerca {}	Search radius {}
 Suchziel im Messlauf · Station {} · Höhe {}	Obiettivo nel rilievo · Distanza {} · Altezza {}	Search target in survey · Station {} · Height {}
 Synthetisch	Sintetico	Synthetic
@@ -3892,6 +3975,7 @@ Treppenziel fehlt.	Manca la destinazione della scala.	Stair destination missing.
 Treppenöffnung ist nicht eindeutig.	Foro scala ambiguo.	Ambiguous stair opening.
 Träger	Trave	Beam
 Trägerwand der Alternative fehlt.	Manca la parete di supporto dell’alternativa.	Host wall for the alternative missing.
+Typ der zugeordneten Öffnung hat sich geändert. PLAN-Bezug prüfen.	Il tipo dell’apertura associata è cambiato. Verifica il riferimento PLAN.	The assigned opening type has changed. Check the PLAN reference.
 Typ wählen	Scegli tipo	Select type
 Tür	Porta	Door
 Türen	Porte	Doors
@@ -3992,6 +4076,7 @@ Unpassende Messreihe.	Serie di misure incompatibile.	Incompatible measurement se
 Unpassende Ortsdaten.	Dati di localizzazione incompatibili.	Location data mismatch.
 Unscharf. Kamera ruhig halten und erneut aufnehmen.	Sfocato. Tieni ferma la camera e ripeti la ripresa.	Blurred. Hold the camera still and retake the image.
 Unsicherheit der Kontrolle	Incertezza della verifica	Check uncertainty
+Unsicherheit der Lage fehlt.	Manca l’incertezza della posizione.	Position uncertainty missing.
 Unsicherheit ±{:.3} {}	Incertezza ±{:.3} {}	Uncertainty ±{:.3} {}
 Unsicherheiten und Prüfgrenze müssen in Millimetern positiv sein.	Incertezze e tolleranza devono essere positive e in millimetri.	Uncertainties and tolerance must be positive values in millimetres.
 Unsicherheiten {} / {} mm · Grenze {} mm	Incertezze {} / {} mm · Limite {} mm	Uncertainties {} / {} mm · Limit {} mm
@@ -4021,6 +4106,7 @@ Unterkante {h:.2} m · Sturz {:.2} m ab Wandfuß	Bordo inferiore {h:.2} m · Arc
 Unterschied der Quellen · Lage {} · Tiefe {}	Differenza tra fonti · Posizione {} · Profondità {}	Source difference · Position {} · Depth {}
 Unterschiedliche Belege am selben Ort wählen.	Scegli riscontri diversi nello stesso luogo.	Choose different evidence at the same location.
 Unterschiedliche Einheiten oder lokale Ebenenbezüge einzeln im Messlauf auswerten.	Elabora separatamente i file con unità o piani di riferimento diversi.	Process different units and local reference planes separately.
+Unterschiedliche Typangabe	Tipi diversi	Different specified types
 Unterstützte Größe 720×620 bis 4096×2400.	Dimensioni supportate da 720×620 a 4096×2400.	Supported size from 720×620 to 4096×2400.
 Unverschlüsseltes HTTP im eigenen Netz ohne Schlüssel erlauben	Consenti HTTP non cifrato senza chiave sulla rete locale	Allow unencrypted HTTP without a key on your own network
 Unverändert	Invariato	Unchanged
@@ -4063,6 +4149,7 @@ Vergleiche die Änderung mit der früheren Angabe und dem Original.	Confronta la
 Vergleichsgrenze	Limite di confronto	Comparison limit
 Vergleichsgrenze offen\n	Limite di confronto da definire\n	Comparison limit pending\n
 Vergleichsgrenze {:.2} mm	Limite di confronto {:.2} mm	Comparison limit {:.2} mm
+Verknüpfte Zeichnung fehlt. Aufmaß erneut zuordnen.	Manca il disegno collegato. Associa di nuovo il rilievo.	Linked drawing missing. Link the survey again.
 Verknüpftes Aufmaß erneut prüfen	Ricontrolla rilievo collegato	Recheck linked survey
 Verlauf	Cronologia	History
 Verlauf ({})	Cronologia ({})	History ({})
@@ -4167,6 +4254,7 @@ Vorschau verwerfen	Scarta anteprima	Discard preview
 Vorschau · Für eigene Zuordnungen die Begehung erst übernehmen.	Anteprima · Prima di creare associazioni conferma il sopralluogo.	Preview · Apply the walkthrough before making your own assignments.
 Vorschau · {}	Anteprima · {}	Preview · {}
 Vorschau · {} {einheit}	Anteprima · {} {einheit}	Preview · {} {einheit}
+Vorschau · {} · {alt} → {wert} {} · Esc bricht ab	Anteprima · {} · {alt} → {wert} {} · Esc per annullare	Preview · {} · {alt} → {wert} {} · Esc to cancel
 Vorschau · Änderungen im Agenten bestätigen.	Anteprima · Conferma le modifiche nell’Agente.	Preview · Confirm changes in the Agent.
 Vorschau · Änderungen kannst du im Gespräch korrigieren.	Anteprima · Puoi correggere le modifiche nella conversazione.	Preview · You can correct the changes in the conversation.
 Vorschlag ansehen	Vedi proposta	View proposal
@@ -4200,6 +4288,7 @@ Wand fixieren	Blocca parete	Lock wall
 Wand fixiert	Parete bloccata	Wall locked
 Wand geändert	Parete modificata	Wall changed
 Wand geändert oder gesperrt. Vergleich neu berechnen.	Parete modificata o bloccata. Ricalcola il confronto.	Wall changed or locked. Recalculate the comparison.
+Wand im Aufmaß fehlt.	Parete assente nel rilievo.	Wall missing from survey.
 Wand im Detail	Dettaglio parete	Wall detail
 Wand im Grundriss wählen	Scegli parete in pianta	Select wall in plan
 Wand mehrfach im Gebäudeteil.	Parete duplicata nella parte di edificio.	Duplicate wall in building section.
@@ -4223,6 +4312,7 @@ Wand {} · {} · Fuß {} · Höhe {} · Dicke {}	Parete {} · {} · Base {} · A
 Wand überschreitet die lichte Höhe von {name}.	La parete supera l’altezza netta di {name}.	Wall exceeds the clear height of {name}.
 Wand, Lage oder dieses Maß wurden weiterbearbeitet. Die spätere Änderung bleibt geschützt.	La parete, la posizione o questa misura sono state modificate ancora. La modifica successiva resta protetta.	The wall, position or dimension was edited again. The later change remains protected.
 Wandabschluss	Estremità della parete	Wall end
+Wandabschluss offen.	Estremità della parete da verificare.	Wall end unresolved.
 Wandachse zuerst wenden und Kontrollabstände prüfen.	Inverti prima l’asse della parete e verifica le distanze di controllo.	Reverse the wall axis and check control distances first.
 Wandachsen aller Geschosse	Assi delle pareti di tutti i piani	Wall axes on all storeys
 Wandachsen am Fuß	Assi al piede delle pareti	Wall axes at base
@@ -4239,6 +4329,7 @@ Wanddetail	Dettaglio parete	Wall detail
 Wanddicke	Spessore parete	Wall thickness
 Wanddicke an der Laibung	Spessore parete alla spalletta	Wall thickness at reveal
 Wanddicke offen	Spessore parete da verificare	Wall thickness pending
+Wanddicke offen.	Spessore della parete da verificare.	Wall thickness unresolved.
 Wanddicke offen. Außenfläche im Bild {:.1} cm vor der Achse. Laibung am Bau prüfen.	Spessore parete da verificare. Faccia esterna nell’immagine a {:.1} cm dall’asse. Controlla la spalletta in loco.	Wall thickness unknown. The outer face is {:.1} cm ahead of the axis in the image. Check the reveal on site.
 Wanddicke offen. Gegenfläche und Laibung mit Maßstab erfassen und eine zweite Kontrollmessung dokumentieren.	Spessore parete sconosciuto. Riprendi faccia opposta e spalletta con una scala e documenta una seconda misura di controllo.	Wall thickness unknown. Capture opposite face and reveal with a scale and document a second check measurement.
 Wanddicke offen. Laibung von innen aufnehmen und nachmessen. IFC gesperrt.	Spessore parete sconosciuto. Riprendi la spalletta dall’interno e misura di nuovo. IFC bloccato.	Wall thickness unknown. Capture the reveal from inside and remeasure. IFC blocked.
@@ -4352,6 +4443,8 @@ Widersprüchliche Kamera oder Brennweite in den Bilddaten.	I dati delle immagini
 Widersprüchliche Lage	Posizioni discordanti	Conflicting positions
 Widersprüchliche Tiefe	Profondità discordanti	Conflicting depths
 Widersprüchliche Wand für {token}.	Parete in conflitto per {token}.	Conflicting wall for {token}.
+Widersprüchliche Zuordnung im Messlauf.	Associazione in conflitto nel rilievo.	Conflicting assignment in the survey run.
+Widersprüchlicher Messlauf.	Rilievo incoerente.	Inconsistent survey run.
 Wie im Projekt oder Ausgangszeit der Studie	Come nel progetto o all’ora iniziale dello studio	As in project or at study start time
 Wie kann ich bei {id} {} prüfen? Welche Ansicht oder Kontrollmessung fehlt noch?	Come verifico {id} per quanto riguarda {}? Quale vista o misura di controllo manca?	How can I check {id} for {}? Which view or check measurement is missing?
 Wie möchtest du arbeiten?	Come vuoi lavorare?	How would you like to work?
@@ -4378,12 +4471,14 @@ Wählt im selben Video neue Zeitpunkte zwischen bereits verwendeten Bildern. Die
 Während des Auftrags wurde weitergezeichnet. Bitte für den aktuellen Stand erneut senden.	Il disegno è cambiato durante la richiesta. Invia di nuovo per la versione attuale.	The drawing changed during the request. Send again for the current version.
 Wände	Pareti	Walls
 Wände halbhoch schneiden	Taglia pareti a metà altezza	Cut walls at half height
+Wände ohne eigene Höhe folgen. Die Fußbodenhöhen bleiben erhalten.	Si adattano le pareti senza un’altezza propria. Le quote dei pavimenti restano invariate.	Walls without an individual height follow this value. Floor levels stay the same.
 Wände türkis, Öffnungen pink. Kreuze zeigen die beobachteten Ecken. Grün dient der Kontrolle, Gelb zeigt den Prüfbereich.	Pareti in turchese, aperture in rosa. Le croci mostrano gli angoli osservati. Il verde indica i controlli, il giallo l’area di verifica.	Walls are turquoise and openings pink. Crosses mark observed corners. Green indicates checks and yellow the review area.
 Wände und gezeichnete Treppen	Pareti e scale disegnate	Walls and drawn stairs
 Wände und Öffnungen für den Abgleich vor Ort	Pareti e aperture per il confronto sul posto	Walls and openings for on-site comparison
 Wände über die Teilplatten bestimmen	Determina le pareti dalle singole solette	Determine walls from the slab sections
 X links	X sinistra	Left X
 X rechts	X destra	Right X
+X und Y eingeben.	Inserisci X e Y.	Enter X and Y.
 X und Y mit einem Strichpunkt trennen.	Separa X e Y con un punto e virgola.	Separate X and Y with a semicolon.
 X {x:.3} · Y {y:.3} · Z {z:.3} m · Richtung {theta:.2}° · {l:.3} × {h:.3} m · Dicke {}	X {x:.3} · Y {y:.3} · Z {z:.3} m · Direzione {theta:.2}° · {l:.3} × {h:.3} m · Spessore {}	X {x:.3} · Y {y:.3} · Z {z:.3} m · Direction {theta:.2}° · {l:.3} × {h:.3} m · Thickness {}
 XYZ als lokale Ebenen mit zugehöriger _polygon_0.json einpassen	Allinea XYZ come piani locali con il relativo _polygon_0.json	Align XYZ as local planes with matching _polygon_0.json
@@ -4402,6 +4497,7 @@ Zeichnung für PLAN · {id}	Disegno per PLAN · {id}	Drawing for PLAN · {id}
 Zeichnung gespeichert. PLAN wurde zum Öffnen gestartet. Bitte dort den Entwurf prüfen und als Projekt speichern.	Disegno salvato e aperto con PLAN. Verifica la bozza in PLAN e salvala come progetto.	Drawing saved. PLAN was started to open it. Review the draft there and save it as a project.
 Zeichnung speichern …	Salva disegno …	Save drawing …
 Zeichnung · {:.4} {}	Disegno · {:.4} {}	Drawing · {:.4} {}
+Zeichnung, Messbelege und Abweichungen	Disegno, riscontri e scostamenti	Drawing, measurement evidence and deviations
 Zeigt den größten zusätzlichen Schatten aus dem Umfeld oder die stärkste Eigenverschattung.	Mostra la maggiore ombra aggiuntiva del contesto o l’auto-ombreggiamento più intenso.	Shows the largest extra shadow from the surroundings or the strongest self-shading.
 Zeit, Standort und Ausnahmen übernehmen. Dann das Aufmaß speichern.	Applica ora, posizione ed eccezioni. Poi salva il rilievo.	Apply time, location and exceptions. Then save the survey.
 Zeitbezug des Videobilds stimmt nicht überein.	Il riferimento temporale del fotogramma non corrisponde.	The video frame timestamp does not match.
@@ -4418,7 +4514,9 @@ Ziehe Pläne, Fotos oder ein Video auf die Zeichnung. Prüfe die Auswahl vor dem
 Ziehen dreht das Gebäude. {farben} Schraffierte Teile sind verdeckt.	Trascina per ruotare l’edificio. {farben} Le parti tratteggiate sono coperte.	Drag to rotate the building. {farben} Hatched parts are obscured.
 Ziehen dreht die Treppen. Anklicken öffnet das Ausgangsgeschoss. Gezeigte Steigungen und Breiten sind Modellwerte.	Trascina per ruotare le scale. Un clic apre il piano di partenza. Alzate e larghezze mostrate sono valori del modello.	Drag to rotate the stairs. Click to open the starting storey. Displayed rises and widths are model values.
 Ziehen dreht · Mausrad zoomt	Trascina per ruotare · rotella per zoom	Drag to rotate · scroll to zoom
+Ziehen oder anklicken und Maß eingeben	Trascina oppure fai clic per inserire la misura	Drag or click to enter the measurement
 Ziehen und Mausrad verändern beide Ausschnitte. Wandkanten türkis, Öffnungen pink, Auswahl gelb.	Trascina o usa la rotellina per entrambe le viste. Bordi delle pareti in turchese, aperture in rosa, selezione in giallo.	Drag and scroll to adjust both views. Wall edges are turquoise, openings pink and the selection yellow.
+Ziehen · Alt ohne Fang · Umschalt orthogonal · Klick für X und Y	Trascina · Alt senza aggancio · Maiusc ortogonale · Clic per X e Y	Drag · Alt disables snapping · Shift constrains the axis · Click for X and Y
 Ziel	Destinazione	Target
 Ziel XYZ ({tx:.3}, {ty:.3}, {:.3}) m. {why}	Obiettivo XYZ ({tx:.3}, {ty:.3}, {:.3}) m. {why}	Target XYZ ({tx:.3}, {ty:.3}, {:.3}) m. {why}
 Ziel der zusammengehörigen Öffnungen fehlt.	Manca la destinazione delle aperture collegate.	Target of linked openings missing.
@@ -4430,6 +4528,8 @@ Ziel · {adresse}/chat/completions	Destinazione · {adresse}/chat/completions	De
 Zieldatei mit der Endung .{extension} wählen.	Scegli un file con estensione .{extension}.	Choose an output file ending in .{extension}.
 Zielgeschoss auswählen.	Scegli il piano di destinazione.	Select target storey.
 Zielgeschoss fehlt oder ist nicht eindeutig.	Piano di destinazione mancante o ambiguo.	Target storey missing or ambiguous.
+Zielgeschoss liegt außerhalb des gebundenen PLAN-Auftrags.	Il piano di destinazione non rientra nell’incarico PLAN collegato.	Target storey outside the linked PLAN request.
+Zielgeschoss und Beleg für den Koordinatenbezug angeben.	Indica il piano di destinazione e il riscontro per il riferimento delle coordinate.	Enter the target storey and evidence for the coordinate reference.
 Zielwand auswählen	Scegli parete di destinazione	Select target wall
 Zielwand fixiert oder auf einem anderen Geschoss oder Gebäudeteil.	Parete di destinazione bloccata o su un altro piano o parte di edificio.	Target wall locked or on a different storey or building section.
 Zielwand nicht mehr vorhanden.	Parete di destinazione non più presente.	Target wall no longer present.
@@ -4461,11 +4561,13 @@ Zu viele Zwischenergebnisse im Fachentwurf. Bearbeitete Abschnitte aus der Liste
 Zu viele geänderte Öffnungsbezüge.	Troppi riferimenti delle aperture modificati.	Too many changed opening references.
 Zu viele verschiedene Kanten im einzelnen Wandprofil.	Troppi bordi diversi in un singolo profilo di parete.	Too many distinct edges in one wall profile.
 Zu viele zurückgestellte Gruppen.	Troppi gruppi rinviati.	Too many deferred groups.
+Zu viele Öffnungen für den interaktiven Geschossvergleich.	Troppe aperture per il confronto interattivo dei piani.	Too many openings for an interactive storey comparison.
 Zu wenig Platz für das Podest.	Spazio insufficiente per il pianerottolo.	Insufficient space for the landing.
 Zu wenige vergleichbare Stellen auf diesem Flügel.	Pochi punti confrontabili su quest’ala.	Too few comparable points on this wing.
 Zuerst Aufmaß speichern …	Salva prima il rilievo …	Save survey first …
 Zuerst Bildnummern auswählen.	Seleziona prima i numeri dei fotogrammi.	Select frame numbers first.
 Zuerst Geschoss, Revision und offenen Vergleich klären.	Chiarisci prima piano, revisione e confronto in sospeso.	Resolve storey, revision and pending comparison first.
+Zuerst Nachaufnahme oder Einpassung abschließen.	Completa prima la nuova acquisizione o l’allineamento.	Complete the retake or registration first.
 Zuerst Raum, Geschoss, Lagebeleg und Registrierung prüfen.	Verifica prima locale, piano, riscontro di posizione e registrazione.	First check room, storey, position evidence and registration.
 Zuerst Revision und offene Messvergleiche klären.	Risolvi prima la revisione e i confronti delle misure in sospeso.	Resolve revision and pending measurement comparisons first.
 Zuerst Revision und offene Nachaufnahmen klären.	Chiarisci prima revisione e nuove riprese in sospeso.	Resolve revision and pending retakes first.
@@ -4480,6 +4582,7 @@ Zuerst die Eingabe abschließen und den Bildbezug prüfen.	Termina prima l’ins
 Zuerst die Eingaben übernehmen oder zurücksetzen.	Prima applica o azzera i dati inseriti.	Apply or reset the entries first.
 Zuerst die Korrektur abschließen.	Completa prima la correzione.	Finish the correction first.
 Zuerst die Originalaufnahmen dieses Laufs in gleicher Reihenfolge auswählen und rekonstruieren.	Seleziona le riprese originali di questo rilievo nello stesso ordine e ricostruiscile.	Select this run’s original captures in the same order and reconstruct them first.
+Zuerst die Unterkante ab Wandfuß angeben.	Indica prima la quota del bordo inferiore rispetto alla base della parete.	Enter the bottom edge height from the wall base first.
 Zuerst die Widersprüche und mögliche Löschungen prüfen.	Verifica prima i conflitti e le possibili rimozioni.	Review conflicts and possible removals first.
 Zuerst die laufende Korrektur abschließen.	Completa prima la correzione in corso.	Complete the current correction first.
 Zuerst die offene Messung eintragen oder verwerfen.	Prima conferma o scarta la misura in sospeso.	Enter or discard the pending measurement first.
@@ -4523,6 +4626,7 @@ Zuordnung	Abbinamento	Mapping
 Zuordnung aus {} · offene Bezüge {}	Associazione da {} · Riferimenti aperti {}	Assignment from {} · Open references {}
 Zuordnung bearbeiten	Modifica abbinamento	Edit mapping
 Zuordnung der Bildecken ungültig. {e}	Associazione degli angoli dell’immagine non valida. {e}	Invalid image corner assignment. {e}
+Zuordnung fixieren	Blocca associazione	Lock assignment
 Zuordnung mehrfach oder bereits in „{slot}“ gebunden.	Associazione duplicata o già vincolata in «{slot}».	Duplicate match or already bound in “{slot}”.
 Zuordnung merken	Salva abbinamento	Save mapping
 Zuordnung nicht mehr vorhanden.	Associazione non più presente.	Assignment no longer present.
@@ -4570,6 +4674,7 @@ Zwei unterschiedliche Modellpunkte wählen.	Scegli due punti distinti del modell
 Zwei unterschiedliche Punkte wählen.	Scegli due punti distinti.	Choose two different points.
 Zwei verschiedene Punkte entlang der gewählten Maßrichtung setzen.	Imposta due punti distinti nella direzione di misura selezionata.	Place two distinct points along the selected direction of measurement.
 Zweite Laibung	Seconda spalletta	Second reveal
+Zweite Laibung ab A	Seconda spalletta da A	Second reveal from A
 Zweite Laibung anklicken	Seleziona la seconda spalletta	Click the second reveal
 Zweites SURVEY-Modell wählen.	Scegli un secondo modello SURVEY.	Choose a second SURVEY model.
 Zweitfenster	Seconda finestra	Second window
@@ -4629,10 +4734,12 @@ m im Modell	m nel modello	m in model
 m, cm oder mm · Eingabe übernimmt · Esc verwirft	m, cm o mm · Invio conferma · Esc annulla	m, cm or mm · Enter applies · Esc discards
 m, cm oder mm · Komma oder Punkt	m, cm o mm · virgola o punto	m, cm or mm · comma or point
 mm · Suchradius	mm · raggio di ricerca	mm · search radius
+neu	nuovo	new
 nicht gespeichert	non salvato	unsaved
 nur lesen	sola lettura	read-only
 offen	da verificare	pending
 ohne Code	senza codice	no code
+ohne Kennung	senza identificativo	no ID
 ohne Tonspur	senza traccia audio	no audio track
 rechter Rand	bordo destro	right edge
 rechts oben	in alto a destra	top right
@@ -4658,6 +4765,7 @@ waagrechte	orizzontale	horizontal
 zu prüfen	da verificare	to check
 zum Modell {:+.1} mm	rispetto al modello {:+.1} mm	from model {:+.1} mm
 zurückgestellt	rinviato	deferred
+zurückgestellt · {}	rinviato · {}	deferred · {}
 {:.0} % direkt in der Öffnung	{:.0} % direttamente nell’apertura	{:.0} % directly in the opening
 {:.1} mm · Grenze {:.1} mm	{:.1} mm · Limite {:.1} mm	{:.1} mm · Limit {:.1} mm
 {:.1} px zu weit {}	{:.1} px troppo {}	{:.1} px too far {}
@@ -4688,6 +4796,7 @@ zurückgestellt	rinviato	deferred
 {d} rel.	{d} rel.	{d} rel.
 {e} Arbeitsordner blieb erhalten · {}	{e} Cartella di lavoro conservata · {}	{e} Working folder kept · {}
 {e} Maßhaltige Ausgabe gesperrt.	{e} Uscita in scala bloccata.	{e} Dimensionally accurate output blocked.
+{e} · Esc bricht ab	{e} · Esc per annullare	{e} · Esc to cancel
 {f:+.3} × Abstand von {} bis {}	{f:+.3} × distanza da {} a {}	{f:+.3} × distance from {} to {}
 {fehler} Arbeitsordner blieb erhalten · {}	{fehler} Cartella di lavoro conservata · {}	{fehler} Working folder kept · {}
 {feld} · „{s}“ ist keine Zahl. Einen Dezimalwert eintragen oder das Feld leer lassen.	{feld} · “{s}” non è un numero. Inserisci un valore decimale o lascia vuoto.	{feld} · “{s}” is not a number. Enter a decimal value or leave blank.
@@ -4885,7 +4994,9 @@ zurückgestellt	rinviato	deferred
 {} außerhalb der Kontrollgrenze.	{} fuori dal limite di controllo.	{} outside the check limit.
 {} bis zur Klärung ausblenden. Welche andere Öffnung zeigt dasselbe Bildmotiv?	Nascondi {} in attesa di chiarimenti. Quale altra apertura mostra lo stesso soggetto?	Hide {} pending clarification. Which other opening shows the same feature?
 {} eingepasste Punkte	{} punti allineati	{} aligned points
+{} endet an einer gebundenen Fuge. Zuerst den Anschluss prüfen.	{} termina in un giunto vincolato. Verifica prima il collegamento.	{} ends at a constrained joint. Check the connection first.
 {} fehlend · {} ohne abgeschlossene Kontrolle	{} mancanti · {} senza controllo concluso	{} missing · {} awaiting checks
+{} fehlt im neuen Stand. Keine stille Entfernung. Alte Zuordnung im Messlauf auflösen.	{} manca nella nuova versione. L’elemento rimane. Rimuovi la vecchia associazione nel rilievo.	{} is missing in the new revision. The element is retained. Remove its old assignment in the survey run.
 {} fehlt oder wurde geändert. Über Original den Belegordner neu zuordnen.	{} manca o è cambiato. Ricollega la cartella dei riscontri da Originale.	{} is missing or has changed. Use Original to relink the evidence folder.
 {} gehört zu einer früheren Revision und bleibt bis zur neuen Einpassung ausgeblendet.	{} appartiene a una revisione precedente e rimane nascosto fino al nuovo allineamento.	{} belongs to an earlier revision and stays hidden until fitted again.
 {} geneigte Messflächen untersuchen	Esamina {} superfici inclinate rilevate	Inspect {} measured slopes
@@ -4897,6 +5008,7 @@ zurückgestellt	rinviato	deferred
 {} ist fixiert.	{} è bloccato.	{} is locked.
 {} ist fixiert. Auch Fußpunkt, Wandhöhe und Öffnungen bleiben geschützt.	{} è bloccata. Anche base, altezza della parete e aperture restano protette.	{} is locked. Base, wall height and openings remain protected.
 {} ist fixiert. Der Wandkopf folgt diesem Dach.	{} è bloccata. La sommità della parete segue questo tetto.	{} is locked. The wall top follows this roof.
+{} ist fixiert. Die gemeinsame Ecke bleibt stehen.	{} è bloccato. L’angolo comune resta fisso.	{} is locked. The shared corner stays in place.
 {} ist fixiert. Vor dem Wiederaufnehmen die Fixierung lösen.	{} è bloccato. Sbloccalo prima di riprendere.	{} is locked. Unlock it before resuming.
 {} ist kein Ordner.	{} non è una cartella.	{} is not a folder.
 {} ist keine erkennbare Python-Umgebung. Den Ordner zuerst unter anderem Namen sichern und erneut prüfen.	{} non è un ambiente Python riconoscibile. Salva prima la cartella con un altro nome e riprova.	{} is not a recognised Python environment. Back up the folder under a different name first and check again.
@@ -5009,11 +5121,14 @@ zurückgestellt	rinviato	deferred
 {} · Die Zeichnung passt nicht mehr zum bisherigen Messbezug.	{} · Il disegno non corrisponde più al riferimento della misura precedente.	{} · The drawing no longer matches the previous measurement reference.
 {} · Die aktive Alternative {} muss eindeutig auf einer anderen Wand erhalten bleiben.	{} · L’alternativa attiva {} deve restare associata in modo univoco a un’altra parete.	{} · The active alternative {} must remain uniquely assigned to another wall.
 {} · Die geschossübergreifende Zuordnung ausdrücklich prüfen und angeben.	{} · Verifica e indica esplicitamente l’associazione tra piani.	{} · Explicitly check and specify the assignment across storeys.
+{} · Die neue Ecke würde die Achse umkehren oder zusammenziehen.	{} · Il nuovo angolo invertirebbe o annullerebbe l’asse.	{} · The new corner would reverse or collapse the axis.
 {} · Die neue Vorderkante würde das Detail umkehren.	{} · Il nuovo bordo anteriore invertirebbe il dettaglio.	{} · The new front edge would reverse the detail.
 {} · Die obere Wand {} fehlt.	{} · Manca la parete superiore {}.	{} · Upper wall {} missing.
+{} · Die verknüpfte Zeichnung hat einen anderen Stand. Neu laden und die Übernahme erneut prüfen.	{} · La versione del disegno collegato è diversa. Ricarica e verifica di nuovo l’importazione.	{} · The linked drawing has a different revision. Reload it and check the import again.
 {} · Die Öffnung liegt nicht an der angegebenen Wand.	{} · L’apertura non è sulla parete indicata.	{} · Opening not on the specified wall.
 {} · Die Öffnung reicht in Wand {}. Der PLAN-Entwurf benötigt eine einzelne durchgehende Trägerwand und einen geprüften Deckenanschluss. In SURVEY bleibt die Öffnung ungeteilt.	{} · L’apertura prosegue nella parete {}. Per PLAN servono una sola parete continua e un raccordo al solaio verificato. In SURVEY l’apertura resta intera.	{} · The opening extends into wall {}. The PLAN draft requires one continuous host wall and a checked slab joint. SURVEY keeps the opening intact.
 {} · Die Öffnung würde die gesamte Wand {} belegen.	{} · L’apertura occuperebbe l’intera parete {}.	{} · The opening would occupy the entire wall {}.
+{} · Ecke {}	{} · Angolo {}	{} · Corner {}
 {} · Ein manuelles Aufmaß schützt die Öffnung und ihren Bezug. Abweichung vor Ort prüfen.	{} · Il rilievo manuale protegge l’apertura e il suo riferimento. Verifica lo scostamento in loco.	{} · A manual survey protects the opening and its reference. Check the difference on site.
 {} · Eindeutige Kennung und Bildbefund ohne manuelle PLAN-Zuordnung angeben.	{} · Indica un ID univoco e un riscontro fotografico senza associazione manuale a PLAN.	{} · Provide a unique ID and image finding without a manual PLAN assignment.
 {} · Eine Wand nur in den Eigenschaften von Hand fixieren.	{} · Blocca la parete manualmente nelle proprietà.	{} · Lock a wall manually in its properties.
@@ -5034,6 +5149,7 @@ zurückgestellt	rinviato	deferred
 {} · Für diese Korrektur fehlen getrennte, geprüfte Blickwinkel oder die Bildabweichung wird nicht kleiner.	{} · Mancano angoli di ripresa distinti e verificati oppure la correzione non riduce lo scarto nell’immagine.	{} · This correction lacks separate checked viewpoints or does not reduce the image error.
 {} · Für jede Wand genau einen Prüfauftrag mit Befund, gültigen Bildern und benötigtem Blick angeben.	{} · Indica per ogni parete una sola richiesta di verifica con osservazione, immagini valide e direzione necessaria.	{} · Provide one review request per wall with finding, valid images and required view.
 {} · Für {} liegt eine Messung vor. Die Korrektur im Messbuch prüfen.	{} · Esiste una misura per {}. Verifica la correzione nel libretto.	{} · A measurement exists for {}. Check the correction in the field book.
+{} · Geometrie, Bezug oder Kontrollen weichen vom Messbuch ab. Im eigenen Aufmaß korrigieren, speichern und neu zuordnen.	{} · Geometria, riferimento o controlli diversi dal libretto misure. Correggi il rilievo, salvalo e associalo di nuovo.	{} · The geometry, reference or checks differ from the field book. Correct the survey, save it and link it again.
 {} · Geschoss fehlt oder ist mehrdeutig.	{} · Piano mancante o ambiguo.	{} · Storey missing or ambiguous.
 {} · Geschossanteil mit Bezug oder direkten Versatz wählen.	{} · Scegli una frazione di piano con riferimento o un dislivello diretto.	{} · Select a storey fraction with reference or a direct offset.
 {} · Geschossbezug von unten nach oben wählen.	{} · Scegli il riferimento di piano dal basso verso l’alto.	{} · Choose the storey reference from bottom to top.
@@ -5057,7 +5173,9 @@ zurückgestellt	rinviato	deferred
 {} · Laibung liegt außerhalb der PLAN-Achse.	{} · La spalletta è fuori dall’asse di PLAN.	{} · Reveal outside the PLAN axis.
 {} · Laibungen, Höhe oder Brüstung fehlen. Vor der Übernahme im Messlauf korrigieren.	{} · Mancano spallette, altezza o parapetto. Correggi il rilievo prima di applicarlo.	{} · Reveals, height or sill missing. Correct the survey run before applying.
 {} · Leere oder doppelte Objektkennung.	{} · Identificativo oggetto vuoto o duplicato.	{} · Empty or duplicate object ID.
+{} · Lichte Höhe	{} · Altezza netta	{} · Clear height
 {} · Lichte Höhe für PLAN 0,50 bis 100 m.	{} · Altezza netta per PLAN da 0,50 a 100 m.	{} · Clear height for PLAN from 0.50 to 100 m.
+{} · Länge ab A	{} · Lunghezza da A	{} · Length from A
 {} · Mehrfachkante mit ausgewählter Fläche prüfen.	{} · Verifica il bordo multiplo con la superficie scelta.	{} · Check multiple edge against selected surface.
 {} · Messfläche {}	{} · Superficie misurata {}	{} · Measured surface {}
 {} · Mobil R{} · {}	{} · Mobile R{} · {}	{} · Mobile R{} · {}
@@ -5066,8 +5184,10 @@ zurückgestellt	rinviato	deferred
 {} · Nachaufnahme zuerst abgleichen.	{} · Prima confronta la nuova ripresa.	{} · Reconcile the retake first.
 {} · Neue Wand · {}	{} · nuova parete · {}	{} · new wall · {}
 {} · Nur Plattenkontur, Dicke offen.	{} · Solo contorno della soletta, spessore da definire.	{} · Slab outline only, thickness unknown.
+{} · Nur eindeutig zugeordnete Fenster und Türen innerhalb einer Wand zurückgeben. Sonderform separat prüfen.	{} · Restituisci solo finestre e porte associate in modo univoco a una sola parete. Verifica le forme speciali a parte.	{} · Only return windows and doors assigned unambiguously to a single wall. Check special shapes separately.
 {} · Nur {} von {} auf {} zurücksetzen. Alle übrigen Maße bleiben erhalten.	{} · Ripristina solo {} da {} a {}. Tutte le altre misure restano invariate.	{} · Reset only {} from {} to {}. All other dimensions are preserved.
 {} · OK Fertigfußboden {} · lichte Höhe {}	{} · quota pavimento finito {} · altezza netta {}	{} · finished floor level {} · clear height {}
+{} · OK Fußboden	{} · Quota pavimento finito	{} · Finished floor level
 {} · Oberkante {ok:.3} m · Spannweiten {l:.3} × {h:.3} m	{} · bordo superiore {ok:.3} m · luci {l:.3} × {h:.3} m	{} · top edge {ok:.3} m · spans {l:.3} × {h:.3} m
 {} · Orientierung offen. Bezugspunkt mit aufnehmen.	{} · Orientamento incerto. Includi un punto di riferimento.	{} · Orientation uncertain. Include a reference point.
 {} · Original nicht gefunden oder verändert. Über „Original“ den Ordner neu wählen.	{} · Originale mancante o modificato. Seleziona di nuovo la cartella da «Originale».	{} · Original missing or changed. Select the folder again using “Original”.
@@ -5104,6 +5224,7 @@ zurückgestellt	rinviato	deferred
 {} · Umriss schließt nicht eindeutig.	{} · Il contorno non si chiude in modo univoco.	{} · The outline does not close unambiguously.
 {} · Umriss und Öffnungen mit dem Original abgleichen.	{} · Confronta contorno e aperture con l’originale.	{} · Check outline and openings against the original.
 {} · Ungültiger Fensterbefund oder unbekannter Bildbeleg.	{} · Riscontro sulla finestra non valido o immagine sconosciuta.	{} · Invalid window finding or unknown image evidence.
+{} · Ungültiger Zeichnungsbezug. Erneut zuordnen.	{} · Riferimento al disegno non valido. Ripeti l’associazione.	{} · Invalid drawing reference. Assign it again.
 {} · Ungültiges Fenstermaß.	{} · Dimensione della finestra non valida.	{} · Invalid window dimension.
 {} · Vorhandene Öffnung in PLAN prüfen.	{} · Verifica l’apertura esistente in PLAN.	{} · Check the existing opening in PLAN.
 {} · Wand	{} · parete	{} · wall
@@ -5116,11 +5237,13 @@ zurückgestellt	rinviato	deferred
 {} · Wanddicke fehlt.	{} · Manca lo spessore della parete.	{} · Wall thickness missing.
 {} · Wanddicke fehlt. Eine belegte Dicke eingeben oder den gesonderten Ansichtsmodus mit vorhandener grafischer Tiefe wählen.	{} · Manca lo spessore della parete. Inserisci uno spessore documentato o scegli la vista separata con la profondità grafica esistente.	{} · Wall thickness missing. Enter a documented thickness or choose the separate view mode with existing display depth.
 {} · Wandfuß fehlt.	{} · Manca la base della parete.	{} · Wall base missing.
+{} · Wandhöhe	{} · Altezza parete	{} · Wall height
 {} · Wandhöhe fehlt.	{} · Manca l’altezza della parete.	{} · Wall height missing.
 {} · Wandkopf	{} · sommità parete	{} · wall top
 {} · Wandstärke, Länge oder Höhe außerhalb des PLAN-Bereichs.	{} · Spessore, lunghezza o altezza della parete fuori dai limiti di PLAN.	{} · Wall thickness, length or height outside PLAN limits.
 {} · Weniger als zwei geprüfte Standorte. Seitlich versetzt mit Gebäudeecke und beiden Laibungen aufnehmen.	{} · Meno di due posizioni verificate. Spostati di lato e inquadra l’angolo dell’edificio e le due spallette.	{} · Fewer than two checked positions. Step sideways and include the building corner and both reveals.
 {} · Wiederholungen liegen beidseits der Grenze. Gruppe vor der Einpassung aufteilen.	{} · Le ripetizioni si trovano su entrambi i lati del limite. Dividi il gruppo prima dell’allineamento.	{} · Repetitions lie on both sides of the boundary. Split the group before fitting.
+{} · Zeichnung {:.4} m · {} {} {:.4} m ± {} mm · Kontrolle {} {:.4} m ± {} mm · Δ Zeichnung {:+.2} / {:+.2} mm · Grenze {} mm	{} · Disegno {:.4} m · {} {} {:.4} m ± {} mm · Controllo {} {:.4} m ± {} mm · Δ disegno {:+.2} / {:+.2} mm · Limite {} mm	{} · Drawing {:.4} m · {} {} {:.4} m ± {} mm · Check {} {:.4} m ± {} mm · Δ drawing {:+.2} / {:+.2} mm · Limit {} mm
 {} · Ziel fehlt, ist mehrdeutig oder Maße sind offen.	{} · Destinazione assente o ambigua oppure misure incomplete.	{} · Target missing, ambiguous or dimensions pending.
 {} · Zielkennung fehlt, ist doppelt oder widerspricht dem Export.	{} · ID di destinazione assente, duplicato o incompatibile con l’esportazione.	{} · Target ID missing, duplicated or inconsistent with the export.
 {} · Zugeordnete Wiederholung fehlt.	{} · Manca la ripetizione associata.	{} · Assigned repetition missing.
@@ -5243,6 +5366,9 @@ zurückgestellt	rinviato	deferred
 Öffnung unklar.	Apertura ambigua.	Opening unclear.
 Öffnung unverändert, fixiert oder zurückgestellt.	Apertura invariata, bloccata o rinviata.	Opening unchanged, locked or deferred.
 Öffnung vergleichen	Confronta apertura	Compare opening
+Öffnung verschieben ab A	Sposta l’apertura da A	Move opening from A
+Öffnung verschieben ab B	Sposta l’apertura da B	Move opening from B
+Öffnung von Hand bearbeitet. Lage und Maße am Bau prüfen.	Apertura modificata a mano. Verifica la posizione e le misure sul posto.	Opening edited manually. Check its position and dimensions on site.
 Öffnung vor Ort belegt · keine Verdeckung	Apertura documentata sul posto · Nessun ostacolo	Opening documented on site · No occlusion
 Öffnung {id}	Apertura {id}	Opening {id}
 Öffnung {id} neu prüfen	Verifica di nuovo l’apertura {id}	Recheck opening {id}
@@ -5259,7 +5385,9 @@ zurückgestellt	rinviato	deferred
 Öffnungen {id} und {anderes} überlagern sich. Bestehende Öffnungen bleiben ohne Zuordnung erhalten.	Le aperture {id} e {anderes} si sovrappongono. Le aperture esistenti senza abbinamento vengono conservate.	Openings {id} and {anderes} overlap. Existing unassigned openings are preserved.
 Öffnungen · {hell} von {geprueft} mit Sonne	Aperture · {hell} su {geprueft} al sole	Openings · {hell} of {geprueft} in sunlight
 Öffnungen überlappen.	Le aperture si sovrappongono.	Openings overlap.
+Öffnungsart einseitig offen	Tipo di apertura mancante da un lato	Opening type unknown on one side
 Öffnungsart mehrfach zugeordnet.	Tipo di apertura associato più volte.	Opening type assigned multiple times.
+Öffnungsart offen	Tipo di apertura da verificare	Opening type unresolved
 Öffnungsart, Höhenstaffel oder Anbau getrennt von einem Wandersatz vorschlagen.	Proponi tipo di apertura, dislivello o ampliamento separatamente dalla sostituzione di una parete.	Propose opening type, stepped levels or extension separately from wall replacement.
 Öffnungsbezug doppelt oder Begründung fehlt.	Riferimento dell’apertura duplicato o motivazione mancante.	Duplicate opening reference or missing reason.
 Öffnungsbezug doppelt, falscher Typ oder andere Wand.	Riferimento apertura duplicato, tipo errato o parete diversa.	Duplicate opening reference, wrong type or different wall.
@@ -5268,6 +5396,7 @@ zurückgestellt	rinviato	deferred
 Öffnungsfläche	Area apertura	Opening area
 Öffnungsfläche · Breite × Höhe in der Zeichnung	Area apertura · Larghezza × altezza nel disegno	Opening area · Width × height in drawing
 Öffnungshöhe	Altezza apertura	Opening height
+Öffnungshöhe offen.	Altezza dell’apertura da verificare.	Opening height unresolved.
 Öffnungskennung fehlt	Manca l’ID dell’apertura	Opening ID missing
 Öffnungskontrolle · Feldmaße in m · Differenz = Entwurf − Feldmaß	Controllo apertura · Misure in sito in m · Differenza = bozza − misura in sito	Opening check · Field dimensions in m · Difference = draft − field measurement
 Öffnungspaare und nachvollziehbare Begründung der Rückstellung angeben.	Indica le coppie di aperture e il motivo del rinvio.	Provide opening pairs and a clear reason for deferral.

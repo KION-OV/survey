@@ -48,7 +48,7 @@ pub(super) fn zeichnen(
     } else {
         "Durchgehende Öffnung am Zwischenpodest"
     };
-    let mtext = |z: f64| format!("{z:+.3}").replace('.', ",");
+    let mtext = |z: f64| format!("{z:+.3}").replace('.', crate::sprache::dezimal());
     let rand = if klein { 46. } else { 78. };
     let bild = Rect::from_min_max(r.min + vec2(rand, 66.), r.max - vec2(rand, 66.));
     if bild.width() < 40. || bild.height() < 40. {
@@ -182,7 +182,7 @@ pub(super) fn zeichnen(
         let info = if klein {
             format!("{} → {}  ·  {} {}", u.id, o.id, mtext(uk - z1), m.einheit)
         } else {
-            format!(
+            crate::sprache::satz!(
                 "{} → {}  ·  Schwelle {} {} ab oberem Fußboden  ·  Durchgang {} {}",
                 u.id,
                 o.id,
@@ -203,18 +203,18 @@ pub(super) fn zeichnen(
     p.text(
         r.left_top() + vec2(10., 7.),
         Align2::LEFT_TOP,
-        titel,
+        crate::sprache::t(titel),
         sem(14.),
         INK,
     );
     p.text(
         r.left_bottom() + vec2(10., -9.),
         Align2::LEFT_BOTTOM,
-        if klein {
+        crate::sprache::t(if klein {
             "Deckenanschluss offen"
         } else {
             "Deckenanschluss offen · Höhen im lokalen Modellbezug"
-        },
+        }),
         sem(12.),
         WARNUNG,
     );

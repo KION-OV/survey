@@ -61,6 +61,8 @@ Die Prüfung `cargo test --locked modellanschluss_ohne_modell -- --ignored` nutz
 
 Mit `python -B Werkzeuge/Dialogprobe.py` werden die örtlichen Prüfungen in drei Sprachen mit vorgegebenen Antworten getestet. Zusätzlich wurden 13 synthetische Anliegen mit Qwen3.5-9B Q4_K_M und llama.cpp b13171 lokal ausgewertet. Das Modell erhielt die Meldungen und das JSON-Schema des Aufmaßdialogs über die Kommandozeile. Bei der Wiederholung mit diesen Antworten unterschieden die Prüfungen unter anderem das linke Fenster vom Blick von links, verlangten bei unklarem Ziel eine Rückfrage und beschränkten die allgemeine Rekonstruktion auf das benannte Geschoss. Die Auswahl der Räume und das Messbuch wurden in SURVEY gesondert geprüft. Daraus folgt keine allgemeine Trefferquote.
 
+Die [anschließende Prüfung](https://github.com/KION-OV/survey/commit/337dcf559ea20eb73a285d5e4378fb81135abdcd) nutzte dasselbe Modell über den lokalen HTTP-Adapter. Der Rust-Test `spatial::dialog::tests::gespraech` hat die Aufnahmeposition für das zweite Fenster der Hofseite zugeordnet. Drei weitere synthetische Eingaben liefen über `dialog.py` und `modellserver.py`. Nach der örtlichen Auflösung der Kennungen entstanden der Nachmessauftrag von links, die auf das benannte Geschoss begrenzte Auswertung und eine Rückfrage bei fehlendem Ziel. Keine Änderung wurde freigegeben.
+
 ## Windows-Paket erstellen
 
 1. Stelle eine Windows-x64-Toolchain mit Rust-Standardbibliothek und Python 3 bereit. Prüfe den gesperrten Stand wie in der [Startanleitung](../README.md#entwickeln-und-prüfen).

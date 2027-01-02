@@ -36,6 +36,7 @@ pub(super) fn zeichnen(
     let offset = [n * abstand, n * 30., -n * 30.]
         .into_iter()
         .find(|delta| sicht.shrink(10.).contains(mitte + *delta))?;
+    griffe.masskette = Rect::from_two_pos(a + offset, b + offset).expand(10.);
     let Some((j, werte)) =
         loch.and_then(|k| Some((k, w.oeffnungen.get(k)?.masskette(w.laenge())?)))
     else {
@@ -73,6 +74,9 @@ pub(super) fn zeichnen(
     }
     for (pt, text) in [(a + offset - dir * 13., "A"), (b + offset + dir * 13., "B")] {
         if sicht.shrink(8.).contains(pt) {
+            griffe.masskette = griffe
+                .masskette
+                .union(Rect::from_center_size(pt, vec2(20., 20.)));
             p.circle_filled(pt, 8., NAVY);
             p.text(pt, Align2::CENTER_CENTER, text, sem(10.), WHITE);
         }
@@ -144,7 +148,11 @@ pub(super) fn zeichnen(
             }
             zettel.push((r, g));
         } else {
-            let g = p.layout_no_wrap(format!("Breite {} {einheit}", t[1]), sem(11.), TEAL);
+            let g = p.layout_no_wrap(
+                crate::sprache::satz!("Breite {} {einheit}", t[1]),
+                sem(11.),
+                TEAL,
+            );
             let r = Rect::from_center_size(mitte + offset, g.size() + vec2(8., 4.));
             if sicht.contains_rect(r) && a.distance(b) > r.width() {
                 if !w.fixiert {
@@ -157,6 +165,7 @@ pub(super) fn zeichnen(
     for (r, g) in zettel {
         p.rect(r, 4, WHITE, Stroke::new(1_f32, EDGE), StrokeKind::Inside);
         p.galley(r.center() - g.size() * 0.5, g, TEAL);
+        griffe.masskette = griffe.masskette.union(r);
         reserviert = reserviert.union(r);
     }
     reserviert.is_positive().then_some(reserviert)

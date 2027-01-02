@@ -41,7 +41,7 @@ pub(super) enum Wert {
 }
 
 pub(super) fn zahl(v: f64) -> String {
-    v.to_string().replace('.', ",")
+    v.to_string().replace('.', crate::sprache::dezimal())
 }
 
 impl Wert {
@@ -52,12 +52,17 @@ impl Wert {
         }
     }
 
+    // Nur numerische Werte. Die Sprache der Oberfläche verändert weder
+    // den gespeicherten Hinweis noch dessen Dezimaltrennzeichen.
+    fn protokolltext(self) -> String {
+        self.text().replace('.', ",")
+    }
     pub fn anzeige(self) -> String {
         match self {
             Self::Zahl(v) => format!("{v:.4}"),
             Self::Ort([x, y]) => format!("X {x:.4} · Y {y:.4}"),
         }
-        .replace('.', ",")
+        .replace('.', crate::sprache::dezimal())
     }
 
     fn scalar(self) -> Result<f64, String> {
@@ -120,10 +125,24 @@ impl Ziel {
     }
 
     pub fn name(self, m: &Modell) -> String {
+        self.name_fuer(m, crate::sprache::Sprache::De)
+    }
+
+    pub fn beschriftung(self, m: &Modell) -> String {
+        self.name_fuer(m, crate::sprache::aktiv())
+    }
+
+    fn name_fuer(self, m: &Modell, sprache: crate::sprache::Sprache) -> String {
+        use crate::sprache::{durch, satz};
         match self {
-            Self::Ecke(k, b) => format!("{} · Ecke {}", m.waende[k].id, if b { "B" } else { "A" }),
-            Self::Laenge(k) => format!("{} · Länge ab A", m.waende[k].id),
-            Self::Wandhoehe(k) => format!("{} · Wandhöhe", m.waende[k].id),
+            Self::Ecke(k, b) => satz!(
+                sprache,
+                "{} · Ecke {}",
+                m.waende[k].id,
+                if b { "B" } else { "A" }
+            ),
+            Self::Laenge(k) => satz!(sprache, "{} · Länge ab A", m.waende[k].id),
+            Self::Wandhoehe(k) => satz!(sprache, "{} · Wandhöhe", m.waende[k].id),
             Self::Oeffnung(k, j, rand) => {
                 let o = &m.waende[k].oeffnungen[j];
                 let wort = match rand {
@@ -137,10 +156,10 @@ impl Ziel {
                     Kante::Station => "Öffnung verschieben ab A",
                     Kante::StationB => "Öffnung verschieben ab B",
                 };
-                format!("{} · {wort}", o.id)
+                format!("{} · {}", o.id, durch(wort, sprache))
             }
-            Self::Fuss(k) => format!("{} · OK Fußboden", m.ebenen[k].name),
-            Self::Licht(k) => format!("{} · Lichte Höhe", m.ebenen[k].name),
+            Self::Fuss(k) => satz!(sprache, "{} · OK Fußboden", m.ebenen[k].name),
+            Self::Licht(k) => satz!(sprache, "{} · Lichte Höhe", m.ebenen[k].name),
             Self::Traufe(k) | Self::First(k) | Self::Neigung(k) => {
                 let d = &m.daecher[k];
                 let wort = match self {
@@ -154,19 +173,20 @@ impl Ziel {
                 } else {
                     format!(" · {}", d.staffel)
                 };
-                format!("Dach {}{teil} · {wort}", k + 1)
+                let wort = durch(wort, sprache);
+                satz!(sprache, "Dach {}{teil} · {wort}", k + 1)
             }
         }
     }
 
     pub fn hinweis(self, m: &Modell) -> String {
-        match self {
+        let hinweis: String = match self {
             Self::Ecke(k, _) | Self::Laenge(k) => {
                 let w = &m.waende[k];
                 let mut ids = verbund(m, w, !matches!(self, Self::Ecke(_, false)))
                     .map(|(_, v, _)| v.id.as_str()).collect::<Vec<_>>();
                 ids.sort();
-                format!("Gemeinsamer Knoten von {}. Öffnungen behalten den Abstand zum jeweils festen Ende. Platten bleiben unverändert.", ids.join(", "))
+                return crate::sprache::satz!("Gemeinsamer Knoten von {}. Öffnungen behalten den Abstand zum jeweils festen Ende. Platten bleiben unverändert.", ids.join(", "))
             }
             Self::Oeffnung(k, j, rand) => {
                 let o = &m.waende[k].oeffnungen[j];
@@ -189,7 +209,8 @@ impl Ziel {
             Self::Traufe(_) => "Kote ab Modellnull einschließlich Höhenversatz. Bei gleicher Neigung bewegt sich der First mit.".into(),
             Self::First(_) => "Kote ab Modellnull einschließlich Höhenversatz. Die Traufe bleibt stehen, die Neigung ändert sich.".into(),
             Self::Neigung(_) => "Neigung in Prozent bei gleicher Traufe und Spannweite.".into(),
-        }
+        };
+        crate::sprache::t(&hinweis).to_owned()
     }
 
     pub fn wert(self, m: &Modell) -> Option<Wert> {
@@ -322,12 +343,14 @@ impl Ziel {
         if neu == *alt {
             return Ok(None);
         }
-        let vorher = self.wert(alt).map_or_else(|| "offen".into(), Wert::text);
+        let vorher = self
+            .wert(alt)
+            .map_or_else(|| "offen".into(), Wert::protokolltext);
         neu.hinweise.push(format!(
             "Manueller Entwurf · {} · {} → {} {} · Am Bau prüfen.",
             self.name(alt),
             vorher,
-            wert.text(),
+            wert.protokolltext(),
             self.einheit(alt)
         ));
         Ok(Some(neu))

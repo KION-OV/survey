@@ -114,7 +114,7 @@ impl Survey {
                 ui.label(crate::sprache::t("Zurückgestellte Öffnungen bleiben bis zur erneuten Auswahl aus der PLAN-Rückgabe ausgenommen. Aufmaß und IFC bleiben vollständig."));
                 for (id,z) in liste {
                     ui.push_id(id,|ui|{
-                        ui.label(format!("{id} · {}",z.grund));
+                        ui.label(format!("{id} · {}",crate::sprache::t(&z.grund)));
                         if ui.button(crate::sprache::t("Zurückstellung aufheben")).clicked() { wechsel=Some((id.clone(),None)); }
                     });
                 }
@@ -124,7 +124,7 @@ impl Survey {
                     }
                     if self.zurueckgestellt.contains_key(&o.id) { continue; }
                     ui.push_id(&o.id,|ui|{
-                        ui.label(format!("{} {} · {}",o.kind,o.id,rueckgabe::masse(o.rect)));
+                        ui.label(format!("{} {} · {}",crate::sprache::t(&o.kind),o.id,rueckgabe::masse_fuer(o.rect,crate::sprache::aktiv())));
                         if ui.button(crate::sprache::t("Nur für PLAN zurückstellen")).clicked() {
                             wechsel=Some((o.id.clone(),Some("Teilmenge manuell gewählt".into())));
                         }
@@ -381,7 +381,7 @@ fn meldung(ui: &mut Ui, res: &Option<Resultat<String>>) {
 
 fn ziel(s: &str) -> &str {
     if s.is_empty() {
-        "neu"
+        crate::sprache::t("neu")
     } else {
         s
     }
@@ -446,7 +446,7 @@ fn planstand(ui: &mut Ui, w: &Wand, p: &Plan) {
     let da = (b.a[0] - a.a[0]).hypot(b.a[1] - a.a[1]);
     let db = (b.b[0] - a.b[0]).hypot(b.b[1] - a.b[1]);
     ui.label(crate::sprache::satz!("{} {} · PLAN minus Ausgabe · Weg A {:.2} · B {:.2} · Δ Länge {:+.2} · Höhe {:+.2} · Dicke {:+.2} mm",
-        if w.target.is_empty() {"Achstreffer, Bezug offen"} else {"PLAN-Ziel"},
+        crate::sprache::t(if w.target.is_empty() {"Achstreffer, Bezug offen"} else {"PLAN-Ziel"}),
         wand.token,da*1000.,db*1000.,(wand.laenge()-w.geom[4])*1000.,
         (wand.hoehe-w.geom[5])*1000.,(wand.dicke-w.geom[6])*1000.));
     if gegen {
@@ -475,13 +475,13 @@ fn planstand(ui: &mut Ui, w: &Wand, p: &Plan) {
             ui.label(format!(
                 "{} · {} {} · {}",
                 o.id,
-                if o.target.is_empty() {
+                crate::sprache::t(if o.target.is_empty() {
                     "Maßtreffer, Bezug offen"
                 } else {
                     "Ziel"
-                },
+                }),
                 t.token,
-                rueckgabe::differenz(o.rect, *r)
+                rueckgabe::differenz_fuer(o.rect, *r, crate::sprache::aktiv())
             ));
         } else {
             ui.label(crate::sprache::satz!(
@@ -524,14 +524,14 @@ impl Survey {
         for w in &a.waende {
             ui.push_id(&w.id,|ui|{
                 ui.strong(format!("{} · {} → {}",w.level,w.id,ziel(&w.target)));
-                ui.label(rueckgabe::wandtext(w.geom));
+                ui.label(rueckgabe::wandtext_fuer(w.geom,crate::sprache::aktiv()));
                 planstand(ui,w,p);
                 let lokal = self.items.iter().position(|i| i.id == w.id);
                 let i = lokal.map(|ix| &self.items[ix]);
                 let darf = gelesen && selber_stand && i.is_some_and(|i| passt(i,w) && belege(i)==w.belege);
                 if let Some(i) = i {
                     if i.geom != w.geom || i.target != w.target || w.level != i.level {
-                        ui.label(crate::sprache::satz!("Lokal · {} → {} · {}",i.level,ziel(&i.target),rueckgabe::wandtext(i.geom)));
+                        ui.label(crate::sprache::satz!("Lokal · {} → {} · {}",i.level,ziel(&i.target),rueckgabe::wandtext_fuer(i.geom,crate::sprache::aktiv())));
                     }
                     if !passt(i,w) || gelesen && selber_stand && !darf {
                         ui.label(crate::sprache::t("Messlauf, Bezug oder offene Nacharbeit weichen ab. Aktuelle Bearbeitung bleibt erhalten."));
@@ -546,13 +546,13 @@ impl Survey {
                 } else { ui.label(crate::sprache::t("Wand nicht im geöffneten Aufmaß.")); }
                 for o in &w.holes {
                     ui.push_id(&o.id,|ui|{
-                        ui.label(format!("{} {} → {} · {}",o.kind,o.id,ziel(&o.target),rueckgabe::masse(o.rect)));
+                        ui.label(format!("{} {} → {} · {}",crate::sprache::t(&o.kind),o.id,ziel(&o.target),rueckgabe::masse_fuer(o.rect,crate::sprache::aktiv())));
                         let Some(h) = i.and_then(|i|i.holes.iter().find(|h|h.id==o.id)) else {
                             ui.label(crate::sprache::t("Lokal nicht vorhanden. Keine automatische Wiederanlage."));
                             return;
                         };
                         if h.rect != o.rect || h.target != o.target || h.kind != o.kind {
-                            ui.label(crate::sprache::satz!("Lokal · {} → {} · {}",h.kind,ziel(&h.target),rueckgabe::differenz(o.rect,h.rect)));
+                            ui.label(crate::sprache::satz!("Lokal · {} → {} · {}",crate::sprache::t(&h.kind),ziel(&h.target),rueckgabe::differenz_fuer(o.rect,h.rect,crate::sprache::aktiv())));
                         }
                         if !darf || i.is_none_or(|i|i.geom!=w.geom) || h.target != o.target || h.kind != o.kind {return;}
                         if self.zurueckgestellt.contains_key(&h.id) {
@@ -567,7 +567,7 @@ impl Survey {
                 if let Some(i)=i {
                     for h in &i.holes {
                         if !w.holes.iter().any(|o|o.id==h.id) {
-                            ui.label(crate::sprache::satz!("Lokal zusätzlich · {} {} · {}",h.kind,h.id,rueckgabe::masse(h.rect)));
+                            ui.label(crate::sprache::satz!("Lokal zusätzlich · {} {} · {}",crate::sprache::t(&h.kind),h.id,rueckgabe::masse_fuer(h.rect,crate::sprache::aktiv())));
                         }
                     }
                 }
@@ -775,7 +775,7 @@ impl Survey {
             }
             for i in self.items.iter().filter(|i| i.accepted) {
                 if let Ok(teil) = self.plan_teil(i) {
-                    rueckgabe::vergleich(&teil, p).zeigen(ui);
+                    rueckgabe::vergleich_anzeigen(ui, &teil, p);
                     for o in &i.holes {
                         if self.zurueckgestellt.contains_key(&o.id) {
                             ui.colored_label(

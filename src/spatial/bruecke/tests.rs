@@ -89,6 +89,20 @@ fn messbuch_bis_ausgabe_und_geaenderte_quelle() {
     i.accepted = true;
     let neu: Survey = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
     let paket = neu.package(&p, true).unwrap();
+    let original = protokoll(&neu.items[0]);
+    use crate::sprache::Sprache;
+    for sprache in [Sprache::En, Sprache::It] {
+        sprache.aktivieren();
+        let anzeige = protokoll_fuer(&neu.items[0], sprache);
+        // Quellennamen bleiben auch in der übersetzten Vorschau die des Messbuchs.
+        for quelle in ["Messung 0", "Kontrolle 0", "Band"] {
+            assert!(anzeige.contains(quelle));
+        }
+        assert_eq!(protokoll(&neu.items[0]), original);
+        assert_eq!(neu.package(&p, true).unwrap(), paket);
+    }
+    Sprache::De.aktivieren();
+
     assert!(!paket.to_string().contains("synthetisch.survey.json"));
     assert_eq!(
         paket["items"][0]["source"]["quality"]["zeichnung"]["reihen"][3]["einzel"][1]["quelle"],
