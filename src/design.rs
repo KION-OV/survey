@@ -80,8 +80,10 @@ pub fn style(ctx: &Context) {
     v.menu_corner_radius = CornerRadius::same(14);
     v.window_corner_radius = CornerRadius::same(18);
     v.window_stroke = Stroke::new(1.0_f32, EDGE);
-    ctx.set_visuals(v);
-    ctx.style_mut(|s| {
+    // macOS kann das Systemthema erst im ersten Eingabepaket liefern.
+    // Beide Stile müssen bereits vor diesem Wechsel dieselben Maße haben.
+    ctx.all_styles_mut(|s| {
+        s.visuals = v.clone();
         s.animation_time = 0.0;
         s.spacing.item_spacing = vec2(6., 6.);
         s.spacing.button_padding = vec2(9., 6.);
