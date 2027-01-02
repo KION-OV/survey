@@ -21,6 +21,20 @@ async function start(fake=false){
   // HTTP(S) wird vor der Navigation abgefangen, jeder Versuch bricht die Probe ab.
   const ctx=await b.newContext({offline:!safari,viewport:{width:390,height:844},isMobile:true,hasTouch:true,acceptDownloads:true,reducedMotion:'reduce'})
   await ctx.route(/^https?:/,route=>route.abort())
+  if(!fake){
+    // Nie eine echte Kamera anfragen, auch wenn der Runner Dialoge zulässt.
+    await ctx.addInitScript(()=>{
+      window.mockStops=0
+      Object.defineProperty(navigator,'mediaDevices',{value:{
+        getUserMedia:async()=>{
+          if(!window.waitForPermission)throw new DOMException('Denied','NotAllowedError')
+          return new Promise(ok=>{window.lateAccess=()=>ok({getTracks:()=>[{stop(){window.mockStops++}}]})})
+        }
+      }})
+      const schedule=window.setTimeout.bind(window)
+      window.setTimeout=(fn,ms,...a)=>schedule(fn,window.fastAccess&&ms===45000?50:ms,...a)
+    })
+  }
   if(fake&&edge){
     // Lokaler künstlicher Bildstrom. Edge kann die Chromium-Testkamera in
     // Dateiseiten sperren. Die Seite erhält keinen Zugriff auf ein Gerät.
@@ -136,6 +150,18 @@ async function suite(){
   await tap('camera');await settle()
   assert.match(await p.locator('#message').textContent(),/Kein Kamerazugriff/)
   log('Kamera abgelehnt, Datei bleibt verfügbar')
+  await p.evaluate(()=>{window.waitForPermission=true})
+  await tap('camera');await p.locator('#board .progress [data-do=abort]').click();await settle()
+  await p.evaluate(()=>window.lateAccess())
+  await p.waitForFunction(()=>window.mockStops===1)
+  await p.evaluate(()=>{window.fastAccess=true})
+  await tap('camera');await settle()
+  assert.match(await p.locator('#message').textContent(),/Freigabe ausstehend/)
+  await p.evaluate(()=>window.lateAccess())
+  await p.waitForFunction(()=>window.mockStops===2)
+  await p.evaluate(()=>{window.fastAccess=false;window.waitForPermission=false})
+  assert.equal(await p.locator('#camera').count(),0)
+  log('Abbruch und Zeitgrenze bei ausstehender Freigabe · verspätete Kamera zweimal gestoppt')
   const imgs=await p.evaluate(()=>{
     const c=document.createElement('canvas'),x=c.getContext('2d')
     c.width=640;c.height=480

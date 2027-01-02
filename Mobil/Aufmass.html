@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-jb5DP7GK8K4wGy9TBAohhFJHk3ciriuPS94ongKlDFs='; style-src 'unsafe-inline'; font-src data:; img-src blob: data:; media-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-fyiDK4uXbkw7Q1ER8BdDRH2JzuXc+zB6gaeUc8HZDr0='; style-src 'unsafe-inline'; font-src data:; img-src blob: data:; media-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#101b2c">
 <title>KIONOV.survey · Aufmaß</title>
@@ -739,10 +739,43 @@ function stopSensors(){
   removeEventListener('deviceorientation',angles);removeEventListener('devicemotion',force)
   motionOn=false;latestAngles=[null,null,null];latestForce=[null,null,null];lastEvent=0
 }
+// Kamera- und Sensorfreigaben können ohne Ergebnis offen bleiben. Ein
+// später gestarteter Kamerastream darf nach dem Abbruch nicht weiterlaufen.
+let pendingAccess=null
+async function requestAccess(label,start,release=()=>{}){
+  const gate=new AbortController()
+  pendingAccess=gate
+  progress(label,0,1)
+  const wait=$('#board .progress')
+  wait.querySelector('strong').textContent=label
+  wait.querySelector('progress').removeAttribute('value')
+  let timer
+  try{
+    return await new Promise((resolve,reject)=>{
+      timer=setTimeout(()=>gate.abort(),45000)
+      gate.signal.addEventListener('abort',()=>resolve(null),{once:true})
+      Promise.resolve(start()).then(value=>{
+        if(gate.signal.aborted)release(value)
+        else resolve(value)
+      },reject)
+    })
+  }finally{
+    clearTimeout(timer)
+    if(pendingAccess===gate)pendingAccess=null
+  }
+}
+function stopTracks(source){
+  if(source)for(const track of source.getTracks())track.stop()
+}
+function noPermission(){
+  return de('Freigabe ausstehend. Erneut versuchen oder eine Datei wählen.','Autorizzazione in sospeso. Riprova o scegli un file.',"Permission is pending. Try again or choose a file.")
+}
 async function sensors(){
   if(motionOn){stopSensors();return}
   const possible=[globalThis.DeviceOrientationEvent,globalThis.DeviceMotionEvent].filter(Boolean)
-  const grants=await Promise.allSettled(possible.map(e=>e.requestPermission?e.requestPermission():'granted'))
+  const grants=await requestAccess(de('Warte auf Sensorfreigabe','In attesa di accesso ai sensori',"Waiting for sensor access"),
+    ()=>Promise.allSettled(possible.map(e=>e.requestPermission?e.requestPermission():'granted')))
+  if(!grants||document.hidden){if(!cancelled&&!document.hidden)throw Error(noPermission());return}
   if(!grants.some(r=>r.value==='granted'))throw Error(de('Keine Sensorfreigabe. Die Blickrichtung lässt sich von Hand setzen.','Sensori non disponibili. Imposta la direzione manualmente.',"Sensor access unavailable. You can set the direction manually."))
   motionOn=true;addEventListener('deviceorientation',angles);addEventListener('devicemotion',force)
 }
@@ -812,8 +845,11 @@ function liveView(){
 async function startCamera(){
   if(stream){stopCamera();return}
   try{
-    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:2560},height:{ideal:1920}},audio:false})
-    if(document.hidden){stopCamera();return}
+    const opened=await requestAccess(de('Warte auf Kamerafreigabe','In attesa di accesso alla fotocamera',"Waiting for camera access"),
+      ()=>navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:2560},height:{ideal:1920}},audio:false}),stopTracks)
+    if(!opened)return cancelled||document.hidden?undefined:noPermission()
+    if(document.hidden||cancelled){stopTracks(opened);return}
+    stream=opened
     const track=stream.getVideoTracks()[0]
     track.onended=()=>{if(session)finishRecording();else {stopCamera();render()}}
   }catch{
@@ -823,7 +859,7 @@ async function startCamera(){
 }
 function stopCamera(){
   clearLens()
-  if(stream)for(const t of stream.getTracks())t.stop()
+  pendingAccess?.abort();stopTracks(stream)
   stream=null;stopSensors()
 }
 async function shoot(){
@@ -895,6 +931,7 @@ async function discard(pid){
 }
 addEventListener('pagehide',()=>{finishRecording();stopCamera()})
 document.addEventListener('visibilitychange',()=>{
+  if(document.hidden)pendingAccess?.abort()
   if(document.hidden&&stream){finishRecording();stopCamera();if(!session)render()}
 })
 let cancelled=false
@@ -1945,7 +1982,7 @@ async function go(k){
   tab=k;query='';render(true)
 }
 async function action(a,u){
-  if(a==='abort'){activeCheck?.abort();cancelled=true;return}
+  if(a==='abort'){activeCheck?.abort();pendingAccess?.abort();cancelled=true;return}
   if(!busy)toast('')
   if(busy)return
   if(session){
@@ -2041,7 +2078,7 @@ document.addEventListener('input',e=>{
 modal.addEventListener('cancel',e=>{e.preventDefault();if(busy)cancelled=true;else closeModal()})
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&!modal.open){
-    if(busy){cancelled=true;return}
+    if(busy){activeCheck?.abort();pendingAccess?.abort();cancelled=true;return}
     if(menuOpen){menuOpen=false;positionMenu();return}
     if(!session&&stream){stopCamera();render()}
   }

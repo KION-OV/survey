@@ -222,7 +222,7 @@ async function go(k){
   tab=k;query='';render(true)
 }
 async function action(a,u){
-  if(a==='abort'){activeCheck?.abort();cancelled=true;return}
+  if(a==='abort'){activeCheck?.abort();pendingAccess?.abort();cancelled=true;return}
   if(!busy)toast('')
   if(busy)return
   if(session){
@@ -318,7 +318,7 @@ document.addEventListener('input',e=>{
 modal.addEventListener('cancel',e=>{e.preventDefault();if(busy)cancelled=true;else closeModal()})
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&!modal.open){
-    if(busy){cancelled=true;return}
+    if(busy){activeCheck?.abort();pendingAccess?.abort();cancelled=true;return}
     if(menuOpen){menuOpen=false;positionMenu();return}
     if(!session&&stream){stopCamera();render()}
   }

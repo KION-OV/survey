@@ -24,6 +24,8 @@ In SURVEY unter **Aufnahmen → Mobiles Aufmaß** die Datei prüfen. Ein lokales
 
 ## Kamera und Nachmessungen
 
+Solange die Kamera- oder Sensorfreigabe aussteht, kannst du **Abbrechen** wählen. Nach 45 Sekunden endet das Warten in der Anwendung automatisch. Eine später eintreffende Kamerafreigabe startet keine Aufnahme. Der Browser kann weiterhin seinen eigenen Dialog zeigen. Schließe ihn und nutze bei Bedarf den Dateieingang.
+
 Über die Sprachschaltfläche wechselst du zwischen Deutsch, Italienisch und Englisch. Die Karte kennzeichnet fehlende Richtungen mit einem Strich, offene Ecken mit einem Fragezeichen. Ein Ausrufezeichen fordert einen zweiten Blickwinkel an. Eine Tilde zeigt eine Ähnlichkeit im Bildvergleich. Auch ein ähnlicher Hintergrund kann diesen Hinweis auslösen. In der laufenden Kamera gibt es Hinweise zu Bildschärfe und Bewegung. Lass bei einem Wechsel der Blickrichtung einen Teil der vorigen Wand im Bild. Prüfe danach die gespeicherte Bildfolge. Kameraposition und Maße sind dabei noch offen.
 
 Für eine verdeckte Brüstung gehst du so vor.

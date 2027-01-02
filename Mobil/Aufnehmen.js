@@ -11,10 +11,43 @@ function stopSensors(){
   removeEventListener('deviceorientation',angles);removeEventListener('devicemotion',force)
   motionOn=false;latestAngles=[null,null,null];latestForce=[null,null,null];lastEvent=0
 }
+// Kamera- und Sensorfreigaben können ohne Ergebnis offen bleiben. Ein
+// später gestarteter Kamerastream darf nach dem Abbruch nicht weiterlaufen.
+let pendingAccess=null
+async function requestAccess(label,start,release=()=>{}){
+  const gate=new AbortController()
+  pendingAccess=gate
+  progress(label,0,1)
+  const wait=$('#board .progress')
+  wait.querySelector('strong').textContent=label
+  wait.querySelector('progress').removeAttribute('value')
+  let timer
+  try{
+    return await new Promise((resolve,reject)=>{
+      timer=setTimeout(()=>gate.abort(),45000)
+      gate.signal.addEventListener('abort',()=>resolve(null),{once:true})
+      Promise.resolve(start()).then(value=>{
+        if(gate.signal.aborted)release(value)
+        else resolve(value)
+      },reject)
+    })
+  }finally{
+    clearTimeout(timer)
+    if(pendingAccess===gate)pendingAccess=null
+  }
+}
+function stopTracks(source){
+  if(source)for(const track of source.getTracks())track.stop()
+}
+function noPermission(){
+  return de('Freigabe ausstehend. Erneut versuchen oder eine Datei wählen.','Autorizzazione in sospeso. Riprova o scegli un file.',"Permission is pending. Try again or choose a file.")
+}
 async function sensors(){
   if(motionOn){stopSensors();return}
   const possible=[globalThis.DeviceOrientationEvent,globalThis.DeviceMotionEvent].filter(Boolean)
-  const grants=await Promise.allSettled(possible.map(e=>e.requestPermission?e.requestPermission():'granted'))
+  const grants=await requestAccess(de('Warte auf Sensorfreigabe','In attesa di accesso ai sensori',"Waiting for sensor access"),
+    ()=>Promise.allSettled(possible.map(e=>e.requestPermission?e.requestPermission():'granted')))
+  if(!grants||document.hidden){if(!cancelled&&!document.hidden)throw Error(noPermission());return}
   if(!grants.some(r=>r.value==='granted'))throw Error(de('Keine Sensorfreigabe. Die Blickrichtung lässt sich von Hand setzen.','Sensori non disponibili. Imposta la direzione manualmente.',"Sensor access unavailable. You can set the direction manually."))
   motionOn=true;addEventListener('deviceorientation',angles);addEventListener('devicemotion',force)
 }
@@ -84,8 +117,11 @@ function liveView(){
 async function startCamera(){
   if(stream){stopCamera();return}
   try{
-    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:2560},height:{ideal:1920}},audio:false})
-    if(document.hidden){stopCamera();return}
+    const opened=await requestAccess(de('Warte auf Kamerafreigabe','In attesa di accesso alla fotocamera',"Waiting for camera access"),
+      ()=>navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:2560},height:{ideal:1920}},audio:false}),stopTracks)
+    if(!opened)return cancelled||document.hidden?undefined:noPermission()
+    if(document.hidden||cancelled){stopTracks(opened);return}
+    stream=opened
     const track=stream.getVideoTracks()[0]
     track.onended=()=>{if(session)finishRecording();else {stopCamera();render()}}
   }catch{
@@ -95,7 +131,7 @@ async function startCamera(){
 }
 function stopCamera(){
   clearLens()
-  if(stream)for(const t of stream.getTracks())t.stop()
+  pendingAccess?.abort();stopTracks(stream)
   stream=null;stopSensors()
 }
 async function shoot(){
@@ -167,5 +203,6 @@ async function discard(pid){
 }
 addEventListener('pagehide',()=>{finishRecording();stopCamera()})
 document.addEventListener('visibilitychange',()=>{
+  if(document.hidden)pendingAccess?.abort()
   if(document.hidden&&stream){finishRecording();stopCamera();if(!session)render()}
 })
