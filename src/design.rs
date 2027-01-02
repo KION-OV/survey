@@ -17,10 +17,14 @@ pub fn sem(size: f32) -> FontId {
     FontId::new(size, FontFamily::Name("Semi".into()))
 }
 pub fn bold(txt: impl Into<String>, size: f32) -> RichText {
-    RichText::new(txt).font(sem(size)).color(INK)
+    let text = txt.into();
+    RichText::new(crate::sprache::t(&text))
+        .font(sem(size))
+        .color(INK)
 }
 pub fn txt(t: impl Into<String>) -> RichText {
-    RichText::new(t).size(12.).color(SUB)
+    let text = t.into();
+    RichText::new(crate::sprache::t(&text)).size(12.).color(SUB)
 }
 pub fn style(ctx: &Context) {
     let mut f = FontDefinitions::default();
@@ -209,7 +213,8 @@ impl Workspace {
             text,
             INK,
         );
-        access(a, "Projektstand", None).on_hover_text("Projektstand öffnen")
+        access(a, crate::sprache::t("Projektstand"), None)
+            .on_hover_text(crate::sprache::t("Projektstand öffnen"))
     }
     pub(crate) fn icon(&self, p: &Painter, q: Pos2, i: usize, size: f32, color: Color32) {
         let uv = pos2((i % 8) as f32 / 8., (i / 8) as f32 / 3.);
@@ -221,6 +226,7 @@ impl Workspace {
         );
     }
     pub fn control(&self, ui: &mut Ui, icon: usize, title: &str, active: bool) -> Response {
+        let title = crate::sprache::t(title);
         let (r, a) = ui.allocate_exact_size(Vec2::splat(36.), Sense::click());
         if a.hovered() || a.has_focus() || active {
             ui.painter()
@@ -237,7 +243,12 @@ impl Workspace {
     }
     pub fn search(&self, ui: &mut Ui, width: f32) -> Response {
         if width < 150. {
-            return self.control(ui, 1, "Im Projekt suchen · Strg+K", false);
+            return self.control(
+                ui,
+                1,
+                crate::sprache::t("Im Projekt suchen · Strg+K"),
+                false,
+            );
         }
         let (r, a) = ui.allocate_exact_size(vec2(width, 36.), Sense::click());
         let p = ui.painter();
@@ -260,9 +271,9 @@ impl Workspace {
             r.left_center() + vec2(34., 0.),
             Align2::LEFT_CENTER,
             if width >= 242. {
-                "Befehl oder Bauteil"
+                crate::sprache::t("Befehl oder Bauteil")
             } else {
-                "Suchen"
+                crate::sprache::t("Suchen")
             },
             FontId::proportional(13.),
             SUB,
@@ -270,13 +281,14 @@ impl Workspace {
         p.text(
             r.right_center() - vec2(12., 0.),
             Align2::RIGHT_CENTER,
-            "Strg+K",
+            crate::sprache::t("Strg+K"),
             sem(11.5),
             SUB,
         );
-        access(a, "Befehl oder Bauteil suchen", None)
+        access(a, crate::sprache::t("Befehl oder Bauteil suchen"), None)
     }
     pub fn destination(&self, ui: &mut Ui, link: Link, active: bool, text: bool) -> Response {
+        let name = crate::sprache::t(link.title);
         let row = 42.;
         let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), row), Sense::hover());
         let a = ui.interact(r, Id::new(("KIONOV-Bereich", link.id)), Sense::click());
@@ -307,7 +319,7 @@ impl Workspace {
             p.text(
                 r.left_center() + vec2(42., 0.),
                 Align2::LEFT_CENTER,
-                link.title,
+                name,
                 if active {
                     sem(14.)
                 } else {
@@ -320,7 +332,7 @@ impl Workspace {
         ui.ctx().data_mut(|d| {
             d.insert_temp(Id::new(("Ziel", link.title)), r.intersect(ui.clip_rect()))
         });
-        let a = access(a, link.title, Some(active));
+        let a = access(a, name, Some(active));
         // Ein dynamisch gemessener Tooltip kann im allerersten Frame die
         // Schaltfläche blockieren. Der Hinweis sitzt außerhalb der Leiste
         // und hat selbst keine anklickbare Fläche.
@@ -328,7 +340,7 @@ impl Workspace {
             let pen = ui
                 .ctx()
                 .layer_painter(LayerId::new(Order::Tooltip, Id::new(("Zielname", link.id))));
-            let galley = pen.layout_no_wrap(link.title.into(), sem(13.), WHITE);
+            let galley = pen.layout_no_wrap(name.into(), sem(13.), WHITE);
             let area = Rect::from_min_size(
                 pos2(r.right() + 18., r.center().y - 16.),
                 vec2(galley.size().x + 22., 32.),
@@ -358,7 +370,7 @@ pub fn access(a: Response, label: &str, selected: Option<bool>) -> Response {
     a.on_hover_cursor(CursorIcon::PointingHand)
 }
 pub fn title(s: &str, n: f32) -> RichText {
-    RichText::new(s)
+    RichText::new(crate::sprache::t(s))
         .font(FontId::new(n, FontFamily::Name("Brand".into())))
         .color(INK)
 }

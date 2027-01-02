@@ -121,7 +121,7 @@ pub(super) fn optional(ui: &mut Ui, title: &str, value: &mut Option<f64>) {
     let r = ui.add(
         TextEdit::singleline(&mut text)
             .id(id)
-            .hint_text("offen")
+            .hint_text(crate::sprache::t("offen"))
             .desired_width(86.)
             .char_limit(24),
     );
@@ -137,7 +137,7 @@ pub(super) fn optional(ui: &mut Ui, title: &str, value: &mut Option<f64>) {
         ui.data_mut(|d| d.insert_temp(id, text.clone()));
     }
     if !text.trim().is_empty() && value.is_none() {
-        ui.colored_label(crate::design::WARNUNG, "Zahl prüfen");
+        ui.colored_label(crate::design::WARNUNG, crate::sprache::t("Zahl prüfen"));
     }
 }
 fn diff(ui: &mut Ui, d: f64, limit: f64) {
@@ -155,11 +155,13 @@ pub(super) fn controls(ui: &mut Ui, i: &mut Item) {
     if i.holes.is_empty() {
         return;
     }
-    ui.label("Öffnungskontrolle · Feldmaße in m · Differenz = Entwurf − Feldmaß");
+    ui.label(crate::sprache::t(
+        "Öffnungskontrolle · Feldmaße in m · Differenz = Entwurf − Feldmaß",
+    ));
     for h in &mut i.holes {
         let before = h.control.clone();
         ui.push_id(("control", &h.id.clone()), |ui| {
-            CollapsingHeader::new(format!(
+            CollapsingHeader::new(crate::sprache::satz!(
                 "{} · {} · {} von 4 Maßen",
                 h.kind,
                 h.id,
@@ -167,11 +169,15 @@ pub(super) fn controls(ui: &mut Ui, i: &mut Item) {
             ))
             .id_salt("opening-measures")
             .show(ui, |ui| {
-                field(ui, "Kontrollkennung", &mut h.control.reference);
+                field(
+                    ui,
+                    crate::sprache::t("Kontrollkennung"),
+                    &mut h.control.reference,
+                );
                 if ui
                     .checkbox(
                         &mut h.control.from_end,
-                        "Abstand ab Wandende zur rechten Laibung",
+                        crate::sprache::t("Abstand ab Wandende zur rechten Laibung"),
                     )
                     .changed()
                 {
@@ -182,7 +188,7 @@ pub(super) fn controls(ui: &mut Ui, i: &mut Item) {
                     ui.push_id(k, |ui| {
                         ui.horizontal_wrapped(|ui| {
                             optional(ui, name, &mut h.control.measured[k]);
-                            ui.label(format!("Entwurf {:.4}", values[k]));
+                            ui.label(crate::sprache::satz!("Entwurf {:.4}", values[k]));
                             if let Some(v) = h.control.measured[k] {
                                 diff(ui, values[k] - v, limit);
                             }
@@ -221,9 +227,12 @@ pub(super) fn distances(
             continue;
         }
         if ui
-            .button(format!(
+            .button(crate::sprache::satz!(
                 "Kontrolle zuordnen · {} – {} · {} ± {} mm",
-                c.a, c.b, c.mm, c.sigma
+                c.a,
+                c.b,
+                c.mm,
+                c.sigma
             ))
             .clicked()
         {
@@ -236,7 +245,10 @@ pub(super) fn distances(
             });
         }
     }
-    if ui.button("Unabhängige Kontrollstrecke ergänzen").clicked() {
+    if ui
+        .button(crate::sprache::t("Unabhängige Kontrollstrecke ergänzen"))
+        .clicked()
+    {
         lines.push(Distance {
             group,
             ..Default::default()
@@ -255,7 +267,7 @@ pub(super) fn distances(
                     c.a, c.b, c.mm, c.sigma, c.evidence
                 ));
             } else {
-                field(ui, "Strecken-ID", &mut line.label);
+                field(ui, crate::sprache::t("Strecken-ID"), &mut line.label);
             }
             ui.horizontal_wrapped(|ui| {
                 for (ix, title) in line.indices.iter_mut().zip(["Von #", "Bis #"]) {
@@ -266,9 +278,9 @@ pub(super) fn distances(
                     );
                 }
                 if line.mobile.is_none() {
-                    optional(ui, "Feldmaß in m", &mut line.measured);
+                    optional(ui, crate::sprache::t("Feldmaß in m"), &mut line.measured);
                 }
-                if ui.button("Strecke entfernen").clicked() {
+                if ui.button(crate::sprache::t("Strecke entfernen")).clicked() {
                     remove = Some(n);
                 }
             });
@@ -395,13 +407,24 @@ pub(super) fn item_text(i: &Item) -> String {
         if let Some(pair) = &h.sill {
             let _ = writeln!(
                 out,
-                "{} · Brüstung ab Fertigfußboden · {} ± {} mm · Kontrolle {} ± {} mm",
+                "{} · Brüstung ab Fertigfußboden · {} ± {} mm ({}) · Kontrolle {} ± {} mm ({})",
                 h.id,
-                pair.value.source,
+                pair.value.mm.map_or("offen".into(), |x| x.to_string()),
                 pair.value.sigma.map_or("offen".into(), |x| x.to_string()),
-                pair.control.source,
-                pair.control.sigma.map_or("offen".into(), |x| x.to_string())
+                pair.value.source,
+                pair.control.mm.map_or("offen".into(), |x| x.to_string()),
+                pair.control.sigma.map_or("offen".into(), |x| x.to_string()),
+                pair.control.source
             );
+        }
+    }
+    for rim in i.source.quality["sharedRims"]
+        .as_array()
+        .into_iter()
+        .flatten()
+    {
+        if let Some(m) = rim["extensionM"].as_f64() {
+            let _=writeln!(out,"Gemeinsamer Rand · Achse {} · Ende {} · zusätzlich beobachtet {:.2} mm · {} von 10 Streifen · Prüfung {}",rim["axis"],rim["end"],m*1000.,rim["bands"],i.proof.alignment);
         }
     }
     let summary = object_report(i);
@@ -445,7 +468,18 @@ pub(super) fn item_text(i: &Item) -> String {
     out
 }
 pub(super) fn text(s: &Survey, p: &Plan) -> String {
+    text_mit_belegen(s, p, &s.mobil)
+}
+// Die PLAN-Auswahl enthält nur freigegebene Läufe und Öffnungen. Die
+// zugehörigen Bildprüfwerte kommen aus dem gerade geprüften Originaldepot.
+pub(super) fn text_mit_belegen(s: &Survey, p: &Plan, depot: &mobil::Mobil) -> String {
     use std::fmt::Write;
+    let bildbeleg = |out: &mut String, c: &crate::aufnahme::Measure| {
+        if let Some(bild) = &c.image {
+            let wert = depot.pruefwert(c).ok().flatten().unwrap_or("offen");
+            let _ = writeln!(out, "Belegdatei {bild} · SHA-256 {wert}");
+        }
+    };
     let mut out=format!("KIONOV.survey · Messbericht · Entwurf\n{} · {} · {}\n{}\nDifferenzen = eingepasster Punkt − Ziel bzw. Entwurf − Kontrollmaß\n",p.bezug.projekt_id,p.bezug.revision,p.bezug.digest,if p.bezug.beispiel{"Beispieldaten"}else{"PLAN-Bezug"});
     let mut included = BTreeSet::new();
     for i in s.items.iter().filter(|i| i.accepted) {
@@ -470,12 +504,41 @@ pub(super) fn text(s: &Survey, p: &Plan) -> String {
                         let _ = writeln!(out, "{}", f.report());
                     }
                 }
+                for bild in bildhinweis::liste(&run.files) {
+                    let _ = writeln!(
+                        out,
+                        "Ohne Bildgeometrie · {}",
+                        bild.text(crate::sprache::Sprache::De)
+                    );
+                }
                 for (g, r) in run.registration.iter().enumerate() {
                     let _ = writeln!(out, "Gruppe {}\n{}", g + 1, report(r, run.limit));
+                    for d in r["distances"].as_array().into_iter().flatten() {
+                        if let Ok(c) =
+                            serde_json::from_value::<crate::aufnahme::Measure>(d["mobile"].clone())
+                        {
+                            let _ = writeln!(out, "Kontrolle · Mobilmaß {} · Ort {}", c.id, c.area);
+                            bildbeleg(&mut out, &c);
+                        }
+                    }
                 }
             }
         }
         let _ = writeln!(out, "\n{}\n{}\nBeleg {}", item_text(i), i.run, i.witness);
+        for h in &i.holes {
+            if let Some(pair) = &h.sill {
+                for (rolle, r) in [("Messung", &pair.value), ("Kontrolle", &pair.control)] {
+                    if let Some(c) = &r.mobile {
+                        let _ = writeln!(
+                            out,
+                            "{} · {} · Mobilmaß {} · Ort {}",
+                            h.id, rolle, c.id, c.area
+                        );
+                        bildbeleg(&mut out, c);
+                    }
+                }
+            }
+        }
         if i.kind == "Wand" {
             if let Some(z) = p.ebene(&i.level).and_then(|e| e.z) {
                 let _ = writeln!(

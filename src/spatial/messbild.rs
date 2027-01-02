@@ -32,13 +32,19 @@ impl Messbild {
             return None;
         }
         ui.horizontal_wrapped(|ui| {
-            ui.selectable_value(&mut self.fach, false, "3D-Modell");
-            ui.selectable_value(&mut self.fach, true, "Fachansicht · Messlinien");
+            ui.selectable_value(&mut self.fach, false, crate::sprache::t("3D-Modell"));
+            ui.selectable_value(
+                &mut self.fach,
+                true,
+                crate::sprache::t("Fachansicht · Messlinien"),
+            );
             if !self.fach {
-                ui.small("Entwurf · Orange = Öffnung prüfen · rotes Kreuz = Sichtlücke");
+                ui.small(crate::sprache::t(
+                    "Entwurf · Orange = Öffnung prüfen · rotes Kreuz = Sichtlücke",
+                ));
                 if let Some(i) = auswahl.and_then(|n| teile.get(n)) {
                     let (color, text) = super::raum::status(i);
-                    ui.colored_label(color, text);
+                    ui.colored_label(color, crate::sprache::meldung(text));
                 }
             }
         });
@@ -65,7 +71,7 @@ impl Messbild {
             Ok(Wahl::Objekt(n)) => Some(n),
             Ok(_) => None,
             Err(e) => {
-                ui.label(e);
+                ui.label(crate::sprache::meldung(e));
                 None
             }
         }

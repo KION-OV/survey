@@ -128,16 +128,16 @@ pub(super) fn edit(part: &mut Part, ui: &mut Ui) {
         return;
     }
     ui.separator();
-    ui.strong("Detailaufmaß");
+    ui.strong(crate::sprache::t("Detailaufmaß"));
     ui.label(match part.kind{
-        Art::Dach=>"Grundriss in mm ab A. U läuft von der Traufe zum First, V quer dazu. Die Trauf- und Firsthöhen der Gaube zählen ab A. Nur vollständig sichtbare, gerade Giebelgauben mit waagerechtem First erfassen.",
-        Art::Decke=>"U entlang A–B, V quer dazu. Außenkontur und Durchbrüche in mm ab A umlaufend eingeben. Den Startpunkt nicht wiederholen.",
-        Art::Treppe=>"Oberkante jeder Setzstufe ab A in mm. Station ab Laufbeginn, Höhe über A. Einen folgenden Absatz als Podest markieren. Für abgewinkelte Läufe weitere Treppen anlegen.",
-        Art::Fassade=>"Station ab A, Unterkante ab A Z. Positiver Versatz zeigt nach links der Achse. Nur die beobachteten Laibungen modellieren.",
-        Art::Leitung=>"A und B sind die sichtbaren Achsenenden. Pro geradem Abschnitt Durchmesser, Länge und vorzeichenbehafteten Höhenunterschied messen. Waagerecht bedeutet 0 mm. Verdeckungen unterbrechen die Aufnahme.",
+        Art::Dach=>crate::sprache::t("Grundriss in mm ab A. U läuft von der Traufe zum First, V quer dazu. Die Trauf- und Firsthöhen der Gaube zählen ab A. Nur vollständig sichtbare, gerade Giebelgauben mit waagerechtem First erfassen."),
+        Art::Decke=>crate::sprache::t("U entlang A–B, V quer dazu. Außenkontur und Durchbrüche in mm ab A umlaufend eingeben. Den Startpunkt nicht wiederholen."),
+        Art::Treppe=>crate::sprache::t("Oberkante jeder Setzstufe ab A in mm. Station ab Laufbeginn, Höhe über A. Einen folgenden Absatz als Podest markieren. Für abgewinkelte Läufe weitere Treppen anlegen."),
+        Art::Fassade=>crate::sprache::t("Station ab A, Unterkante ab A Z. Positiver Versatz zeigt nach links der Achse. Nur die beobachteten Laibungen modellieren."),
+        Art::Leitung=>crate::sprache::t("A und B sind die sichtbaren Achsenenden. Pro geradem Abschnitt Durchmesser, Länge und vorzeichenbehafteten Höhenunterschied messen. Waagerecht bedeutet 0 mm. Verdeckungen unterbrechen die Aufnahme."),
         _=>"",
     });
-    ui.small("Alle Detailwerte in mm. Belege und Lageunsicherheit oben gelten für beide vollständigen Messreihen. Bei anderen Quellen einen eigenen Abschnitt anlegen.");
+    ui.small(crate::sprache::t("Alle Detailwerte in mm. Belege und Lageunsicherheit oben gelten für beide vollständigen Messreihen. Bei anderen Quellen einen eigenen Abschnitt anlegen."));
     ui.horizontal_wrapped(|ui| {
         for &kind in options {
             if matches!(kind, Feature::Rand | Feature::Trasse | Feature::Stufen)
@@ -162,13 +162,15 @@ pub(super) fn edit(part: &mut Part, ui: &mut Ui) {
                         ui.push_id(i, |ui| {
                             ui.horizontal_wrapped(|ui| {
                                 if p.kind.many() {
-                                    ui.strong(format!("Punkt {}", i + 1));
+                                    ui.strong(crate::sprache::satz!("Punkt {}", i + 1));
                                 }
                                 if p.kind == Feature::Stufen && i + 1 < len {
-                                    ui.checkbox(&mut r.landing, "Danach Podest");
+                                    ui.checkbox(&mut r.landing, crate::sprache::t("Danach Podest"));
                                 }
                                 if len > p.kind.count()
-                                    && ui.small_button("Punkt entfernen").clicked()
+                                    && ui
+                                        .small_button(crate::sprache::t("Punkt entfernen"))
+                                        .clicked()
                                 {
                                     del = Some(i);
                                 }
@@ -190,10 +192,13 @@ pub(super) fn edit(part: &mut Part, ui: &mut Ui) {
                         }
                     }
                     ui.horizontal_wrapped(|ui| {
-                        if p.kind.many() && len < 512 && ui.button("Punkt ergänzen").clicked() {
+                        if p.kind.many()
+                            && len < 512
+                            && ui.button(crate::sprache::t("Punkt ergänzen")).clicked()
+                        {
                             p.rows.push(Default::default());
                         }
-                        if ui.button("Reihe entfernen").clicked() {
+                        if ui.button(crate::sprache::t("Reihe entfernen")).clicked() {
                             remove = Some(j)
                         }
                     });

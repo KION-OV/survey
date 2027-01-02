@@ -14,7 +14,7 @@ pub(super) fn liste(ui: &mut Ui, m: &Modell, b: &mut Blatt, suche: &str) -> bool
     let mut auswahl = aktiv;
     let n = m.sichtauftraege();
     let mut gefunden = false;
-    let titel = RichText::new(format!("■ {n} Wände zur Nachaufnahme"))
+    let titel = RichText::new(crate::sprache::satz!("■ {n} Wände zur Nachaufnahme"))
         .strong()
         .color(LUECKE);
     CollapsingHeader::new(titel)
@@ -133,7 +133,7 @@ impl Editor {
             ui.label(txt(&v.beleg));
             ui.horizontal_wrapped(|ui| {
                 for &n in &v.bilder {
-                    if ui.link(format!("Original #{n}")).clicked() {
+                    if ui.link(crate::sprache::satz!("Original #{n}")).clicked() {
                         aktion = Aktion::Bild(n)
                     }
                 }
@@ -142,12 +142,12 @@ impl Editor {
             ui.label(txt(&v.blick));
             if !geklaert {
                 ui.label(txt("Für diesen Bereich gibt es keine zusätzliche Fensterfläche in der Sonnenstudie."));
-                if edit && ui.button("Prüfung mit dem KI-Agenten vorbereiten").on_hover_text("Ergänzt deine Frage im Agenten. Wähle die passenden Aufnahmen und prüfe den Auftrag vor dem Senden.").clicked(){
+                if edit && ui.button(crate::sprache::t("Prüfung mit dem KI-Agenten vorbereiten")).on_hover_text(crate::sprache::t("Ergänzt deine Frage im Agenten. Wähle die passenden Aufnahmen und prüfe den Auftrag vor dem Senden.")).clicked(){
                     aktion=Aktion::Frage(format!("Prüfe an Wand {id} die Sichtlücke anhand der angehängten Originale. Berücksichtige den in SURVEY gespeicherten Befund und die benötigte Blickrichtung. Ergänze nur die tatsächlich belegten fehlenden Fenster und Austritte. Prüfe untere Anschlüsse und Brüstungen. Bei Verdeckung offen lassen."));
                 }
             }
             if !v.verlauf.is_empty() {
-                ui.collapsing("Prüfvermerke", |ui| {
+                ui.collapsing(crate::sprache::t("Prüfvermerke"), |ui| {
                     for e in v.verlauf.iter().rev() {
                         ui.label(txt(format!(
                             "{} · {}",
@@ -158,13 +158,13 @@ impl Editor {
                 });
             }
             if edit {
-                ui.collapsing("Vermerk zur Nachaufnahme", |ui| {
+                ui.collapsing(crate::sprache::t("Vermerk zur Nachaufnahme"), |ui| {
                     ui.add(
                         TextEdit::multiline(&mut self.begruendung)
                             .desired_rows(2)
-                            .hint_text(
+                            .hint_text(crate::sprache::t(
                                 "Was zeigt die Nachaufnahme? Quelle und Entscheidung angeben.",
-                            ),
+                            )),
                     );
                     let ok = !self.begruendung.trim().is_empty();
                     ui.horizontal_wrapped(|ui| {
@@ -172,16 +172,20 @@ impl Editor {
                             .add_enabled(
                                 ok,
                                 Button::new(if geklaert {
-                                    "Wieder öffnen"
+                                    crate::sprache::t("Wieder öffnen")
                                 } else {
-                                    "Geklärt"
+                                    crate::sprache::t("Geklärt")
                                 }),
                             )
                             .clicked()
                         {
                             speichern = Some(!geklaert)
                         }
-                        if !geklaert && ui.add_enabled(ok, Button::new("Offen halten")).clicked() {
+                        if !geklaert
+                            && ui
+                                .add_enabled(ok, Button::new(crate::sprache::t("Offen halten")))
+                                .clicked()
+                        {
                             speichern = Some(false)
                         }
                     });
@@ -190,47 +194,49 @@ impl Editor {
             }
             ui.separator();
         } else if edit {
-            ui.collapsing(format!("Nachaufnahme an {id} vormerken"), |ui| {
-                ui.add(
-                    TextEdit::multiline(&mut self.beleg)
-                        .desired_rows(2)
-                        .hint_text("Was ist zu sehen, was ist verdeckt?"),
-                );
-                ui.add(
-                    TextEdit::multiline(&mut self.blick)
-                        .desired_rows(2)
-                        .hint_text("Standort und benötigte Blickrichtung"),
-                );
-                ui.add(
-                    TextEdit::singleline(&mut self.bilder)
-                        .hint_text("Bildnummern optional, z. B. 1, 3"),
-                );
-                if ui
-                    .add_enabled(
-                        !self.beleg.trim().is_empty() && !self.blick.trim().is_empty(),
-                        Button::new("Vormerken"),
-                    )
-                    .clicked()
-                {
-                    let result = crate::atelier::agentenlauf::belegnummern(&self.bilder).and_then(
-                        |bilder| {
-                            m.nachaufnahme(
-                                vec![Vorschlag {
-                                    waende: vec![id.clone()],
-                                    bilder,
-                                    beleg: self.beleg.clone(),
-                                    blick: self.blick.clone(),
-                                }],
-                                true,
-                            )
-                        },
+            ui.collapsing(
+                crate::sprache::satz!("Nachaufnahme an {id} vormerken"),
+                |ui| {
+                    ui.add(
+                        TextEdit::multiline(&mut self.beleg)
+                            .desired_rows(2)
+                            .hint_text(crate::sprache::t("Was ist zu sehen, was ist verdeckt?")),
                     );
-                    match result {
-                        Ok(()) => *self = Self::default(),
-                        Err(e) => self.fehler = e,
+                    ui.add(
+                        TextEdit::multiline(&mut self.blick)
+                            .desired_rows(2)
+                            .hint_text(crate::sprache::t("Standort und benötigte Blickrichtung")),
+                    );
+                    ui.add(
+                        TextEdit::singleline(&mut self.bilder)
+                            .hint_text(crate::sprache::t("Bildnummern optional, z. B. 1, 3")),
+                    );
+                    if ui
+                        .add_enabled(
+                            !self.beleg.trim().is_empty() && !self.blick.trim().is_empty(),
+                            Button::new(crate::sprache::t("Vormerken")),
+                        )
+                        .clicked()
+                    {
+                        let result = crate::atelier::agentenlauf::belegnummern(&self.bilder)
+                            .and_then(|bilder| {
+                                m.nachaufnahme(
+                                    vec![Vorschlag {
+                                        waende: vec![id.clone()],
+                                        bilder,
+                                        beleg: self.beleg.clone(),
+                                        blick: self.blick.clone(),
+                                    }],
+                                    true,
+                                )
+                            });
+                        match result {
+                            Ok(()) => *self = Self::default(),
+                            Err(e) => self.fehler = e,
+                        }
                     }
-                }
-            });
+                },
+            );
         }
         if let Some(ja) = speichern {
             match m.sichtvermerk(&id, ja, &self.begruendung) {
@@ -243,7 +249,9 @@ impl Editor {
         }
         if b.prueffarben()
             && m.luecke(&id).is_some()
-            && ui.small_button("Alle Fenster zeigen").clicked()
+            && ui
+                .small_button(crate::sprache::t("Alle Fenster zeigen"))
+                .clicked()
         {
             b.wahl(None, None);
         }

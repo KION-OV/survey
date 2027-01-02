@@ -117,9 +117,11 @@ impl Trace {
                 "incline":self.patch,"id":self.id})
     }
     pub(super) fn explain(&self, ui: &mut Ui) {
-        ui.label("Erfasste Schrägfläche · beobachtete Ausdehnung");
+        ui.label(crate::sprache::t(
+            "Erfasste Schrägfläche · beobachtete Ausdehnung",
+        ));
         ui.label(self.patch.summary());
-        ui.label("Untere und obere Kante am Bauwerk prüfen. Nicht erfasste Dachbereiche bleiben offen. Unsicherheiten und unabhängige Kontrollen ergänzen.");
+        ui.label(crate::sprache::t("Untere und obere Kante am Bauwerk prüfen. Nicht erfasste Dachbereiche bleiben offen. Unsicherheiten und unabhängige Kontrollen ergänzen."));
     }
 }
 impl Survey {
@@ -175,8 +177,8 @@ impl Survey {
             return None;
         }
         let mut selected = None;
-        ui.collapsing(format!("{} geneigte Messflächen untersuchen",self.fit.slopes.len()),|ui|{
-            ui.label("Orange markiert geneigte Flächen. Ob sie zu einem Dach gehören und wo Traufe und First liegen, ist noch offen.");
+        ui.collapsing(crate::sprache::satz!("{} geneigte Messflächen untersuchen",self.fit.slopes.len()),|ui|{
+            ui.label(crate::sprache::t("Orange markiert geneigte Flächen. Ob sie zu einem Dach gehören und wo Traufe und First liegen, ist noch offen."));
             let key=ui.id().with("neigung");
             let mut n=ui.data(|d|d.get_temp::<usize>(key)).unwrap_or_default().min(self.fit.slopes.len()-1);
             let stand=modellblick::stand(&p.bezug.projekt_id,"survey/schraege",&p.bezug.revision,
@@ -192,15 +194,15 @@ impl Survey {
                 }
                 Ok(bild)
             },Some(n),300.,|_|{}));
-            match result{Ok(Wahl::Objekt(j))=>n=j,Err(e)=>{ui.colored_label(crate::design::WARNUNG,e);},_=>{}}
+            match result{Ok(Wahl::Objekt(j))=>n=j,Err(e)=>{ui.colored_label(crate::design::WARNUNG,crate::sprache::meldung(e));},_=>{}}
             for (j,d) in self.fit.slopes.iter().enumerate(){
                 ui.selectable_value(&mut n,j,format!("{} · {}",j+1,d.summary()));
             }
             ui.data_mut(|d|d.insert_temp(key,n));
             let d=&self.fit.slopes[n];
-            ui.label(format!("Unterer Rand Z {:.3} m · oberer Rand Z {:.3} m",d.axis[2],d.axis[2]+d.rise));
-            for e in &d.evidence{ui.label(format!("Gruppe {} · {} Stützpunkte",e.group+1,e.count));}
-            if ui.button("Als Dach zur Kontrolle vorlegen").clicked(){selected=Some(n);}
+            ui.label(crate::sprache::satz!("Unterer Rand Z {:.3} m · oberer Rand Z {:.3} m",d.axis[2],d.axis[2]+d.rise));
+            for e in &d.evidence{ui.label(crate::sprache::satz!("Gruppe {} · {} Stützpunkte",e.group+1,e.count));}
+            if ui.button(crate::sprache::t("Als Dach zur Kontrolle vorlegen")).clicked(){selected=Some(n);}
         });
         selected.map(|n|self.slope_part(n).map(|b|{
             self.part=self.parts.len();self.parts.push(b);

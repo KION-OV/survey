@@ -334,7 +334,10 @@ impl Vergleich {
     }
     pub fn blatt(&mut self, b: &mut Blatt, m: &mut Modell) -> Result<(), String> {
         let Some(p) = rfd::FileDialog::new()
-            .add_filter("Grundrissfoto", &["jpeg", "jpg", "png"])
+            .add_filter(
+                crate::sprache::t("Grundrissfoto"),
+                &["jpeg", "jpg", "png", "heic", "heif"],
+            )
             .pick_file()
         else {
             return Ok(());
@@ -451,7 +454,7 @@ impl Vergleich {
                     if u > v {
                         std::mem::swap(&mut u, &mut v);
                     }
-                    ui.menu_button(format!("Ecke von {} verwenden", o.id), |ui| {
+                    ui.menu_button(crate::sprache::satz!("Ecke von {} verwenden", o.id), |ui| {
                         for (name, s, k) in [
                             ("links oben", u, h),
                             ("rechts oben", v, h),
@@ -492,10 +495,10 @@ impl Vergleich {
                 ui.label(txt(name));
                 ui.add(TextEdit::singleline(t).desired_width(67.).char_limit(16));
             }
-            ui.checkbox(&mut self.kontrolle, "Kontrolle");
+            ui.checkbox(&mut self.kontrolle, crate::sprache::t("Kontrolle"));
             let pos = coord(&self.x).zip(coord(&self.y));
             if ui
-                .add_enabled(pos.is_some(), Button::new("Eintragen"))
+                .add_enabled(pos.is_some(), Button::new(crate::sprache::t("Eintragen")))
                 .clicked()
             {
                 if let Some((x, y)) = pos {
@@ -531,7 +534,7 @@ impl Vergleich {
                     }
                 }
             }
-            if ui.button("Abbrechen").clicked() {
+            if ui.button(crate::sprache::t("Abbrechen")).clicked() {
                 self.uv = None;
                 self.korrektur = None;
                 self.fehler.clear();
@@ -562,7 +565,7 @@ impl Vergleich {
                         );
                         if ui
                             .add_enabled(edit, Button::new(txt(name)))
-                            .on_hover_text("Koordinaten oder Zuordnung ändern")
+                            .on_hover_text(crate::sprache::t("Koordinaten oder Zuordnung ändern"))
                             .clicked()
                         {
                             self.korrektur = Some(j);
@@ -580,7 +583,7 @@ impl Vergleich {
                         if edit
                             && ui
                                 .small_button("×")
-                                .on_hover_text("Punkt entfernen")
+                                .on_hover_text(crate::sprache::t("Punkt entfernen"))
                                 .clicked()
                         {
                             weg = Some(j);
@@ -757,41 +760,44 @@ impl Vergleich {
         ui.horizontal_wrapped(|ui| {
             if ui
                 .add_enabled(idx > 1, Button::new("<"))
-                .on_hover_text("Vorige Aufnahme")
+                .on_hover_text(crate::sprache::t("Vorige Aufnahme"))
                 .clicked()
             {
                 idx -= 1;
             }
-            ui.menu_button(format!("Bild {idx} / {}", folge.len()), |ui| {
-                ScrollArea::vertical().max_height(360.).show(ui, |ui| {
-                    for (i, t) in folge.iter().enumerate() {
-                        let name = t.zeit.as_ref().unwrap_or(&t.name);
-                        if ui
-                            .selectable_label(idx == i + 1, format!("#{} · {name}", i + 1))
-                            .clicked()
-                        {
-                            idx = i + 1;
-                            ui.close_menu();
+            ui.menu_button(
+                crate::sprache::satz!("Bild {idx} / {}", folge.len()),
+                |ui| {
+                    ScrollArea::vertical().max_height(360.).show(ui, |ui| {
+                        for (i, t) in folge.iter().enumerate() {
+                            let name = t.zeit.as_ref().unwrap_or(&t.name);
+                            if ui
+                                .selectable_label(idx == i + 1, format!("#{} · {name}", i + 1))
+                                .clicked()
+                            {
+                                idx = i + 1;
+                                ui.close_menu();
+                            }
                         }
-                    }
-                });
-            });
+                    });
+                },
+            );
             if ui
                 .add_enabled(idx < folge.len(), Button::new(">"))
-                .on_hover_text("Nächste Aufnahme")
+                .on_hover_text(crate::sprache::t("Nächste Aufnahme"))
                 .clicked()
             {
                 idx += 1;
             }
-            if ui.button("Zur Auswahl").clicked() {
+            if ui.button(crate::sprache::t("Zur Auswahl")).clicked() {
                 idx = Self::nummer(b, m).clamp(1, folge.len());
             }
-            if ui.button("Einpassen").clicked() {
+            if ui.button(crate::sprache::t("Einpassen")).clicked() {
                 self.zoom = 1.;
                 self.pan = Vec2::ZERO;
                 b.fit();
             }
-            if ui.button("Ordner wählen").clicked() {
+            if ui.button(crate::sprache::t("Ordner wählen")).clicked() {
                 if let Some(d) = rfd::FileDialog::new().pick_folder() {
                     self.ordner = Some(d);
                     self.wechsel(idx);
@@ -799,7 +805,7 @@ impl Vergleich {
             }
             if ui
                 .button("×")
-                .on_hover_text("Bildvergleich schließen")
+                .on_hover_text(crate::sprache::t("Bildvergleich schließen"))
                 .clicked()
             {
                 ende = true;
@@ -855,7 +861,10 @@ impl Vergleich {
                 if edit && ix(m).is_none() {
                     if let Some(w) = b.objekt(m) {
                         if ui
-                            .selectable_label(self.achse.is_some(), format!("Fassade {}", w.id))
+                            .selectable_label(
+                                self.achse.is_some(),
+                                crate::sprache::satz!("Fassade {}", w.id),
+                            )
                             .clicked()
                         {
                             self.achse = Some(Fassade {
@@ -867,20 +876,24 @@ impl Vergleich {
                             self.messen = true;
                         }
                     }
-                    if self.achse.is_some() && ui.button("Achse wenden").clicked() {
+                    if self.achse.is_some()
+                        && ui.button(crate::sprache::t("Achse wenden")).clicked()
+                    {
                         let f = self.achse.as_mut().unwrap();
                         std::mem::swap(&mut f.a, &mut f.b);
                     }
                     if self.achse.is_some()
                         && orig.zeit.is_none()
-                        && ui.button("Grundriss").clicked()
+                        && ui.button(crate::sprache::t("Grundriss")).clicked()
                     {
                         self.achse = None;
                     }
                 }
                 if edit
                     && (orig.zeit.is_none() || self.achse.is_some())
-                    && ui.toggle_value(&mut self.messen, "Passpunkte").clicked()
+                    && ui
+                        .toggle_value(&mut self.messen, crate::sprache::t("Passpunkte"))
+                        .clicked()
                 {
                     self.ablesung = None;
                     self.durchlicht = false;
@@ -891,14 +904,15 @@ impl Vergleich {
                     if ui
                         .add_enabled(
                             erlaubt || self.ablesung.is_some(),
-                            Button::new("Bildmaß").selected(self.ablesung.is_some()),
+                            Button::new(crate::sprache::t("Bildmaß"))
+                                .selected(self.ablesung.is_some()),
                         )
-                        .on_disabled_hover_text(
+                        .on_disabled_hover_text(crate::sprache::t(
                             "In einem metrischen Entwurf zuerst die Wand oder Öffnung wählen.",
-                        )
-                        .on_hover_text(
+                        ))
+                        .on_hover_text(crate::sprache::t(
                             "Eine Strecke am Original ablesen und mit den Messungen vergleichen.",
-                        )
+                        ))
                         .clicked()
                     {
                         if self.ablesung.is_some() {
@@ -913,7 +927,7 @@ impl Vergleich {
                 }
                 if fit.is_some()
                     && ui
-                        .toggle_value(&mut self.durchlicht, "Überlagern")
+                        .toggle_value(&mut self.durchlicht, crate::sprache::t("Überlagern"))
                         .clicked()
                 {
                     self.ablesung = None;
@@ -941,9 +955,10 @@ impl Vergleich {
                         || "unabhängige Kontrolle offen".into(),
                         |v| format!("Kontrolle max. {v:.3} {}", m.einheit),
                     );
-                    ui.label(txt(format!(
+                    ui.label(txt(crate::sprache::satz!(
                         "Einpassung RMS {:.3} {} · {check}",
-                        q.rms, m.einheit
+                        q.rms,
+                        m.einheit
                     )));
                 }
                 Err(s) => {
@@ -952,7 +967,7 @@ impl Vergleich {
             }
         }
         if let Some(f) = &self.achse {
-            ui.label(txt(format!("Fassadenebene {} · Öffnungen in derselben Flucht. Bezug A ({:.2} / {:.2}) bis B ({:.2} / {:.2}).",f.bezug,f.a[0],f.a[1],f.b[0],f.b[1])));
+            ui.label(txt(crate::sprache::satz!("Fassadenebene {} · Öffnungen in derselben Flucht. Bezug A ({:.2} / {:.2}) bis B ({:.2} / {:.2}).",f.bezug,f.a[0],f.a[1],f.b[0],f.b[1])));
         }
         if let (Some(a), Some(k), Some(_)) = (&mut self.ablesung, ix(m), self.bild.as_ref()) {
             let blatt = m.bildbezuege[k].clone();
@@ -966,7 +981,7 @@ impl Vergleich {
             && self.bild.is_some();
         if darf {
             if self.uv.is_none() {
-                ui.label(txt(if self.achse.is_some(){"Bildpunkt wählen. Station ab A und absolute Höhe Z oder eine Ecke der markierten Öffnung zuweisen."}else{"Auf dem Original einen Eckpunkt anklicken, dann X und Y der Zeichenebene eingeben. Kontrollpunkte werden nur geprüft."}));
+                ui.label(txt(if self.achse.is_some(){crate::sprache::t("Bildpunkt wählen. Station ab A und absolute Höhe Z oder eine Ecke der markierten Öffnung zuweisen.")}else{crate::sprache::t("Auf dem Original einen Eckpunkt anklicken, dann X und Y der Zeichenebene eingeben. Kontrollpunkte werden nur geprüft.")}));
             }
             self.punkt(ui, m, ix(m), b);
             if let Some(k) = ix(m) {

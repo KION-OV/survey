@@ -93,9 +93,9 @@ impl Ansicht {
             r.min + vec2(13., 12.),
             Align2::LEFT_TOP,
             if laeufe.is_empty() {
-                "Wandachsen aller Geschosse"
+                crate::sprache::t("Wandachsen aller Geschosse")
             } else {
-                "Wände und gezeichnete Treppen"
+                crate::sprache::t("Wände und gezeichnete Treppen")
             },
             FontId::proportional(13.),
             SUB,
@@ -196,7 +196,7 @@ impl Ansicht {
             p.text(
                 r.left_bottom() + vec2(12., -12.),
                 Align2::LEFT_BOTTOM,
-                "Keine aktuelle Zuordnung",
+                crate::sprache::t("Keine aktuelle Zuordnung"),
                 FontId::proportional(13.),
                 WARNUNG,
             );
@@ -214,7 +214,7 @@ impl Ansicht {
         let dx = (r.width() - 24.).max(1.);
         let y = r.top();
         let x = |t: f64| x0 + dx * ((t - q.von) / (q.bis - q.von)).clamp(0., 1.) as f32;
-        let s = |t: f64| format!("{t:.1} s").replace('.', ",");
+        let s = |t: f64| format!("{t:.1} s").replace('.', crate::sprache::dezimal());
         let titel = if !q.tonspur {
             "Bildzeiten · keine Tonspur"
         } else if q.ton.is_empty() {
@@ -262,12 +262,12 @@ impl Ansicht {
                 .filter(|&(_, u)| pos.y < y + 43. && (x(u) - pos.x).abs() <= 7.);
             let klick = maus.clicked();
             if let Some((n, u)) = punkt {
-                maus.on_hover_text(format!("Einzelbild #{n} · {} öffnen", s(u)));
+                maus.on_hover_text(crate::sprache::satz!("Einzelbild #{n} · {} öffnen", s(u)));
                 if klick {
                     *op = Some(Aktion::Bild(n));
                 }
             } else {
-                maus.on_hover_text(format!("Original bei {} abspielen", s(t)));
+                maus.on_hover_text(crate::sprache::satz!("Original bei {} abspielen", s(t)));
                 if klick {
                     *op = Some(Aktion::Film(q.nr - 1, t, (t + 5.).min(q.bis)));
                 }
@@ -297,13 +297,13 @@ impl Ansicht {
             if let (Some(a), Some(bis)) = (s.von, s.bis) {
                 ui.horizontal_wrapped(|ui| {
                     if ui
-                        .small_button(format!("{} · Abspielen", s.zeit()))
+                        .small_button(crate::sprache::satz!("{} · Abspielen", s.zeit()))
                         .on_hover_text(&b.quellen[s.medium - 1].name)
                         .clicked()
                     {
                         *op = Some(Aktion::Film(s.medium - 1, a, bis));
                     }
-                    ui.label(txt(format!("Beleg {}", i + 1)).color(SUB));
+                    ui.label(txt(crate::sprache::satz!("Beleg {}", i + 1)).color(SUB));
                 });
                 ui.label(&s.text);
             }
@@ -322,11 +322,11 @@ impl Ansicht {
         let auswahl = e.stiegen.get(self.index);
         ui.horizontal_wrapped(|ui| {
             if auswahl.is_some() {
-                ui.selectable_value(&mut self.modus, 0, "Zur Auswahl");
+                ui.selectable_value(&mut self.modus, 0, crate::sprache::t("Zur Auswahl"));
             }
-            ui.selectable_value(&mut self.modus, 1, "Alle Belege");
+            ui.selectable_value(&mut self.modus, 1, crate::sprache::t("Alle Belege"));
             if b.mit_ton {
-                ui.selectable_value(&mut self.modus, 2, "Sprache");
+                ui.selectable_value(&mut self.modus, 2, crate::sprache::t("Sprache"));
             }
         });
         let mut n = 0;
@@ -349,10 +349,12 @@ impl Ansicht {
                 .on_hover_text(&q.name);
                 if let (Some(a), Some(bis)) = (s.von, s.bis) {
                     if ui
-                        .small_button("Abspielen")
-                        .on_hover_text(format!(
+                        .small_button(crate::sprache::t("Abspielen"))
+                        .on_hover_text(crate::sprache::satz!(
                             "{} · {:.1} bis {:.1} s · lokal mit ffplay öffnen",
-                            q.name, a, bis
+                            q.name,
+                            a,
+                            bis
                         ))
                         .clicked()
                     {
@@ -361,8 +363,8 @@ impl Ansicht {
                     if s.art == "Bild" {
                         if let Some((n, t)) = bild_zu_zeit(q, belege, a, bis, (a + bis) * 0.5) {
                             if ui
-                                .small_button(format!("Einzelbild #{n}"))
-                                .on_hover_text(format!("Lokales Original · {t:.3} s"))
+                                .small_button(crate::sprache::satz!("Einzelbild #{n}"))
+                                .on_hover_text(crate::sprache::satz!("Lokales Original · {t:.3} s"))
                                 .clicked()
                             {
                                 *op = Some(Aktion::Bild(n));
@@ -370,7 +372,10 @@ impl Ansicht {
                         }
                     }
                 } else if let Some(k) = q.bilder.first() {
-                    if ui.small_button(format!("Original #{k}")).clicked() {
+                    if ui
+                        .small_button(crate::sprache::satz!("Original #{k}"))
+                        .clicked()
+                    {
                         *op = Some(Aktion::Bild(*k));
                     }
                 }
@@ -379,9 +384,9 @@ impl Ansicht {
         }
         if n == 0 {
             ui.label(txt(if self.modus == 2 {
-                "Keine verwertbare Sprachaussage für diesen Auftrag."
+                crate::sprache::t("Keine verwertbare Sprachaussage für diesen Auftrag.")
             } else {
-                "Keine passenden Belege."
+                crate::sprache::t("Keine passenden Belege.")
             }));
         }
     }
@@ -398,13 +403,13 @@ impl Ansicht {
                         .join(" · ")
                 };
                 if !q.bildzeiten.is_empty() {
-                    ui.label(txt(format!(
+                    ui.label(txt(crate::sprache::satz!(
                         "Bildzeiten in Sekunden · {}",
                         listen(&q.bildzeiten)
                     )));
                 }
                 if !q.ton.is_empty() {
-                    ui.label(txt(format!(
+                    ui.label(txt(crate::sprache::satz!(
                         "Ton in Sekunden · {}",
                         q.ton
                             .iter()
@@ -415,19 +420,20 @@ impl Ansicht {
                 }
                 for [a, b] in q.tonluecken() {
                     ui.label(
-                        txt(format!("Ton fehlt · {a:.2}–{b:.2} s").replace('.', ","))
-                            .color(WARNUNG),
+                        txt(crate::sprache::satz!("Ton fehlt · {a:.2}–{b:.2} s")
+                            .replace('.', crate::sprache::dezimal()))
+                        .color(WARNUNG),
                     );
                 }
                 if !q.lokalzeiten.is_empty() {
-                    ui.label(txt(format!(
+                    ui.label(txt(crate::sprache::satz!(
                         "Lokale Zuordnung · {} Zeitmarken zu {} Einzelbildern",
                         q.lokalzeiten.len(),
                         q.bilder.len()
                     )));
                 }
                 if !q.details.is_empty() {
-                    ui.label(txt(format!(
+                    ui.label(txt(crate::sprache::satz!(
                         "{} Abrufe über das Videowerkzeug",
                         q.details.len()
                     )));
@@ -461,9 +467,9 @@ impl Ansicht {
         if let Some(z) = notiz {
             ui.label(bold(
                 if z.verworfen {
-                    "Verworfen"
+                    crate::sprache::t("Verworfen")
                 } else {
-                    "Eigene Zuordnung"
+                    crate::sprache::t("Eigene Zuordnung")
                 },
                 13.,
             ));
@@ -476,15 +482,18 @@ impl Ansicht {
                     if alt == stand {
                         if let Some(t) = m.treppen.get(nr - 1) {
                             if ui
-                                .button(format!(
+                                .button(crate::sprache::satz!(
                                     "Treppe {} · {} → {}",
                                     nr,
                                     m.ebenen[t.ebene].name,
                                     m.ebenen[t.ebene + 1].name
                                 ))
-                                .on_hover_text(format!(
+                                .on_hover_text(crate::sprache::satz!(
                                     "{} Steigungen · Modellbreite {:.2} {} · {}",
-                                    t.steigungen, t.breite, m.einheit, t.quelle
+                                    t.steigungen,
+                                    t.breite,
+                                    m.einheit,
+                                    t.quelle
                                 ))
                                 .clicked()
                             {
@@ -492,7 +501,9 @@ impl Ansicht {
                             }
                         }
                     } else {
-                        ui.label(txt(format!("Treppe {nr} · früherer Stand")).color(SUB));
+                        ui.label(
+                            txt(crate::sprache::satz!("Treppe {nr} · früherer Stand")).color(SUB),
+                        );
                     }
                 }
             });
@@ -508,9 +519,13 @@ impl Ansicht {
                         let w = &m.waende[q.wand];
                         if ui
                             .button(id)
-                            .on_hover_text(format!(
+                            .on_hover_text(crate::sprache::satz!(
                                 "{} · Wand {} · X {:.2} · Y {:.2} {} · im Modell auswählen",
-                                m.ebenen[w.ebene].name, w.id, q.mitte[0], q.mitte[1], m.einheit
+                                m.ebenen[w.ebene].name,
+                                w.id,
+                                q.mitte[0],
+                                q.mitte[1],
+                                m.einheit
                             ))
                             .clicked()
                         {
@@ -529,16 +544,16 @@ impl Ansicht {
         ui.label(bold("Gezielt nachsehen", 14.));
         ui.label(&s.nachaufnahme);
         ui.horizontal_wrapped(|ui|{
-            if ui.button("Dazu nachfragen").clicked(){
+            if ui.button(crate::sprache::t("Dazu nachfragen")).clicked(){
                 *op=Some(Aktion::Frage(format!("Prüfe deine Zuordnung „{}“ anhand der Begehung, der Belege und meiner Korrekturen. ",s.name)));
             }
-            if edit&&ui.button("Zuordnung bearbeiten").clicked(){
+            if edit&&ui.button(crate::sprache::t("Zuordnung bearbeiten")).clicked(){
                 self.bearbeiten=true;
                 self.zuordnung=if alt==stand{ids.join(", ")}else{String::new()};
                 self.treppen=if alt==stand{treppen.to_vec()}else{vec![]};
                 self.notiz.clear();
             }
-            if edit&&notiz.is_some() &&ui.button("Letzte Zuordnung zurücknehmen").clicked(){*op=Some(Aktion::Zurueck);}
+            if edit&&notiz.is_some() &&ui.button(crate::sprache::t("Letzte Zuordnung zurücknehmen")).clicked(){*op=Some(Aktion::Zurueck);}
         });
         if edit && self.bearbeiten {
             if !m.treppen.is_empty() {
@@ -580,7 +595,7 @@ impl Ansicht {
                 .collect::<Vec<_>>();
             ziele.sort();
             ComboBox::from_id_salt("zuordnung-stiege")
-                .selected_text("Bauteil hinzufügen")
+                .selected_text(crate::sprache::t("Bauteil hinzufügen"))
                 .width(ui.available_width() - 12.)
                 .show_ui(ui, |ui| {
                     for id in ziele {
@@ -597,22 +612,25 @@ impl Ansicht {
             ui.add(
                 TextEdit::singleline(&mut self.zuordnung)
                     .desired_width(f32::INFINITY)
-                    .hint_text("Leer für offene Lage"),
+                    .hint_text(crate::sprache::t("Leer für offene Lage")),
             );
             ui.add(
                 TextEdit::multiline(&mut self.notiz)
                     .desired_width(f32::INFINITY)
                     .desired_rows(2)
-                    .hint_text("Grund oder Beleg der Korrektur"),
+                    .hint_text(crate::sprache::t("Grund oder Beleg der Korrektur")),
             );
             ui.horizontal_wrapped(|ui| {
-                if ui.button("Zuordnung sichern").clicked() {
+                if ui.button(crate::sprache::t("Zuordnung sichern")).clicked() {
                     *op = Some(Aktion::Aendern(false));
                 }
-                if ui.button("Vermutung verwerfen").clicked() {
+                if ui
+                    .button(crate::sprache::t("Vermutung verwerfen"))
+                    .clicked()
+                {
                     *op = Some(Aktion::Aendern(true));
                 }
-                if ui.button("Abbrechen").clicked() {
+                if ui.button(crate::sprache::t("Abbrechen")).clicked() {
                     self.bearbeiten = false;
                 }
             });
@@ -622,26 +640,29 @@ impl Ansicht {
             ));
         }
         if notiz.is_some() {
-            ui.collapsing("Ursprünglicher Vorschlag und Änderungen", |ui| {
-                let beschriftung = |a: &[String], t: &[usize]| {
-                    a.iter()
-                        .cloned()
-                        .chain(t.iter().map(|i| format!("Treppe {i}")))
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                };
-                ui.label(txt(format!(
-                    "KI-Agent · {}",
-                    beschriftung(&s.anker, &s.treppen)
-                )));
-                for z in b.zuordnung.iter().filter(|z| z.nr == self.index + 1) {
-                    ui.label(txt(format!(
-                        "{} · {}",
-                        beschriftung(&z.anker, &z.treppen),
-                        z.notiz
+            ui.collapsing(
+                crate::sprache::t("Ursprünglicher Vorschlag und Änderungen"),
+                |ui| {
+                    let beschriftung = |a: &[String], t: &[usize]| {
+                        a.iter()
+                            .cloned()
+                            .chain(t.iter().map(|i| format!("Treppe {i}")))
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    };
+                    ui.label(txt(crate::sprache::satz!(
+                        "KI-Agent · {}",
+                        beschriftung(&s.anker, &s.treppen)
                     )));
-                }
-            });
+                    for z in b.zuordnung.iter().filter(|z| z.nr == self.index + 1) {
+                        ui.label(txt(format!(
+                            "{} · {}",
+                            beschriftung(&z.anker, &z.treppen),
+                            z.notiz
+                        )));
+                    }
+                },
+            );
         }
     }
 
@@ -650,7 +671,11 @@ impl Ansicht {
         self.lauf = self.lauf.min(m.begehungen.len().saturating_sub(1));
         ui.horizontal_wrapped(|ui| {
             ui.label(bold("Begehung", 19.));
-            if ui.button("Zum Modell").on_hover_text("Esc").clicked() {
+            if ui
+                .button(crate::sprache::t("Zum Modell"))
+                .on_hover_text("Esc")
+                .clicked()
+            {
                 op = Some(Aktion::Zu);
             }
             if !edit {
@@ -659,7 +684,7 @@ impl Ansicht {
             if m.begehungen.len() > 1 {
                 let alt = self.lauf;
                 ComboBox::from_id_salt("begehung-lauf")
-                    .selected_text(format!(
+                    .selected_text(crate::sprache::satz!(
                         "Durchgang {} / {}",
                         self.lauf + 1,
                         m.begehungen.len()
@@ -692,7 +717,7 @@ impl Ansicht {
                     txt(if b.quellen.len() == 1 {
                         q.kurz()
                     } else {
-                        format!("{} Medien", b.quellen.len())
+                        crate::sprache::satz!("{} Medien", b.quellen.len())
                     })
                     .color(SUB),
                 );
@@ -723,12 +748,14 @@ impl Ansicht {
                     z.raum = false;
                 }
                 ui.horizontal_wrapped(|ui| {
-                    ui.selectable_value(&mut z.raum, false, "Lageplan");
+                    ui.selectable_value(&mut z.raum, false, crate::sprache::t("Lageplan"));
                     ui.add_enabled_ui(markiert, |ui| {
-                        ui.selectable_value(&mut z.raum, true, "Bezüge in 3D");
+                        ui.selectable_value(&mut z.raum, true, crate::sprache::t("Bezüge in 3D"));
                     })
                     .response
-                    .on_disabled_hover_text("Zuerst ein vorhandenes Bauteil zuordnen.");
+                    .on_disabled_hover_text(crate::sprache::t(
+                        "Zuerst ein vorhandenes Bauteil zuordnen.",
+                    ));
                 });
                 if z.raum {
                     use crate::atelier::raum::begehung::Ziel;
@@ -782,7 +809,7 @@ impl Ansicht {
             for s in &b.ergebnis.offen {
                 ui.label(txt(s).color(WARNUNG));
             }
-            ui.collapsing("Quellen und Zeitbereiche", |ui| {
+            ui.collapsing(crate::sprache::t("Quellen und Zeitbereiche"), |ui| {
                 Self::quellen(ui, &b.quellen)
             });
         };
@@ -791,9 +818,9 @@ impl Ansicht {
             ui.add_space(10.);
             ui.label(bold(
                 if b.quellen.iter().all(|q| q.weg == "foto") {
-                    "Bildbelege"
+                    crate::sprache::t("Bildbelege")
                 } else {
-                    "Bild und Ton"
+                    crate::sprache::t("Bild und Ton")
                 },
                 15.,
             ));
@@ -898,7 +925,7 @@ impl App {
                 self.platz.zeige_treppe = Some(k);
                 self.platz.lokal = false;
                 self.melden(
-                    format!(
+                    crate::sprache::satz!(
                         "Treppe {} · Im Ausgangsgeschoss unter „Treppen nach oben“ prüfen.",
                         k + 1
                     ),
@@ -978,7 +1005,9 @@ impl App {
                         self.merke(vorher, "Stiegenhaus zuordnen");
                         z.wechseln(z.index);
                         self.melden(
-                            "Bezug geändert. Strg+Z macht den Schritt rückgängig.",
+                            crate::sprache::t(
+                                "Bezug geändert. Strg+Z macht den Schritt rückgängig.",
+                            ),
                             false,
                         );
                     }

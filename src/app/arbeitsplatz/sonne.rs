@@ -31,17 +31,17 @@ fn feldlicht(ui: &mut Ui, f: &Fenster, n: usize) {
     );
     ui.label(txt(format!("{} · {}", f.status, f.beleg)));
     if let (Some(h), Some(z)) = (f.bruestung, f.hoehe) {
-        ui.label(txt(format!(
+        ui.label(txt(crate::sprache::satz!(
             "Unterkante {h:.2} m · Sturz {:.2} m ab Wandfuß",
             h + z
         )));
     }
     if let (Some(a), Some(b)) = (f.direkt_m2, f.brutto_m2) {
-        ui.label(txt(format!("{a:.2} von {b:.2} m² Bruttoöffnung direkt besonnt")))
-            .on_hover_text("Modellwerte in der Wandebene. Rahmen und Pfosten sind enthalten. Die geschlossene Brüstung ist abgezogen.");
+        ui.label(txt(crate::sprache::satz!("{a:.2} von {b:.2} m² Bruttoöffnung direkt besonnt")))
+            .on_hover_text(crate::sprache::t("Modellwerte in der Wandebene. Rahmen und Pfosten sind enthalten. Die geschlossene Brüstung ist abgezogen."));
     }
     if let Some(az) = f.nordazimut {
-        ui.label(txt(format!("Außenrichtung {az:.1}° ab Nord")));
+        ui.label(txt(crate::sprache::satz!("Außenrichtung {az:.1}° ab Nord")));
     }
     if !f.schattenbild.is_empty() {
         let breite = ui.available_width().min(190.);
@@ -68,7 +68,7 @@ fn feldlicht(ui: &mut Ui, f: &Fenster, n: usize) {
             }
         }
         let pct = |k: usize| 100. * k as f64 / n as f64;
-        ui.label(txt(format!(
+        ui.label(txt(crate::sprache::satz!(
             "A → B · Gelb direkt · Blau am Haus {:.0} %",
             pct(f.selbst)
         )));
@@ -78,7 +78,7 @@ fn feldlicht(ui: &mut Ui, f: &Fenster, n: usize) {
                 "Weitere Oberflächen" => "Grün",
                 _ => "Türkis",
             };
-            ui.label(txt(format!(
+            ui.label(txt(crate::sprache::satz!(
                 "{art} · {wer} · zusätzlich {:.0} %",
                 pct(*anzahl)
             )));
@@ -91,7 +91,7 @@ fn feldlicht(ui: &mut Ui, f: &Fenster, n: usize) {
         };
         ui.label(txt(s).color(WARNUNG));
     } else if let Some(t) = f.wanddicke_m {
-        ui.label(txt(format!(
+        ui.label(txt(crate::sprache::satz!(
             "Wandmaß {t:.3} m · Prüfung ab Achse. Einbaulage am Bau prüfen."
         )));
     }
@@ -117,8 +117,8 @@ fn auswahl(ui: &mut Ui, m: &Modell, b: &mut Blatt) {
     ui.horizontal_wrapped(|ui|{
         b.ausschnitt_taste(ui,m);
         if matches!(b.pruefblick,Blick::Strahl(_)){
-            if ui.button("Strahl aus").clicked(){b.ausschnitt_setzen(m,Blick::Modell);}
-        }else if !f.ursachen.is_empty() && ui.button("Prüfstrahl").on_hover_text("Zeigt den größten zusätzlichen Schatten aus dem Umfeld oder die stärkste Eigenverschattung.").clicked(){
+            if ui.button(crate::sprache::t("Strahl aus")).clicked(){b.ausschnitt_setzen(m,Blick::Modell);}
+        }else if !f.ursachen.is_empty() && ui.button(crate::sprache::t("Prüfstrahl")).on_hover_text(crate::sprache::t("Zeigt den größten zusätzlichen Schatten aus dem Umfeld oder die stärkste Eigenverschattung.")).clicked(){
             b.ausschnitt_setzen(m,Blick::Strahl(None));
         }
     });
@@ -133,22 +133,30 @@ fn auswahl(ui: &mut Ui, m: &Modell, b: &mut Blatt) {
         _ => None,
     };
     if let Some(u) = aktiv {
-        ui.label(bold(format!("{} · {} von {n} Punkten", u.name, u.anzahl), 12.5).color(TEAL));
-        ui.label(txt(format!(
+        ui.label(
+            bold(
+                crate::sprache::satz!("{} · {} von {n} Punkten", u.name, u.anzahl),
+                12.5,
+            )
+            .color(TEAL),
+        );
+        ui.label(txt(crate::sprache::satz!(
             "Prüfstrahl · Zeile {} · Spalte {} · {:.2} m bis zum Treffer im Modell",
-            u.zeile, u.spalte, u.laenge_m
+            u.zeile,
+            u.spalte,
+            u.laenge_m
         )));
     } else if matches!(b.pruefblick, Blick::Strahl(_)) {
         ui.label(txt("Zu diesem Zeitpunkt kein entsprechender Treffer.").color(WARNUNG));
     }
     if !f.ursachen.is_empty() {
-        ui.collapsing("Was wirft den Schatten?",|ui|{
+        ui.collapsing(crate::sprache::t("Was wirft den Schatten?"),|ui|{
             ui.label(txt("Wähle die Ursache für einen Prüfstrahl. Die Strecke verläuft von einem Punkt auf der Wandachse in Richtung Sonne. Ein Hindernis am eigenen Haus zählt zuerst."));
             for u in &f.ursachen{
                 let an=aktiv.is_some_and(|v|v.name==u.name);
                 let art=if u.umgebung{"Umfeld"}else{"Haus"};
                 let s=format!("{} · {} von {n} · {}",art,u.anzahl,u.name);
-                if ui.add(Button::new(s).selected(an).wrap()).on_hover_text("Im Modell nachverfolgen").clicked(){
+                if ui.add(Button::new(s).selected(an).wrap()).on_hover_text(crate::sprache::t("Im Modell nachverfolgen")).clicked(){
                     b.ausschnitt_setzen(m,if an{Blick::Modell}else{Blick::Strahl(Some(u.name.clone()))});
                 }
             }
@@ -163,14 +171,14 @@ fn datum(ui: &mut Ui, s: &mut Studie) {
         ui.label(txt("Datum"));
         let t = TextEdit::singleline(&mut tag)
             .desired_width(91.)
-            .hint_text("JJJJ-MM-TT");
-        ui.add(t).on_hover_text("Jahr-Monat-Tag");
+            .hint_text(crate::sprache::t("JJJJ-MM-TT"));
+        ui.add(t).on_hover_text(crate::sprache::t("Jahr-Monat-Tag"));
         ui.add(
             TextEdit::singleline(&mut zeit)
                 .desired_width(48.)
                 .hint_text("HH:MM"),
         )
-        .on_hover_text("Ortszeit");
+        .on_hover_text(crate::sprache::t("Ortszeit"));
     });
     let mut wert = zeit
         .split_once(':')
@@ -223,17 +231,22 @@ fn datum(ui: &mut Ui, s: &mut Studie) {
         });
     }
     if tag.get(5..7) == Some("10") && zeit.starts_with("02:") {
-        ui.checkbox(&mut s.zweite_stunde, "Bei Zeitumstellung zweite Stunde");
+        ui.checkbox(
+            &mut s.zweite_stunde,
+            crate::sprache::t("Bei Zeitumstellung zweite Stunde"),
+        );
     }
     s.zeit = format!("{tag}T{zeit}");
 }
 impl Bedienung {
     fn standort(&mut self, ui: &mut Ui, m: &Modell, st: &mut Studie) {
-        ui.collapsing("Standort und Nordrichtung", |ui| {
+        ui.collapsing(crate::sprache::t("Standort und Nordrichtung"), |ui| {
             if let Ok(o) = st.ort(m) {
-                ui.label(txt(format!(
+                ui.label(txt(crate::sprache::satz!(
                     "{:.5}° N · {:.5}° E · Nord {:+.2}°",
-                    o.breite, o.laenge, o.nord_grad
+                    o.breite,
+                    o.laenge,
+                    o.nord_grad
                 )));
                 ui.label(txt(&o.beleg));
             }
@@ -246,8 +259,11 @@ impl Bedienung {
                 feld(ui, "Nord °", &mut self.nord);
                 feld(ui, "UTC ± min", &mut self.zone);
             });
-            ui.add(TextEdit::singleline(&mut self.quelle).hint_text("Beleg zur Orientierung"));
-            if ui.button("Standort verwenden").clicked() {
+            ui.add(
+                TextEdit::singleline(&mut self.quelle)
+                    .hint_text(crate::sprache::t("Beleg zur Orientierung")),
+            );
+            if ui.button(crate::sprache::t("Standort verwenden")).clicked() {
                 if let (Some(breite), Some(laenge), Some(nord_grad)) =
                     (self.lat, self.lon, self.nord)
                 {
@@ -271,7 +287,11 @@ impl Bedienung {
                     self.fehler = true;
                 }
             }
-            if st.manuell.is_some() && ui.button("Zur Kartenlage zurück").clicked() {
+            if st.manuell.is_some()
+                && ui
+                    .button(crate::sprache::t("Zur Kartenlage zurück"))
+                    .clicked()
+            {
                 st.manuell = None;
                 st.umgebung = true;
                 st.horizont = true;
@@ -280,7 +300,7 @@ impl Bedienung {
     }
     fn nachbarn(&mut self, ui: &mut Ui, b: &Blatt, st: &mut Studie) {
         let u = &b.befund().umfeld;
-        ui.collapsing(format!("Nachbargebäude · {} von {}",u.anzahl(),u.bauten.len()),|ui|{
+        ui.collapsing(crate::sprache::satz!("Nachbargebäude · {} von {}",u.anzahl(),u.bauten.len()),|ui|{
             ui.label(txt(format!("{} · {}",u.aufnahme,u.bezug)));
             ui.label(txt("Dächer nach Oberflächenraster. Die ausgeschlossenen eigenen Umrisse bleiben im Aufmaß."));
             for s in &u.protokoll{ui.label(txt(s).color(WARNUNG));}
@@ -297,15 +317,15 @@ impl Bedienung {
             });
             if let Some(g)=u.bauten.iter().find(|g|self.nachbar==g.id){
                 ui.label(txt(format!("{} · {}",g.id,g.status)));
-                if let Some([a,b])=g.modell_z_spannweite{ui.label(txt(format!("Dach Z {a:+.2} bis {b:+.2} m")));}
+                if let Some([a,b])=g.modell_z_spannweite{ui.label(txt(crate::sprache::satz!("Dach Z {a:+.2} bis {b:+.2} m")));}
                 if let Some([a,b,c])=g.ueber_grund_m{
-                    ui.label(txt(format!("Über Grund · P10 {a:.1} · Median {b:.1} · P90 {c:.1} m")));
+                    ui.label(txt(crate::sprache::satz!("Über Grund · P10 {a:.1} · Median {b:.1} · P90 {c:.1} m")));
                 }
-                ui.label(txt(format!("{} Rasterzellen · {:.0} % Abdeckung",g.zellen,100.*g.abdeckung)));
+                ui.label(txt(crate::sprache::satz!("{} Rasterzellen · {:.0} % Abdeckung",g.zellen,100.*g.abdeckung)));
                 Grid::new(("neben",&g.id)).show(ui,|ui|feld(ui,"Dach Z im Modell",&mut self.dach));
-                ui.add(TextEdit::singleline(&mut self.grund).hint_text("Beleg für Höhe oder Ausschluss"));
+                ui.add(TextEdit::singleline(&mut self.grund).hint_text(crate::sprache::t("Beleg für Höhe oder Ausschluss")));
                 let aktiv=!self.grund.trim().is_empty();
-                let (an,aus)=ui.horizontal_wrapped(|ui|(ui.add_enabled(aktiv && self.dach.is_some(),Button::new("Dach ersetzen")).clicked(),ui.add_enabled(aktiv,Button::new("Ausschließen")).clicked())).inner;
+                let (an,aus)=ui.horizontal_wrapped(|ui|(ui.add_enabled(aktiv && self.dach.is_some(),Button::new(crate::sprache::t("Dach ersetzen"))).clicked(),ui.add_enabled(aktiv,Button::new(crate::sprache::t("Ausschließen"))).clicked())).inner;
                 if an||aus{
                     st.korrekturen.retain(|k|k.id!=self.nachbar);
                     st.korrekturen.push(Korrektur{id:self.nachbar.clone(),ausblenden:aus,dach_z:if aus{None}else{self.dach},beleg:self.grund.clone()});
@@ -313,7 +333,7 @@ impl Bedienung {
             }
             let mut weg=None;
             for k in &st.korrekturen{
-                if ui.small_button(format!("{} · Zurücksetzen",k.id)).clicked(){weg=Some(k.id.clone());}
+                if ui.small_button(crate::sprache::satz!("{} · Zurücksetzen",k.id)).clicked(){weg=Some(k.id.clone());}
             }
             if let Some(id)=weg{st.korrekturen.retain(|k|k.id!=id);}
         });
@@ -341,7 +361,7 @@ impl Bedienung {
         match &stand {
             Ok(z) => {
                 ui.label(
-                    txt(format!(
+                    txt(crate::sprache::satz!(
                         "{} · Azimut {:.1}° · Höhe {:.1}°",
                         z.zone(),
                         z.azimut_grad,
@@ -360,8 +380,8 @@ impl Bedienung {
             }
         }
         ui.add_enabled_ui(st.manuell.is_none(), |ui| {
-            ui.checkbox(&mut st.umgebung, "Gelände und Nachbarn");
-            ui.checkbox(&mut st.horizont, "Berghorizont · PVGIS");
+            ui.checkbox(&mut st.umgebung, crate::sprache::t("Gelände und Nachbarn"));
+            ui.checkbox(&mut st.horizont, crate::sprache::t("Berghorizont · PVGIS"));
         });
         let anzahl = m
             .schutzteile()
@@ -369,26 +389,29 @@ impl Bedienung {
             .map(|(_, d, _)| 1 + d.versatz.len())
             .sum::<usize>();
         if anzahl > 0 {
-            ui.checkbox(&mut st.aufnahmezustand, "Sonnenschutz wie im Modell")
-                .on_hover_text("Ausgeschaltet werden nur als beweglich belegte Teile ausgeblendet. Feste Bauteile bleiben in der Berechnung.");
+            ui.checkbox(&mut st.aufnahmezustand, crate::sprache::t("Sonnenschutz wie im Modell"))
+                .on_hover_text(crate::sprache::t("Ausgeschaltet werden nur als beweglich belegte Teile ausgeblendet. Feste Bauteile bleiben in der Berechnung."));
             let zustand = if st.aufnahmezustand {
                 "mitgerechnet"
             } else {
                 "ausgeblendet"
             };
-            ui.collapsing(format!("{anzahl} bewegliche Teile {zustand}"), |ui| {
-                for (i, d, z) in m.schutzteile().filter(|(_, d, _)| !d.verdeckt) {
-                    ui.label(bold(
-                        format!("{} · {} × {}", d.name, 1 + d.versatz.len(), z.art),
-                        12.,
-                    ));
-                    ui.label(txt(format!("Detail {i} · {}", z.beleg)));
-                }
-            });
+            ui.collapsing(
+                crate::sprache::satz!("{anzahl} bewegliche Teile {zustand}"),
+                |ui| {
+                    for (i, d, z) in m.schutzteile().filter(|(_, d, _)| !d.verdeckt) {
+                        ui.label(bold(
+                            format!("{} · {} × {}", d.name, 1 + d.versatz.len(), z.art),
+                            12.,
+                        ));
+                        ui.label(txt(crate::sprache::satz!("Detail {i} · {}", z.beleg)));
+                    }
+                },
+            );
         }
         if m.waende.iter().any(|w| w.dicke.is_none()) {
-            ui.checkbox(&mut st.ohne_wandannahmen, "Ohne angenommene Wanddicken")
-                .on_hover_text("In der Gegenprobe wirft eine Wand ohne Dickenmaß als Fläche auf der Achse Schatten. Die Brüstung bleibt erhalten. Eingetragene Wandmaße, Geländer und Balkonplatten bleiben wirksam.");
+            ui.checkbox(&mut st.ohne_wandannahmen, crate::sprache::t("Ohne angenommene Wanddicken"))
+                .on_hover_text(crate::sprache::t("In der Gegenprobe wirft eine Wand ohne Dickenmaß als Fläche auf der Achse Schatten. Die Brüstung bleibt erhalten. Eingetragene Wandmaße, Geländer und Balkonplatten bleiben wirksam."));
         }
         if vorher == st && stand.is_ok() {
             auswahl(ui, m, b);
@@ -396,23 +419,26 @@ impl Bedienung {
         if st.umgebung {
             let mut frei = b.freistellen();
             if ui
-                .checkbox(&mut frei, "Nachbarn nur als Schatten zeigen")
+                .checkbox(
+                    &mut frei,
+                    crate::sprache::t("Nachbarn nur als Schatten zeigen"),
+                )
                 .changed()
             {
                 b.schatten(frei)
             }
             ui.horizontal_wrapped(|ui| {
-                if ui.button("Umfeld einpassen").clicked() {
+                if ui.button(crate::sprache::t("Umfeld einpassen")).clicked() {
                     b.schatten(false);
                     b.umfeld_einpassen();
                 }
-                if ui.button("Haus im Fokus").clicked() {
+                if ui.button(crate::sprache::t("Haus im Fokus")).clicked() {
                     b.schatten(false);
                     b.fit();
                     b.zoom = 0.82;
                 }
             });
-            ui.checkbox(&mut st.restflaechen,"Weitere Oberflächen im Nahbereich").on_hover_text("Empfindlichkeitsvergleich mit den nicht klassifizierten Erhebungen des historischen DOM außerhalb der Gebäude.");
+            ui.checkbox(&mut st.restflaechen,crate::sprache::t("Weitere Oberflächen im Nahbereich")).on_hover_text(crate::sprache::t("Empfindlichkeitsvergleich mit den nicht klassifizierten Erhebungen des historischen DOM außerhalb der Gebäude."));
         }
         self.standort(ui, m, &mut st);
         if st.umgebung {
@@ -424,11 +450,11 @@ impl Bedienung {
             if ui
                 .add_enabled(
                     ok && edit && m.sonne.as_ref() != Some(&st),
-                    Button::new("Im Projekt merken"),
+                    Button::new(crate::sprache::t("Im Projekt merken")),
                 )
-                .on_hover_text(
+                .on_hover_text(crate::sprache::t(
                     "Zeit, Standort und Ausnahmen übernehmen. Dann das Aufmaß speichern.",
-                )
+                ))
                 .clicked()
             {
                 m.sonne = Some(st.clone());
@@ -437,22 +463,26 @@ impl Bedienung {
                 reset = true;
             }
             if ui
-                .button("Zurücksetzen")
-                .on_hover_text("Wie im Projekt oder Ausgangszeit der Studie")
+                .button(crate::sprache::t("Zurücksetzen"))
+                .on_hover_text(crate::sprache::t(
+                    "Wie im Projekt oder Ausgangszeit der Studie",
+                ))
                 .clicked()
             {
                 reset = true;
                 self.meldung.clear();
             }
             if ui
-                .add_enabled(ok, Button::new("Tagesbericht …"))
-                .on_hover_text("Einzelner Zeitpunkt und stündliche Werte als JSON")
+                .add_enabled(ok, Button::new(crate::sprache::t("Tagesbericht …")))
+                .on_hover_text(crate::sprache::t(
+                    "Einzelner Zeitpunkt und stündliche Werte als JSON",
+                ))
                 .clicked()
             {
                 if let Some(p) = rfd::FileDialog::new()
-                    .set_title("Schattenstudie · neue Datei")
+                    .set_title(crate::sprache::t("Schattenstudie · neue Datei"))
                     .set_file_name("Schatten.json")
-                    .add_filter("Tagesbericht", &["json"])
+                    .add_filter(crate::sprache::t("Tagesbericht"), &["json"])
                     .save_file()
                 {
                     match crate::atelier::raum::ausgabe::sonnenbericht(m, &st, &p, true) {
@@ -479,7 +509,7 @@ impl Bedienung {
         }
         ui.label(txt("Studie bei klarem Himmel. Bruttoöffnung ohne Abzug der Rahmen. Modellmaße und Datenstand prüfen."));
         let offen = m.sichtauftraege();
-        if offen>0 && ui.link(format!("Nachaufnahme an {offen} Wänden")).on_hover_text("Mögliche weitere Öffnungen fehlen in der Berechnung. Prüfstellen auf den betroffenen Wänden ansehen.").clicked(){
+        if offen>0 && ui.link(crate::sprache::satz!("Nachaufnahme an {offen} Wänden")).on_hover_text(crate::sprache::t("Mögliche weitere Öffnungen fehlen in der Berechnung. Prüfstellen auf den betroffenen Wänden ansehen.")).clicked(){
             b.prueffarben_setzen(true);
             return;
         }
@@ -496,12 +526,13 @@ impl Bedienung {
                 .filter(|x| x.direkt.is_some_and(|n| n > 0))
                 .count();
             ui.collapsing(
-                format!("Öffnungen · {hell} von {geprueft} mit Sonne"),
+                crate::sprache::satz!("Öffnungen · {hell} von {geprueft} mit Sonne"),
                 |ui| {
                     ui.add(
-                        TextEdit::singleline(&mut self.filter).hint_text("Kennung, Ebene, Status"),
+                        TextEdit::singleline(&mut self.filter)
+                            .hint_text(crate::sprache::t("Kennung, Ebene, Status")),
                     );
-                    ui.label(txt(format!(
+                    ui.label(txt(crate::sprache::satz!(
                         "{} offen · Prozent direkt besonnt",
                         v.fenster.len() - geprueft
                     )));

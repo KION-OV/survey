@@ -53,10 +53,10 @@ fn bezeichnung(i: usize) -> &'static str {
 }
 
 fn auswahl(ui: &mut Ui, m: &Modell, geschoss: &str, xyz: &mut [String; 3]) {
-    ui.menu_button("Ecke …", |ui| {
+    ui.menu_button(crate::sprache::t("Ecke …"), |ui| {
         ui.set_width(265.);
         let Some(k) = m.ebenen.iter().position(|e| e.name == geschoss) else {
-            ui.label("Erst ein Geschoss wählen.");
+            ui.label(crate::sprache::t("Erst ein Geschoss wählen."));
             return;
         };
         ui.label(txt(
@@ -226,7 +226,7 @@ impl Formular {
                 ui.horizontal_wrapped(|ui| {
                     eingabe(ui,&mut self.hoehen[i],"Kote Z",90.);
                     if let Some(v) = z {
-                        if ui.small_button(format!("Etage {v:+.3}")).on_hover_text("Geschosskote als Zahlenwert einsetzen. Gemeinsame Höhe separat belegen.").clicked() {
+                        if ui.small_button(crate::sprache::satz!("Etage {v:+.3}")).on_hover_text(crate::sprache::t("Geschosskote als Zahlenwert einsetzen. Gemeinsame Höhe separat belegen.")).clicked() {
                             self.hoehen[i] = v.to_string();
                         }
                     }
@@ -259,8 +259,8 @@ impl Formular {
                 ui.horizontal_wrapped(|ui| {
                     ui.label(bold((i + 1).to_string(), 13.));
                     eingabe(ui, &mut p.kennung, "Kennung", 90.);
-                    ui.checkbox(&mut p.kontrolle, "Kontrolle");
-                    if ui.small_button("Entfernen").clicked() {
+                    ui.checkbox(&mut p.kontrolle, crate::sprache::t("Kontrolle"));
+                    if ui.small_button(crate::sprache::t("Entfernen")).clicked() {
                         entfernen = Some(i);
                     }
                 });

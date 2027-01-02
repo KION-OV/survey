@@ -154,7 +154,8 @@ def ingest(job):
                     views[name]=sha
                     require(shutil.disk_usage(root).free>250_000_000,"Zu wenig Platz für Bildabgleich")
                     (folder/name).write_bytes(cv.imencode(".jpg",im,[cv.IMWRITE_JPEG_QUALITY,96])[1].tobytes())
-                require(any(m.get("view") for m in rec["observations"]) or not video,"Video ohne scharfes Bild")
+                if not rec["observations"]:
+                    rec["review"]="Videofenster ohne Bild. Zeitraum und Clip prüfen."
             else:
                 raise ValueError(f"{p.name} · {FORMATS} wählen")
             require(digest(p)==sha,"Quelle wurde während der Auswertung verändert")
@@ -162,8 +163,7 @@ def ingest(job):
             world=np.concatenate(projected)
             groups.append(dict(planes=spans,key=store_cloud(world),metric=True,
                                size=len(world),sample=sample(world)))
-        if any("observations" in r for r in files):
-            require(len(views)>=3,"Mindestens drei scharfe, versetzte Aufnahmen erforderlich")
+        if len(views)>=3:
             exe=os.environ.get("SURVEY_SFM_PYTHON")
             if not exe:
                 roots=Path(sys.executable).parents
@@ -179,9 +179,19 @@ def ingest(job):
                 links_by_view(model["cameras"],tracks)
                 for c in model["cameras"].values():
                     c["sha"]=views[c["view"]]
+                    pixels=np.frombuffer((folder/c["view"]).read_bytes(),dtype=np.uint8)
+                    lines=frame_edges(cv.imdecode(pixels,cv.IMREAD_GRAYSCALE))
+                    if lines:
+                        c["imageEdges"]=lines
                 groups.append(dict(**model,key=store_cloud(points), tracks=store_cloud_raw(tracks),
                                    metric=False,size=len(points),sample=sample(points)))
-        require(groups,"Keine nutzbaren Aufnahmen")
+        require(groups or any("observations" in r for r in files),"Keine nutzbaren Aufnahmen")
+        registered={cam["view"] for g in groups for cam in g.get("cameras",{}).values()}
+        for rec in files:
+            for obs in rec.get("observations",[]):
+                if "view" in obs and obs["view"] not in registered:
+                    obs["reason"]=("Mindestens drei scharfe Ansichten mit seitlichem Versatz aufnehmen."
+                                   if len(views)<3 else "Kameraposition offen. Überschneidende Zwischenansicht aufnehmen.")
         return dict(groups=groups,files=files)
 
 
@@ -191,10 +201,75 @@ def store_cloud_raw(tracks):
     return store_cloud(np.pad(flat,(0,(-len(flat))%3)).reshape(-1,3))
 
 
+def verified_path(paths,rec):
+    path=next((Path(f) for f in paths if Path(f).name==rec["file"] and Path(f).is_file()
+               and digest(f)==rec["sha"]),None)
+    require(path,"Quelle fehlt oder hat sich geändert")
+    return path
+
+
+def image_evidence(paths,rec,obs,pixel=None,edge=None):
+    """Decode only a verified original, with the original presentation timestamp."""
+    path=verified_path(paths,rec)
+    for im,meta in frames(path):
+        if meta.get("pts")!=obs.get("pts"):
+            continue
+        require(meta.get("timeBase")==obs.get("timeBase") and
+                abs(meta.get("seconds",0)-obs.get("seconds",0))<1e-6,
+                "Zeitbezug des Videobilds stimmt nicht überein.")
+        ratio=min(1.,960/im.shape[1],720/im.shape[0])
+        small=cv.resize(im,None,fx=ratio,fy=ratio,interpolation=cv.INTER_AREA)
+        rgb=cv.cvtColor(small,cv.COLOR_GRAY2BGR)
+        if edge is not None:
+            require(edge["view"]==obs.get("view") and edge["sha"]==rec["sha"] and
+                    edge.get("pts")==obs.get("pts") and 0<=edge["side"]<4,
+                    "Bildkante gehört zu einer anderen Aufnahme.")
+            scale=obs["scale"]
+            require(0<scale<=1 and abs(scale-min(1.,2000/max(im.shape)))<1.e-9,"Bildmaßstab fehlt.")
+            view=cv.resize(im,None,fx=scale,fy=scale,interpolation=cv.INTER_AREA)
+            jpg=cv.imencode(".jpg",view,[cv.IMWRITE_JPEG_QUALITY,96])[1]
+            current=np.asarray(frame_edges(cv.imdecode(jpg,cv.IMREAD_GRAYSCALE)))
+            lines=edge["segments"]
+            require(len(current)>0 and 1<=len(lines)<=48,"Bildkante nicht wiedergefunden.")
+            for line in lines:
+                points=np.asarray(line,dtype=float)
+                require(points.shape==(4,) and np.isfinite(points).all(),"Bildkante fehlt.")
+                # Re-detect on the checked frame. OpenCV can reverse the endpoints.
+                d=np.min([np.max(abs(current-p),axis=1).min() for p in (points,np.roll(points,2))])
+                require(d<=1.,"Bildkante nicht wiedergefunden.")
+                q=np.round((points.reshape(-1,2)-.5)*ratio/scale).astype(int)
+                a,b=tuple(q[0]),tuple(q[1])
+                cv.line(rgb,a,b,(15,30,44),5,cv.LINE_AA)
+                cv.line(rgb,a,b,(20,200,255),2,cv.LINE_AA)
+        if pixel is not None:
+            scale=obs["scale"]
+            require(0<scale<=1,"Bildmaßstab fehlt.")
+            xy=tuple(round(pixel[k]*ratio/scale) for k in ("x","y"))
+            cv.circle(rgb,xy,9,(15,30,44),4)
+            cv.circle(rgb,xy,9,(20,200,255),2)
+        require(digest(path)==rec["sha"],"Quelle wurde während der Auswertung verändert")
+        return dict(image=cv.imencode(".jpg",rgb)[1].tobytes().hex(),file=path.name,
+                    seconds=meta.get("seconds"),pts=meta.get("pts"),timeBase=meta.get("timeBase"),
+                    source=rec["sha"],sharpness=obs.get("sharpness"),reason=obs.get("reason"))
+    raise ValueError("Das ursprüngliche Videobild fehlt.")
+
+
+def frame_evidence(job):
+    rec=job["file"]
+    i=job["frame"]
+    require(0<=i<len(rec["observations"]),"Videobild fehlt.")
+    edge=job.get("edge")
+    image=image_evidence(job["paths"],rec,rec["observations"][i],edge=edge)
+    if edge:
+        image.update(side=edge["side"],edgeRun=edge.get("run"),key=edge["key"],view=edge["view"])
+    return image
+
+
 def observe(job):
     group=job["group"]
+    require(0<=job["point"]<group["size"],"Punktnummer prüfen")
     xyz=read_cloud(group["key"])[job["point"]]
-    result=dict(original=xyz.tolist(),index=job["point"],source=group.get("source"))
+    result=dict(original=xyz.tolist(),index=job["point"],source=group.get("source"),key=group["key"])
     for span in group.get("planes",[]):
         if span["first"]<=job["point"]<span["end"]:
             result["source"]=span["source"]
@@ -204,27 +279,25 @@ def observe(job):
         tracks=flat[:len(flat)//4*4].reshape(-1,4)
         result["pixels"]=[dict(view=group["cameras"][str(int(cam))]["view"],x=x,y=y)
                           for i,cam,x,y in tracks[tracks[:,0]==job["point"]]]
-        if result["pixels"]:
-            pixel=result["pixels"][0]
-            for rec in job["files"]:
-                obs=next((x for x in rec.get("observations",[]) if x.get("view")==pixel["view"]),None)
-                if obs is None:
-                    continue
-                path=next((Path(f) for f in job["paths"] if Path(f).name==rec["file"] and digest(f)==rec["sha"]),None)
-                require(path,"Quelle fehlt oder hat sich geändert")
-                for im,meta in frames(path):
-                    if meta.get("pts")!=obs.get("pts"):
-                        continue
-                    ratio=min(1.,640/im.shape[1])
-                    small=cv.resize(im,None,fx=ratio,fy=ratio,interpolation=cv.INTER_AREA)
-                    rgb=cv.cvtColor(small,cv.COLOR_GRAY2BGR)
-                    xy=tuple(round(pixel[k]*ratio/obs["scale"]) for k in ("x","y"))
-                    cv.circle(rgb,xy,8,(20,200,255),2)
-                    result["image"]=cv.imencode(".jpg",rgb)[1].tobytes().hex()
-                    result["file"]=path.name
-                    result["seconds"]=meta.get("seconds")
-                    break
-                break
+        # Legacy inspection without an original returns only the cached measurements.
+        if not job.get("paths") and not job.get("files"):
+            return dict(result,metadataOnly=True)
+        selection=job.get("viewIndex",0)
+        require(0<=selection<len(result["pixels"]),"Bildbezug des Messpunkts fehlt.")
+        pixel=result["pixels"][selection]
+        camera=next((c for c in group["cameras"].values() if c["view"]==pixel["view"]),None)
+        matches=[(r,o) for r in job["files"] for o in r.get("observations",[])
+                 if o.get("view")==pixel["view"] and camera and r["sha"]==camera["sha"]]
+        require(len(matches)==1,"Bildbezug des Messpunkts fehlt.")
+        rec,obs=matches[0]
+        result.update(image_evidence(job["paths"],rec,obs,pixel))
+        result["viewIndex"]=selection
+    else:
+        if not job.get("paths") and not job.get("files"):
+            return dict(result,metadataOnly=True)
+        rec=next((r for r in job["files"] if r["sha"]==result["source"]),None)
+        require(rec,"Quelle fehlt oder hat sich geändert")
+        result["file"]=verified_path(job["paths"],rec).name
     return result
 
 
@@ -836,10 +909,88 @@ def inclined_surfaces(points, refs, eps, reports):
     return found,interior
 
 
+def shared_rims(points,seen,part,origin,ex,ey,eps,quality):
+    """Reuse measured intersection rows removed by earlier plane extraction.
+
+    The fit and the independent checks remain unchanged. A neighbouring face
+    can only contribute a repeatedly observed rim, never an extrapolated corner.
+    """
+    if not seen:
+        return None
+    own=points[part]
+    lower,upper=own.min(axis=0),own.max(axis=0)
+    ranges=np.asarray([quality[k]['raw'] for k in ('x','z')])
+    span=ranges[:,1]-ranges[:,0]
+    # The first plane absorbs up to eps plus one sample interval of the second.
+    padding=min(.15,eps+1.25*np.sqrt(span.prod()/len(part)))
+    axes=np.stack((ex,ey),axis=1)
+    normal=np.cross(ex,ey)
+    observed=[]
+    for lo,hi,perp,ids in seen:
+        if (abs(normal@perp)>.25 or np.any(lo>upper+padding) or np.any(hi<lower-padding)):
+            continue
+        local=points[ids]-origin
+        close=abs(local@normal)<=eps+1e-9
+        if not close.any():
+            continue
+        uv=local[close]@axes
+        ids=ids[close]
+        for j in (0,1):
+            t=1-j
+            cross=(uv[:,t]-ranges[t,0])/span[t]
+            for end in (0,1):
+                dist=(uv[:,j]-ranges[j,end])*(1 if end else -1)
+                mask=(dist>1e-6)&(dist<=padding)&(cross>=-1e-6)&(cross<=1+1e-6)
+                if mask.sum()<8:
+                    continue
+                bins=np.clip((cross[mask]*10).astype(int),0,9)
+                bands=np.unique(bins)
+                if len(bands)<7:
+                    continue
+                ds=dist[mask]
+                ds_by_band=np.array([np.median(ds[bins==b]) for b in bands])
+                delta=float(np.quantile(ds_by_band,.5,method="nearest"))
+                stable=mask & (abs(dist-delta)<=min(eps,padding*.4))
+                support=np.unique(np.clip((cross[stable]*10).astype(int),0,9))
+                if len(support)<7:
+                    continue
+                # Preserve actual point references. No new sample indices or
+                # separate evidence votes for the same observations.
+                hit=ids[stable]
+                observed.append((j,end,delta,hit,int(len(support))))
+    if not observed:
+        return None
+    return observed
+
+
+def keep_shared_rims(bounds,quality,observed,refs,eps):
+    x,z,w,h=bounds
+    limits=[[x,x+w],[z,z+h]]
+    for j in (0,1):
+        for end in (0,1):
+            matches=[r for r in observed if r[:2]==(j,end)]
+            if not matches:
+                continue
+            q=quality[('x','z')[j]]
+            q["weak"]=True
+            if np.ptp([r[2] for r in matches])>eps:
+                continue
+            _,_,delta,ids,bands=min(matches,key=lambda r:r[2])
+            measured=q["raw"][end]+delta*(1 if end else -1)
+            limits[j][end]=measured
+            rows=refs[ids]
+            quality.setdefault("sharedRims",[]).append(dict(axis=j,end=end,extensionM=delta,
+                bands=bands,indices=rows[:32].tolist(),count=len(rows)))
+    a,b=limits[0]
+    c,d=limits[1]
+    return a,c,b-a,d-c
+
+
 def segment(points,refs,eps):
     require(.001<=eps<=.15,"Ebenentoleranz zwischen 1 und 150 mm wählen")
     rng=np.random.default_rng(42)
     items=[]
+    seen=[]
     remaining=np.arange(len(points))
     while len(remaining)>=30:
         p=points[remaining]
@@ -892,6 +1043,14 @@ def segment(points,refs,eps):
             if not analysis:
                 continue
             (left,bottom,w,h),holes,quality=analysis
+            ex=np.array([*axis,0.])
+            ey=np.array([*yaxis,0.]) if slab else np.array([0.,0.,1.])
+            origin=center if slab else np.array([*center[:2],0.])
+            original=idx[part]
+            observed=shared_rims(points,seen,original,origin,ex,ey,eps,quality)
+            if observed:
+                left,bottom,w,h=keep_shared_rims((left,bottom,w,h),quality,observed,refs,eps)
+            seen.append((plane[part].min(0),plane[part].max(0),np.cross(ex,ey),original))
             base=center[:2]+left*axis+(bottom*yaxis if slab else 0)
             z=center[2] if slab else bottom
             evidence=[]
@@ -1117,7 +1276,7 @@ def components_ifc(job):
 
 
 def spatial(job):
-    return {"components_ifc":components_ifc,"joint":joint,"check_model":check_model,"capture":ingest,"fit":register,"observe":observe,"ifc":export_model}[job["action"]](job)
+    return {"components_ifc":components_ifc,"joint":joint,"check_model":check_model,"capture":ingest,"fit":register,"observe":observe,"frame":frame_evidence,"ifc":export_model}[job["action"]](job)
 
 def supported_interval(values, cross, tolerance):
     """Estimate the envelope from repeated edge samples, retaining the raw extremes."""
@@ -1360,6 +1519,9 @@ def search_instruction(record):
             action="Flächenzuordnung und Einpassung prüfen. "+action
         if "sampling" in reasons:
             action+=" Auch die angrenzende Wandfläche aufnehmen."
+    elif "imageConflict" in reasons:
+        reason="Gerade Bildkanten und gemessene Ränder weichen voneinander ab."
+        action="Rahmen und Laibung von beiden Seiten getrennt messen. Kameraeinpassung prüfen."
     elif "multipleEdges" in reasons:
         line=next(v for v in record["secondaryEdges"] if v["interior"] or "competingIndex" in v)
         aim[line["axis"]]=line["positionM"]
@@ -1380,6 +1542,9 @@ def search_instruction(record):
     elif "depth" in reasons:
         reason="Versetzte Messpunkte lassen die freie Sicht offen."
         action="Den Bereich aus einem seitlich versetzten Standpunkt mit freier Sicht auf alle vier Ränder erfassen."
+    elif "imageOnly" in reasons:
+        reason="Bildkontur ohne gesicherten Durchgang."
+        action="Beide Laibungen schräg erfassen. Unterkante und Sturz ab Fertigfußboden unabhängig messen."
     else:
         reason="Bisherige Aufnahme und Nachaufnahme belegen keinen gemeinsamen Rand."
         action="Mindestens eine bereits gemessene Laibung zusammen mit der fehlenden Kante aufnehmen."
@@ -1541,7 +1706,7 @@ def resolve_openings(records,stats,eps):
                 if line["interior"] or "competingIndex" in line:
                     gap["openSides"].extend([2*line["axis"],2*line["axis"]+1])
             if any(reason in gap["issues"] for reason in ("infill","depth","ambiguous","planeConflict",
-                                                         "noCommonRim","foreground")):
+                                                         "noCommonRim","foreground","imageOnly","imageConflict")):
                 gap["openSides"]=list(range(4))
             gap["openSides"]=sorted(set(gap["openSides"]))
             stats["unresolved"].append(gap)
@@ -1605,6 +1770,8 @@ def inspect_face(coords,refs,geom,eps,stats,sources,joint=False,normal=None,slab
     if stats["sparse"]:
         stats["fusion"]["retake"]="Zu wenige verteilte Messpunkte. Wand mit seitlichem Versatz und sichtbaren Rändern erneut erfassen."
     seeds=opening_seeds(x,z,refs,surface,width,height,eps,groups)
+    views={v["group"]:v["views"] for v in stats.get("images",[]) if v["group"] in groups}
+    image_seeds(seeds,groups,views,geom,face_axes(geom,normal),eps,x,z,surface,step)
     records=[]
     # Restrict all strip and depth diagnostics to a local window, including
     # displaced rims seen only in an individual station.
@@ -1619,6 +1786,7 @@ def inspect_face(coords,refs,geom,eps,stats,sources,joint=False,normal=None,slab
         idx=idx[(z[idx]>=bottom)&(z[idx]<=top)]
         selected={int(k):groups[int(k)] for k in np.unique(refs[idx,0])}
         record=opening_record(seed,x[idx],z[idx],depth[idx],refs[idx],surface[idx],selected,eps,step,joint,centers)
+        attach_contours(record,seed,eps)
         records.append(record)
     resolve_openings(records,stats,eps)
     return [edge["rect"] for edge in stats["edges"]]

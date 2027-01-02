@@ -8,7 +8,7 @@ use eframe::egui::*;
 #[derive(Default)]
 pub struct Ansicht {
     pub raum: bool,
-    pub(crate) fenster: ansicht3d::plan::Fenster,
+    pub(crate) fenster: crate::modellblick::Planfenster,
     pub liste: bool,
     pub maus: Option<[f64; 2]>,
     pub suchtext: String,
@@ -54,7 +54,7 @@ impl Ansicht {
                 Ok(Wahl::Leer) => *wahl = None,
                 Ok(Wahl::Unveraendert) => {}
                 Err(e) => {
-                    ui.colored_label(ui.visuals().error_fg_color, e);
+                    ui.colored_label(ui.visuals().error_fg_color, crate::sprache::meldung(e));
                 }
             }
             return;
@@ -89,12 +89,14 @@ impl Ansicht {
                     .all(|q| q.x.abs() <= 100000. && q.y.abs() <= 100000.)
         });
         if !self.liste && !contours.is_empty() {
-            ui.label("PLAN · Platte in Türkis, Treppenöffnungen in Orange, Dachplatte in Grau");
+            ui.label(crate::sprache::t(
+                "PLAN · Platte in Türkis, Treppenöffnungen in Orange, Dachplatte in Grau",
+            ));
         }
         if self.liste {
             ui.add(
                 TextEdit::singleline(&mut self.suchtext)
-                    .hint_text("Art oder Objektkennung filtern")
+                    .hint_text(crate::sprache::t("Art oder Objektkennung filtern"))
                     .desired_width(270.),
             );
             let hit = idx
@@ -102,7 +104,9 @@ impl Ansicht {
                 .filter(|x| q.is_empty() || x.label().to_lowercase().contains(&q))
                 .collect::<Vec<_>>();
             if hit.is_empty() {
-                ui.label("Keine passenden Objekte. Ändere Filter oder Geschoss.");
+                ui.label(crate::sprache::t(
+                    "Keine passenden Objekte. Ändere Filter oder Geschoss.",
+                ));
             }
             ScrollArea::vertical()
                 .id_salt(("objektliste", p.aktiv))
@@ -129,7 +133,9 @@ impl Ansicht {
                     }
                 });
         } else if count == 0 && contours.is_empty() {
-            ui.label("Dieses Geschoss enthält keine lesbaren Zeichenobjekte.");
+            ui.label(crate::sprache::t(
+                "Dieses Geschoss enthält keine lesbaren Zeichenobjekte.",
+            ));
         } else {
             let (pen, r, a) = flaeche(ui, (ui.available_height() - 24.).max(70.), false);
             if let Some(pos) = a.hover_pos() {
@@ -226,7 +232,7 @@ impl Ansicht {
                 );
             }
         }
-        ui.label(txt(format!(
+        ui.label(txt(crate::sprache::satz!(
             "{count} Objekte im Geschoss   ·   {} im Modell   ·   Nur lesen",
             p.teile.len()
         )));

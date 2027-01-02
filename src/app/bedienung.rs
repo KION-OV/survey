@@ -416,3 +416,72 @@ fn masse_am_zeiger_bleiben_entwurf_bis_zur_bestaetigung() {
         1
     );
 }
+
+/// Gleiches Fachobjekt vor und nach Wechseln von Texten, Suche, Messbuch
+/// und Modellansicht. Die eingegebenen Werte sind ausschließlich Testdaten.
+#[test]
+fn anzeigesprache_und_fachwerte_bleiben_getrennt() {
+    use crate::sprache::Sprache;
+    let c = Context::default();
+    let (p, s) = crate::entwurf::atelierhaus().unwrap();
+    let mut a = App::neu(&c, p, false, None);
+    a.startansicht(Some(s), Sicht::Grundriss, None, false);
+    let quelle = serde_json::to_vec(a.stand.modell.as_ref().unwrap()).unwrap();
+    let z = messbuch::Ziel::Oeffnung("W12".into(), "F120".into());
+    let titel = z.titel();
+    for (sprache, begriff, fenster, zahl, w, h) in [
+        (
+            Sprache::It,
+            "Finestra",
+            "F120 · Apertura in W12",
+            "1.234,56",
+            1440.,
+            900.,
+        ),
+        (
+            Sprache::En,
+            "Window",
+            "F120 · Opening in W12",
+            "1,234.56",
+            1280.,
+            720.,
+        ),
+        (
+            Sprache::De,
+            "Fenster",
+            "F120 · Öffnung in W12",
+            "1.234,56",
+            720.,
+            620.,
+        ),
+    ] {
+        sprache.aktivieren();
+        assert_eq!(z.anzeige(), fenster);
+        assert_eq!(z.titel(), titel);
+        assert_eq!(crate::anzeige::zahl(1234.56, 2), zahl);
+        a.weg(Seite::Modell);
+        test_frame(&c, &mut a, w, h, vec![]);
+        a.suchstart(&c);
+        a.suche.wort = format!("{begriff} F120");
+        test_frame(&c, &mut a, w, h, vec![]);
+        test_frame(&c, &mut a, w, h, vec![taste(Key::Enter, Modifiers::NONE)]);
+        assert_eq!(a.aktuelle_wahl().as_deref(), Some("F120"), "{sprache:?}");
+        a.weg(Seite::Pruefung);
+        for _ in 0..2 {
+            test_frame(&c, &mut a, w, h, vec![]);
+        }
+        assert_eq!(a.messplatz.gewaehlt(), Some(&z));
+        for seite in [Seite::Arbeit, Seite::Uebergabe, Seite::Modell] {
+            a.weg(seite);
+            for _ in 0..2 {
+                test_frame(&c, &mut a, w, h, vec![]);
+            }
+        }
+        assert_eq!(a.aktuelle_wahl().as_deref(), Some("F120"));
+        assert_eq!(
+            serde_json::to_vec(a.stand.modell.as_ref().unwrap()).unwrap(),
+            quelle
+        );
+        assert!(!a.offen());
+    }
+}

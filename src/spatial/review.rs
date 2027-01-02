@@ -160,13 +160,23 @@ pub(super) fn target_ui(ui: &mut Ui, i: &mut Item, p: &Plan) {
     let old = i.target.clone();
     let geschuetzt = i.holes.iter().any(|h| h.locked && !h.target.is_empty());
     if geschuetzt {
-        ui.label("Die Wandzuordnung ist durch eine fixierte PLAN-Öffnung geschützt.");
+        ui.label(crate::sprache::t(
+            "Die Wandzuordnung ist durch eine fixierte PLAN-Öffnung geschützt.",
+        ));
     }
     ui.add_enabled_ui(!geschuetzt, |ui| {
-        ComboBox::from_label("PLAN-Wand")
-            .selected_text(if old.is_empty() { "Neu anlegen" } else { &old })
+        ComboBox::from_label(crate::sprache::t("PLAN-Wand"))
+            .selected_text(if old.is_empty() {
+                crate::sprache::t("Neu anlegen")
+            } else {
+                &old
+            })
             .show_ui(ui, |ui| {
-                ui.selectable_value(&mut i.target, String::new(), "Neu anlegen");
+                ui.selectable_value(
+                    &mut i.target,
+                    String::new(),
+                    crate::sprache::t("Neu anlegen"),
+                );
                 for w in p
                     .teile
                     .iter()
@@ -176,7 +186,7 @@ pub(super) fn target_ui(ui: &mut Ui, i: &mut Item, p: &Plan) {
                         &mut i.target,
                         w.token.clone(),
                         if p.formen.contains_key(&w.token) {
-                            format!("{} · BIM-10 · Form prüfen", w.token)
+                            crate::sprache::satz!("{} · BIM-10 · Form prüfen", w.token)
                         } else {
                             format!("{} · {:.3} m", w.token, w.laenge())
                         },
@@ -193,40 +203,54 @@ pub(super) fn target_ui(ui: &mut Ui, i: &mut Item, p: &Plan) {
     if let Some(profile) = p.formen.get(&i.target) {
         ui.colored_label(
             crate::design::WARNUNG,
-            "BIM-10 · Profilwand nur vergleichen. Die vereinfachte Wand bleibt für die Übergabe gesperrt.",
+            crate::sprache::t("BIM-10 · Profilwand nur vergleichen. Die vereinfachte Wand bleibt für die Übergabe gesperrt."),
         );
-        ui.collapsing("Wandprofil und Laibungen", |ui| {
+        ui.collapsing(crate::sprache::t("Wandprofil und Laibungen"), |ui| {
             ui.monospace(serde_json::to_string_pretty(profile).unwrap());
         });
         return;
     }
     if let Some(w) = wall(i, p) {
         let delta = axis_angle(i, w);
-        ui.label(format!(
+        ui.label(crate::sprache::satz!(
             "PLAN von ({:.3}, {:.3}) nach ({:.3}, {:.3}) · Differenz {:.2}°",
-            w.a.x, w.a.y, w.b.x, w.b.y, delta
+            w.a.x,
+            w.a.y,
+            w.b.x,
+            w.b.y,
+            delta
         ));
         if delta.abs() >= 90. {
             ui.colored_label(
                 crate::design::WARNUNG,
-                "Achse entgegengesetzt. Vor dem Export wenden oder Bezug korrigieren.",
+                crate::sprache::t(
+                    "Achse entgegengesetzt. Vor dem Export wenden oder Bezug korrigieren.",
+                ),
             );
         }
     }
     ui.label(if i.proof.reversed {
-        "Gewendete Achse · Stationsmaße gespiegelt"
+        crate::sprache::t("Gewendete Achse · Stationsmaße gespiegelt")
     } else {
-        "Achse in Messrichtung"
+        crate::sprache::t("Achse in Messrichtung")
     });
-    if ui.add_enabled(can_turn(i),Button::new("Achse mit Gegenfläche wenden")).on_hover_text("Erhält die Wandmitte und spiegelt Öffnungen. Dicke erforderlich. Zuerst Sichtlücken klären, Grenzen prüfen und Sperren lösen.").clicked(){turn(i)}
+    if ui.add_enabled(can_turn(i),Button::new(crate::sprache::t("Achse mit Gegenfläche wenden"))).on_hover_text(crate::sprache::t("Erhält die Wandmitte und spiegelt Öffnungen. Dicke erforderlich. Zuerst Sichtlücken klären, Grenzen prüfen und Sperren lösen.")).clicked(){turn(i)}
 }
 pub(super) fn oeffnungsziel(ui: &mut Ui, h: &mut Hole, parent: &str, p: &Plan) {
     if !parent.is_empty() {
         let old = h.target.clone();
-        ComboBox::from_label("PLAN-Öffnung")
-            .selected_text(if old.is_empty() { "Neu anlegen" } else { &old })
+        ComboBox::from_label(crate::sprache::t("PLAN-Öffnung"))
+            .selected_text(if old.is_empty() {
+                crate::sprache::t("Neu anlegen")
+            } else {
+                &old
+            })
             .show_ui(ui, |ui| {
-                ui.selectable_value(&mut h.target, String::new(), "Neu anlegen");
+                ui.selectable_value(
+                    &mut h.target,
+                    String::new(),
+                    crate::sprache::t("Neu anlegen"),
+                );
                 for t in children(p, parent).filter(|t| t.art == h.kind) {
                     ui.selectable_value(&mut h.target, t.token.clone(), t.label());
                 }
@@ -240,18 +264,26 @@ pub(super) fn hole_ui(ui: &mut Ui, h: &mut Hole, parent: &str, p: &Plan) {
     oeffnungsziel(ui, h, parent, p);
     field(
         ui,
-        "Beleg · Foto, Zeit oder Laibungsmessung",
+        crate::sprache::t("Beleg · Foto, Zeit oder Laibungsmessung"),
         &mut h.evidence,
     );
 }
 pub(super) fn controls(ui: &mut Ui, i: &mut Item) {
     let prev = i.proof.clone();
-    ui.collapsing("Maßkontrolle und Unsicherheit", |ui| {
-        field(ui, "Unabhängiges Protokoll", &mut i.proof.reference);
-        number(ui, "Toleranz in m", &mut i.proof.tolerance);
+    ui.collapsing(crate::sprache::t("Maßkontrolle und Unsicherheit"), |ui| {
+        field(
+            ui,
+            crate::sprache::t("Unabhängiges Protokoll"),
+            &mut i.proof.reference,
+        );
+        number(
+            ui,
+            crate::sprache::t("Toleranz in m"),
+            &mut i.proof.tolerance,
+        );
         for k in 0..3 {
             if k == 2 && i.geom[6] <= 0. {
-                ui.label("Dicke offen · kein IFC");
+                ui.label(crate::sprache::t("Dicke offen · kein IFC"));
                 continue;
             }
             let label = if i.kind == "Decke" && k == 1 {
@@ -260,35 +292,43 @@ pub(super) fn controls(ui: &mut Ui, i: &mut Item) {
                 LABELS[k + 4]
             };
             if k == 2 {
-                field(ui, "Dicke · Quellbeleg", &mut i.proof.depth_ref);
-                field(ui, "Dicke · unabhängiger Beleg", &mut i.proof.depth_control);
+                field(
+                    ui,
+                    crate::sprache::t("Dicke · Quellbeleg"),
+                    &mut i.proof.depth_ref,
+                );
+                field(
+                    ui,
+                    crate::sprache::t("Dicke · unabhängiger Beleg"),
+                    &mut i.proof.depth_control,
+                );
             }
             ui.horizontal_wrapped(|ui| {
                 number(ui, label, &mut i.proof.measured[k]);
                 if i.proof.measured[k] > 0. {
-                    ui.label(format!(
+                    ui.label(crate::sprache::satz!(
                         "Differenz {:+.1} mm",
                         (i.geom[k + 4] - i.proof.measured[k]) * 1000.
                     ));
                 } else {
-                    ui.label("offen");
+                    ui.label(crate::sprache::t("offen"));
                 }
             });
         }
         field(
             ui,
-            "Kantenprüfung · Sichtbarkeit und Abweichungen",
+            crate::sprache::t("Kantenprüfung · Sichtbarkeit und Abweichungen"),
             &mut i.proof.alignment,
         );
         if let Some(v) = &i.proof.opposite {
-            ui.label(format!(
+            ui.label(crate::sprache::satz!(
                 "Gegenfläche {} · Abstand {:.1} bis {:.1} mm",
                 v["id"],
                 v["min"].as_f64().unwrap_or_default() * 1000.,
                 v["max"].as_f64().unwrap_or_default() * 1000.
             ));
             if ui
-                .button("Gegenfläche lösen und Dicke neu belegen")
+                .button(crate::sprache::t("Gegenfläche lösen und Dicke neu belegen"))
                 .clicked()
                 && !i.locked
             {
@@ -465,13 +505,14 @@ pub(super) fn section(ui: &mut Ui, i: &mut Item) {
     if i.kind != "Wand" || i.geom[4] <= 0. || i.geom[5] <= 0. {
         return;
     }
-    ui.collapsing("Wandschnitt · Laibungen bearbeiten", |ui| {
-        draw_section(ui, i)
-    });
+    ui.collapsing(
+        crate::sprache::t("Wandschnitt · Laibungen bearbeiten"),
+        |ui| draw_section(ui, i),
+    );
 }
 
 fn draw_section(ui: &mut Ui, i: &mut Item) {
-    ui.label("Weiß zeigt den Entwurf, Türkis die gemessenen Ränder und Gelb Nachaufnahmen. Ziehpunkte verändern einzelne Kanten. Fixierte Öffnungen bleiben grün.");
+    ui.label(crate::sprache::t("Weiß zeigt den Entwurf, Türkis die gemessenen Ränder und Gelb Nachaufnahmen. Ziehpunkte verändern einzelne Kanten. Fixierte Öffnungen bleiben grün."));
     let (area, _) = ui.allocate_exact_size(vec2(ui.available_width(), 250.), Sense::hover());
     let p = ui.painter_at(area);
     p.rect_filled(area, 6., crate::design::NAVY);
@@ -508,7 +549,7 @@ fn draw_section(ui: &mut Ui, i: &mut Item) {
                         o.id == id || o.rect.iter().zip(q).all(|(a, b)| (a - b).abs() < 1e-6)
                     })
                     && ui
-                        .button(format!(
+                        .button(crate::sprache::satz!(
                             "{} · Rand {} ab {:.3} m als Öffnung prüfen",
                             key.chars().take(8).collect::<String>(),
                             n + 1,
@@ -699,10 +740,14 @@ pub(super) fn inspection(ui: &mut Ui, item: &mut Item) -> bool {
         ui.label("Offene Sichtprüfung · Station und Höhe ab Wandanfang in Metern");
         for (n, (reason, [u, v], action)) in checks.iter().enumerate() {
             ui.push_id(("inspection", n), |ui| {
-                ui.colored_label(crate::design::WARNUNG, reason);
-                ui.label(*action);
+                ui.colored_label(crate::design::WARNUNG, crate::sprache::meldung(reason));
+                ui.label(crate::sprache::meldung(*action));
                 if ui
-                    .button(format!("Nachaufnahme bei {:.3} m · Höhe {:.3} m", u, v))
+                    .button(crate::sprache::satz!(
+                        "Nachaufnahme bei {:.3} m · Höhe {:.3} m",
+                        u,
+                        v
+                    ))
                     .clicked()
                 {
                     shot = Some((*u, *v, reason.clone(), *action));
@@ -736,29 +781,37 @@ pub(super) fn levels(ui: &mut Ui, p: &Plan, name: &str) {
         .iter()
         .filter(|d| p.ebenen.get(d.ebene).is_some_and(|s| s == name))
     {
-        let z = d.z.map_or_else(|| "offen".into(), |z| format!("{z:+.3} m"));
-        ui.collapsing(format!("BIM-12 · {} · Unterkante {z}",d.name),|ui|{
-            ui.label("Eigenständige Schichtdecke. Öffnungen, Gefälle und Randanschlüsse in PLAN prüfen. Kein Ersatz durch eine gemessene Rechteckfläche.");
+        let z = d.z.map_or_else(
+            || crate::sprache::t("offen").to_owned(),
+            |z| format!("{z:+.3} m"),
+        );
+        ui.collapsing(crate::sprache::satz!("BIM-12 · {} · Unterkante {z}",d.name),|ui|{
+            ui.label(crate::sprache::t("Eigenständige Schichtdecke. Öffnungen, Gefälle und Randanschlüsse in PLAN prüfen. Kein Ersatz durch eine gemessene Rechteckfläche."));
             ui.monospace(serde_json::to_string_pretty(&d.daten).unwrap());
         });
     }
     if let Some(err) = &p.hoehen.zuordnung {
-        ui.colored_label(crate::design::WARNUNG, err);
+        ui.colored_label(crate::design::WARNUNG, crate::sprache::meldung(err));
     }
     if let Some(e) = p.ebene(name) {
-        ui.collapsing("PLAN · Höhen und Platten", |ui| {
-            let m = |v: Option<f64>| v.map_or_else(|| "offen".into(), |x| format!("{x:.3} m"));
-            ui.label(format!(
+        ui.collapsing(crate::sprache::t("PLAN · Höhen und Platten"), |ui| {
+            let m = |v: Option<f64>| {
+                v.map_or_else(
+                    || crate::sprache::t("offen").to_owned(),
+                    |x| format!("{x:.3} m"),
+                )
+            };
+            ui.label(crate::sprache::satz!(
                 "{} · OK Fertigfußboden {} · lichte Höhe {}",
                 name,
                 m(e.z),
                 m(e.clear)
             ));
             if let Some(id) = &e.storey {
-                ui.label(format!("Geschoss · {id}"));
+                ui.label(crate::sprache::satz!("Geschoss · {id}"));
             }
             if let Some(plate) = &e.plate {
-                ui.label(format!(
+                ui.label(crate::sprache::satz!(
                     "Platte {} · {} · Aufbau {} · {} · Unterkante {} · {} Treppenöffnungen",
                     e.slab.as_deref().unwrap_or(""),
                     m(plate.slab),
@@ -770,7 +823,7 @@ pub(super) fn levels(ui: &mut Ui, p: &Plan, name: &str) {
             }
             if let (Some(last), Some(roof)) = (p.hoehen.geschosse.last(), &p.hoehen.dach) {
                 let bottom = last.z.zip(last.clear).map(|(z, h)| z + h);
-                ui.label(format!(
+                ui.label(crate::sprache::satz!(
                     "Dachplatte {} · Unterkante {} · Oberkante {}",
                     p.hoehen.dach_token.as_deref().unwrap_or(""),
                     m(bottom),
@@ -778,15 +831,16 @@ pub(super) fn levels(ui: &mut Ui, p: &Plan, name: &str) {
                 ));
             }
             for (label, z) in &p.hoehen.arbeit {
-                ui.label(format!("Arbeitsebene {label} · {}", m(*z)));
+                ui.label(crate::sprache::satz!("Arbeitsebene {label} · {}", m(*z)));
             }
         });
     } else if !name.is_empty() {
-        ui.label("Geschoss fehlt oder ist mehrdeutig.");
+        ui.label(crate::sprache::t("Geschoss fehlt oder ist mehrdeutig."));
     }
 }
 pub(super) fn residual(ui: &mut Ui, label: &str, z: f64, base: f64) {
-    let t = format!("{label} · Z {z:+.4} m · Δ {:+.2} mm", (z - base) * 1000.);
+    let label = crate::sprache::t(label);
+    let t = crate::sprache::satz!("{label} · Z {z:+.4} m · Δ {:+.2} mm", (z - base) * 1000.);
     if (z - base).abs() > 0.001 {
         ui.colored_label(crate::design::WARNUNG, t);
     } else {
@@ -821,7 +875,7 @@ pub(super) fn height(ui: &mut Ui, i: &Item, p: &Plan) {
     if let Some(e) = p.ebene(&i.level) {
         if let Some(z) = e.z {
             if i.kind == "Wand" {
-                ui.label(format!(
+                ui.label(crate::sprache::satz!(
                     "PLAN · {} · OK Fertigfußboden {z:+.3} m · maximal 1 mm Abweichung",
                     i.level
                 ));
@@ -829,18 +883,25 @@ pub(super) fn height(ui: &mut Ui, i: &Item, p: &Plan) {
                 for (key, d) in i.supplements.iter().chain(&i.pending) {
                     residual(
                         ui,
-                        &format!("Zusatzmessung {}", key.chars().take(8).collect::<String>()),
+                        &crate::sprache::satz!(
+                            "Zusatzmessung {}",
+                            key.chars().take(8).collect::<String>()
+                        ),
                         d.geom[2],
                         z,
                     );
                 }
                 residual(ui, "Entwurf", i.geom[2], z);
             } else if let Some(d) = e.plate.as_ref().and_then(|plate| plate.tiefe()) {
-                ui.label(format!("UK Geschossplatte {:+.3} m · gemessene Fläche {:+.3} m. Bezug vor Übernahme klären.",z-d,i.source.geom[2]));
+                ui.label(crate::sprache::satz!("UK Geschossplatte {:+.3} m · gemessene Fläche {:+.3} m. Bezug vor Übernahme klären.",z-d,i.source.geom[2]));
             }
         }
     }
     if let Err(msg) = check_height(i, p) {
-        ui.colored_label(crate::design::WARNUNG, format!("PLAN gesperrt · {msg}"));
+        let msg = crate::sprache::meldung(msg);
+        ui.colored_label(
+            crate::design::WARNUNG,
+            crate::sprache::satz!("PLAN gesperrt · {msg}"),
+        );
     }
 }

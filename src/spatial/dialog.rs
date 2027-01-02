@@ -11,6 +11,7 @@ pub(crate) enum Action {
     Apply(Box<Survey>),
     Import,
     Book(Ziel, bool),
+    Storey(String),
     Undo,
 }
 struct Preview {
@@ -126,9 +127,13 @@ fn prepare(
         );
     }
     if tool == "coverage" {
-        let mut hints = s.mobil.advice();
-        if s.mobil.empty() {
-            hints = vec![s.advice()];
+        let mut hints = if s.mobil.empty() {
+            vec![s.advice()]
+        } else {
+            s.mobil.advice()
+        };
+        if let Some(bild) = bildhinweis::liste(&s.capture.files).next() {
+            hints.insert(0, bild.text(crate::sprache::aktiv()));
         }
         let ix = scope
             .iter()
@@ -142,7 +147,7 @@ fn prepare(
             let i = &s.items[idx];
             for g in &i.proof.unresolved {
                 if let Some(hint) = g["retake"]["action"].as_str() {
-                    hints.insert(0, format!("{} · {hint}", i.id));
+                    hints.insert(0, format!("{} · {}", i.id, crate::sprache::meldung(hint)));
                 }
             }
             for (n, h) in i.holes.iter().enumerate() {
@@ -152,7 +157,7 @@ fn prepare(
                         || h.sill_check(i.proof.tolerance).is_err())
                 {
                     let text = match i
-                        .mobile_sill(n, &s.mobil, s.runs.get(&i.run))
+                        .mobile_sill(n, &s.mobil, s.runs.get(&i.run), p)
                         .and_then(|task| task.pair(&s.mobil))
                     {
                         Ok(Some(pair)) => format!(
@@ -220,6 +225,29 @@ fn prepare(
     }
     let kind = a["target"].as_str().ok_or("Welches Bauteil meinst du?")?;
     let num = a["ordinal"].as_u64().unwrap_or_default() as usize;
+    if tool == "request" && matches!(kind, "window" | "selection") && num == 0 {
+        if let Some(token) =
+            plan_choice.filter(|t| p.teile.iter().any(|o| o.token == *t && o.art == "Fenster"))
+        {
+            if scope.iter().any(|&ix| {
+                s.items[ix]
+                    .holes
+                    .iter()
+                    .any(|o| o.kind == "Fenster" && o.target != token)
+            }) && !scope
+                .iter()
+                .any(|&ix| s.items[ix].holes.iter().any(|o| o.target == token))
+            {
+                return Err("PLAN-Auswahl und Aufmaß nennen verschiedene Fenster. Welches Fenster meinst du?".into());
+            }
+            current(p)?;
+            let (ticket, wand) = auftrag::Auftrag::planfenster(&s.mobil, p, token)?;
+            let label=format!("{} · PLAN {} · {} · Wand {} · Brüstung und unabhängige Kontrolle am selben Fenster. Nur der Auftrag wird lokal gespeichert.",s.mobil.location(),p.bezug.revision,token,wand.token);
+            let mut preview = apply(s, label);
+            preview.ticket = Some(ticket);
+            return Ok(preview);
+        }
+    }
     let walls = scope
         .iter()
         .copied()
@@ -262,7 +290,7 @@ fn prepare(
             }
             let mut probe = item.clone();
             if tool == "request" || !s.mobil.empty() {
-                let ticket = item.mobile_sill(n, &s.mobil, run)?;
+                let ticket = item.mobile_sill(n, &s.mobil, run, p)?;
                 let pair = ticket.pair(&s.mobil)?;
                 if tool == "request" || pair.is_none() && item.holes[n].sill.is_none() {
                     let label=format!("{} · {} · {} · Unterkante ab Fertigfußboden und unabhängige Kontrolle am selben Fenster. Nur der Auftrag wird lokal gespeichert.",s.mobil.location(),item.id,item.holes[n].id);
@@ -280,7 +308,7 @@ fn prepare(
                     probe.holes[n].sill = Some(pair);
                 }
             }
-            probe.sill_preview(n, &s.mobil, run)?
+            probe.sill_preview(n, &s.mobil, run, p)?
         } else {
             let token = plan_choice.ok_or(
                 "Welches vorhandene PLAN-Fenster soll ich zuordnen? Bitte im Modell auswählen.",
@@ -575,6 +603,7 @@ impl Dialog {
             .or_else(|| self.scope.first())
             .and_then(|k| s.items.get(*k));
         let state = json!({"selection":selected.map(|i|json!({"type":i.kind,"locked":i.locked,"depthMissing":i.geom[6]==0.,"gaps":i.proof.unresolved.len(),"windows":i.holes.iter().filter(|h|h.kind=="Fenster").count(),"doors":i.holes.iter().filter(|h|h.kind=="Tür").count()})),
+ "storey":matches!(self.reference,Some(ort::Referenz::Geschoss(_))),
  "drawingWindow":matches!(self.reference,Some(ort::Referenz::Blatt(_)))||zeichnung.is_some_and(|(_,z)|matches!(z,Some(Ziel::Oeffnung(..)))),
  "inclines":s.fit.slopes.len(),"mobile":!s.mobil.empty(),"sources":!f.pilot.paths.is_empty(),"aligned":s.fit.passed,"walls":self.scope.iter().filter(|ix|s.items[**ix].kind=="Wand").count(),"previous":self.prior});
         let history = self
@@ -679,12 +708,12 @@ impl Dialog {
             }
         }
         ui.separator();
-        ui.strong(format!("Gespräch · {}", ki.name()))
+        ui.strong(crate::sprache::satz!("Gespräch · {}", ki.name()))
             .on_hover_text(ki.empfaenger());
         if ki.aktiv() {
-            ui.label("Mit „Fragen“ sendest du deine Eingabe, den Gesprächsbezug und Angaben zur Auswahl an das gewählte Modell.");
+            ui.label(crate::sprache::t("Mit „Fragen“ sendest du deine Eingabe, den Gesprächsbezug und Angaben zur Auswahl an das gewählte Modell."));
         } else if self.preview.is_none() {
-            ui.label("Lokale Prüfungen bleiben verfügbar.");
+            ui.label(crate::sprache::t("Lokale Prüfungen bleiben verfügbar."));
             return None;
         }
         if !self.turns.is_empty() {
@@ -696,18 +725,21 @@ impl Dialog {
                     for t in &self.turns {
                         ui.strong(t["user"].as_str().unwrap_or_default());
                         if let Some(text) = t["display"].as_str() {
-                            ui.label(text);
+                            ui.label(crate::sprache::meldung(text));
                         }
                     }
                 });
         }
         if !self.message.is_empty() {
-            ui.label(&self.message);
+            ui.label(crate::sprache::meldung(self.message.as_str()));
         }
         if self.pending.is_some() {
             ui.spinner();
-            ui.label("Das Modell antwortet …");
-            if ui.button("KI-Anfrage abbrechen").clicked() {
+            ui.label(crate::sprache::t("Das Modell antwortet …"));
+            if ui
+                .button(crate::sprache::t("KI-Anfrage abbrechen"))
+                .clicked()
+            {
                 self.pending = None;
                 self.answer(
                     "Abgebrochen. Keine Änderung übernommen.".into(),
@@ -720,14 +752,14 @@ impl Dialog {
         let resp = ui.add(
             TextEdit::singleline(&mut self.input)
                 .char_limit(1200)
-                .hint_text("Was möchtest du am Aufmaß ändern?")
+                .hint_text(crate::sprache::t("Was möchtest du am Aufmaß ändern?"))
                 .desired_width(f32::INFINITY),
         );
         let send = resp.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
         if (ui
             .add_enabled(
                 ki.aktiv() && !busy && !self.input.trim().is_empty(),
-                Button::new("Fragen"),
+                Button::new(crate::sprache::t("Fragen")),
             )
             .clicked()
             || send)
@@ -739,7 +771,9 @@ impl Dialog {
             return None;
         }
         if let Some(v) = &self.preview {
-            ui.label("Vorschau · Änderungen kannst du im Gespräch korrigieren.");
+            ui.label(crate::sprache::t(
+                "Vorschau · Änderungen kannst du im Gespräch korrigieren.",
+            ));
             if self
                 .prior
                 .as_ref()
@@ -755,13 +789,17 @@ impl Dialog {
                 ui.add_enabled_ui(!busy && self.input.trim().is_empty(), |ui| ticket.save(ui));
             }
             let aktion = match &v.action {
+                Action::Storey(_) => "Geschoss zur Prüfung öffnen",
                 Action::Book(_, true) => "Messpaar im Messbuch vorlegen",
                 Action::Book(_, false) => "Im Messbuch anzeigen",
                 _ if v.ticket.is_some() => "Im Aufmaß anzeigen",
                 _ => "Vorschlag anwenden",
             };
             if ui
-                .add_enabled(!busy && self.input.trim().is_empty(), Button::new(aktion))
+                .add_enabled(
+                    !busy && self.input.trim().is_empty(),
+                    Button::new(crate::sprache::t(aktion)),
+                )
                 .clicked()
             {
                 if let Action::Apply(next) = &v.action {
@@ -789,23 +827,29 @@ impl Dialog {
                     match &v.action {
                         Action::Import => "Dateiauswahl angefordert.",
                         Action::Undo => "Rücknahme angefordert.",
+                        Action::Storey(_) => "Auswahl zur Prüfung angefordert.",
                         _ => "Vorschlag im lokalen Entwurf angewandt.",
                     }
                 }
                 .into();
                 return Some(v.action);
             }
-            if ui.button("Vorschlag verwerfen").clicked() {
+            if ui
+                .button(crate::sprache::t("Vorschlag verwerfen"))
+                .clicked()
+            {
                 self.preview = None;
                 self.prior = None;
                 self.message = "Verworfen.".into();
             }
         }
-        if !self.turns.is_empty() && ui.button("Neues Gespräch").clicked() {
+        if !self.turns.is_empty() && ui.button(crate::sprache::t("Neues Gespräch")).clicked() {
             *self = Default::default();
         }
         if busy {
-            ui.label("Das Fachwerkzeug läuft. Ergebnis im Aufmaß abwarten.");
+            ui.label(crate::sprache::t(
+                "Das Fachwerkzeug läuft. Ergebnis im Aufmaß abwarten.",
+            ));
         }
 
         None
@@ -850,7 +894,7 @@ pub(super) fn viewpoint(ui: &mut Ui, i: &Item) {
     if camera.distance(aim) > 1. {
         pen.arrow(camera, aim - camera, Stroke::new(1.7_f32, Color32::GOLD));
     }
-    ui.label("Grundriss · Gelb zeigt den möglichen Standpunkt und die Blickrichtung. Zugang und Sicht vor Ort prüfen.");
+    ui.label(crate::sprache::t("Grundriss · Gelb zeigt den möglichen Standpunkt und die Blickrichtung. Zugang und Sicht vor Ort prüfen."));
 }
 
 #[cfg(test)]

@@ -1,6 +1,11 @@
 //! Die Datei wird nur auf Wunsch geöffnet. Schlüssel und laufende Aufträge
 //! bleiben außerhalb des Fachentwurfs und seines Rückgängig-Verlaufs.
 use super::*;
+mod belege;
+mod etage;
+pub(super) use etage::Abschnitt;
+#[cfg(test)]
+mod planrunde;
 use crate::{
     aufnahme::{
         depot::{self, Progress},
@@ -105,11 +110,8 @@ impl Mobil {
             for reading in [&pair.value, &pair.control] {
                 let Some(c) = &reading.mobile else { continue };
                 let study = self
-                    .library
-                    .entries()
-                    .iter()
-                    .find(|s| s.data.controls.iter().any(|v| v.id == c.id))
-                    .ok_or("Aufnahmeprojekt fehlt.")?;
+                    .mass_stand(&c.id)
+                    .ok_or("Mobilbeleg veraltet oder nicht eindeutig.")?;
                 let here = (study.data.id.as_str(), c.area.as_str());
                 if place.is_some_and(|p| p != here) {
                     return Err("Die mobilen Maße und die Messfläche müssen zum selben Projekt und Ort gehören.".into());
@@ -120,14 +122,10 @@ impl Mobil {
         Ok(())
     }
     pub fn point(&self, id: &str) -> Option<&crate::aufnahme::Measure> {
-        self.library
-            .entries()
+        self.mass_stand(id)?
+            .data
+            .controls
             .iter()
-            .filter(|s| {
-                self.latest(&s.data.id)
-                    .is_some_and(|last| last.data.revision == s.data.revision)
-            })
-            .flat_map(|s| s.data.controls.iter())
             .find(|m| m.id == id)
     }
     fn paths(&self) -> Resultat<Vec<PathBuf>> {
@@ -190,12 +188,15 @@ impl Mobil {
     }
 }
 enum Step {
+    Geschoss(Vec<Abschnitt>),
+    Weiter(etage::Ort),
     Preview(transfer::Preview),
     Ready(transfer::Receipt, PathBuf),
 }
 type Job = Arc<Mutex<Option<Resultat<Step>>>>;
 #[derive(Default)]
 pub(crate) struct Panel {
+    auswahl: etage::Auswahl,
     pub offen: bool,
     file: Option<PathBuf>,
     pass: Zeroizing<String>,
@@ -281,13 +282,31 @@ impl Panel {
                                 }
                                 f.survey.accept_mobile(receipt, base)
                             }
+                            auftrag => self.fertig(f, p, auftrag),
                         });
+                self.auswahl.pause = None;
                 self.status = result.unwrap_or_else(|e| e);
             } else {
                 let (done, total) = self.progress.counts();
                 ui.spinner();
-                ui.label(format!("Aufnahme prüfen · {done} / {total} Byte"));
-                if ui.button("Abbrechen").clicked() {
+                if let Some(pause) = &self.auswahl.pause {
+                    ui.label(crate::sprache::satz!(
+                        "Geschoss auswerten · {done} von {total} Orten bearbeitet"
+                    ));
+                    if pause.load(std::sync::atomic::Ordering::Relaxed) {
+                        ui.label(crate::sprache::t("Hält nach dem aktuellen Ort an."));
+                    } else if ui
+                        .button(crate::sprache::t("Nach diesem Ort pausieren"))
+                        .clicked()
+                    {
+                        pause.store(true, std::sync::atomic::Ordering::Relaxed);
+                    }
+                } else {
+                    ui.label(crate::sprache::satz!(
+                        "Aufnahme prüfen · {done} / {total} Byte"
+                    ));
+                }
+                if ui.button(crate::sprache::t("Abbrechen")).clicked() {
                     self.progress.stop()
                 }
                 ui.ctx()
@@ -296,13 +315,13 @@ impl Panel {
             }
         }
         if !self.status.is_empty() {
-            ui.label(&self.status);
+            ui.label(crate::sprache::meldung(&self.status));
         }
         if let Some(v) = &self.preview {
             let m = &v.data;
             ui.strong(format!("{} · R{} → {}", m.name, m.revision, p.name));
             for a in &m.areas {
-                ui.label(format!(
+                ui.label(crate::sprache::satz!(
                     "{} · {} Dateien",
                     m.place(&a.id),
                     m.captures.iter().filter(|c| c.area == a.id).count()
@@ -318,8 +337,14 @@ impl Panel {
                     c.sigma
                 ));
             }
-            ui.label("Die Originale werden lesbar im gewählten lokalen Ordner abgelegt. Rückgängig löst den Projektbezug und erhält die Belege.");
-            if ui.button("Depot wählen und lokal übernehmen …").clicked() {
+            ui.label(crate::sprache::t("Die Originale werden lesbar im gewählten lokalen Ordner abgelegt. Rückgängig löst den Projektbezug und erhält die Belege."));
+            if f.survey.mobil.library.matching(m).is_some() {
+                ui.label(crate::sprache::t("Gleicher Aufnahmestand. Im bisherigen Depot fehlende Originale ergänzen oder die Mobilbelege im neu gewählten Depot verknüpfen."));
+            }
+            if ui
+                .button(crate::sprache::t("Depot wählen und lokal übernehmen …"))
+                .clicked()
+            {
                 if let Some(dir) = rfd::FileDialog::new().pick_folder() {
                     let base = dir.join(format!("SURVEY-{}", sha(&p.bezug.projekt_id)));
                     let v = self.preview.take().unwrap();
@@ -328,7 +353,7 @@ impl Panel {
                         v.stage(&base, pr).map(|r| Step::Ready(r, base))
                     });
                 }
-            } else if ui.button("Vorschau verwerfen").clicked() {
+            } else if ui.button(crate::sprache::t("Vorschau verwerfen")).clicked() {
                 self.preview = None;
             }
         } else if let Some(file) = self.file.clone() {
@@ -341,9 +366,9 @@ impl Panel {
             let eingabe = ui.add(
                 TextEdit::singleline(&mut *self.pass)
                     .password(true)
-                    .hint_text("Passphrase der Aufnahme"),
+                    .hint_text(crate::sprache::t("Passphrase der Aufnahme")),
             );
-            if ui.button("Inhalt prüfen").clicked()
+            if ui.button(crate::sprache::t("Inhalt prüfen")).clicked()
                 || (eingabe.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)))
             {
                 let pass = std::mem::take(&mut self.pass);
@@ -351,15 +376,18 @@ impl Panel {
                 self.run(ui.ctx().clone(), move |pr| {
                     transfer::preview(&file, pass, pr).map(Step::Preview)
                 });
-            } else if ui.button("Abbrechen").clicked()
+            } else if ui.button(crate::sprache::t("Abbrechen")).clicked()
                 || (eingabe.lost_focus() && ui.input(|i| i.key_pressed(Key::Escape)))
             {
                 self.pass = Default::default();
                 self.file = None;
             }
-        } else if ui.button("Mobile Aufnahme öffnen …").clicked() {
+        } else if ui
+            .button(crate::sprache::t("Mobile Aufnahme öffnen …"))
+            .clicked()
+        {
             self.file = rfd::FileDialog::new()
-                .add_filter("Aufnahmeprojekt", &["kaufnahme"])
+                .add_filter(crate::sprache::t("Aufnahmeprojekt"), &["kaufnahme"])
                 .pick_file();
         }
     }
@@ -376,6 +404,26 @@ impl Survey {
         }
         let (lib, _) = next.library.with(r.entry.clone())?;
         if lib == next.library {
+            // Der verschlüsselte Stand wurde erneut auf Inhalt geprüft. Nur
+            // fehlende Originale im bestätigten Depot ergänzen, nie ersetzen.
+            let mut verlegt = false;
+            for hash in r.entry.hashes.values() {
+                if next.locations.get(hash) != Some(&base) {
+                    next.locations.insert(hash.clone(), base.clone());
+                    verlegt = true;
+                }
+            }
+            next.validate()?;
+            let count = r.stage.publish()?;
+            if verlegt {
+                self.mobil = next;
+                return Ok("Mobilbelege im gewählten Depot neu verknüpft. Frühere Messläufe behalten ihre ursprünglichen Dateipfade.".into());
+            }
+            if count != 0 {
+                return Ok(format!(
+                    "{count} fehlende Originale im Depot ergänzt. Messungen unverändert."
+                ));
+            }
             return Ok("Aufnahme bereits vorhanden.".into());
         }
         if next.library.entries().iter().any(|s| {
@@ -463,49 +511,45 @@ impl Survey {
                     } else {
                         crate::design::TEAL
                     },
-                    format!("{} · {n}", side.label()),
+                    format!("{} · {n}", crate::sprache::t(side.label())),
                 );
             }
         });
-        ui.label("Richtungen sind Aufnahmehinweise. Ecken und Überdeckung in der mobilen Bildfolge und nach der Einpassung prüfen.");
+        ui.label(crate::sprache::t("Richtungen sind Aufnahmehinweise. Ecken und Überdeckung in der mobilen Bildfolge und nach der Einpassung prüfen."));
         let skipped = list.iter().filter(|f| !supported(&f.ext)).count();
         if skipped > 0 {
             ui.colored_label(
                 crate::design::WARNUNG,
-                format!("{skipped} Dateien nur im Depot. Das Format vor dem Messlauf prüfen."),
+                crate::sprache::satz!(
+                    "{skipped} Dateien nur im Depot. Das Format vor dem Messlauf prüfen."
+                ),
             );
         }
         room_map(ui, &self.capture, &self.fit, &m.project, &m.room);
         let todo = m.advice();
         if let Some(action) = todo.first() {
-            ui.strong(format!("Als Nächstes · {action}"));
+            let action = crate::sprache::meldung(action);
+            ui.strong(crate::sprache::satz!("Als Nächstes · {action}"));
         }
-        ui.collapsing("Quellen und offene Belege", |ui| {
+        ui.collapsing(crate::sprache::t("Quellen und offene Belege"), |ui| {
             for msg in todo {
-                ui.label(msg);
+                ui.label(crate::sprache::meldung(msg));
             }
             for f in list {
-                ui.label(format!("{} · {} · {}", f.side.label(), f.name, f.ext));
+                ui.label(format!(
+                    "{} · {} · {}",
+                    crate::sprache::t(f.side.label()),
+                    f.name,
+                    f.ext
+                ));
                 if let Some(rec) = self
                     .capture
                     .files
                     .iter()
                     .find(|r| r["sha"] == s.hashes[&f.id])
                 {
-                    for obs in rec["observations"]
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .filter(|v| v.get("reason").is_some())
-                    {
-                        ui.label(format!(
-                            "{} · {} · {}",
-                            f.name,
-                            obs["seconds"]
-                                .as_f64()
-                                .map_or("Foto".into(), |t| format!("{t:.3} s")),
-                            obs["reason"]
-                        ));
+                    for bild in bildhinweis::liste(std::slice::from_ref(rec)).take(12) {
+                        ui.label(bild.text(crate::sprache::aktiv()));
                     }
                 }
             }
@@ -513,7 +557,7 @@ impl Survey {
         for c in m.measures() {
             ui.label(format!(
                 "{} · {} – {} · {} ± {} mm · {}",
-                c.role.label(),
+                crate::sprache::t(c.role.label()),
                 c.a,
                 c.b,
                 c.mm,
@@ -531,10 +575,11 @@ impl Survey {
                 ui.label(crate::design::bold("Mobiles Aufmaß",15.));
                 ui.label(crate::design::txt("Räume und Belege · .kaufnahme"));
                 ui.with_layout(Layout::right_to_left(Align::Center),|ui|{
-                    if !panel.beschaeftigt()&&ui.small_button("×").on_hover_text("Aufnahmebereich einklappen").clicked(){panel.offen=false;}
+                    if !panel.beschaeftigt()&&ui.small_button("×").on_hover_text(crate::sprache::t("Aufnahmebereich einklappen")).clicked(){panel.offen=false;}
                 });
             });
             panel.ui(ui,f,p);
+            if panel.beschaeftigt(){return;}
             let m=&mut f.survey.mobil;
             if m.empty(){return}
             let mut choice=None;
@@ -556,13 +601,17 @@ impl Survey {
                 m.project=project;
                 m.room=room;
             }
+            if !panel.datei_gewaehlt(){
+                panel.geschoss_ui(ui,f,p);
+                if panel.beschaeftigt(){return;}
+            }
             f.survey.room_report(ui);
-            let help="Ersetzt die aktuelle Auswahl und offene Passpunkte. Übernommene Bauteile bleiben erhalten.";
-            let full=ui.button("Ortsauswahl als Messlauf vorbereiten").on_hover_text(help).clicked();
+            let help=crate::sprache::t("Ersetzt die aktuelle Auswahl und offene Passpunkte. Übernommene Bauteile bleiben erhalten.");
+            let full=ui.button(crate::sprache::t("Ortsauswahl als Messlauf vorbereiten")).on_hover_text(help).clicked();
             let delta=if !f.survey.follow.is_empty(){
                 let id=&f.survey.follow;
-                ui.label(format!("{id} · Noch nicht verwendete Aufnahmen separat einpassen. Für den Wandvergleich bleiben die bisherigen Messpunkte erhalten."));
-                ui.button("Nur zusätzliche Quellen vorbereiten").on_hover_text(help).clicked()
+                ui.label(crate::sprache::satz!("{id} · Noch nicht verwendete Aufnahmen separat einpassen. Für den Wandvergleich bleiben die bisherigen Messpunkte erhalten."));
+                ui.button(crate::sprache::t("Nur zusätzliche Quellen vorbereiten")).on_hover_text(help).clicked()
             }else{false};
             if full||delta{
                 match if delta{f.survey.additions()}else{f.survey.mobil.paths()}{
@@ -774,6 +823,11 @@ fn room_map(ui: &mut Ui, capture: &Capture, fit: &Fit, project: &str, room: &str
         vec2(61., 55.),
         vec2(-61., 55.),
     ];
+    let (seiten, ecken) = match crate::sprache::aktiv() {
+        crate::sprache::Sprache::De => (["N", "O", "S", "W"], ["NO", "SO", "SW", "NW"]),
+        crate::sprache::Sprache::It => (["N", "E", "S", "O"], ["NE", "SE", "SO", "NO"]),
+        crate::sprache::Sprache::En => (["N", "E", "S", "W"], ["NE", "SE", "SW", "NW"]),
+    };
     for i in 0..4 {
         let a = origin[i];
         let b = origin[(i + 1) % 4];
@@ -786,7 +840,7 @@ fn room_map(ui: &mut Ui, capture: &Capture, fit: &Fit, project: &str, room: &str
         painter.text(
             center + (a + b) * 0.31,
             Align2::CENTER_CENTER,
-            format!("{} {}", ["N", "O", "S", "W"][i], registered[i]),
+            format!("{} {}", seiten[i], registered[i]),
             font.clone(),
             color,
         );
@@ -794,7 +848,7 @@ fn room_map(ui: &mut Ui, capture: &Capture, fit: &Fit, project: &str, room: &str
         painter.text(
             center + b * 1.28,
             Align2::CENTER_CENTER,
-            format!("{} {}", ["NO", "SO", "SW", "NW"][i], shared[i]),
+            format!("{} {}", ecken[i], shared[i]),
             font.clone(),
             if ok {
                 crate::design::TEAL
@@ -803,9 +857,9 @@ fn room_map(ui: &mut Ui, capture: &Capture, fit: &Fit, project: &str, room: &str
             },
         );
     }
-    ui.small("Schema · registrierte Ansichten pro Seite. An jeder Ecke steht die höchste Zahl gemeinsamer 3D-Punkte eines benachbarten Bildpaars. Kein Nachweis der Ecke.");
+    ui.small(crate::sprache::t("Schema · registrierte Ansichten pro Seite. An jeder Ecke steht die höchste Zahl gemeinsamer 3D-Punkte eines benachbarten Bildpaars. Kein Nachweis der Ecke."));
     if let Some(k) = shared.iter().position(|n| *n < 12) {
-        ui.label(format!("{} · weniger als 12 gemeinsame Punkte oder ohne Bildbezug. Beide Wände mit versetzten Zwischenbildern verbinden.",["Nordost","Südost","Südwest","Nordwest"][k]));
+        ui.label(crate::sprache::satz!("{} · weniger als 12 gemeinsame Punkte oder ohne Bildbezug. Beide Wände mit versetzten Zwischenbildern verbinden.",crate::sprache::t(["Nordost","Südost","Südwest","Nordwest"][k])));
     }
     if capture
         .files
@@ -814,7 +868,7 @@ fn room_map(ui: &mut Ui, capture: &Capture, fit: &Fit, project: &str, room: &str
     {
         for (i, r) in fit.registration.iter().enumerate() {
             if let Some(overlap) = r["overlap"].as_f64() {
-                ui.label(format!(
+                ui.label(crate::sprache::satz!(
                     "Gruppe {} · räumliche Überdeckung {:.1} %",
                     i + 1,
                     overlap * 100.

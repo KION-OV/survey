@@ -161,14 +161,15 @@ impl Fach {
             return "Bitte mindestens eine Aufnahmeart auswählen. Bis dahin bleibt der Prüfplan leer.".into();
         }
         if self.lokal {
-            return format!("Erkannt über Dateiendungen · {q}. Ich plane die Verarbeitung. Maßstab, Registrierung und Qualität sind vor der Bauteilbildung zu prüfen.");
+            return crate::sprache::satz!("Erkannt über Dateiendungen · {q}. Ich plane die Verarbeitung. Maßstab, Registrierung und Qualität sind vor der Bauteilbildung zu prüfen.");
         }
         let text = if self.differenz() > self.toleranz {
             "Die Abweichung ist größer als die Vorgabe. W-07 bleibt zur Nachmessung offen."
         } else {
             "Das Kontrollmaß liegt im gewählten Bereich. Anschlüsse trotzdem vor Ort abgleichen."
         };
-        format!("{q} in den Prüfplan aufnehmen. {text}")
+        let text = crate::sprache::t(text);
+        crate::sprache::satz!("{q} in den Prüfplan aufnehmen. {text}")
     }
     pub fn fakten(&self) -> Vec<(&'static str, String)> {
         if self.spatial() {
@@ -244,19 +245,19 @@ impl Fach {
         let hat_quellen = self.hat_quellen();
         ui.horizontal_wrapped(|ui|{
             let dateien=if hat_quellen{"Dateien neu wählen …"}else{"Dateien auswählen …"};
-            if ui.add(Button::new(bold(dateien,13.).color(WHITE)).fill(INK).min_size(vec2(0.,32.))).on_hover_text("Fotos, Videos oder Laserscans auswählen. Ersetzt die Quellenliste und offene Passpunkte.").clicked(){
-                if let Some(paths)=rfd::FileDialog::new().set_title("Aufnahmen für Scan-to-BIM").add_filter("Fotos, Videos und Laserscans",&["jpg","jpeg","heic","heif","png","tif","tiff","webp","dng","mp4","mov","m4v","mkv","avi","webm","e57","las","laz","xyz","pts","ply","ptx","pcd"]).pick_files(){
+            if ui.add(Button::new(bold(dateien,13.).color(WHITE)).fill(INK).min_size(vec2(0.,32.))).on_hover_text(crate::sprache::t("Fotos, Videos oder Laserscans auswählen. Ersetzt die Quellenliste und offene Passpunkte.")).clicked(){
+                if let Some(paths)=rfd::FileDialog::new().set_title(crate::sprache::t("Aufnahmen für Scan-to-BIM")).add_filter(crate::sprache::t("Fotos, Videos und Laserscans"),&["jpg","jpeg","heic","heif","png","tif","tiff","webp","dng","mp4","mov","m4v","mkv","avi","webm","e57","las","laz","xyz","pts","ply","ptx","pcd"]).pick_files(){
                     self.sichten(paths.iter().map(|p|p.as_path()));
                 }
             }
-            if ui.selectable_label(mobil.offen,if mobil.datei_gewaehlt(){"Mobile Aufnahme •"}else{"Mobiles Aufmaß"}).on_hover_text("Geschützte .kaufnahme lokal prüfen und Räume zuordnen").clicked(){
+            if ui.selectable_label(mobil.offen,if mobil.datei_gewaehlt(){crate::sprache::t("Mobiles Aufmaß •")}else{crate::sprache::t("Mobiles Aufmaß")}).on_hover_text(crate::sprache::t("Geschützte .kaufnahme lokal prüfen und Räume zuordnen")).clicked(){
                 mobil.offen=!mobil.offen||mobil.beschaeftigt();
             }
-            if self.lokal&&hat_quellen&&ui.button("Nachaufnahme ergänzen …").on_hover_text("Neue Quellen ergänzen und die Einpassung erneut prüfen").clicked(){
+            if self.lokal&&hat_quellen&&ui.button(crate::sprache::t("Nachaufnahme ergänzen …")).on_hover_text(crate::sprache::t("Neue Quellen ergänzen und die Einpassung erneut prüfen")).clicked(){
                 if let Some(paths)=rfd::FileDialog::new().pick_files(){self.ergaenzen(&paths);}
             }
-            if !self.lokal&&ui.button("Feldaufmaß eingeben").clicked(){self.sichten(std::iter::empty());}
-            if self.lokal&&plan.bezug.beispiel&&ui.button("Beispieldaten verwenden").clicked(){*self=Self::default();}
+            if !self.lokal&&ui.button(crate::sprache::t("Feldaufmaß eingeben")).clicked(){self.sichten(std::iter::empty());}
+            if self.lokal&&plan.bezug.beispiel&&ui.button(crate::sprache::t("Beispieldaten verwenden")).clicked(){*self=Self::default();}
         });
         if !hat_quellen && self.lokal {
             ui.label(txt("Fotos, Videos, Laserscans oder einen Ordner hier ablegen. Ein mobiles Raumprojekt öffnest du mit „Mobiles Aufmaß“."));
@@ -269,11 +270,17 @@ impl Fach {
                 for (i, t) in TYPEN.iter().enumerate() {
                     ui.add_enabled(
                         self.anzahl[i] > 0,
-                        Checkbox::new(&mut self.aktiv[i], format!("{} · {}", t, self.anzahl[i])),
+                        Checkbox::new(
+                            &mut self.aktiv[i],
+                            format!("{} · {}", crate::sprache::t(t), self.anzahl[i]),
+                        ),
                     );
                 }
                 if self.weitere > 0 {
-                    ui.label(txt(format!("{} weitere Dateien", self.weitere)));
+                    ui.label(txt(crate::sprache::satz!(
+                        "{} weitere Dateien",
+                        self.weitere
+                    )));
                 }
                 if self.lokal {
                     ui.label(txt("Nach Dateiendung · Inhalt noch separat prüfen"));
@@ -291,13 +298,13 @@ impl Fach {
                 "Beispielvisualisierung · Die Maße unten sind eine separate Testreihe für W-07.",
             ));
             ui.horizontal_wrapped(|ui| {
-                ui.label("Kontrolle");
+                ui.label(crate::sprache::t("Kontrolle"));
                 ui.add(
                     DragValue::new(&mut self.kontrolle)
                         .range(1..=200000)
                         .suffix(" mm"),
                 );
-                ui.label("Kandidat");
+                ui.label(crate::sprache::t("Kandidat"));
                 ui.add(
                     DragValue::new(&mut self.modell)
                         .range(1..=200000)
@@ -311,7 +318,10 @@ impl Fach {
                 );
             });
             if self.differenz() > self.toleranz {
-                ui.colored_label(WARNUNG, "W-07 vor einer Übernahme nachmessen.");
+                ui.colored_label(
+                    WARNUNG,
+                    crate::sprache::t("W-07 vor einer Übernahme nachmessen."),
+                );
             }
         } else {
             if self.aktiv != alt.aktiv {
@@ -321,10 +331,21 @@ impl Fach {
         if self.lokal {
             ui.separator();
             ui.horizontal_wrapped(|ui| {
-                ui.selectable_value(&mut self.survey.detail, false, "Räumliches Aufmaß");
-                ui.selectable_value(&mut self.survey.detail, true, "Einzelne Wandansicht");
+                ui.selectable_value(
+                    &mut self.survey.detail,
+                    false,
+                    crate::sprache::t("Räumliches Aufmaß"),
+                );
+                ui.selectable_value(
+                    &mut self.survey.detail,
+                    true,
+                    crate::sprache::t("Einzelne Wandansicht"),
+                );
             });
             if self.survey.detail {
+                if !plan.bezug.beispiel && plan.path.is_some() {
+                    self.survey.plan_verlauf(ui, plan);
+                }
                 self.pilot.show(ui, plan, self.aktiv);
             } else {
                 self.survey.show(ui, plan, &self.pilot, self.aktiv, bilder);
@@ -342,7 +363,7 @@ impl Fach {
     }
 }
 pub fn pruefe(p: &Plan) -> String {
-    format!("PLAN liefert {} Geschosse und {} Wandreferenzen. Für die Registrierung den Ursprung, die Einheiten und unabhängige Kontrollpunkte festlegen.",p.ebenen.len(),p.anzahl("Wand"))
+    crate::sprache::satz!("PLAN liefert {} Geschosse und {} Wandreferenzen. Für die Registrierung den Ursprung, die Einheiten und unabhängige Kontrollpunkte festlegen.",p.ebenen.len(),p.anzahl("Wand"))
 }
 #[cfg(test)]
 mod tests {

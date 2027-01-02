@@ -207,7 +207,7 @@ impl Dialog {
                 ui.label(txt(e).color(WARNUNG));
             }
         }
-        ui.collapsing("Einrichtung und Wiedergabe", |ui| {
+        ui.collapsing(crate::sprache::t("Einrichtung und Wiedergabe"), |ui| {
             ui.add(Label::new(txt(diagnose::zusatz("uv", &bericht.uv))).wrap());
             ui.add(Label::new(txt(diagnose::zusatz("ffplay", &bericht.ffplay))).wrap());
             ui.label(txt("uv hilft bei der Einrichtung. ffplay spielt Videobelege ab. Die Berechnung läuft unabhängig davon."));
@@ -223,7 +223,9 @@ impl Dialog {
             ui.horizontal_wrapped(|ui| {
                 ui.spinner();
                 ui.label(if lauf.stop.load(Ordering::Acquire) {
-                    "Abbruch läuft. Einen begonnenen Wechsel nimmt SURVEY zurück."
+                    crate::sprache::t(
+                        "Abbruch läuft. Einen begonnenen Wechsel nimmt SURVEY zurück.",
+                    )
                 } else {
                     &self.stand
                 });
@@ -234,7 +236,7 @@ impl Dialog {
             ui.label(txt(e).color(RED));
         }
         let Some(e) = &self.ergebnis else {
-            ui.label("Die Prüfung startet lokale Werkzeuge. Sie braucht weder Projektdateien noch einen Internetzugang.");
+            ui.label(crate::sprache::t("Die Prüfung startet lokale Werkzeuge. Sie braucht weder Projektdateien noch einen Internetzugang."));
             return None;
         };
         if self.seite == Seite::Stand {
@@ -247,17 +249,19 @@ impl Dialog {
                     ui.add_space(6.);
                     let belegt = ziel.belegt(0) || ziel.belegt(1);
                     let vorbereiten = if e.bericht.bereit() {
-                        ui.button("Neu einrichten …")
+                        ui.button(crate::sprache::t("Neu einrichten …"))
                     } else if belegt {
-                        primary(ui, "Reparatur vorbereiten …")
+                        primary(ui, crate::sprache::t("Reparatur vorbereiten …"))
                     } else {
-                        primary(ui, "Einrichtung vorbereiten …")
+                        primary(ui, crate::sprache::t("Einrichtung vorbereiten …"))
                     };
                     if vorbereiten.clicked() {
                         self.seite = Seite::Einrichtung;
                     }
                     if ziel.sicherung().is_some()
-                        && ui.button("Letzte Einrichtung zurücknehmen …").clicked()
+                        && ui
+                            .button(crate::sprache::t("Letzte Einrichtung zurücknehmen …"))
+                            .clicked()
                     {
                         self.seite = Seite::Ruecknahme;
                     }
@@ -274,20 +278,34 @@ impl Dialog {
                 txt("Zuerst laufende Berechnungen abschließen oder abbrechen.").color(WARNUNG),
             );
         }
-        ui.add(Label::new(txt(format!("Lokaler Ordner · {}", ziel.basis.display()))).wrap());
+        ui.add(
+            Label::new(txt(crate::sprache::satz!(
+                "Lokaler Ordner · {}",
+                ziel.basis.display()
+            )))
+            .wrap(),
+        );
         if self.seite == Seite::Ruecknahme {
             let vorher = ziel.sicherung()?;
-            ui.label("SURVEY legt beide aktuellen Umgebungen beiseite und stellt die vorherigen Ordner wieder her. Nach einer Ersteinrichtung können die Werkzeuge anschließend fehlen.");
-            ui.add(Label::new(txt(format!("Sicherung · {}", vorher.display()))).wrap());
+            ui.label(crate::sprache::t("SURVEY legt beide aktuellen Umgebungen beiseite und stellt die vorherigen Ordner wieder her. Nach einer Ersteinrichtung können die Werkzeuge anschließend fehlen."));
+            ui.add(
+                Label::new(txt(crate::sprache::satz!(
+                    "Sicherung · {}",
+                    vorher.display()
+                )))
+                .wrap(),
+            );
             ui.label(txt(
                 "Es werden keine Pakete geladen. Die Prüfung läuft danach erneut.",
             ));
-            if !besetzt && primary(ui, "Vorherigen Stand wiederherstellen").clicked() {
+            if !besetzt
+                && primary(ui, crate::sprache::t("Vorherigen Stand wiederherstellen")).clicked()
+            {
                 return Some(Auftrag::Zurueck(ziel.clone()));
             }
             return None;
         }
-        ui.label("SURVEY erstellt zwei neue Umgebungen. Erst wenn beide geprüft sind, legt es bisherige Ordner für die Rücknahme beiseite.");
+        ui.label(crate::sprache::t("SURVEY erstellt zwei neue Umgebungen. Erst wenn beide geprüft sind, legt es bisherige Ordner für die Rücknahme beiseite."));
         for i in 0..2 {
             let aktion = if ziel.belegt(i) {
                 "sichern und ersetzen"
@@ -306,7 +324,7 @@ impl Dialog {
                 ui.add(Label::new(txt(format!("uv {v} · {}", p.display()))).wrap());
                 ui.checkbox(
                     &mut self.offline,
-                    "Offline einrichten · nur lokale Laufzeiten und uv-Cache",
+                    crate::sprache::t("Offline einrichten · nur lokale Laufzeiten und uv-Cache"),
                 );
             }
             Some(Start::Windows) => {
@@ -318,7 +336,7 @@ impl Dialog {
                 ui.label(txt(diagnose::zusatz("uv", &e.bericht.uv)).color(WARNUNG));
                 if let Some(Start::Python(p)) = quelle {
                     ui.add(
-                        Label::new(txt(format!(
+                        Label::new(txt(crate::sprache::satz!(
                             "{} richtet {} über pip in einer eigenen Hilfsumgebung ein.",
                             p.display(),
                             installation::UV_PAKET
@@ -331,8 +349,12 @@ impl Dialog {
             }
         }
         let name = if cfg!(windows) { "uv.exe" } else { "uv" };
-        if ui.button(format!("Lokales {name} wählen …")).clicked() {
-            let dialog = rfd::FileDialog::new().set_title("Lokales uv auswählen");
+        if ui
+            .button(crate::sprache::satz!("Lokales {name} wählen …"))
+            .clicked()
+        {
+            let dialog =
+                rfd::FileDialog::new().set_title(crate::sprache::t("Lokales uv auswählen"));
             #[cfg(windows)]
             let dialog = dialog.add_filter("uv.exe", &["exe"]);
             if let Some(p) = dialog.pick_file() {
@@ -346,9 +368,9 @@ impl Dialog {
             }
         }
         ui.label(txt(if self.offline {
-            "Keine Downloads. Fehlende Pakete oder Laufzeiten stoppen die Einrichtung."
+            crate::sprache::t("Keine Downloads. Fehlende Pakete oder Laufzeiten stoppen die Einrichtung.")
         } else {
-            "Mit der Bestätigung darf uv fehlende Python-Laufzeiten und Pakete von GitHub und PyPI laden. Laufzeiten und Cache können nach der Rücknahme erhalten bleiben."
+            crate::sprache::t("Mit der Bestätigung darf uv fehlende Python-Laufzeiten und Pakete von GitHub und PyPI laden. Laufzeiten und Cache können nach der Rücknahme erhalten bleiben.")
         }));
         ui.label(txt(
             "Andere SURVEY-Fenster und laufende Rechenaufträge vor dem Wechsel schließen.",
@@ -405,9 +427,9 @@ impl Dialog {
             if self.seite == Seite::Stand && !self.wartet() && !self.sichtprobe {
                 if ui
                     .button(if self.ergebnis.is_none() {
-                        "Nur prüfen"
+                        crate::sprache::t("Nur prüfen")
                     } else {
-                        "Erneut prüfen"
+                        crate::sprache::t("Erneut prüfen")
                     })
                     .clicked()
                 {
@@ -415,8 +437,10 @@ impl Dialog {
                 }
                 if let Some(e) = &self.ergebnis {
                     if ui
-                        .button("Bericht kopieren")
-                        .on_hover_text("Mit lokalen Werkzeugpfaden in die Zwischenablage kopieren")
+                        .button(crate::sprache::t("Bericht kopieren"))
+                        .on_hover_text(crate::sprache::t(
+                            "Mit lokalen Werkzeugpfaden in die Zwischenablage kopieren",
+                        ))
                         .clicked()
                     {
                         ui.ctx().copy_text(e.bericht.text());

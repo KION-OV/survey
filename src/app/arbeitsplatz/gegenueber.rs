@@ -46,18 +46,18 @@ fn gemeinsam(a: &Modell, b: &Modell) -> Option<[usize; 2]> {
     (links.name.trim() == rechts.name.trim()).then_some([i, j])
 }
 fn waehlen(ui: &mut Ui, a: &Modell, b: &Modell, stand: &mut Option<[usize; 2]>) {
-    ui.menu_button("Bezugshöhe",|ui|{
+    ui.menu_button(crate::sprache::t("Bezugshöhe"),|ui|{
         ui.set_width(268.);
-        if ui.selectable_label(stand.is_none(),"Jeweiliger Modellnullpunkt").clicked(){*stand=None;}
+        if ui.selectable_label(stand.is_none(),crate::sprache::t("Jeweiliger Modellnullpunkt")).clicked(){*stand=None;}
         if let Some(v)=gemeinsam(a,b){
-            if ui.selectable_label(*stand==Some(v),format!("{} · Basis der Staffel",a.ebenen[v[0]].name)).clicked(){*stand=Some(v);}
+            if ui.selectable_label(*stand==Some(v),crate::sprache::satz!("{} · Basis der Staffel",a.ebenen[v[0]].name)).clicked(){*stand=Some(v);}
         }
         ui.separator();
         let erste=|m:&Modell|m.ebenen.iter().position(|e|e.z.is_some());
         let Some((i,j))=erste(a).zip(erste(b))else{return;};
         let mut paar=stand.unwrap_or([i,j]);
         for (ix,m) in [a,b].into_iter().enumerate(){
-            ui.label(txt(if ix==0{"Links ausrichten an"}else{"Rechts ausrichten an"}));
+            ui.label(txt(if ix==0{crate::sprache::t("Links ausrichten an")}else{crate::sprache::t("Rechts ausrichten an")}));
             ComboBox::from_id_salt(("bezugZ",ix)).width(ui.available_width()-12.)
                 .selected_text(&m.ebenen[paar[ix]].name).show_ui(ui,|ui|{
                     for(k,e) in m.ebenen.iter().enumerate(){
@@ -221,24 +221,26 @@ impl Vergleich {
         ui.horizontal_wrapped(|ui| {
             ui.label(bold("Vergleich", 16.));
             if ui
-                .button("Schließen")
-                .on_hover_text("Zum bearbeitbaren Projekt links zurückkehren · Esc")
+                .button(crate::sprache::t("Schließen"))
+                .on_hover_text(crate::sprache::t(
+                    "Zum bearbeitbaren Projekt links zurückkehren · Esc",
+                ))
                 .clicked()
             {
                 zu = self.pruefung.schliessen();
             }
             if let Some(b) = &mut self.bilder {
-                ui.selectable_value(&mut b.aktiv, true, "Bildabgleich");
-                ui.selectable_value(&mut b.aktiv, false, "Modellvergleich");
+                ui.selectable_value(&mut b.aktiv, true, crate::sprache::t("Bildabgleich"));
+                ui.selectable_value(&mut b.aktiv, false, crate::sprache::t("Modellvergleich"));
                 if b.aktiv {
                     return;
                 }
             }
             if ui
-                .button("Modelle abgleichen")
-                .on_hover_text(
+                .button(crate::sprache::t("Modelle abgleichen"))
+                .on_hover_text(crate::sprache::t(
                     "Punkte einpassen, Abweichungen prüfen und einzelne Fenstermaße vorschlagen",
-                )
+                ))
                 .clicked()
             {
                 self.pruefung.oeffnen(m, rechts, &self.links, &self.blick);
@@ -248,7 +250,10 @@ impl Vergleich {
             if !grundriss
                 && self.pruefung.bezug.is_some()
                 && ui
-                    .checkbox(&mut self.punktbezug, "Nach Punkten ausrichten")
+                    .checkbox(
+                        &mut self.punktbezug,
+                        crate::sprache::t("Nach Punkten ausrichten"),
+                    )
                     .changed()
             {
                 self.letzte = false;
@@ -259,7 +264,7 @@ impl Vergleich {
             }
             if !grundriss
                 && ui
-                    .checkbox(&mut self.gekoppelt, "Gemeinsam drehen")
+                    .checkbox(&mut self.gekoppelt, crate::sprache::t("Gemeinsam drehen"))
                     .changed()
             {
                 self.letzte = false;
@@ -269,10 +274,15 @@ impl Vergleich {
                     self.gekoppelt,
                     Checkbox::new(&mut self.massstab, "Gleicher Maßstab"),
                 )
-                .on_hover_text("Gemeinsamer Bezug über die Karte oder die geprüften Punkte.");
+                .on_hover_text(crate::sprache::t(
+                    "Gemeinsamer Bezug über die Karte oder die geprüften Punkte.",
+                ));
             }
             let aufriss = self.links.sicht == Sicht::Hoehen;
-            if ui.selectable_label(grundriss, "Grundriss").clicked() {
+            if ui
+                .selectable_label(grundriss, crate::sprache::t("Grundriss"))
+                .clicked()
+            {
                 let ansicht = if grundriss {
                     Sicht::Raum
                 } else {
@@ -283,8 +293,10 @@ impl Vergleich {
                 self.letzte = false;
             }
             if ui
-                .selectable_label(aufriss, "Höhen")
-                .on_hover_text("Beide Fassaden frontal mit Fußbodenhöhen vergleichen")
+                .selectable_label(aufriss, crate::sprache::t("Höhen"))
+                .on_hover_text(crate::sprache::t(
+                    "Beide Fassaden frontal mit Fußbodenhöhen vergleichen",
+                ))
                 .clicked()
             {
                 let ansicht = if aufriss { Sicht::Raum } else { Sicht::Hoehen };
@@ -292,7 +304,7 @@ impl Vergleich {
                 self.blick.ansicht(ansicht);
                 self.letzte = false;
             }
-            if aufriss && ui.button("Gegenseite").clicked() {
+            if aufriss && ui.button(crate::sprache::t("Gegenseite")).clicked() {
                 self.links.drehung += std::f32::consts::PI;
                 self.blick.drehung += std::f32::consts::PI;
             }
@@ -304,23 +316,23 @@ impl Vergleich {
             {
                 waehlen(ui, m, rechts, &mut self.bezug_z);
             }
-            if ui.button("Einpassen").clicked() {
+            if ui.button(crate::sprache::t("Einpassen")).clicked() {
                 self.links.fit();
                 self.blick.fit();
             }
-            if ui.button("Prüfansicht").clicked() {
+            if ui.button(crate::sprache::t("Prüfansicht")).clicked() {
                 self.links = neu(m);
                 self.blick = neu(rechts);
                 self.gekoppelt = false;
             }
             if !aufriss && !grundriss {
-                ui.menu_button("Darstellung", |ui| {
+                ui.menu_button(crate::sprache::t("Darstellung"), |ui| {
                     self.links.raumoptionen(ui);
                     self.blick.ansicht_kopieren(&self.links);
                     self.letzte = false;
                 });
             }
-            ui.checkbox(&mut self.nuancen, "Auswahl anzeigen");
+            ui.checkbox(&mut self.nuancen, crate::sprache::t("Auswahl anzeigen"));
             if kartenwinkel.is_some()
                 && !self.punktbezug
                 && self
@@ -425,7 +437,7 @@ impl Vergleich {
                     ui.add(
                         Label::new(
                             txt(if text.is_empty() {
-                                "Bauteil im Modell auswählen"
+                                crate::sprache::t("Bauteil im Modell auswählen")
                             } else {
                                 &text
                             })

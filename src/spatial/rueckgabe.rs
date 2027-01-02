@@ -167,7 +167,9 @@ impl Vergleich {
             ui.colored_label(crate::design::WARNUNG, s.as_str());
         }
         if self.fehler.is_empty() && !self.aenderung {
-            ui.label("Die CAD-Geometrie stimmt mit PLAN überein.");
+            ui.label(crate::sprache::t(
+                "Die CAD-Geometrie stimmt mit PLAN überein.",
+            ));
         }
     }
 }
@@ -476,7 +478,7 @@ mod tests {
         verdeckt.holes[0].control.measured[0] = Some(0.9);
         verdeckt.holes[0].sill = Some(Default::default());
         let mobil = mobil::Mobil::default();
-        assert!(verdeckt.sill_preview(0, &mobil, None).is_err());
+        assert!(verdeckt.sill_preview(0, &mobil, None, &p).is_err());
         let read = |id: &str, mm| feld::Reading {
             source: id.into(),
             mm: Some(mm),
@@ -487,7 +489,7 @@ mod tests {
             value: read("L1", 900.),
             control: read("L2", 902.),
         });
-        let (mut measured, _) = verdeckt.sill_preview(0, &mobil, None).unwrap();
+        let (mut measured, _) = verdeckt.sill_preview(0, &mobil, None, &p).unwrap();
         assert_eq!(measured.holes[0].rect, i.holes[0].rect);
         assert_eq!(measured.holes[0].target, "F");
         assert_eq!(measured.geom, i.geom);

@@ -77,16 +77,20 @@ impl Editor {
                     ui.label(
                         bold(
                             if p.manuell {
-                                "Manuelle Eingabe"
+                                crate::sprache::t("Manuelle Eingabe")
                             } else {
-                                "Bildannahme · nachmessen"
+                                crate::sprache::t("Bildannahme · nachmessen")
                             },
                             13.,
                         )
                         .color(TEAL),
                     );
                     ui.label(txt(&p.auftrag.beleg));
-                    if edit && ui.button("Letzte Tiefenkorrektur zurücknehmen").clicked() {
+                    if edit
+                        && ui
+                            .button(crate::sprache::t("Letzte Tiefenkorrektur zurücknehmen"))
+                            .clicked()
+                    {
                         match m.ausladung_zurueck(&id) {
                             Ok(alt) => neu = Some(alt),
                             Err(e) => self.fehler = e,
@@ -116,19 +120,28 @@ impl Editor {
         neu: &mut Option<Modell>,
     ) {
         let mut a = gruppe.daten;
-        ui.label(txt(format!("Ab Wandachse · {}", gruppe.waende.join(", "))));
+        ui.label(txt(crate::sprache::satz!(
+            "Ab Wandachse · {}",
+            gruppe.waende.join(", ")
+        )));
         ui.label(txt("Die ganze Reihe ändert sich gemeinsam. Anschlüsse, Vorderkanten und sichtbare Aufbauten prüfen."));
         for &i in &a.flaechen {
-            ui.label(txt(format!("Platte {i} · {}", m.flaechen[i].name)));
+            ui.label(txt(crate::sprache::satz!(
+                "Platte {i} · {}",
+                m.flaechen[i].name
+            )));
         }
         for &i in &a.details {
             let d = &m.ausbau.as_ref().unwrap().details[i];
-            ui.label(txt(format!("Detail {i} · {}", d.name)));
+            ui.label(txt(crate::sprache::satz!("Detail {i} · {}", d.name)));
         }
         if !edit {
             return;
         }
-        ui.checkbox(&mut self.aussen, "Ab Außenfläche gemessen");
+        ui.checkbox(
+            &mut self.aussen,
+            crate::sprache::t("Ab Außenfläche gemessen"),
+        );
         let zeile = |ui: &mut Ui, t: &str, v: &mut String| {
             ui.horizontal_wrapped(|ui| {
                 ui.label(txt(t));
@@ -140,9 +153,13 @@ impl Editor {
                 );
             });
         };
-        zeile(ui, "Neue Tiefe in m", &mut self.mass);
+        zeile(ui, crate::sprache::t("Neue Tiefe in m"), &mut self.mass);
         if self.aussen {
-            zeile(ui, "Achse bis Außenfläche in m", &mut self.offset);
+            zeile(
+                ui,
+                crate::sprache::t("Achse bis Außenfläche in m"),
+                &mut self.offset,
+            );
             ui.label(txt(
                 "Nur den belegten Achsabstand verwenden. Eine dargestellte Wandtiefe ist kein Maß.",
             ));
@@ -162,12 +179,12 @@ impl Editor {
         ui.add(
             TextEdit::multiline(&mut self.beleg)
                 .desired_rows(2)
-                .hint_text("Beleg und Maßbezug"),
+                .hint_text(crate::sprache::t("Beleg und Maßbezug")),
         );
         if ui
             .add_enabled(
                 tiefe.is_some() && !self.beleg.trim().is_empty(),
-                Button::new("Balkonreihe anpassen"),
+                Button::new(crate::sprache::t("Balkonreihe anpassen")),
             )
             .clicked()
         {
@@ -185,7 +202,10 @@ impl Editor {
                 Err(e) => self.fehler = e,
             }
         }
-        if ui.small_button("Eingabe abbrechen").clicked() {
+        if ui
+            .small_button(crate::sprache::t("Eingabe abbrechen"))
+            .clicked()
+        {
             *self = Self::default();
         }
     }

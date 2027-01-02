@@ -354,7 +354,7 @@ impl Vergleich {
     ) -> Option<Entscheid> {
         let mut aktion = None;
         if !self.projekt.is_empty() {
-            CollapsingHeader::new("Projekt und weitere Änderungen")
+            CollapsingHeader::new(crate::sprache::t("Projekt und weitere Änderungen"))
                 .default_open(self.teile.is_empty())
                 .show(ui, |ui| {
                     for (label, a, b) in &self.projekt {
@@ -370,7 +370,11 @@ impl Vergleich {
         self.seite = self.seite.min(seiten - 1);
         let nr = self.seite;
         if let Some(index) = self.teile.iter().position(|t| Some(t.id.as_str()) == wahl) {
-            if index / N != nr && ui.link("Zur Auswahl in der Liste").clicked() {
+            if index / N != nr
+                && ui
+                    .link(crate::sprache::t("Zur Auswahl in der Liste"))
+                    .clicked()
+            {
                 self.seite = index / N;
             }
         }
@@ -379,7 +383,11 @@ impl Vergleich {
                 if ui.add_enabled(nr > 0, Button::new("‹")).clicked() {
                     self.seite -= 1;
                 }
-                ui.label(txt(format!("Bauteile · {} / {}", nr + 1, seiten)));
+                ui.label(txt(crate::sprache::satz!(
+                    "Bauteile · {} / {}",
+                    nr + 1,
+                    seiten
+                )));
                 if ui.add_enabled(nr + 1 < seiten, Button::new("›")).clicked() {
                     self.seite += 1;
                 }
@@ -405,7 +413,7 @@ impl Vergleich {
                         Button::new(bold(format!("{} · {}", d.typ, t.id), 13.).color(TEAL))
                             .frame(false),
                     )
-                    .on_hover_text("In der Zeichnung auswählen")
+                    .on_hover_text(crate::sprache::t("In der Zeichnung auswählen"))
                     .clicked()
                 {
                     let (ebene, wand, oeffnung) = d.ort;
@@ -423,12 +431,12 @@ impl Vergleich {
                     if let Some(teil) = stand {
                         let gewaehlt = wahl == Some(t.id.as_str()) && nachher == ist_neu;
                         if ui.add_enabled(gueltig, Button::new(name).selected(gewaehlt))
-                            .on_hover_text(format!("{} · {name} in der Zeichnung", t.id)).clicked() {
+                            .on_hover_text(crate::sprache::satz!("{} · {name} in der Zeichnung", t.id)).clicked() {
                             let (ebene, wand, oeffnung) = teil.ort;
                             aktion = Some(Entscheid::Teil { neu:ist_neu, ebene, wand, oeffnung });
                         }
                     } else {
-                        ui.label(txt(format!("{name} · fehlt")));
+                        ui.label(txt(crate::sprache::satz!("{name} · fehlt")));
                     }
                 }
                 if agent && neu && ui.add_enabled(gueltig, Button::new(txt("Nachprüfung …").color(TEAL)).frame(false)).clicked() {
@@ -465,7 +473,7 @@ impl Vergleich {
                         }
                     }
                     if !rest.is_empty() {
-                        CollapsingHeader::new("Unverändert")
+                        CollapsingHeader::new(crate::sprache::t("Unverändert"))
                             .id_salt(("gleich", &t.id))
                             .show(ui, |ui| {
                                 ui.label(txt(crate::ki::anzeigen(&rest.join(" · "))));
@@ -492,8 +500,8 @@ impl Vergleich {
                     .filter(|x| t.vorher.as_ref().is_none_or(|a| !a.masse.contains(*x)))
                 {
                     let name = mass.titel(&d.typ);
-                    if ui.add_enabled(gueltig, Button::new(txt(format!("{name} offen lassen")).color(TEAL)).frame(false))
-                        .on_hover_text("Nur das neu vorgeschlagene Maß aus der Vorschau entfernen. Über „Vorige Fassung“ rückgängig machen.").clicked() {
+                    if ui.add_enabled(gueltig, Button::new(txt(crate::sprache::satz!("{name} offen lassen")).color(TEAL)).frame(false))
+                        .on_hover_text(crate::sprache::t("Nur das neu vorgeschlagene Maß aus der Vorschau entfernen. Über „Vorige Fassung“ rückgängig machen.")).clicked() {
                         aktion = Some(Entscheid::MassOffen(t.id.clone(),mass));
                     }
                 }

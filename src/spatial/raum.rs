@@ -201,23 +201,31 @@ pub(super) fn status(i: &Item) -> (Color32, String) {
     }
     let mut msg = vec![];
     if let Some(v) = q["controlMaxM"].as_f64() {
-        msg.push(format!("Kontrolle {:.1} mm", 1000. * v))
+        msg.push(crate::sprache::satz!("Kontrolle {:.1} mm", 1000. * v))
     }
     if let Some(v) = max {
-        msg.push(format!("Suchradius bis {:.1} mm", 1000. * v))
+        msg.push(crate::sprache::satz!("Suchradius bis {:.1} mm", 1000. * v))
     }
     if !i.proof.unresolved.is_empty() {
-        msg.push(format!("{} Sichtlücken", i.proof.unresolved.len()))
+        msg.push(crate::sprache::satz!(
+            "{} Sichtlücken",
+            i.proof.unresolved.len()
+        ))
     }
     if i.geom[6] <= 0. || i.proof.depth_ref.trim().is_empty() {
-        msg.push("Dicke offen".into())
+        msg.push(crate::sprache::t("Dicke offen").into())
     }
     if !i.pending.is_empty() || i.correcting {
-        msg.push("Nachmessung offen".into())
+        msg.push(crate::sprache::t("Nachmessung offen").into())
     } else if !i.checked || !i.accepted {
-        msg.push("Entwurf".into())
+        msg.push(crate::sprache::t("Entwurf").into())
     }
-    let c = if !i.pending.is_empty() || i.correcting || !i.proof.unresolved.is_empty() {
+    let rim_open = q["sharedRims"].as_array().is_some_and(|r| !r.is_empty())
+        && i.proof.alignment.trim().is_empty();
+    if rim_open {
+        msg.push(crate::sprache::t("Gemeinsame Kante prüfen").into());
+    }
+    let c = if rim_open || !i.pending.is_empty() || i.correcting || !i.proof.unresolved.is_empty() {
         Color32::from_rgb(180, 35, 24)
     } else if !i.accepted || !i.checked || i.geom[6] <= 0. || i.proof.depth_ref.trim().is_empty() {
         WARNUNG
@@ -305,47 +313,47 @@ pub(super) fn zeige(
             let s=Arc::new(study(items,eps));ui.data_mut(|d|d.insert_temp(key,s.clone()));s
         });
         let issues=data.walls.iter().flat_map(|w|w.join).filter(Option::is_none).count();
-        let title=if data.conflict {"Raumkontur · Messflächen abgleichen".to_owned()}else{
-            format!("Raumkonturen · {} geschlossen · {} freie Wandenden",data.loops.len(),issues)
+        let title=if data.conflict {crate::sprache::t("Raumkontur · Messflächen abgleichen").to_owned()}else{
+            crate::sprache::satz!("Raumkonturen · {} geschlossen · {} freie Wandenden",data.loops.len(),issues)
         };
         CollapsingHeader::new(title).id_salt("kontur").show(ui,|ui|{
             if data.conflict{
-                ui.colored_label(WARNUNG,"Überlagerte, ungültige oder noch nicht abgeglichene Messflächen. Bereich eingrenzen und Nachmessungen prüfen.");
+                ui.colored_label(WARNUNG,crate::sprache::t("Überlagerte, ungültige oder noch nicht abgeglichene Messflächen. Bereich eingrenzen und Nachmessungen prüfen."));
                 return
             }
-            ui.label(format!("Gemessene Vorderseiten · höchstens {:.1} mm Verlängerung bis zum Eckpunkt. Entwurfsfläche ohne Abzug für Bauteile.",eps*1000.));
+            ui.label(crate::sprache::satz!("Gemessene Vorderseiten · höchstens {:.1} mm Verlängerung bis zum Eckpunkt. Entwurfsfläche ohne Abzug für Bauteile.",eps*1000.));
             if let Some(n)=draw(ui,&data,items,index){target=Some(n)}
             if issues>0{
-                ui.label("Kreis am freien Ende · Ecke von beiden Seiten mit Übergang zur nächsten Wand aufnehmen.");
+                ui.label(crate::sprache::t("Kreis am freien Ende · Ecke von beiden Seiten mit Übergang zur nächsten Wand aufnehmen."));
             }
             for (j,r) in data.loops.iter().enumerate(){
-                ui.strong(format!("Kontur {} · {:.3} m² · Umfang {:.3} m",j+1,r.projected_m2,r.perimeter_m));
-                ui.label(format!("Gemeinsam beobachteter Höhenbereich {:.3} bis {:.3} m · größte Verlängerung {:.1} mm",r.shared_z_m[0],r.shared_z_m[1],r.max_extension_m*1000.));
+                ui.strong(crate::sprache::satz!("Kontur {} · {:.3} m² · Umfang {:.3} m",j+1,r.projected_m2,r.perimeter_m));
+                ui.label(crate::sprache::satz!("Gemeinsam beobachteter Höhenbereich {:.3} bis {:.3} m · größte Verlängerung {:.1} mm",r.shared_z_m[0],r.shared_z_m[1],r.max_extension_m*1000.));
                 ui.horizontal_wrapped(|ui|{
                     for &n in &r.faces {
-                        if ui.selectable_label(index==Some(n),format!("Wand {}",n+1)).clicked(){target=Some(n);}
+                        if ui.selectable_label(index==Some(n),crate::sprache::satz!("Wand {}",n+1)).clicked(){target=Some(n);}
                     }
                 });
             }
             for f in &data.walls{
                 let i=items[f.index];
                 let (color,s)=status(i);
-                let name=if i.id.is_empty(){format!("Wand {}",f.index+1)}else{format!("{} · {}",f.index+1,i.id)};
+                let name=if i.id.is_empty(){crate::sprache::satz!("Wand {}",f.index+1)}else{format!("{} · {}",f.index+1,i.id)};
                 if ui.selectable_label(index==Some(f.index),RichText::new(format!("{name} · {s}")).color(color)).clicked(){target=Some(f.index)}
                 for (id,r) in i.source.quality["edges"].as_array().into_iter().flatten().chain(&i.proof.unresolved).enumerate(){
-                    if let Some(label)=hint(r){ui.label(format!("{} · {label}",id+1));}
-                    if let Some(next)=r["retake"]["action"].as_str(){ui.label(next);}
+                    if let Some(label)=hint(r){ui.label(format!("{} · {}",id+1,crate::sprache::t(label)));}
+                    if let Some(next)=r["retake"]["action"].as_str(){ui.label(crate::sprache::meldung(next));}
                 }
             }
-            if index.is_some() && !data.loops.is_empty() && ui.button("Konturbericht speichern …").clicked(){
+            if index.is_some() && !data.loops.is_empty() && ui.button(crate::sprache::t("Konturbericht speichern …")).clicked(){
                 if let Some(dir)=rfd::FileDialog::new().pick_folder(){
-                    let references=items.iter().enumerate().map(|(n,i)|json!({"index":n,"id":i.id,"level":i.level,"run":i.run,"geometry":i.geom,"errorM":i.source.error,"controlMaxM":i.source.quality["controlMaxM"],"open":i.proof.unresolved.len()})).collect::<Vec<_>>();
+                    let references=items.iter().enumerate().map(|(n,i)|json!({"index":n,"id":i.id,"level":i.level,"run":i.run,"geometry":i.geom,"errorM":i.source.error,"controlMaxM":i.source.quality["controlMaxM"],"open":i.proof.unresolved.len(),"sharedRims":i.source.quality["sharedRims"],"edgeCheck":i.proof.alignment})).collect::<Vec<_>>();
                     let report=json!({"schemaVersion":"kionov.survey-outlines/1","draft":true,"maxExtensionM":eps,"loops":data.loops,"references":references});
                     let status=protokoll::neu(&dir.join("survey.outlines.json"),&serde_json::to_vec_pretty(&report).unwrap()).map(|_|"Konturbericht gespeichert und wieder gelesen.".to_owned()).unwrap_or_else(|e|e);
                     ui.data_mut(|d|d.insert_temp(key.with("save"),status));
                 }
             }
-            if let Some(msg)=ui.data(|d|d.get_temp::<String>(key.with("save"))){ui.label(msg);}
+            if let Some(msg)=ui.data(|d|d.get_temp::<String>(key.with("save"))){ui.label(crate::sprache::meldung(msg));}
         });
     });
     target

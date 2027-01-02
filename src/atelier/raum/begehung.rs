@@ -399,33 +399,35 @@ impl Ansicht {
     ) -> Option<Ziel> {
         let mut ziele = bezuege(m, b, i, stand);
         if ziele.is_empty() {
-            ui.label("Für diesen Hinweis ist im aktuellen Modell kein Bauteil zugeordnet.");
+            ui.label(crate::sprache::t(
+                "Für diesen Hinweis ist im aktuellen Modell kein Bauteil zugeordnet.",
+            ));
             return None;
         }
         if m.ebenen.iter().any(|e| e.z.is_none()) {
-            ui.label("Für die räumliche Ansicht fehlen noch Geschosshöhen. Die Lage kannst du im Grundriss prüfen.");
+            ui.label(crate::sprache::t("Für die räumliche Ansicht fehlen noch Geschosshöhen. Die Lage kannst du im Grundriss prüfen."));
             return None;
         }
         ui.horizontal_wrapped(|ui| {
-            ui.selectable_value(&mut self.umfang, Umfang::Gebaeude, "Gebäude");
-            ui.selectable_value(&mut self.umfang, Umfang::Auswahl, "Näher");
+            ui.selectable_value(&mut self.umfang, Umfang::Gebaeude, crate::sprache::t("Gebäude"));
+            ui.selectable_value(&mut self.umfang, Umfang::Auswahl, crate::sprache::t("Näher"));
             if !b.modelltreppen(i).is_empty(){
-                ui.selectable_value(&mut self.umfang, Umfang::Laeufe, "Nur Treppen");
+                ui.selectable_value(&mut self.umfang, Umfang::Laeufe, crate::sprache::t("Nur Treppen"));
             }
             ui.separator();
             if self.umfang!=Umfang::Laeufe{
                 let mut durch = !self.deckend;
-                if ui.checkbox(&mut durch, "Verdeckte zeigen")
-                    .on_hover_text("Schraffierte Flächen liegen hinter anderen Bauteilen. Die Markierung hebt Öffnungen vor Wänden und Treppen vor Öffnungen hervor.")
+                if ui.checkbox(&mut durch, crate::sprache::t("Verdeckte zeigen"))
+                    .on_hover_text(crate::sprache::t("Schraffierte Flächen liegen hinter anderen Bauteilen. Die Markierung hebt Öffnungen vor Wänden und Treppen vor Öffnungen hervor."))
                     .changed(){self.deckend=!durch;}
             }
-            if ui.small_button("Gegenseite").on_hover_text("Um 180° drehen").clicked(){
+            if ui.small_button(crate::sprache::t("Gegenseite")).on_hover_text(crate::sprache::t("Um 180° drehen")).clicked(){
                 let w=self.blick.get_or_insert_with(||kamera(m,b,i,&ziele));
                 w.0=(w.0+std::f32::consts::PI).rem_euclid(std::f32::consts::TAU);
             }
             if ui
-                .small_button("Ausrichten")
-                .on_hover_text("Eine Richtung mit möglichst vielen sichtbaren Öffnungen wählen. Bei Treppen schräg auf den Eingang blicken.")
+                .small_button(crate::sprache::t("Ausrichten"))
+                .on_hover_text(crate::sprache::t("Eine Richtung mit möglichst vielen sichtbaren Öffnungen wählen. Bei Treppen schräg auf den Eingang blicken."))
                 .clicked()
             {
                 self.blick = None;
@@ -525,7 +527,9 @@ impl Ansicht {
             }
         }
         let Some(tex) = self.bild.as_ref() else {
-            ui.label("Für die 3D-Ansicht fehlen Bauteile mit Höhenangaben.");
+            ui.label(crate::sprache::t(
+                "Für die 3D-Ansicht fehlen Bauteile mit Höhenangaben.",
+            ));
             return None;
         };
         p.image(
@@ -548,7 +552,7 @@ impl Ansicht {
                 "Türkis zeigt Öffnungen, Blau die Wände, Ocker die gezeichneten Treppen."
             };
             ui.label(
-                txt(format!(
+                txt(crate::sprache::satz!(
                     "Ziehen dreht das Gebäude. {farben} Schraffierte Teile sind verdeckt."
                 ))
                 .color(SUB),
@@ -598,7 +602,7 @@ impl Ansicht {
         } else {
             ""
         };
-        maus.on_hover_text(format!("{name} · {text}im Grundriss öffnen"));
+        maus.on_hover_text(crate::sprache::satz!("{name} · {text}im Grundriss öffnen"));
         klick.then_some(*ziel)
     }
 }

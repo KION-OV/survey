@@ -54,7 +54,7 @@ impl Gruppe {
             Self::Geprueft => (
                 "Geprüft",
                 b.geprueft,
-                format!("{} von {}", b.geprueft, b.masse),
+                crate::sprache::satz!("{} von {}", b.geprueft, b.masse),
                 "Im Messbuch geprüfte Einzelmaße. Die Übergabe wird getrennt geprüft.",
             ),
             Self::Fehlt => (
@@ -66,7 +66,7 @@ impl Gruppe {
             Self::Kontrolle => (
                 "Belege",
                 b.ohne_kontrolle,
-                format!("{} offen", b.ohne_kontrolle),
+                crate::sprache::satz!("{} offen", b.ohne_kontrolle),
                 "Messbelege, Annahmen, Kontrollmaße oder Unsicherheiten prüfen",
             ),
             Self::Konflikt => (
@@ -197,7 +197,7 @@ impl App {
                     let name = stand
                         .aenderung
                         .as_deref()
-                        .unwrap_or("Messbuch · Einzelmaße der Zeichnung");
+                        .unwrap_or(crate::sprache::t("Messbuch · Einzelmaße der Zeichnung"));
                     let p = ui.painter();
                     let g = p.layout_no_wrap(name.into(), FontId::proportional(12.), SUB);
                     p.with_clip_rect(Rect::from_min_max(band.min, band.max - vec2(86., 0.)))
@@ -205,7 +205,7 @@ impl App {
                     p.text(
                         band.right_center() - vec2(5., 0.),
                         Align2::RIGHT_CENTER,
-                        "Verlauf",
+                        crate::sprache::t("Verlauf"),
                         sem(12.),
                         TEAL,
                     );
@@ -213,8 +213,8 @@ impl App {
                     if a.has_focus() {
                         p.rect_stroke(band, 3, Stroke::new(1.0_f32, TEAL), StrokeKind::Inside);
                     }
-                    verlauf = access(a, "Verlauf", None)
-                        .on_hover_text(format!("{name} · Verlauf öffnen"))
+                    verlauf = access(a, crate::sprache::t("Verlauf"), None)
+                        .on_hover_text(crate::sprache::satz!("{name} · Verlauf öffnen"))
                         .clicked();
                     start.min.y += 24.;
                 }
@@ -227,6 +227,7 @@ impl App {
                 let breite = (start.width() - 24.) / gruppen.len() as f32;
                 for (i, &gruppe) in gruppen.iter().enumerate() {
                     let (name, n, text, hint) = gruppe.daten(&stand.bilanz);
+                    let (name, hint) = (crate::sprache::t(name), crate::sprache::t(hint));
                     let r = Rect::from_min_size(
                         start.min + vec2(breite * i as f32, 0.),
                         vec2(breite, start.height()),
@@ -277,7 +278,9 @@ impl App {
                     Rect::from_center_size(start.right_center() - vec2(11., 0.), vec2(22., 27.));
                 schliessen = ui
                     .put(r, Button::new("×").frame(false))
-                    .on_hover_text("Schließen · über Fachansichten wieder einblenden")
+                    .on_hover_text(crate::sprache::t(
+                        "Schließen · über Fachansichten wieder einblenden",
+                    ))
                     .clicked();
             });
         if schliessen {

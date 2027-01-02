@@ -685,17 +685,18 @@ impl Agent {
         ui.horizontal_wrapped(|ui| {
             if ki.bilder()
                 && (if self.quellen.is_empty() {
-                    primary(ui, "Aufnahmen auswählen")
+                    primary(ui, crate::sprache::t("Aufnahmen auswählen"))
                 } else {
-                    ui.button("Weitere anhängen")
+                    ui.button(crate::sprache::t("Weitere anhängen"))
                 })
                 .clicked()
             {
                 if let Some(files) = rfd::FileDialog::new()
                     .add_filter(
-                        "Pläne, Fotos oder Video",
+                        crate::sprache::t("Pläne, Fotos oder Video"),
                         &[
-                            "jpg", "jpeg", "png", "mp4", "mov", "avi", "mkv", "m4v", "webm",
+                            "jpg", "jpeg", "png", "heic", "heif", "mp4", "mov", "avi", "mkv",
+                            "m4v", "webm",
                         ],
                     )
                     .pick_files()
@@ -705,31 +706,31 @@ impl Agent {
                     }
                 }
             }
-            if !self.quellen.is_empty() && ui.button("Alle lösen").clicked() {
+            if !self.quellen.is_empty() && ui.button(crate::sprache::t("Alle lösen")).clicked() {
                 self.anhaenge_loesen();
             }
         });
         if !self.quellen.is_empty() {
-            CollapsingHeader::new(format!("{} Anhänge · Auswahl prüfen", self.quellen.len()))
-                .id_salt("anhangliste")
-                .default_open(true)
-                .show(ui, |ui| {
-                    self.quellen.retain(|p| {
-                        ui.horizontal(|ui| {
-                            let weg = ui.small_button("×").clicked();
-                            ui.add(
-                                Label::new(txt(p
-                                    .file_name()
-                                    .unwrap_or_default()
-                                    .to_string_lossy()))
+            CollapsingHeader::new(crate::sprache::satz!(
+                "{} Anhänge · Auswahl prüfen",
+                self.quellen.len()
+            ))
+            .id_salt("anhangliste")
+            .default_open(true)
+            .show(ui, |ui| {
+                self.quellen.retain(|p| {
+                    ui.horizontal(|ui| {
+                        let weg = ui.small_button("×").clicked();
+                        ui.add(
+                            Label::new(txt(p.file_name().unwrap_or_default().to_string_lossy()))
                                 .truncate(),
-                            )
-                            .on_hover_text(p.to_string_lossy());
-                            !weg
-                        })
-                        .inner
-                    });
+                        )
+                        .on_hover_text(p.to_string_lossy());
+                        !weg
+                    })
+                    .inner
                 });
+            });
             if self.quellen.is_empty() {
                 self.anhaenge_loesen();
                 return;
@@ -740,32 +741,39 @@ impl Agent {
             }
             let video = self.quellen.iter().any(|p| agentenlauf::video(p));
             if let Some(f) = &mut self.folge {
-                ui.checkbox(&mut f.mit_quellen, "Auswahl für die Nachprüfung verwenden");
+                ui.checkbox(
+                    &mut f.mit_quellen,
+                    crate::sprache::t("Auswahl für die Nachprüfung verwenden"),
+                );
                 if video {
                     ui.label(txt("Nur Einzelbilder · kein Ton und kein Originalvideo."));
                 }
             } else {
-                ui.checkbox(&mut self.begehung,"Nur Begehung und Stiegenhäuser")
-                .on_hover_text("Der KI-Agent untersucht die Aufnahmen und verortet mögliche Erschließungen an bestehenden Bauteilen. Die Geometrie bleibt unverändert.");
+                ui.checkbox(&mut self.begehung,crate::sprache::t("Nur Begehung und Stiegenhäuser"))
+                .on_hover_text(crate::sprache::t("Der KI-Agent untersucht die Aufnahmen und verortet mögliche Erschließungen an bestehenden Bauteilen. Die Geometrie bleibt unverändert."));
             }
             if video && self.folge.is_none() {
                 ComboBox::from_id_salt("agent-videoweg")
                     .width(ui.available_width() - 12.)
                     .selected_text(self.video.titel())
                     .show_ui(ui, |ui| {
-                        ui.selectable_value(&mut self.video, Videoweg::Bildfolge, "Bildfolge");
+                        ui.selectable_value(
+                            &mut self.video,
+                            Videoweg::Bildfolge,
+                            crate::sprache::t("Bildfolge"),
+                        );
                         if ki.leser() {
                             ui.selectable_value(
                                 &mut self.video,
                                 Videoweg::Leser,
-                                "Lokaler Videoleser",
+                                crate::sprache::t("Lokaler Videoleser"),
                             );
                         }
                         if ki.ist_chatgpt() {
                             ui.selectable_value(
                                 &mut self.video,
                                 Videoweg::Original,
-                                "Originalvideo an ChatGPT",
+                                crate::sprache::t("Originalvideo an ChatGPT"),
                             );
                         }
                     });
@@ -778,7 +786,9 @@ impl Agent {
                             || self.zwischenbilder
                         {
                             if ui
-                                .button("Bildauswahl lösen und ganzen Film verwenden")
+                                .button(crate::sprache::t(
+                                    "Bildauswahl lösen und ganzen Film verwenden",
+                                ))
                                 .clicked()
                             {
                                 self.belegnummern.clear();
@@ -800,7 +810,10 @@ impl Agent {
                             ui.label(txt("Bei gespeicherten Bildnummern bleibt der Ton aus."));
                         } else if ki.ton() {
                             let mut ton = !self.ton_aus;
-                            if ui.checkbox(&mut ton, "Tonspur auswerten").changed() {
+                            if ui
+                                .checkbox(&mut ton, crate::sprache::t("Tonspur auswerten"))
+                                .changed()
+                            {
                                 self.ton_aus = !ton;
                             }
                         }
@@ -823,7 +836,7 @@ impl Agent {
                 ui.horizontal(|ui|{
                     ui.label(txt("Bildnummern"));
                     ui.add(TextEdit::singleline(&mut self.belegnummern).hint_text("z. B. 1, 4–9").desired_width(110.).char_limit(450))
-                        .on_hover_text("Leer für eine neue Auswahl. Mit Nummern werden nur diese gespeicherten Originalbilder und Filmzeitpunkte verwendet. Bis 48 pro Auftrag.");
+                        .on_hover_text(crate::sprache::t("Leer für eine neue Auswahl. Mit Nummern werden nur diese gespeicherten Originalbilder und Filmzeitpunkte verwendet. Bis 48 pro Auftrag."));
                     if !self.belegnummern.is_empty()&&ui.small_button("×").clicked(){self.belegnummern.clear();}
                 });
                 if !self.belegnummern.trim().is_empty() {
@@ -832,8 +845,10 @@ impl Agent {
                         Ok(n) => {
                             if let Some(k) = n.iter().find(|k| **k > alle.len()) {
                                 ui.label(
-                                    txt(format!("Bild #{k} fehlt im aktuellen Projekt."))
-                                        .color(WARNUNG),
+                                    txt(crate::sprache::satz!(
+                                        "Bild #{k} fehlt im aktuellen Projekt."
+                                    ))
+                                    .color(WARNUNG),
                                 );
                             } else {
                                 let hinweis = n
@@ -849,7 +864,7 @@ impl Agent {
                                     .collect::<Vec<_>>()
                                     .join("\n");
                                 ui.label(
-                                    txt(format!(
+                                    txt(crate::sprache::satz!(
                                         "Nur {} gespeicherte Bilder an den KI-Agenten",
                                         n.len()
                                     ))
@@ -883,26 +898,28 @@ impl Agent {
                 if self.folge.is_none()
                     && self.video == Videoweg::Leser
                     && !self.belegnummern.trim().is_empty()
-                    && ui.button("Bisherige Bildnummern lösen").clicked()
+                    && ui
+                        .button(crate::sprache::t("Bisherige Bildnummern lösen"))
+                        .clicked()
                 {
                     self.belegnummern.clear();
                 }
                 if self.folge.is_none() && self.begehung && self.video == Videoweg::Leser {
                     self.zwischenbilder = false;
                 } else {
-                    ui.checkbox(&mut self.zwischenbilder,"Ergänzende Videobilder suchen")
-                        .on_hover_text("Wählt im selben Video neue Zeitpunkte zwischen bereits verwendeten Bildern. Die bisherigen Bildnummern bleiben erhalten.");
+                    ui.checkbox(&mut self.zwischenbilder,crate::sprache::t("Ergänzende Videobilder suchen"))
+                        .on_hover_text(crate::sprache::t("Wählt im selben Video neue Zeitpunkte zwischen bereits verwendeten Bildern. Die bisherigen Bildnummern bleiben erhalten."));
                 }
                 ui.horizontal(|ui| {
                     ui.label(txt("Sekunden"));
                     ui.add(
                         TextEdit::singleline(&mut self.von)
-                            .hint_text("Start")
+                            .hint_text(crate::sprache::t("Start"))
                             .desired_width(54.),
                     );
                     ui.add(
                         TextEdit::singleline(&mut self.bis)
-                            .hint_text("Ende")
+                            .hint_text(crate::sprache::t("Ende"))
                             .desired_width(54.),
                     );
                 });
@@ -939,8 +956,8 @@ impl App {
             let mode = ui.id().with(("messgespraech", &m.id));
             let mut field = ui.data(|d| d.get_temp::<bool>(mode)).unwrap_or_default();
             ui.horizontal_wrapped(|ui| {
-                ui.selectable_value(&mut field, false, "Modell");
-                ui.selectable_value(&mut field, true, "Aufnahme und Maße");
+                ui.selectable_value(&mut field, false, crate::sprache::t("Modell"));
+                ui.selectable_value(&mut field, true, crate::sprache::t("Aufnahme und Maße"));
             });
             ui.data_mut(|d| d.insert_temp(mode, field));
             if field {
@@ -1042,7 +1059,7 @@ impl App {
                     ui.label(txt(format!("{} s",j.start.elapsed().as_secs())));
                     if j.stop.load(Ordering::Relaxed) {
                         ui.label(txt("Wird abgebrochen …"));
-                    } else if ui.button("Abbrechen").clicked(){
+                    } else if ui.button(crate::sprache::t("Abbrechen")).clicked(){
                         j.stop.store(true,Ordering::Relaxed);
                     }
                 });
@@ -1054,7 +1071,7 @@ impl App {
                 ui.label(txt(crate::ki::anzeigen(&a.fehler)).color(RED));
                 if a.korrektur.is_some(){
                     ui.label(txt("Beim nächsten Senden erhält der Agent den abgelehnten Entwurf und den Prüfhinweis."));
-                    if ui.button("Korrekturbezug lösen").clicked(){a.korrektur=None;}
+                    if ui.button(crate::sprache::t("Korrekturbezug lösen")).clicked(){a.korrektur=None;}
                 }
                 ui.separator();
             }
@@ -1066,7 +1083,7 @@ impl App {
                     Bereich::Verlauf=>"Gespräch",
                     Bereich::Dialog=>unreachable!(),
                 };
-                if ui.link("‹ Zum Auftrag").clicked(){a.bereich=Bereich::Dialog;a.neu=true;return;}
+                if ui.link(crate::sprache::t("‹ Zum Auftrag")).clicked(){a.bereich=Bereich::Dialog;a.neu=true;return;}
                 ui.label(bold(name,15.));
                 match a.bereich {
                     Bereich::Quellen | Bereich::Werkzeuge=>{
@@ -1093,16 +1110,16 @@ impl App {
                 }
             }
             if let Some(f)=&mut a.folge {
-                ui.label(bold(format!("Nachprüfung · {}",f.id),15.));
+                ui.label(bold(crate::sprache::satz!("Nachprüfung · {}",f.id),15.));
                 ui.label(txt("Prüfe die Frage unten. Der Auftrag ist auf dieses Bauteil beschränkt. Keine Kartenabfrage und kein Ton."));
                 if !a.quellen.is_empty() && ki.bilder() {
-                    ui.checkbox(&mut f.mit_quellen,"Ausgewählte Anhänge verwenden");
+                    ui.checkbox(&mut f.mit_quellen,crate::sprache::t("Ausgewählte Anhänge verwenden"));
                 }
                 if ki.bilder(){
                     let mut bilder=!a.ohne_bilder;
-                    if ui.checkbox(&mut bilder,"3D-Ansichten einbeziehen").changed(){a.ohne_bilder=!bilder;}
+                    if ui.checkbox(&mut bilder,crate::sprache::t("3D-Ansichten einbeziehen")).changed(){a.ohne_bilder=!bilder;}
                 }
-                if ui.button("Zurück zur Vorschau").clicked(){a.folge_beenden();a.neu=true;}
+                if ui.button(crate::sprache::t("Zurück zur Vorschau")).clicked(){a.folge_beenden();a.neu=true;}
                 if let Some(v)=a.vorschlag.as_ref(){
                     if v.alt!=*m {ui.label(txt("Der Projektstand hat sich geändert.").color(RED));}
                     bezug.kontext(ui,&v.neu);
@@ -1124,29 +1141,29 @@ impl App {
                 }
                 bildwahl=super::belege::kameraauswahl(ui,if v.zeigen && v.alt==*m{&v.neu}else{m});
                 if !a.begehungsbezug.is_empty() || v.neu.begehungen.len()>m.begehungen.len(){
-                    if ui.button("Begehung öffnen").clicked(){rundgang=true;}
+                    if ui.button(crate::sprache::t("Begehung öffnen")).clicked(){rundgang=true;}
                 }
                 return;
             }
             if !ki.aktiv() {
                 ui.label(bold("Ohne KI arbeiten",15.));
-                ui.label("Du kannst zeichnen und messen. Für eine Auswertung mit dem Agenten wählst du zuerst ein Modell.");
-                if primary(ui,"KI einrichten …").clicked(){self.ki_oeffnen=true;}
-                if ui.button("Lokalen Messassistenten öffnen").clicked(){self.platz.lokal=true;}
-                if !edit&&ui.button("Neues Aufmaß").clicked(){neu=true;}
+                ui.label(crate::sprache::t("Du kannst zeichnen und messen. Für eine Auswertung mit dem Agenten wählst du zuerst ein Modell."));
+                if primary(ui,crate::sprache::t("KI einrichten …")).clicked(){self.ki_oeffnen=true;}
+                if ui.button(crate::sprache::t("Lokalen Messassistenten öffnen")).clicked(){self.platz.lokal=true;}
+                if !edit&&ui.button(crate::sprache::t("Neues Aufmaß")).clicked(){neu=true;}
                 if !a.text.trim().is_empty(){ui.label(txt("Deine noch nicht gesendete Eingabe bleibt erhalten."));}
                 return;
             }
             if !a.begehungsbezug.is_empty(){
                 if let Some(n)=m.begehungen.iter().position(|v|v.lauf==a.begehungsbezug){
                     ui.horizontal_wrapped(|ui|{
-                        ui.label(txt(format!("Rückfrage · Begehung {}",n+1)).color(TEAL));
-                        if ui.small_button("Bezug lösen").clicked(){a.begehungsbezug.clear();}
+                        ui.label(txt(crate::sprache::satz!("Rückfrage · Begehung {}",n+1)).color(TEAL));
+                        if ui.small_button(crate::sprache::t("Bezug lösen")).clicked(){a.begehungsbezug.clear();}
                     });
                 }else{a.begehungsbezug.clear();}
             }
             if let Some((letzte,fruehere))=a.nachrichten.split_last(){
-                if !fruehere.is_empty() && ui.link(format!("Gespräch · {} Beiträge",a.nachrichten.len())).clicked(){
+                if !fruehere.is_empty() && ui.link(crate::sprache::satz!("Gespräch · {} Beiträge",a.nachrichten.len())).clicked(){
                     a.bereich=Bereich::Verlauf;
                 }
                 ui.label(bold(crate::ki::anzeigen(&letzte[0]),13.));
@@ -1156,19 +1173,19 @@ impl App {
             if !edit {
                 ui.label(bold("Eigenes Aufmaß beginnen",15.));
                 ui.label(txt("Der PLAN-Stand ist schreibgeschützt. Für Änderungen brauchst du einen eigenen Entwurf."));
-                if primary(ui,"Neues Aufmaß").clicked(){neu=true;}
+                if primary(ui,crate::sprache::t("Neues Aufmaß")).clicked(){neu=true;}
             } else if m.waende.is_empty() && a.quellen.is_empty() && ki.bilder() {
                 ui.label(bold("Was möchtest du aufnehmen?",15.));
-                ui.label("Ziehe Pläne, Fotos oder ein Video auf die Zeichnung. Prüfe die Auswahl vor dem Senden.");
+                ui.label(crate::sprache::t("Ziehe Pläne, Fotos oder ein Video auf die Zeichnung. Prüfe die Auswahl vor dem Senden."));
                 if m.quellen.is_empty(){a.dateien(ui,m,ki);}
-                else if primary(ui,"Aufnahmen auswählen").clicked(){a.bereich=Bereich::Quellen;}
+                else if primary(ui,crate::sprache::t("Aufnahmen auswählen")).clicked(){a.bereich=Bereich::Quellen;}
             } else {
                 bezug.kontext(ui,m);
                 if !ki.bilder(){ui.label(txt("Nur Text · für Aufnahmen ein Bildmodell wählen."));}
                 if !a.quellen.is_empty() {
                     let namen=a.quellen.iter().take(3).filter_map(|p|p.file_name()).map(|n|n.to_string_lossy()).collect::<Vec<_>>().join(", ");
                     let mehr=a.quellen.len().saturating_sub(3);
-                    ui.label(txt(if mehr>0{format!("{namen} · {mehr} weitere")}else{namen}));
+                    ui.label(txt(if mehr>0{crate::sprache::satz!("{namen} · {mehr} weitere")}else{namen}));
                 }
                 ui.add_space(4.);
                 ui.label(bold("Nächste Frage",13.));
@@ -1176,9 +1193,9 @@ impl App {
                     else if m.waende.is_empty() && !ki.bilder() {"Welche Maße muss ich für die erste Wand vor Ort erfassen?"}
                     else {&bezug.frage};
                 if ui.add(Button::new(RichText::new(frage).color(TEAL)).wrap().frame(false))
-                    .on_hover_text("In die Eingabe übernehmen und bearbeiten").clicked(){a.vorlage(frage);}
+                    .on_hover_text(crate::sprache::t("In die Eingabe übernehmen und bearbeiten")).clicked(){a.vorlage(frage);}
                 if !m.lauf.is_empty() && a.nachrichten.is_empty(){
-                    ui.collapsing("Letzter Entwurf",|ui|bedienung::verlauf(ui,a,m,&self.stand.notiz));
+                    ui.collapsing(crate::sprache::t("Letzter Entwurf"),|ui|bedienung::verlauf(ui,a,m,&self.stand.notiz));
                 }
             }
             bildwahl=super::belege::kameraauswahl(ui,m);
@@ -1219,7 +1236,7 @@ impl App {
             }
             self.merke(vorher, "Projektadresse ändern");
             self.melden(
-                "Adresse übernommen · Strg+S speichert den neuen Stand.",
+                crate::sprache::t("Adresse übernommen · Strg+S speichert den neuen Stand."),
                 false,
             );
             return;
@@ -1244,7 +1261,9 @@ impl App {
                         self.platz.blatt.ebene(self.platz.blatt.ebene);
                         self.merke(alt, "KI-Agent · Modellvorschlag");
                         self.melden(
-                            "Vorschlag übernommen · Strg+Z nimmt die Änderung zurück.",
+                            crate::sprache::t(
+                                "Vorschlag übernommen · Strg+Z nimmt die Änderung zurück.",
+                            ),
                             false,
                         );
                     }

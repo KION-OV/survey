@@ -73,7 +73,7 @@ fn messbuch_bis_ausgabe_und_geaenderte_quelle() {
     stand.fach.sichten(std::iter::empty());
     stand.modell = Some(m.clone());
     entwurf::speichern(&datei, &m.plan(), &stand).unwrap();
-    let erneut = aufmass(&datei).unwrap();
+    let erneut = aufmass(&datei, "W").unwrap();
     let v = s.zeichnen(&p, &datei, &erneut, "W", &bezug()).unwrap();
     assert_eq!(v.lage, [1., 1.9, 0., 0., 4., 3., 0.2]);
     let mut s = v.ergebnis;

@@ -75,14 +75,16 @@ impl Survey {
                 ui.data_mut(|d| d.insert_temp(status, outcome));
             } else {
                 ui.spinner();
-                ui.label("IFC erstellen und Flächen zurücklesen …");
-                if ui.button("Ausgabe abbrechen").clicked() {
+                ui.label(crate::sprache::t("IFC erstellen und Flächen zurücklesen …"));
+                if ui.button(crate::sprache::t("Ausgabe abbrechen")).clicked() {
                     ui.data_mut(|d| d.remove::<Task>(key));
                 }
             }
         } else if ui
-            .button("IFC4 mit Messvorschlägen speichern …")
-            .on_hover_text("Erfasste Flächen und Bezüge. Keine automatische Übernahme in PLAN.")
+            .button(crate::sprache::t("IFC4 mit Messvorschlägen speichern …"))
+            .on_hover_text(crate::sprache::t(
+                "Erfasste Flächen und Bezüge. Keine automatische Übernahme in PLAN.",
+            ))
             .clicked()
         {
             ui.data_mut(|d| d.remove::<Resultat<String>>(status));
@@ -94,10 +96,10 @@ impl Survey {
         if let Some(msg) = ui.data(|d| d.get_temp::<Resultat<String>>(status)) {
             match msg {
                 Ok(text) => {
-                    ui.label(text);
+                    ui.label(crate::sprache::meldung(text));
                 }
                 Err(e) => {
-                    ui.colored_label(crate::design::WARNUNG, e);
+                    ui.colored_label(crate::design::WARNUNG, crate::sprache::meldung(e));
                 }
             }
         }

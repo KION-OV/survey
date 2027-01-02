@@ -27,11 +27,11 @@ struct Belegform {
     mm: [String; 3],
 }
 fn dez(v: Option<f64>) -> String {
-    v.map(|v| v.to_string().replace('.', ","))
+    v.map(|v| v.to_string().replace('.', crate::sprache::dezimal()))
         .unwrap_or_default()
 }
 fn mass(v: Option<f64>) -> String {
-    v.map(|v| format!("{v:.3}").replace('.', ","))
+    v.map(|v| format!("{v:.3}").replace('.', crate::sprache::dezimal()))
         .unwrap_or_else(|| "offen".into())
 }
 pub(super) fn wert(s: &str, feld: &str) -> R<Option<f64>> {
@@ -276,7 +276,7 @@ fn eintrag(ui: &mut Ui, label: &str, v: &mut String, breite: f32, hint: &str) {
         ui.label(txt(label));
         ui.add(
             TextEdit::singleline(v)
-                .hint_text(hint)
+                .hint_text(crate::sprache::t(hint))
                 .desired_width(breite)
                 .char_limit(240),
         );
@@ -300,37 +300,54 @@ fn tabelle(ui: &mut Ui, b: &mut Eingabe, p: &Pruefung<'_>, kurz: bool) {
                 ui.label(txt(k));
             }
             if !kurz {
-                ui.label(txt("Stand"));
+                ui.label(txt(
+                    if crate::sprache::aktiv() == crate::sprache::Sprache::De {
+                        crate::sprache::t("Stand")
+                    } else {
+                        crate::sprache::t("Prüfstatus")
+                    },
+                ));
             }
             ui.end_row();
             for (k, name) in p.ziel.namen().iter().enumerate() {
                 let status = p.status[k];
-                ui.label(RichText::new(*name).color(if kurz { farbe(status) } else { INK }))
-                    .on_hover_text(status.schritt());
+                ui.label(RichText::new(crate::sprache::t(name)).color(if kurz {
+                    farbe(status)
+                } else {
+                    INK
+                }))
+                .on_hover_text(crate::sprache::t(status.schritt()));
                 ui.label(mass(p.werte[k])).on_hover_text(dez(p.werte[k]));
                 for j in 0..2 {
                     let s = &mut b.werte[k][j];
                     let falsch = wert(s, name).is_err();
                     let mut t = TextEdit::singleline(s)
                         .desired_width(w)
-                        .hint_text("offen")
+                        .hint_text("–")
                         .char_limit(32);
                     if falsch {
                         t = t.text_color(RED);
                     }
-                    ui.add_enabled(k != 1 || b.mobil.is_none(), t)
-                        .on_hover_text(format!("{name} in Metern"));
+                    let name = crate::sprache::t(name);
+                    ui.add_enabled_ui(k != 1 || b.mobil.is_none(), |ui| {
+                        ui.add_sized([w, ui.spacing().interact_size.y], t)
+                    })
+                    .inner
+                    .on_hover_text(crate::sprache::satz!("{name} in Metern"));
                 }
                 if p.ziel.bearbeitbar(k) {
                     ui.checkbox(&mut b.setzen[k], "")
-                        .on_hover_text("Messung auch als Modellwert vorschlagen");
+                        .on_hover_text(crate::sprache::t(
+                            "Messung auch als Modellwert vorschlagen",
+                        ));
                 } else {
-                    ui.label("–")
-                        .on_hover_text("Abgeleitetes Maß. Geometrie im Modell ändern.");
+                    ui.label("–").on_hover_text(crate::sprache::t(
+                        "Abgeleitetes Maß. Geometrie im Modell ändern.",
+                    ));
                 }
                 if !kurz {
                     ui.label(txt(status.text()).color(farbe(status)))
-                        .on_hover_text(status.schritt());
+                        .on_hover_text(crate::sprache::t(status.schritt()));
                 }
                 ui.end_row();
             }
@@ -358,20 +375,20 @@ fn felder(ui: &mut Ui, b: &mut Eingabe, p: &Pruefung<'_>) {
         let anzahl = b.einzel.iter().flatten().count();
         let titel = if anzahl > 0 {
             if anzahl == 1 {
-                "1 eigener Maßbeleg".to_owned()
+                crate::sprache::t("1 eigener Maßbeleg").to_owned()
             } else {
-                format!("{anzahl} eigene Maßbelege")
+                crate::sprache::satz!("{anzahl} eigene Maßbelege")
             }
         } else {
-            "Einzelne Maße separat belegen".to_owned()
+            crate::sprache::t("Einzelne Maße separat belegen").to_owned()
         };
         CollapsingHeader::new(titel).id_salt("einzelbeleg").show(ui,|ui|{
             ui.label(txt("Ohne eigene Angabe gilt der Beleg der Gruppe. Abweichende Belege bleiben auch bei Änderungen der Gruppe erhalten."));
             for(k,name)in p.ziel.namen().iter().enumerate(){
-                if k==1 && b.mobil.is_some(){ui.label("Brüstung · beide Mobilbelege gebunden");continue;}
+                if k==1 && b.mobil.is_some(){ui.label(crate::sprache::t("Brüstung · beide Mobilbelege gebunden"));continue;}
                 ui.push_id(k,|ui|{
                     let mut aktiv=b.einzel.get(k).is_some_and(|b|b.is_some());
-                    if ui.checkbox(&mut aktiv,*name).changed(){
+                    if ui.checkbox(&mut aktiv,crate::sprache::t(name)).changed(){
                         b.einzel.resize_with(b.werte.len(),||None);
                         b.einzel[k]=aktiv.then(||b.standard.clone());
                     }
@@ -391,10 +408,10 @@ fn belegeingabe(ui: &mut Ui, b: &mut Belegform, feld: f32, kopf: bool) {
                 ui.label(txt("Herkunft"));
                 ComboBox::from_id_salt("methode")
                     .width(feld)
-                    .selected_text(b.methode.text())
+                    .selected_text(crate::sprache::t(b.methode.text()))
                     .show_ui(ui, |ui| {
                         for x in Methode::ALLE {
-                            ui.selectable_value(&mut b.methode, x, x.text());
+                            ui.selectable_value(&mut b.methode, x, crate::sprache::t(x.text()));
                         }
                     });
             });
@@ -420,7 +437,9 @@ fn belegeingabe(ui: &mut Ui, b: &mut Belegform, feld: f32, kopf: bool) {
             TextEdit::multiline(&mut b.notiz)
                 .desired_width(f32::INFINITY)
                 .desired_rows(1)
-                .hint_text("Notiz zu Messpunkt, Stand und Sichtbarkeit")
+                .hint_text(crate::sprache::t(
+                    "Notiz zu Messpunkt, Stand und Sichtbarkeit",
+                ))
                 .char_limit(4000),
         );
     }
@@ -428,7 +447,7 @@ fn belegeingabe(ui: &mut Ui, b: &mut Belegform, feld: f32, kopf: bool) {
 
 fn differenz(a: Option<f64>, b: Option<f64>) -> String {
     a.zip(b)
-        .map(|(x, y)| format!("{:+.2}", (x - y) * 1000.).replace('.', ","))
+        .map(|(x, y)| format!("{:+.2}", (x - y) * 1000.).replace('.', crate::sprache::dezimal()))
         .unwrap_or_else(|| "–".into())
 }
 fn vergleich(ui: &mut Ui, jetzt: &Pruefung<'_>, alt: &[Option<f64>], reihe: &Reihe) {
@@ -447,7 +466,7 @@ fn vergleich(ui: &mut Ui, jetzt: &Pruefung<'_>, alt: &[Option<f64>], reihe: &Rei
                     }
                     ui.end_row();
                     for (k, (&v, d)) in jetzt.werte.iter().zip(&reihe.werte).enumerate() {
-                        ui.label(jetzt.ziel.namen()[k]);
+                        ui.label(crate::sprache::t(jetzt.ziel.namen()[k]));
                         ui.label(mass(alt[k]));
                         ui.label(RichText::new(mass(v)).color(if v != alt[k] {
                             TEAL
@@ -509,23 +528,23 @@ fn mobilmessung(ui: &mut Ui, m: &Modell, f: &mut Formular, survey: &crate::spati
         return;
     }
     if !ort.is_empty() {
-        ui.collapsing("Brüstung vor Ort nachmessen",|ui|{
+        ui.collapsing(crate::sprache::t("Brüstung vor Ort nachmessen"),|ui|{
             ui.label(&ort);
             match survey.auftrag_zeichnung(m,&f.ziel){
-                Err(e)=>{ui.colored_label(WARNUNG,e);}
+                Err(e)=>{ui.colored_label(WARNUNG,crate::sprache::meldung(e));}
                 Ok(job)=>{
                     job.save(ui);
                     match survey.mobilwerte(&job){
                         Ok(Some((b,w,spur)))=>{
                             ui.label(format!("{} m · {}   /   {} m · {}", dez(w.messung),b.quelle,dez(w.kontrolle),b.kontrolle));
-                            if f.text.mobil.as_ref()!=Some(&spur) && ui.add_enabled(!f.offen(),Button::new("Nur Brüstung mit beiden Belegen vorschlagen")).clicked(){
+                            if f.text.mobil.as_ref()!=Some(&spur) && ui.add_enabled(!f.offen(),Button::new(crate::sprache::t("Nur Brüstung mit beiden Belegen vorschlagen"))).clicked(){
                                 f.text.bruestung(&b,&w,spur);
                                 f.fehler.clear();
                                 f.bezug_geprueft=false;
                             }
                         }
-                        Ok(None)=>{ui.label("Neue .kaufnahme mit Messung und Kontrolle im selben Projekt einlesen.");}
-                        Err(e)=>{ui.colored_label(WARNUNG,e);}
+                        Ok(None)=>{ui.label(crate::sprache::t("Neue .kaufnahme mit Messung und Kontrolle im selben Projekt einlesen."));}
+                        Err(e)=>{ui.colored_label(WARNUNG,crate::sprache::meldung(e));}
                     }
                 }
             }
@@ -535,24 +554,29 @@ fn mobilmessung(ui: &mut Ui, m: &Modell, f: &mut Formular, survey: &crate::spati
         if spur.veraltet {
             ui.colored_label(
                 WARNUNG,
-                "Mobiles Messpaar geändert oder entfernt. Den aktuellen Stand neu laden.",
+                crate::sprache::t(
+                    "Mobiles Messpaar geändert oder entfernt. Den aktuellen Stand neu laden.",
+                ),
             );
         }
         if let Some(Some(b)) = f.text.einzel.get_mut(1) {
-            ui.label(format!(
+            ui.label(crate::sprache::satz!(
                 "Brüstung · {} ± {} mm · {} ± {} mm",
-                b.quelle, b.mm[0], b.kontrolle, b.mm[1]
+                b.quelle,
+                b.mm[0],
+                b.kontrolle,
+                b.mm[1]
             ));
             ui.horizontal_wrapped(|ui| {
-                ui.label("Prüfgrenze in mm");
+                ui.label(crate::sprache::t("Prüfgrenze in mm"));
                 ui.add(
                     TextEdit::singleline(&mut b.mm[2])
                         .desired_width(80.)
-                        .hint_text("offen"),
+                        .hint_text(crate::sprache::t("offen")),
                 );
             });
         }
-        if ui.small_button("Brüstung neu von Hand erfassen").on_hover_text("In der Eingabe beide Mobilwerte entfernen. Die frühere Messreihe bleibt im Verlauf.").clicked(){f.text.ohne_mobilwert();}
+        if ui.small_button(crate::sprache::t("Brüstung neu von Hand erfassen")).on_hover_text(crate::sprache::t("In der Eingabe beide Mobilwerte entfernen. Die frühere Messreihe bleibt im Verlauf.")).clicked(){f.text.ohne_mobilwert();}
     }
 }
 fn messreihe(
@@ -569,7 +593,7 @@ fn messreihe(
         let neu = index.ergebnis(&p.ziel).expect("geprüfter Messentwurf");
         ui.label(title("Vorschau", 18.));
         let r = neu.reihe.expect("Messung");
-        ui.label(format!(
+        ui.label(crate::sprache::satz!(
             "{} · {} geprüft von {}",
             if r.einzel.is_empty() {
                 r.beleg.methode.text()
@@ -586,15 +610,15 @@ fn messreihe(
         let b = messbuch::zahlen(m);
         let n = messbuch::zahlen(&v.modell);
         if n.veraendert > b.veraendert {
-            ui.label(txt(format!("{} weitere Maße haben einen geänderten Bezug. Nach der Übernahme erneut prüfen.",n.veraendert-b.veraendert)).color(WARNUNG));
+            ui.label(txt(crate::sprache::satz!("{} weitere Maße haben einen geänderten Bezug. Nach der Übernahme erneut prüfen.",n.veraendert-b.veraendert)).color(WARNUNG));
         }
         let geaendert = p.werte != neu.werte;
         ui.horizontal_wrapped(|ui| {
             if ui
                 .add(aktionstaste(if geaendert {
-                    "Messung und Modell übernehmen"
+                    crate::sprache::t("Messung und Modell übernehmen")
                 } else {
-                    "Messung eintragen"
+                    crate::sprache::t("Messung eintragen")
                 }))
                 .clicked()
             {
@@ -606,7 +630,7 @@ fn messreihe(
                     Err(e) => form.fehler = e,
                 }
             }
-            if ui.button("Korrigieren").clicked() {
+            if ui.button(crate::sprache::t("Korrigieren")).clicked() {
                 form.vorschau = None;
             }
         });
@@ -618,10 +642,13 @@ fn messreihe(
         }) {
             ui.horizontal_wrapped(|ui| {
                 if ui
-                    .add_enabled(!form.offen(), Button::new("Werte aus dem Messlauf laden"))
-                    .on_hover_text(
-                        "In die Eingabefelder laden. Frühere Messreihen bleiben erhalten.",
+                    .add_enabled(
+                        !form.offen(),
+                        Button::new(crate::sprache::t("Werte aus dem Messlauf laden")),
                     )
+                    .on_hover_text(crate::sprache::t(
+                        "In die Eingabefelder laden. Frühere Messreihen bleiben erhalten.",
+                    ))
                     .clicked()
                 {
                     aktion = AktionMessung::Laden(p.ziel.clone());
@@ -635,11 +662,14 @@ fn messreihe(
             ui.label(txt("Die bisherigen Messwerte stammen aus einem anderen Bearbeitungsstand. Bei veränderter Achse, Bezugshöhe oder Zuordnung neu messen.").color(WARNUNG));
             ui.checkbox(
                 &mut form.bezug_geprueft,
-                "Lage und Bezug der Messwerte am aktuellen Bauteil geprüft",
+                crate::sprache::t("Lage und Bezug der Messwerte am aktuellen Bauteil geprüft"),
             );
         }
         ui.horizontal_wrapped(|ui| {
-            if ui.add(aktionstaste("Vorschau prüfen")).clicked() {
+            if ui
+                .add(aktionstaste(crate::sprache::t("Vorschau prüfen")))
+                .clicked()
+            {
                 let result = form.pruefen(m).and_then(|_| {
                     survey.mobilvorschau(&form.vorschau.as_ref().ok_or("Vorschau fehlt.")?.modell)
                 });
@@ -648,16 +678,16 @@ fn messreihe(
                 }
                 form.fehler = result.err().unwrap_or_default();
             }
-            if form.offen() && ui.button("Eingabe verwerfen").clicked() {
+            if form.offen() && ui.button(crate::sprache::t("Eingabe verwerfen")).clicked() {
                 reset = true;
             }
             if p.reihe.is_some()
                 && !form.offen()
                 && ui
-                    .button("Neue Messreihe")
-                    .on_hover_text(
+                    .button(crate::sprache::t("Neue Messreihe"))
+                    .on_hover_text(crate::sprache::t(
                         "Mit leeren Feldern beginnen. Bisherige Messungen bleiben im Verlauf.",
-                    )
+                    ))
                     .clicked()
             {
                 form.text = Eingabe {
@@ -674,7 +704,9 @@ fn messreihe(
             ui.label(txt(&form.fehler).color(RED));
             if form.basis != messbuch::digest(m)
                 && ui
-                    .button("Eingabe mit dem aktuellen Modell vergleichen")
+                    .button(crate::sprache::t(
+                        "Eingabe mit dem aktuellen Modell vergleichen",
+                    ))
                     .clicked()
             {
                 form.original = Eingabe::neu(p);
@@ -687,94 +719,97 @@ fn messreihe(
         }
     }
     if let Some(r) = p.reihe {
-        ui.collapsing("Prüfergebnis und frühere Messungen", |ui| {
-            vergleich(ui, p, &r.zeichnung, r);
-            for (j, h) in m
-                .messbuch
-                .reihen
-                .iter()
-                .enumerate()
-                .rev()
-                .filter(|(_, r)| r.ziel == p.ziel)
-            {
-                let b = &h.beleg;
-                ui.separator();
-                ui.label(format!(
-                    "#{} · {} · {} · Kontrolle {}",
-                    j + 1,
-                    if h.einzel.is_empty() {
-                        b.methode.text()
-                    } else {
-                        "Einzelbelege"
-                    },
-                    h.kennung(false),
-                    if h.kennung(true).is_empty() {
-                        "offen".into()
-                    } else {
-                        h.kennung(true)
+        ui.collapsing(
+            crate::sprache::t("Prüfergebnis und frühere Messungen"),
+            |ui| {
+                vergleich(ui, p, &r.zeichnung, r);
+                for (j, h) in m
+                    .messbuch
+                    .reihen
+                    .iter()
+                    .enumerate()
+                    .rev()
+                    .filter(|(_, r)| r.ziel == p.ziel)
+                {
+                    let b = &h.beleg;
+                    ui.separator();
+                    ui.label(crate::sprache::satz!(
+                        "#{} · {} · {} · Kontrolle {}",
+                        j + 1,
+                        if h.einzel.is_empty() {
+                            b.methode.text()
+                        } else {
+                            "Einzelbelege"
+                        },
+                        h.kennung(false),
+                        if h.kennung(true).is_empty() {
+                            "offen".into()
+                        } else {
+                            h.kennung(true)
+                        }
+                    ));
+                    if let Some(punkte) = &h.punkte {
+                        for (n, (titel, punkt, _)) in punkte.iter().enumerate() {
+                            ui.label(txt(format!(
+                                "{} · {titel} · {} · {}",
+                                if n == 0 { "A" } else { "B" },
+                                punkt.name,
+                                punkt.text()
+                            )));
+                        }
                     }
-                ));
-                if let Some(punkte) = &h.punkte {
-                    for (n, (titel, punkt, _)) in punkte.iter().enumerate() {
+                    if h != r
+                        && !form.offen()
+                        && ui
+                            .small_button(crate::sprache::t("Frühere Werte in die Eingabe laden"))
+                            .clicked()
+                    {
+                        form.bezug_offen = true;
+                        form.bezug_geprueft = false;
+                        form.text = Eingabe {
+                            mobil: h.mobil.clone(),
+                            standard: Belegform::aus(b),
+                            einzel: h
+                                .einzel
+                                .iter()
+                                .map(|b| b.as_ref().map(Belegform::aus))
+                                .collect(),
+                            werte: h
+                                .werte
+                                .iter()
+                                .map(|v| [dez(v.messung), dez(v.kontrolle)])
+                                .collect(),
+                            setzen: vec![false; h.werte.len()],
+                        };
+                    }
+                    ui.label(txt(crate::sprache::satz!(
+                        "Unsicherheiten {} / {} mm · Grenze {} mm",
+                        mass(b.genauigkeit_mm),
+                        mass(b.kontrollgenauigkeit_mm),
+                        mass(b.grenze_mm)
+                    )));
+                    for (n, (name, w)) in h.ziel.namen().iter().zip(&h.werte).enumerate() {
+                        let b = h.fuer(n);
                         ui.label(txt(format!(
-                            "{} · {titel} · {} · {}",
-                            if n == 0 { "A" } else { "B" },
-                            punkt.name,
-                            punkt.text()
+                            "{name}    {} / {} m · {} · {} / {}",
+                            mass(w.messung),
+                            mass(w.kontrolle),
+                            b.methode.text(),
+                            b.quelle,
+                            b.kontrolle
                         )));
                     }
+                    if !b.notiz.is_empty() {
+                        ui.label(&b.notiz);
+                    }
                 }
-                if h != r
-                    && !form.offen()
-                    && ui
-                        .small_button("Frühere Werte in die Eingabe laden")
-                        .clicked()
-                {
-                    form.bezug_offen = true;
-                    form.bezug_geprueft = false;
-                    form.text = Eingabe {
-                        mobil: h.mobil.clone(),
-                        standard: Belegform::aus(b),
-                        einzel: h
-                            .einzel
-                            .iter()
-                            .map(|b| b.as_ref().map(Belegform::aus))
-                            .collect(),
-                        werte: h
-                            .werte
-                            .iter()
-                            .map(|v| [dez(v.messung), dez(v.kontrolle)])
-                            .collect(),
-                        setzen: vec![false; h.werte.len()],
-                    };
-                }
-                ui.label(txt(format!(
-                    "Unsicherheiten {} / {} mm · Grenze {} mm",
-                    mass(b.genauigkeit_mm),
-                    mass(b.kontrollgenauigkeit_mm),
-                    mass(b.grenze_mm)
-                )));
-                for (n, (name, w)) in h.ziel.namen().iter().zip(&h.werte).enumerate() {
-                    let b = h.fuer(n);
-                    ui.label(txt(format!(
-                        "{name}    {} / {} m · {} · {} / {}",
-                        mass(w.messung),
-                        mass(w.kontrolle),
-                        b.methode.text(),
-                        b.quelle,
-                        b.kontrolle
-                    )));
-                }
-                if !b.notiz.is_empty() {
-                    ui.label(&b.notiz);
-                }
-            }
-        });
+            },
+        );
     }
-    ui.collapsing("Wie wird geprüft?",|ui|{
-        ui.label("Ein Maß ist geprüft, wenn die Zeichnung und beide Messungen auch mit den eingetragenen Unsicherheiten innerhalb der Grenze liegen. Die Unsicherheiten werden beim Vergleich beider Messungen addiert.");
-        ui.label("Bitte zwei tatsächlich unabhängige Messungen zuordnen. Eine weitere Kennung allein belegt keine Unabhängigkeit. Planmaße und Bildannahmen bleiben als solche ausgewiesen.");
-        ui.label("Die Vorderkante liegt rechts der Achse in Richtung A nach B. Ihre Koordinaten beziehen sich auf die Unterkante der Wand. Die Station einer Öffnung beginnt an A.");
+    ui.collapsing(crate::sprache::t("Wie wird geprüft?"),|ui|{
+        ui.label(crate::sprache::t("Ein Maß ist geprüft, wenn die Zeichnung und beide Messungen auch mit den eingetragenen Unsicherheiten innerhalb der Grenze liegen. Die Unsicherheiten werden beim Vergleich beider Messungen addiert."));
+        ui.label(crate::sprache::t("Bitte zwei tatsächlich unabhängige Messungen zuordnen. Eine weitere Kennung allein belegt keine Unabhängigkeit. Planmaße und Bildannahmen bleiben als solche ausgewiesen."));
+        ui.label(crate::sprache::t("Die Vorderkante liegt rechts der Achse in Richtung A nach B. Ihre Koordinaten beziehen sich auf die Unterkante der Wand. Die Station einer Öffnung beginnt an A."));
     });
     (aktion, reset)
 }
@@ -785,17 +820,17 @@ impl Platz {
         ui.add(
             TextEdit::singleline(&mut self.suche)
                 .desired_width(f32::INFINITY)
-                .hint_text("Name, Kennung, Beleg …"),
+                .hint_text(crate::sprache::t("Name, Kennung, Beleg …")),
         );
         ComboBox::from_id_salt("messfilter")
             .width(ui.available_width())
-            .selected_text(self.filter.text())
+            .selected_text(crate::sprache::t(self.filter.text()))
             .show_ui(ui, |ui| {
                 use Filter::*;
                 for f in [
                     Alle, Offen, Abweichung, Geprueft, Fenster, Dicke, Lage, Strecken,
                 ] {
-                    ui.selectable_value(&mut self.filter, f, f.text());
+                    ui.selectable_value(&mut self.filter, f, crate::sprache::t(f.text()));
                 }
             });
         let q = self.suche.trim().to_lowercase();
@@ -805,6 +840,7 @@ impl Platz {
             .filter_map(|z| {
                 let p = idx.ergebnis(&z)?;
                 let passt = q.is_empty()
+                    || z.anzeige().to_lowercase().contains(&q)
                     || z.titel().to_lowercase().contains(&q)
                     || p.quelle.to_lowercase().contains(&q)
                     || p.reihe.is_some_and(|r| {
@@ -820,8 +856,8 @@ impl Platz {
             .position(|(z, _)| Some(z) == self.ziel.as_ref());
         let eingeschraenkt = !q.is_empty() || self.filter != Filter::Alle;
         ui.horizontal_wrapped(|ui| {
-            ui.label(txt(format!("{} Treffer", liste.len())));
-            if eingeschraenkt && ui.small_button("Alle zeigen").clicked() {
+            ui.label(txt(crate::sprache::satz!("{} Treffer", liste.len())));
+            if eingeschraenkt && ui.small_button(crate::sprache::t("Alle zeigen")).clicked() {
                 self.suche.clear();
                 self.filter = Filter::Alle;
                 self.positionieren = true;
@@ -855,7 +891,7 @@ impl Platz {
                     ui.painter()
                         .rect_filled(r, 5., if aktiv { SOFT } else { PAPER });
                 }
-                let name = z.titel();
+                let name = z.anzeige();
                 let mut titel = name.chars().take(27).collect::<String>();
                 if titel.len() < name.len() {
                     titel.push('…');
@@ -871,7 +907,7 @@ impl Platz {
                 stift.text(
                     r.left_top() + vec2(8., 24.),
                     Align2::LEFT_TOP,
-                    s.text(),
+                    crate::sprache::t(s.text()),
                     FontId::proportional(12.),
                     farbe(*s),
                 );
@@ -891,12 +927,16 @@ impl Platz {
     ) -> AktionMessung {
         let mut aktion = AktionMessung::Nichts;
         ui.horizontal_wrapped(|ui| {
-            ui.label(title(&p.ziel.titel(), 18.));
+            ui.label(title(&p.ziel.anzeige(), 18.));
             ui.label(txt(p.stand().text()).color(farbe(p.stand())));
-            if !matches!(p.ziel, Ziel::Strecke(_)) && ui.small_button("Im Modell").clicked() {
+            if !matches!(p.ziel, Ziel::Strecke(_))
+                && ui.small_button(crate::sprache::t("Im Modell")).clicked()
+            {
                 aktion = AktionMessung::Ansehen(p.ziel.clone(), Sicht::Grundriss);
             }
-            if p.ziel.wand().is_some() && ui.small_button("Wandansicht").clicked() {
+            if p.ziel.wand().is_some()
+                && ui.small_button(crate::sprache::t("Wandansicht")).clicked()
+            {
                 aktion = AktionMessung::Ansehen(p.ziel.clone(), Sicht::Schnitt);
             }
         });
@@ -916,7 +956,7 @@ impl Platz {
                     ("Dicke", Ziel::Dicke(w.into())),
                     ("Vorderkante", Ziel::Lage(w.into())),
                 ] {
-                    if ui.selectable_label(p.ziel == z, s).clicked() {
+                    if ui.selectable_label(p.ziel == z, crate::sprache::t(s)).clicked() {
                         *auswahl = Some(z);
                     }
                 }
@@ -925,7 +965,7 @@ impl Platz {
                         ui.label(txt("Die Eingabehöhe ersetzt kein Dachprofil. Den lokalen Wandkopf über eine Prüfstrecke zur Dachunterkante prüfen.").color(WARNUNG));
                     }
                     if !wand.oeffnungen.is_empty() {
-                        ui.menu_button("Öffnungen", |ui| {
+                        ui.menu_button(crate::sprache::t("Öffnungen"), |ui| {
                             for o in &wand.oeffnungen {
                                 if ui.button(format!("{} · {}", o.id, o.art)).clicked() {
                                     *auswahl = Some(Ziel::Oeffnung(w.into(), o.id.clone()));
@@ -934,13 +974,19 @@ impl Platz {
                             }
                         });
                     }
-                    ui.label(txt(&m.ebenen[wand.ebene].name));
+                    ui.label(RichText::new(&m.ebenen[wand.ebene].name).size(12.).color(SUB));
                 }
             });
         }
         if !p.quelle.trim().is_empty() {
-            ui.add(Label::new(txt(format!("Quelle der Zeichnung · {}", p.quelle))).truncate())
-                .on_hover_text(p.quelle);
+            ui.add(
+                Label::new(txt(crate::sprache::satz!(
+                    "Quelle der Zeichnung · {}",
+                    p.quelle
+                )))
+                .truncate(),
+            )
+            .on_hover_text(p.quelle);
         }
         ui.label(txt(p.stand().schritt()).color(farbe(p.stand())));
         ui.separator();
@@ -994,11 +1040,11 @@ impl Platz {
         let b = messbuch::zahlen(m);
         ui.horizontal_wrapped(|ui| {
             ui.label(bold("Maßkontrolle",15.));
-            if schmal && ui.selectable_label(self.liste, "Bauteile").clicked() {
+            if schmal && ui.selectable_label(self.liste, crate::sprache::t("Bauteile")).clicked() {
                 self.liste = !self.liste;
                 self.positionieren = self.liste;
             }
-            if ui.add_enabled(b.geprueft<b.masse,Button::new("Nächste offene Stelle")).clicked() {
+            if ui.add_enabled(b.geprueft<b.masse,Button::new(crate::sprache::t("Nächste offene Stelle"))).clicked() {
                 let k = ziele
                     .iter()
                     .position(|z| Some(z) == self.ziel.as_ref())
@@ -1015,27 +1061,27 @@ impl Platz {
             if ui
                 .add_enabled(
                     !self.offen() && m.einheit == "m",
-                    Button::new("Prüfstrecke …"),
+                    Button::new(crate::sprache::t("Prüfstrecke …")),
                 )
-                .on_hover_text("Abstand oder Höhenunterschied zwischen zwei Modellpunkten prüfen")
+                .on_hover_text(crate::sprache::t("Abstand oder Höhenunterschied zwischen zwei Modellpunkten prüfen"))
                 .clicked()
             {
                 self.strecke = Some(strecke::Auswahl::neu(m, self.ziel.as_ref()));
             }
-            if ui.button("Prüfbericht …").clicked(){aktion=AktionMessung::Bericht;}
+            if ui.button(crate::sprache::t("Prüfbericht …")).clicked(){aktion=AktionMessung::Bericht;}
             ui.separator();
             if let Some(e)=&p{
-                ui.label(txt(format!("Auswahl · {} von {} Maßen geprüft",e.erledigt(),e.werte.len())));
+                ui.label(txt(crate::sprache::satz!("Auswahl · {} von {} Maßen geprüft",e.erledigt(),e.werte.len())));
             }
             let t=if b.konflikt+b.veraendert>0 {format!("Projekt · {} abweichend · {} geändert",b.konflikt,b.veraendert)}else{"Projektstand".into()};
             ui.menu_button(txt(t).color(if b.konflikt+b.veraendert>0{RED}else{INK}),|ui|{
                 ui.set_max_width(348.);
                 ui.label(bold("Maße im Aufmaß",15.));
-                ui.label(format!("{} von {} Maßen geprüft",b.geprueft,b.masse));
-                ui.label(format!("{} fehlend · {} ohne abgeschlossene Kontrolle",b.fehlt,b.ohne_kontrolle));
-                ui.label(format!("{} abweichend · {} geändert",b.konflikt,b.veraendert));
+                ui.label(crate::sprache::satz!("{} von {} Maßen geprüft",b.geprueft,b.masse));
+                ui.label(crate::sprache::satz!("{} fehlend · {} ohne abgeschlossene Kontrolle",b.fehlt,b.ohne_kontrolle));
+                ui.label(crate::sprache::satz!("{} abweichend · {} geändert",b.konflikt,b.veraendert));
                 ui.label(txt("Ein Wandfuß hat zwei Endpunkte mit jeweils drei Koordinaten. Jede Koordinate zählt als eigenes Maß."));
-                if ui.button("Abschlussplatte prüfen").clicked(){auswahl=Some(Ziel::Abschluss);ui.close_menu();}
+                if ui.button(crate::sprache::t("Abschlussplatte prüfen")).clicked(){auswahl=Some(Ziel::Abschluss);ui.close_menu();}
             });
         });
         ui.add_space(6.);
@@ -1043,16 +1089,19 @@ impl Platz {
             let w = w.clone();
             ui.horizontal_wrapped(|ui| {
                 ui.label(
-                    txt(format!(
+                    txt(crate::sprache::satz!(
                         "Vor dem Wechsel zu „{}“ die Eingabe abschließen.",
                         w.titel()
                     ))
                     .color(WARNUNG),
                 );
-                if ui.button("Hier bleiben").clicked() {
+                if ui.button(crate::sprache::t("Hier bleiben")).clicked() {
                     self.wunsch = None;
                 }
-                if ui.button("Eingabe verwerfen und wechseln").clicked() {
+                if ui
+                    .button(crate::sprache::t("Eingabe verwerfen und wechseln"))
+                    .clicked()
+                {
                     self.formular = None;
                     self.waehlen(w);
                 }
@@ -1063,14 +1112,14 @@ impl Platz {
         }
         let Some(p) = p else {
             if self.offen() {
-                ui.label("Die Zuordnung hat sich geändert. Das ursprüngliche Bauteil ist nicht mehr verfügbar.");
-                if ui.button("Eingabe verwerfen").clicked() {
+                ui.label(crate::sprache::t("Die Zuordnung hat sich geändert. Das ursprüngliche Bauteil ist nicht mehr verfügbar."));
+                if ui.button(crate::sprache::t("Eingabe verwerfen")).clicked() {
                     *self = Default::default();
                 }
             } else {
-                ui.label(
+                ui.label(crate::sprache::t(
                     "Im Modell zuerst ein Bauteil anlegen oder aus einer Aufnahme übernehmen.",
-                );
+                ));
             }
             return aktion;
         };
@@ -1195,7 +1244,7 @@ impl App {
     }
     pub(super) fn messung_abschliessen(&mut self) {
         self.weg(Seite::Pruefung);
-        self.melden("Im Messbuch gibt es eine offene Eingabe. Über die Vorschau eintragen oder die Eingabe verwerfen.",true);
+        self.melden(crate::sprache::t("Im Messbuch gibt es eine offene Eingabe. Über die Vorschau eintragen oder die Eingabe verwerfen."),true);
     }
     fn zeigen_im_modell(&mut self, z: &Ziel, s: Sicht) {
         let Some(m) = self.stand.modell.as_ref() else {
@@ -1245,23 +1294,31 @@ impl App {
     pub(super) fn messbuch(&mut self, ui: &mut Ui) {
         let Some(m) = &self.stand.modell else {
             ui.label(title("Messungen am Bestand", 23.));
-            ui.label("Die PLAN-Quelle ist schreibgeschützt. Unabhängige Kontrollpunkte, Wandmaße und Öffnungen erfasst du im Messlauf unter Aufnahmen. Das Messbuch für die Zeichnung gehört zu einem eigenen Aufmaß.");
+            ui.label(crate::sprache::t("Die PLAN-Quelle ist schreibgeschützt. Unabhängige Kontrollpunkte, Wandmaße und Öffnungen erfasst du im Messlauf unter Aufnahmen. Das Messbuch für die Zeichnung gehört zu einem eigenen Aufmaß."));
             ui.horizontal_wrapped(|ui| {
-                if ui.add(aktionstaste("Zum Messlauf")).clicked() {
+                if ui
+                    .add(aktionstaste(crate::sprache::t("Zum Messlauf")))
+                    .clicked()
+                {
                     self.weg(Seite::Arbeit);
                 }
-                if ui.button("Aufmaß öffnen …").clicked() {
+                if ui.button(crate::sprache::t("Aufmaß öffnen …")).clicked() {
                     self.anfordern(Aktion::Oeffnen(Datei::Plan), ui.ctx());
                 }
-                if ui.button("Neues Aufmaß").clicked() {
+                if ui.button(crate::sprache::t("Neues Aufmaß")).clicked() {
                     self.anfordern(Aktion::Neu, ui.ctx());
                 }
             });
             return;
         };
         if self.platz.agent.vorschau(m).is_some() {
-            ui.label("Vor der Messung den Agentenvorschlag übernehmen oder verwerfen.");
-            if ui.add(aktionstaste("Vorschlag ansehen")).clicked() {
+            ui.label(crate::sprache::t(
+                "Vor der Messung den Agentenvorschlag übernehmen oder verwerfen.",
+            ));
+            if ui
+                .add(aktionstaste(crate::sprache::t("Vorschlag ansehen")))
+                .clicked()
+            {
                 self.weg(Seite::Modell);
                 self.platz.panel = Panel::Agent;
             }
@@ -1290,7 +1347,7 @@ impl App {
                                     .collect(),
                             };
                             f.fehler.clear();
-                            self.melden("Werte geladen. Abgeleitete Maße bleiben bis zur eigenen Messung Annahmen.",false);
+                            self.melden(crate::sprache::t("Werte geladen. Abgeleitete Maße bleiben bis zur eigenen Messung Annahmen."),false);
                         }
                         Err(e) => f.fehler = e,
                     }
@@ -1311,7 +1368,7 @@ impl App {
                 self.messplatz.aktualisieren();
                 self.transfer.aktualisieren();
                 self.melden(
-                    "Bildvergleich aktualisiert. Änderung mit Strg+S sichern.",
+                    crate::sprache::t("Bildvergleich aktualisiert. Änderung mit Strg+S sichern."),
                     false,
                 );
             }
@@ -1326,16 +1383,17 @@ impl App {
                     return;
                 }
                 if let Some(p) = rfd::FileDialog::new()
-                    .add_filter("Prüfbericht", &["json"])
+                    .add_filter(crate::sprache::t("Prüfbericht"), &["json"])
                     .set_file_name("Prüfbericht.json")
                     .save_file()
                 {
-                    match crate::atelier::agentenlauf::schreiben(
-                        &p,
-                        &crate::atelier::bericht::bericht(m),
-                    ) {
-                        Ok(()) => self
-                            .melden("Prüfbericht mit Messungen und Revisionen gesichert.", false),
+                    match self.stand.fach.survey.bericht_schreiben(m, &p) {
+                        Ok(()) => self.melden(
+                            crate::sprache::t(
+                                "Prüfbericht mit Messungen und Revisionen gesichert.",
+                            ),
+                            false,
+                        ),
                         Err(e) => self.melden(e, true),
                     }
                 }
@@ -1350,7 +1408,10 @@ impl App {
         self.messplatz.formular = None;
         self.messplatz.wunsch = None;
         self.transfer.aktualisieren();
-        self.melden("Messung im Entwurf eingetragen. Mit Strg+S sichern.", false);
+        self.melden(
+            crate::sprache::t("Messung im Entwurf eingetragen. Mit Strg+S sichern."),
+            false,
+        );
     }
 }
 

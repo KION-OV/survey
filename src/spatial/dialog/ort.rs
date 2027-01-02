@@ -9,6 +9,7 @@ type Zeichnung<'a> = Option<(&'a Modell, Option<&'a Ziel>)>;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum Referenz {
+    Geschoss(String),
     Blatt(Ziel),
     Aufnahme(usize, usize),
 }
@@ -23,7 +24,9 @@ pub(super) fn ersetzen(text: &mut String, id: &str, label: &str) -> bool {
     let mut pos = Vec::new();
     for (i, _) in text.char_indices() {
         let j = i + id.len();
-        if text.get(i..j).is_some_and(|s| s.eq_ignore_ascii_case(id))
+        if text
+            .get(i..j)
+            .is_some_and(|s| s.eq_ignore_ascii_case(id) || s.to_lowercase() == id.to_lowercase())
             && text[..i].chars().next_back().is_none_or(grenze)
             && text[j..].chars().next().is_none_or(grenze)
         {
@@ -91,7 +94,50 @@ pub(super) fn benannt(
     }) {
         return Err("Diese Fensterkennung finde ich hier nicht. Welches Fenster meinst du?".into());
     }
-    Ok(ziele.pop())
+    let mut geschosse = Vec::new();
+    if let Some(study) = s.mobil.active() {
+        let mut orte = study.data.areas.iter().collect::<Vec<_>>();
+        orte.sort_by_key(|a| std::cmp::Reverse(a.name.len()));
+        // Gleiche Namen bei verschiedenen Gebäudeteilen bleiben mehrdeutig.
+        // Ein längerer Ortsname bindet vor einem darin enthaltenen Teilnamen.
+        let mut ebenen = std::collections::BTreeMap::<String, Vec<_>>::new();
+        const EG: [&str; 4] = ["erdgeschoss", "eg", "piano terra", "ground floor"];
+        for a in orte
+            .iter()
+            .filter(|a| a.kind == crate::aufnahme::Kind::Level)
+        {
+            let mut name = a.name.to_lowercase();
+            if EG.contains(&name.as_str()) {
+                name = EG[0].to_owned();
+            }
+            ebenen.entry(name).or_default().push(a.id.clone());
+        }
+        let mut ebenen = ebenen.into_iter().collect::<Vec<_>>();
+        ebenen.sort_by_key(|(name, _)| std::cmp::Reverse(name.len()));
+        for (name, ids) in ebenen {
+            let mut treffer = ersetzen(text, &name, "[Geschoss]");
+            if name == EG[0] {
+                for alias in &EG[1..] {
+                    treffer |= ersetzen(text, alias, "[Geschoss]");
+                }
+            }
+            if treffer {
+                geschosse.extend(ids);
+            }
+        }
+        for a in orte {
+            ersetzen(text, &a.name, "[Bereich]");
+        }
+        ersetzen(text, &study.data.name, "[Bereich]");
+    }
+    if geschosse.len() > 1 {
+        return Err(
+            "Mehrere Geschosse passen. Welches einzelne Geschoss soll ich auswerten?".into(),
+        );
+    }
+    Ok(ziele
+        .pop()
+        .or_else(|| geschosse.pop().map(Referenz::Geschoss)))
 }
 
 fn zeichnung(
@@ -177,6 +223,55 @@ pub(super) fn vorbereiten(
     referenz: Option<&Referenz>,
 ) -> Resultat<Preview> {
     let tool = v["tool"].as_str().unwrap_or("");
+    if tool == "storey"
+        || matches!(referenz, Some(Referenz::Geschoss(_)))
+            && matches!(tool, "coverage" | "reconstruct" | "inspect")
+    {
+        let s = &f.survey;
+        let study = s
+            .mobil
+            .active()
+            .ok_or("Bitte zuerst ein mobiles Aufnahmeprojekt mit Geschossen und Räumen öffnen.")?;
+        let Some(Referenz::Geschoss(id)) = referenz else {
+            return Err("Welches Geschoss meinst du? Bitte nenne den Namen aus dem mobilen Aufnahmeprojekt.".into());
+        };
+        if !matches!(v["args"]["target"].as_str(), Some("level" | "selection"))
+            || v["args"]["ordinal"].as_u64().unwrap_or_default() > 0
+        {
+            return Err("Welches Geschoss meinst du? Bitte nenne den Namen aus dem mobilen Aufnahmeprojekt.".into());
+        }
+        let mut next = s.clone();
+        next.mobil.room = id.clone();
+        let liste = next.geschoss_offen(p);
+        if liste.is_empty() {
+            return Err("Noch keine Räume oder Aufnahmen in diesem Geschoss.".into());
+        }
+        let mut label = crate::sprache::satz!(
+            "{} · {} Bereiche. Geschossbezug, Einheiten und Auswahl vor der Berechnung prüfen.",
+            study.data.place(id),
+            liste.len()
+        );
+        for ort in liste.iter().take(4) {
+            label.push('\n');
+            label.push_str(ort)
+        }
+        if liste.len() > 4 {
+            label.push('\n');
+            label.push_str(&crate::sprache::satz!(
+                "{} weitere Bereiche in der Geschossübersicht",
+                liste.len() - 4
+            ));
+        }
+        return Ok(Preview {
+            ticket: None,
+            action: Action::Storey(id.clone()),
+            label,
+            launch: None,
+        });
+    }
+    if matches!(referenz, Some(Referenz::Geschoss(_))) && !matches!(tool, "ask" | "undo") {
+        return Err("Welchen Raum oder welches Bauteil in diesem Geschoss meinst du?".into());
+    }
     if let Some((m, wahl)) = modell {
         let ziel = if let Some(Referenz::Blatt(z)) = referenz {
             Some(z)
@@ -284,4 +379,32 @@ pub(in crate::spatial) fn fensterprobe(s: &Survey) {
         assert!(benannt(&mut prompt.to_owned(), s, Some(&m)).is_err());
     }
     assert_eq!(sha(&f), basis);
+}
+
+#[cfg(test)]
+pub(in crate::spatial) fn geschossprobe(f: &Fach, p: &Plan, id: &str) {
+    let v = json!({"tool":"storey","args":{"target":"level","ordinal":0}});
+    for anliegen in ["Rekonstruiere das gesamte Erdgeschoss und zeige mir alle Stellen, an denen ich nachmessen muss.", "Ricostruisci il piano terra.", "What checks are missing on the ground floor?"]{
+        let mut prompt=anliegen.to_owned();
+        let r=benannt(&mut prompt,&f.survey,None).unwrap();
+        assert_eq!(r,Some(Referenz::Geschoss(id.to_string())));
+        assert!(prompt.contains("[Geschoss]"));
+        let a=vorbereiten(f,p,&[],&v,None,None,None,r.as_ref()).unwrap();
+        assert!(matches!(a.action,Action::Storey(ref n) if n==id));
+        assert!(a.launch.is_none() && a.ticket.is_none());
+        assert!(a.label.contains("Flur") && a.label.contains("Aufnahme fehlt."));
+    }
+    let unbekannt = benannt(
+        &mut "Im Obergeschoss alles prüfen".to_owned(),
+        &f.survey,
+        None,
+    )
+    .unwrap();
+    assert!(unbekannt.is_none());
+    assert!(vorbereiten(f, p, &[], &v, None, None, None, unbekannt.as_ref()).is_err());
+}
+
+#[cfg(test)]
+pub(in crate::spatial) fn geschoss_mehrdeutig(s: &Survey) -> bool {
+    benannt(&mut "Bitte das Erdgeschoss auswerten.".into(), s, None).is_err()
 }

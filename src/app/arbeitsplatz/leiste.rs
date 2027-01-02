@@ -72,11 +72,11 @@ fn werkzeugsymbol(ui: &mut Ui, w: Werkzeug, aktiv: bool, erlaubt: bool) -> bool 
     }
 
     let hilfe = if erlaubt {
-        format!("{} · {:?}", w.name(), w.key())
+        format!("{} · {:?}", crate::sprache::t(w.name()), w.key())
     } else {
         "Nur in einem bearbeitbaren Aufmaß verfügbar".into()
     };
-    access(a, w.name(), Some(aktiv))
+    access(a, crate::sprache::t(w.name()), Some(aktiv))
         .on_hover_text(hilfe)
         .clicked()
 }
@@ -88,7 +88,7 @@ impl App {
             if ui
                 .selectable_label(
                     w == self.platz.blatt.werkzeug,
-                    format!("{}   {:?}", w.name(), w.key()),
+                    format!("{}   {:?}", crate::sprache::t(w.name()), w.key()),
                 )
                 .clicked()
             {
@@ -99,7 +99,9 @@ impl App {
         ui.separator();
         if self.stand.modell.is_some()
             && self.platz.agent.vorschau(self.modell()).is_none()
-            && ui.button("Planfoto hinzufügen …").clicked()
+            && ui
+                .button(crate::sprache::t("Planfoto hinzufügen …"))
+                .clicked()
         {
             let before = self.stand.clone();
             if let Some(m) = &mut self.stand.modell {
@@ -110,34 +112,42 @@ impl App {
             }
             ui.close_menu();
         }
-        if ui.button("Einpassen").clicked() {
+        if ui.button(crate::sprache::t("Einpassen")).clicked() {
             self.platz.blatt.fit();
             ui.close_menu();
         }
-        ui.toggle_value(&mut self.platz.blatt.ortho, "Orthogonal");
-        ui.toggle_value(&mut self.platz.blatt.fang, "Fang");
+        ui.toggle_value(&mut self.platz.blatt.ortho, crate::sprache::t("Orthogonal"));
+        ui.toggle_value(&mut self.platz.blatt.fang, crate::sprache::t("Fang"));
 
-        if hat_bilder && ui.button("Original ansehen").clicked() {
+        if hat_bilder && ui.button(crate::sprache::t("Original ansehen")).clicked() {
             ui.close_menu();
             self.bildvergleich();
         }
-        if ui.button("Fenster prüfen").clicked() {
+        if ui.button(crate::sprache::t("Fenster prüfen")).clicked() {
             ui.close_menu();
             self.fensterpruefung(true);
         }
-        if ui.button("Maße und Belege prüfen").clicked() {
+        if ui
+            .button(crate::sprache::t("Maße und Belege prüfen"))
+            .clicked()
+        {
             ui.close_menu();
             self.weg(Seite::Pruefung);
         }
-        if ui.button("Übergabe an PLAN").clicked() {
+        if ui.button(crate::sprache::t("Übergabe an PLAN")).clicked() {
             ui.close_menu();
             self.weg(Seite::Uebergabe);
         }
-        if ui.button("Aufnahmen und Messläufe").clicked() {
+        if ui
+            .button(crate::sprache::t("Aufnahmen und Messläufe"))
+            .clicked()
+        {
             self.weg(Seite::Arbeit);
             ui.close_menu();
         }
-        if self.stand.modell.is_none() && ui.button("PLAN-Bauteilliste").clicked() {
+        if self.stand.modell.is_none()
+            && ui.button(crate::sprache::t("PLAN-Bauteilliste")).clicked()
+        {
             self.ansicht.liste = true;
             ui.close_menu();
         }
@@ -156,11 +166,11 @@ impl App {
             let b = &mut self.platz.blatt;
             ui.menu_button(
                 if mini {
-                    "Blick"
+                    crate::sprache::t("Blick")
                 } else if b.teil.is_some() {
-                    "Teilansicht"
+                    crate::sprache::t("Teilansicht")
                 } else {
-                    "Blickrichtung"
+                    crate::sprache::t("Blickrichtung")
                 },
                 |ui| {
                     if !gruppen.is_empty() {
@@ -190,7 +200,11 @@ impl App {
                             ui.close_menu();
                         }
                     }
-                    if b.wand.is_some() && ui.button("Flucht der gewählten Wand").clicked() {
+                    if b.wand.is_some()
+                        && ui
+                            .button(crate::sprache::t("Flucht der gewählten Wand"))
+                            .clicked()
+                    {
                         if let Some(w) =
                             b.objekt(self.stand.modell.as_ref().unwrap_or(&self.platz.basis))
                         {
@@ -203,29 +217,29 @@ impl App {
             );
         }
         if self.platz.blatt.sicht == Sicht::Raum && !self.platz.karte.offen {
-            ui.menu_button(if mini { "Ansicht" } else { "Darstellung" }, |ui| {
+            ui.menu_button(if mini { crate::sprache::t("Ansicht") } else { crate::sprache::t("Darstellung") }, |ui| {
                             let metrisch = self.stand.modell.is_some() && self.sichtbar().einheit=="m";
                             let fach = self.platz.blatt.fachansicht || self.platz.blatt.teilen || self.platz.belege.aktiv;
                             if metrisch {
-                                if ui.selectable_label(!fach, "3D-Modell · Schnitte und Messen").clicked() {
+                                if ui.selectable_label(!fach, crate::sprache::t("3D-Modell · Schnitte und Messen")).clicked() {
                                     self.ansicht_waehlen(Sicht::Raum);
                                     ui.close_menu();
                                 }
-                                if ui.selectable_label(fach, "Fachansicht · Griffe, Kamera und Export").clicked() {
+                                if ui.selectable_label(fach, crate::sprache::t("Fachansicht · Griffe, Kamera und Export")).clicked() {
                                     self.ansicht_waehlen(Sicht::Raum);
                                     self.platz.blatt.fachansicht = true;
                                     ui.close_menu();
                                 }
                                 ui.separator();
                             }
-                            if self.stand.modell.is_some() && ui.selectable_label(self.platz.blatt.prueffarben(),"Fensterbefunde").clicked() {
+                            if self.stand.modell.is_some() && ui.selectable_label(self.platz.blatt.prueffarben(),crate::sprache::t("Fensterbefunde")).clicked() {
                                 self.fensterpruefung(true);
                                 ui.close_menu();
                             }
                             if let Some([a, e]) =
                                 self.sichtbar().ausbau.as_ref().and_then(|a| a.blick)
                             {
-                                if ui.button("Prüfansicht").clicked() {
+                                if ui.button(crate::sprache::t("Prüfansicht")).clicked() {
                                     self.ansicht_waehlen(Sicht::Raum);
                                     let b = &mut self.platz.blatt;
                                     b.fachansicht = true;
@@ -235,7 +249,7 @@ impl App {
                                     ui.close_menu();
                                 }
                             }
-                            if ui.selectable_label(self.platz.blatt.sonne(),"Sonne und Schatten …").clicked(){
+                            if ui.selectable_label(self.platz.blatt.sonne(),crate::sprache::t("Sonne und Schatten …")).clicked(){
                                 self.schatten_zeigen(None,false,true);
                                 ui.close_menu();
                             }
@@ -244,27 +258,27 @@ impl App {
                                 self.platz.blatt.reliefoptionen(ui,da);
                             }
                             if metrisch && !fach {
-                                if ui.button("Perspektive").clicked() {
+                                if ui.button(crate::sprache::t("Perspektive")).clicked() {
                                     self.perspektive_zeigen();
                                     ui.close_menu();
                                 }
-                                ui.small("PNG und GLB in der Fachansicht speichern.");
+                                ui.small(crate::sprache::t("PNG und GLB in der Fachansicht speichern."));
                                 return;
                             }
                             self.platz.blatt.kameraoptionen(ui);
                             self.platz.blatt.raumoptionen(ui);
                             ui.separator();
                             {
-                                if ui.add_enabled(!self.platz.blatt.mit_relief() || self.platz.blatt.sonne(),Button::new("Ansicht als PNG speichern …")).on_disabled_hover_text("Geodaten dienen nur der Kontrolle. Zuerst Modell ohne Umgebung auswählen.").clicked() {
+                                if ui.add_enabled(!self.platz.blatt.mit_relief() || self.platz.blatt.sonne(),Button::new(crate::sprache::t("Ansicht als PNG speichern …"))).on_disabled_hover_text(crate::sprache::t("Geodaten dienen nur der Kontrolle. Zuerst Modell ohne Umgebung auswählen.")).clicked() {
                                     self.raumausgabe(false);
                                     ui.close_menu();
                                 }
                                 if ui
                                     .add_enabled(
                                         self.sichtbar().einheit == "m" && (!self.platz.blatt.mit_relief() || self.platz.blatt.sonne()),
-                                        Button::new(if self.platz.blatt.sonne(){"Haus und Umgebung als GLB …"}else{"3D-Modell als GLB speichern …"}),
+                                        Button::new(if self.platz.blatt.sonne(){crate::sprache::t("Haus und Umgebung als GLB …")}else{crate::sprache::t("3D-Modell als GLB speichern …")}),
                                     )
-                                    .on_disabled_hover_text("Metrisches Modell ohne Umgebung auswählen")
+                                    .on_disabled_hover_text(crate::sprache::t("Metrisches Modell ohne Umgebung auswählen"))
                                     .clicked()
                                 {
                                     self.raumausgabe(true);
@@ -302,13 +316,15 @@ impl App {
             self.platz.panel = Panel::Agent;
             self.platz.agent.ort_fokus = true;
             self.melden(
-                "Adresse eingeben und unter „Karten und Höhen“ die öffentlichen Daten abrufen.",
+                crate::sprache::t(
+                    "Adresse eingeben und unter „Karten und Höhen“ die öffentlichen Daten abrufen.",
+                ),
                 false,
             );
         }
     }
     fn ansichten_menue(&mut self, ui: &mut Ui) {
-        ui.menu_button("Ansichten und Fenster", |ui| {
+        ui.menu_button(crate::sprache::t("Ansichten und Fenster"), |ui| {
             for (s, name) in [
                 (Sicht::Grundriss, "Grundriss"),
                 (Sicht::Raum, "3D"),
@@ -321,14 +337,17 @@ impl App {
                 }
             }
             if ui
-                .selectable_label(self.platz.blatt.teilen, "Teilen · Grundriss und Schnitt")
+                .selectable_label(
+                    self.platz.blatt.teilen,
+                    crate::sprache::t("Teilen · Grundriss und Schnitt"),
+                )
                 .clicked()
             {
                 self.mehrfachansicht(false);
                 ui.close_menu();
             }
             if ui
-                .selectable_label(self.ordnung.drei, "Drei Ansichten")
+                .selectable_label(self.ordnung.drei, crate::sprache::t("Drei Ansichten"))
                 .clicked()
             {
                 self.mehrfachansicht(true);
@@ -340,14 +359,20 @@ impl App {
     fn fachansichten(&mut self, ui: &mut Ui) {
         let platz = ui.ctx().screen_rect().width() - self.menumodus(ui.ctx()).width();
         if ui
-            .selectable_label(self.ordnung.baum_sichtbar(platz), "Projektbaum")
+            .selectable_label(
+                self.ordnung.baum_sichtbar(platz),
+                crate::sprache::t("Projektbaum"),
+            )
             .clicked()
         {
             self.baum_wechseln(platz);
             ui.close_menu();
         }
         if ui
-            .selectable_label(self.ordnung.tabelle, "Tabelle · Modellwerte")
+            .selectable_label(
+                self.ordnung.tabelle,
+                crate::sprache::t("Tabelle · Modellwerte"),
+            )
             .clicked()
         {
             self.tafel_wechseln(false);
@@ -355,20 +380,23 @@ impl App {
         }
         if self.stand.modell.is_some()
             && ui
-                .selectable_label(!self.ordnung.pruefstand_zu, "Prüfstand")
+                .selectable_label(!self.ordnung.pruefstand_zu, crate::sprache::t("Prüfstand"))
                 .clicked()
         {
             self.ordnung.pruefstand_zu = !self.ordnung.pruefstand_zu;
             ui.close_menu();
         }
-        if ui.selectable_label(self.ordnung.detail, "Detail").clicked() {
+        if ui
+            .selectable_label(self.ordnung.detail, crate::sprache::t("Detail"))
+            .clicked()
+        {
             self.tafel_wechseln(true);
             ui.close_menu();
         }
         if ui
             .selectable_label(
                 !self.detail_allein() && self.platz.panel == Panel::Eigenschaften,
-                "Eigenschaften",
+                crate::sprache::t("Eigenschaften"),
             )
             .clicked()
         {
@@ -378,7 +406,7 @@ impl App {
         if ui
             .selectable_label(
                 !self.detail_allein() && self.platz.panel == Panel::Agent,
-                "Agent",
+                crate::sprache::t("Agent"),
             )
             .clicked()
         {
@@ -388,7 +416,7 @@ impl App {
         ui.separator();
         if self.stand.modell.is_none() {
             if ui
-                .selectable_label(self.ansicht.liste, "PLAN-Bauteilliste")
+                .selectable_label(self.ansicht.liste, crate::sprache::t("PLAN-Bauteilliste"))
                 .clicked()
             {
                 self.ansicht_waehlen(Sicht::Grundriss);
@@ -396,19 +424,29 @@ impl App {
                 ui.close_menu();
             }
             if ui
-                .selectable_label(self.platz.nav.wandansicht, "PLAN-Wände und Öffnungen")
+                .selectable_label(
+                    self.platz.nav.wandansicht,
+                    crate::sprache::t("PLAN-Wände und Öffnungen"),
+                )
                 .clicked()
             {
                 self.ansicht_waehlen(Sicht::Grundriss);
                 self.platz.nav.wandansicht = true;
                 ui.close_menu();
             }
-        } else if self.plan.raummodell.vorhanden() && ui.button("PLAN-Grundlage in 3D").clicked() {
+        } else if self.plan.raummodell.vorhanden()
+            && ui
+                .button(crate::sprache::t("PLAN-Grundlage in 3D"))
+                .clicked()
+        {
             self.plan_3d();
             ui.close_menu();
         }
         if ui
-            .selectable_label(self.platz.blatt.sicht == Sicht::Hoehen, "Höhen")
+            .selectable_label(
+                self.platz.blatt.sicht == Sicht::Hoehen,
+                crate::sprache::t("Höhen"),
+            )
             .clicked()
         {
             self.ansicht_waehlen(Sicht::Hoehen);
@@ -416,7 +454,10 @@ impl App {
         }
         if (self.sichtbar().ort.is_some() || self.stand.modell.is_some())
             && ui
-                .selectable_label(self.platz.karte.offen, "Lage · Karten und Höhen")
+                .selectable_label(
+                    self.platz.karte.offen,
+                    crate::sprache::t("Lage · Karten und Höhen"),
+                )
                 .clicked()
         {
             self.karte_wechseln();
@@ -424,7 +465,10 @@ impl App {
         }
         if !self.sichtbar().quellen.is_empty()
             && ui
-                .selectable_label(self.platz.belege.aktiv, "Original ansehen")
+                .selectable_label(
+                    self.platz.belege.aktiv,
+                    crate::sprache::t("Original ansehen"),
+                )
                 .clicked()
         {
             self.bildvergleich();
@@ -432,14 +476,20 @@ impl App {
         }
         if self.stand.modell.is_some()
             && ui
-                .selectable_label(self.platz.blatt.prueffarben(), "Fenster prüfen")
+                .selectable_label(
+                    self.platz.blatt.prueffarben(),
+                    crate::sprache::t("Fenster prüfen"),
+                )
                 .clicked()
         {
             self.fensterpruefung(!self.platz.blatt.prueffarben());
             ui.close_menu();
         }
         if ui
-            .selectable_label(self.platz.blatt.sonne(), "Sonne und Schatten")
+            .selectable_label(
+                self.platz.blatt.sonne(),
+                crate::sprache::t("Sonne und Schatten"),
+            )
             .clicked()
         {
             self.schatten_zeigen(None, false, true);
@@ -457,7 +507,7 @@ impl App {
             if ui
                 .selectable_label(
                     w == self.platz.blatt.werkzeug,
-                    format!("{}   ·   {:?}", w.name(), w.key()),
+                    format!("{}   ·   {:?}", crate::sprache::t(w.name()), w.key()),
                 )
                 .clicked()
             {
@@ -526,14 +576,14 @@ impl App {
                 }
                 if self.stand.modell.is_some() {
                     ui.separator();
-                    if ui.button("+ Geschoss").clicked() {
+                    if ui.button(crate::sprache::t("+ Geschoss")).clicked() {
                         self.neue_ebene();
                         ui.close_menu();
                     }
                 }
             })
             .response
-            .on_hover_text(format!("Geschoss wechseln · {name}"));
+            .on_hover_text(crate::sprache::satz!("Geschoss wechseln · {name}"));
     }
     pub(super) fn werkleiste(&mut self, c: &Context, daten: &[navigation::Objekt]) {
         let platz = c.screen_rect().width() - self.menumodus(c).width();
@@ -576,39 +626,49 @@ impl App {
                     }
                     if breit >= 610.
                         && ui
-                            .selectable_label(self.platz.blatt.teilen, "Teilen")
-                            .on_hover_text("Grundriss und Wandansicht nebeneinander")
+                            .selectable_label(self.platz.blatt.teilen, crate::sprache::t("Teilen"))
+                            .on_hover_text(crate::sprache::t(
+                                "Grundriss und Wandansicht nebeneinander",
+                            ))
                             .clicked()
                     {
                         self.mehrfachansicht(false);
                     }
                     if breit >= 945.
                         && ui
-                            .selectable_label(self.ordnung.drei, "Drei Ansichten")
-                            .on_hover_text("Grundriss, Schnitt und 3D mit gemeinsamer Auswahl")
+                            .selectable_label(
+                                self.ordnung.drei,
+                                crate::sprache::t("Drei Ansichten"),
+                            )
+                            .on_hover_text(crate::sprache::t(
+                                "Grundriss, Schnitt und 3D mit gemeinsamer Auswahl",
+                            ))
                             .clicked()
                     {
                         self.mehrfachansicht(true);
                     }
                     if breit >= 848.
                         && ui
-                            .selectable_label(self.ordnung.baum_sichtbar(platz), "Baum")
+                            .selectable_label(
+                                self.ordnung.baum_sichtbar(platz),
+                                crate::sprache::t("Baum"),
+                            )
                             .clicked()
                     {
                         self.baum_wechseln(platz);
                     }
                     if breit >= 772.
                         && ui
-                            .selectable_label(self.ordnung.tabelle, "Tabelle")
-                            .on_hover_text("Modellwerte · Strg+Alt+T")
+                            .selectable_label(self.ordnung.tabelle, crate::sprache::t("Tabelle"))
+                            .on_hover_text(crate::sprache::t("Modellwerte · Strg+Alt+T"))
                             .clicked()
                     {
                         self.tafel_wechseln(false);
                     }
                     if breit >= 902.
                         && ui
-                            .selectable_label(self.ordnung.detail, "Detail")
-                            .on_hover_text("Detail · Strg+Alt+D")
+                            .selectable_label(self.ordnung.detail, crate::sprache::t("Detail"))
+                            .on_hover_text(crate::sprache::t("Detail · Strg+Alt+D"))
                             .clicked()
                     {
                         self.tafel_wechseln(true);
@@ -616,9 +676,9 @@ impl App {
                     if breit >= 665. {
                         ui.menu_button(
                             if ui.available_width() > 319. {
-                                "Fachansichten"
+                                crate::sprache::t("Fachansichten")
                             } else {
-                                "Mehr"
+                                crate::sprache::t("Mehr")
                             },
                             |ui| self.fachansichten(ui),
                         );
@@ -664,9 +724,13 @@ impl App {
                         self.werkzeug(Werkzeug::Auswahl);
                     }
                     let auswahl = ui
-                        .menu_button(format!("{}     ", w.name()), |ui| self.werkzeugmenue(ui))
+                        .menu_button(format!("{}     ", crate::sprache::t(w.name())), |ui| {
+                            self.werkzeugmenue(ui)
+                        })
                         .response
-                        .on_hover_text("Zeichnen, messen und Ansichten wechseln");
+                        .on_hover_text(crate::sprache::t(
+                            "Zeichnen, messen und Ansichten wechseln",
+                        ));
                     let mitte = auswahl.rect.right_center() - vec2(12., 0.);
                     ui.painter().add(Shape::convex_polygon(
                         vec![
@@ -695,7 +759,7 @@ impl App {
                                     .truncate()
                                     .frame(false),
                             )
-                            .on_hover_text(format!("Eigenschaften von {titel}"))
+                            .on_hover_text(crate::sprache::satz!("Eigenschaften von {titel}"))
                             .clicked()
                         {
                             self.panel_zeigen(Panel::Eigenschaften);
@@ -704,19 +768,24 @@ impl App {
                     if self.stand.modell.is_none() {
                         if ui.available_width() > 240.
                             && ui
-                                .selectable_label(self.ansicht.liste, "Bauteilliste")
+                                .selectable_label(
+                                    self.ansicht.liste,
+                                    crate::sprache::t("Bauteilliste"),
+                                )
                                 .clicked()
                         {
                             let liste = !self.ansicht.liste;
                             self.ansicht_waehlen(Sicht::Grundriss);
                             self.ansicht.liste = liste;
                         }
-                        if ui.available_width() > 280. && ui.button("Neues Aufmaß").clicked() {
+                        if ui.available_width() > 280.
+                            && ui.button(crate::sprache::t("Neues Aufmaß")).clicked()
+                        {
                             self.anfordern(Aktion::Neu, c);
                         }
                     } else if self.platz.blatt.sicht == Sicht::Hoehen && ui.available_width() > 235.
                     {
-                        if ui.button("Höhenversatz").clicked() {
+                        if ui.button(crate::sprache::t("Höhenversatz")).clicked() {
                             self.platz.blatt.wahl(None, None);
                             self.platz.panel = Panel::Eigenschaften;
                         }
@@ -725,8 +794,10 @@ impl App {
                             && (self.platz.panel != Panel::Eigenschaften
                                 || self.markierung().is_none())
                             && ui
-                                .button("Maße prüfen")
-                                .on_hover_text("Maße und Belege im Messbuch öffnen")
+                                .button(crate::sprache::t("Maße prüfen"))
+                                .on_hover_text(crate::sprache::t(
+                                    "Maße und Belege im Messbuch öffnen",
+                                ))
                                 .clicked()
                         {
                             self.weg(Seite::Pruefung);
@@ -734,15 +805,22 @@ impl App {
                         if !self.sichtbar().quellen.is_empty()
                             && ui.available_width() > 197.
                             && ui
-                                .selectable_label(self.platz.belege.aktiv, "Original")
+                                .selectable_label(
+                                    self.platz.belege.aktiv,
+                                    crate::sprache::t("Original"),
+                                )
                                 .clicked()
                         {
                             self.bildvergleich();
                         }
-                        if ui.available_width() > 244. && ui.button("Aufnahmen").clicked() {
+                        if ui.available_width() > 244.
+                            && ui.button(crate::sprache::t("Aufnahmen")).clicked()
+                        {
                             self.weg(Seite::Arbeit);
                         }
-                        if ui.available_width() > 249. && ui.button("Übergabe").clicked() {
+                        if ui.available_width() > 249.
+                            && ui.button(crate::sprache::t("Übergabe")).clicked()
+                        {
                             self.weg(Seite::Uebergabe);
                         }
                     }
@@ -756,7 +834,10 @@ impl App {
                         self.platz.blatt.relieftasten(ui);
                         if ui.available_width() > 180.
                             && ui
-                                .selectable_label(self.platz.blatt.sonne(), "Sonne")
+                                .selectable_label(
+                                    self.platz.blatt.sonne(),
+                                    crate::sprache::t("Sonne"),
+                                )
                                 .clicked()
                         {
                             self.schatten_zeigen(None, false, true);

@@ -54,16 +54,21 @@ impl Reading {
             "Messung"
         };
         ui.push_id(title, |ui| {
-            ui.strong(title);
+            ui.strong(crate::sprache::t(title));
             ComboBox::from_id_salt("beleg")
                 .selected_text(
                     self.mobile
                         .as_ref()
-                        .map_or("Vor Ort eingeben", |c| c.evidence.as_str()),
+                        .map_or(crate::sprache::t("Vor Ort eingeben"), |c| {
+                            c.evidence.as_str()
+                        }),
                 )
                 .show_ui(ui, |ui| {
                     if ui
-                        .selectable_label(self.mobile.is_none(), "Vor Ort eingeben")
+                        .selectable_label(
+                            self.mobile.is_none(),
+                            crate::sprache::t("Vor Ort eingeben"),
+                        )
                         .clicked()
                     {
                         *self = Default::default();
@@ -87,8 +92,19 @@ impl Reading {
                         }
                     }
                 });
+            if let Some(c) = &self.mobile {
+                match m.dateiname(c) {
+                    Ok(Some(name)) => {
+                        ui.small(name);
+                    }
+                    Err(e) => {
+                        ui.colored_label(crate::design::WARNUNG, crate::sprache::meldung(e));
+                    }
+                    Ok(None) => {}
+                }
+            }
             ui.add_enabled_ui(self.mobile.is_none(), |ui| {
-                field(ui, "Beleg / Messreihe", &mut self.source);
+                field(ui, crate::sprache::t("Beleg / Messreihe"), &mut self.source);
                 ui.horizontal_wrapped(|ui| {
                     messung::optional(ui, "mm", &mut self.mm);
                     messung::optional(ui, "± mm", &mut self.sigma);
@@ -149,6 +165,18 @@ impl Item {
         n: usize,
         m: &mobil::Mobil,
         run: Option<&Run>,
+        p: &Plan,
+    ) -> Resultat<(Item, String)> {
+        let proposal = self.sill_draft(n, m, run, p)?;
+        m.pruefe_paar(self.holes[n].sill.as_ref().ok_or("Mobile Messung fehlt.")?)?;
+        Ok(proposal)
+    }
+    fn sill_draft(
+        &self,
+        n: usize,
+        m: &mobil::Mobil,
+        run: Option<&Run>,
+        p: &Plan,
     ) -> Resultat<(Item, String)> {
         let h = self.holes.get(n).ok_or("Fenster fehlt.")?;
         if self.locked
@@ -165,7 +193,7 @@ impl Item {
             "Brüstung ab Fertigfußboden nachmessen. Zweite Messreihe als Kontrolle ergänzen.",
         )?;
         m.check_place(run.map_or(&[], |r| r.files.as_slice()), &[pair])?;
-        self.check_sill_target(n, m, run, pair)?;
+        self.check_sill_target(n, m, run, p, pair)?;
         let [v, c] = pair.check(self.proof.tolerance * 1000.)?;
         if h.rect[3] <= 0. || h.rect[2] <= 0. {
             return Err("Zuerst lichte Höhe und Breite belegen.".into());
@@ -190,7 +218,7 @@ impl Item {
         next.changed();
         Ok((next, text))
     }
-    pub(super) fn sill_ui(&mut self, ui: &mut Ui, m: &mobil::Mobil, run: Option<&Run>) {
+    pub(super) fn sill_ui(&mut self, ui: &mut Ui, m: &mobil::Mobil, run: Option<&Run>, p: &Plan) {
         if self.locked || bruecke::zeichnungsbeleg(self) {
             return;
         }
@@ -201,45 +229,82 @@ impl Item {
             }
             let id = h.id.clone();
             ui.push_id(("feld", &id), |ui| {
-                ui.collapsing(format!("{id} · Brüstung nachmessen"), |ui| {
-                    ui.label(
+                let key = auftrag::sprung(p, self, &id);
+                let anzeigen = ui.data_mut(|d| d.remove_temp::<bool>(key)).unwrap_or(false);
+                let bereich =
+                    CollapsingHeader::new(crate::sprache::satz!("{id} · Brüstung nachmessen"))
+                        .id_salt("bruestung")
+                        .open(anzeigen.then_some(true))
+                        .show(ui, |ui| {
+                            ui.label(crate::sprache::t(
                         "Am selben Fenster ab Fertigfußboden messen. Lichte Höhe separat belegen.",
-                    );
-                    if let Some(pair) = self.retake(n, ui, m, run) {
-                        self.holes[n].sill = Some(pair);
-                        self.holes[n].confirmed = false;
-                        self.holes[n].control.measured[1] = None;
-                        self.changed();
-                    }
-                    if self.holes[n].sill.is_none() {
-                        if ui.button("Verdeckung markieren und Maß öffnen").clicked() {
-                            self.holes[n].sill = Some(Default::default());
-                            self.holes[n].confirmed = false;
-                            self.holes[n].control.measured[1] = None;
-                            self.changed();
-                        }
-                        return;
-                    }
-                    let before = self.holes[n].sill.clone();
-                    self.holes[n].sill.as_mut().unwrap().ui(ui, m);
-                    if before != self.holes[n].sill {
-                        self.holes[n].confirmed = false;
-                        self.holes[n].control.measured[1] = None;
-                        self.changed();
-                    }
-                    match self.sill_preview(n, m, run) {
-                        Err(e) => {
-                            ui.colored_label(crate::design::WARNUNG, e);
-                        }
-                        Ok((next, label)) => {
-                            ui.label(label);
-                            let open = self.holes[n].sill_check(self.proof.tolerance).is_err();
-                            if open && ui.button("Brüstung im Entwurf übernehmen").clicked() {
-                                *self = next;
+                    ));
+                            if let Some(pair) = self.retake(n, ui, m, run, p) {
+                                self.holes[n].sill = Some(pair);
+                                self.holes[n].confirmed = false;
+                                self.holes[n].control.measured[1] = None;
+                                self.changed();
                             }
-                        }
-                    }
-                });
+                            if self.holes[n].sill.is_none() {
+                                if ui
+                                    .button(crate::sprache::t(
+                                        "Verdeckung markieren und Maß öffnen",
+                                    ))
+                                    .clicked()
+                                {
+                                    self.holes[n].sill = Some(Default::default());
+                                    self.holes[n].confirmed = false;
+                                    self.holes[n].control.measured[1] = None;
+                                    self.changed();
+                                }
+                                return;
+                            }
+                            let before = self.holes[n].sill.clone();
+                            self.holes[n].sill.as_mut().unwrap().ui(ui, m);
+                            if before != self.holes[n].sill {
+                                self.holes[n].confirmed = false;
+                                self.holes[n].control.measured[1] = None;
+                                self.changed();
+                            }
+                            let pruefung = key.with(("bildkontrolle", sha(&self.holes[n].sill)));
+                            match self.sill_draft(n, m, run, p) {
+                                Err(e) => {
+                                    ui.colored_label(
+                                        crate::design::WARNUNG,
+                                        crate::sprache::meldung(e),
+                                    );
+                                }
+                                Ok((_, label)) => {
+                                    ui.label(crate::sprache::meldung(label));
+                                    let open =
+                                        self.holes[n].sill_check(self.proof.tolerance).is_err();
+                                    if open
+                                        && ui
+                                            .button(crate::sprache::t(
+                                                "Brüstung im Entwurf übernehmen",
+                                            ))
+                                            .clicked()
+                                    {
+                                        match self.sill_preview(n, m, run, p) {
+                                            Ok((next, _)) => {
+                                                *self = next;
+                                                ui.data_mut(|d| d.remove::<String>(pruefung));
+                                            }
+                                            Err(e) => ui.data_mut(|d| d.insert_temp(pruefung, e)),
+                                        }
+                                    }
+                                    if let Some(e) = ui.data(|d| d.get_temp::<String>(pruefung)) {
+                                        ui.colored_label(
+                                            crate::design::WARNUNG,
+                                            crate::sprache::meldung(e),
+                                        );
+                                    }
+                                }
+                            }
+                        });
+                if anzeigen {
+                    bereich.header_response.scroll_to_me(Some(Align::Min));
+                }
             });
         }
     }

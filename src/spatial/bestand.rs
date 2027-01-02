@@ -18,6 +18,16 @@ pub(super) enum Art {
     Fassade,
 }
 impl Art {
+    pub(super) fn anzeige(self) -> &'static str {
+        crate::sprache::t(match self {
+            Self::Decke => "Decke",
+            Self::Dach => "Dach",
+            Self::Treppe => "Treppe",
+            Self::Anlage => "Anlage",
+            Self::Fassade => "Fassade",
+            Self::Leitung => "Leitung",
+        })
+    }
     fn labels(self) -> (&'static str, &'static str) {
         match self {
             Self::Decke => ("Spannweite quer", "Dicke"),
@@ -279,23 +289,33 @@ impl Part {
     }
     fn edit(&mut self, ui: &mut Ui, p: &Plan, m: &mobil::Mobil, items: &[Item]) {
         let before = self.clone();
-        field(ui, "Raum / Abschnitt", &mut self.room);
+        field(ui, crate::sprache::t("Raum / Abschnitt"), &mut self.room);
         level(ui, p, &mut self.level);
         field(
             ui,
-            "Sichtbare Grenzen und Bauteilbezeichnung",
+            crate::sprache::t("Sichtbare Grenzen und Bauteilbezeichnung"),
             &mut self.visible,
         );
-        field(ui, "Lagemessung · Quelle und Datum", &mut self.source);
-        field(ui, "Unabhängiger Lagebeleg", &mut self.check);
-        ui.label("A ist die untere linke Ecke. B liegt in Laufrichtung bzw. am First im Grundriss. Breite links der Achse in PLAN XYZ. Alle Koordinaten in m.");
+        field(
+            ui,
+            crate::sprache::t("Lagemessung · Quelle und Datum"),
+            &mut self.source,
+        );
+        field(
+            ui,
+            crate::sprache::t("Unabhängiger Lagebeleg"),
+            &mut self.check,
+        );
+        ui.label(crate::sprache::t("A ist die untere linke Ecke. B liegt in Laufrichtung bzw. am First im Grundriss. Breite links der Achse in PLAN XYZ. Alle Koordinaten in m."));
         if self.kind == Art::Leitung {
-            ui.label("Die Achse beginnt an A. Bei senkrechten Abschnitten haben A und B dieselben X- und Y-Koordinaten.");
+            ui.label(crate::sprache::t("Die Achse beginnt an A. Bei senkrechten Abschnitten haben A und B dieselben X- und Y-Koordinaten."));
         }
         if self.kind == Art::Anlage {
             ui.colored_label(
                 crate::design::WARNUNG,
-                "Nur vollständig sichtbare Geräteumrisse. Keine verdeckten Leitungen ergänzen.",
+                crate::sprache::t(
+                    "Nur vollständig sichtbare Geräteumrisse. Keine verdeckten Leitungen ergänzen.",
+                ),
             );
         }
         for (title, v) in [("Lage", &mut self.axis), ("Kontrolle", &mut self.holdout)] {
@@ -318,7 +338,7 @@ impl Part {
                         .map_or("Feldaufmaß", |r| r.0.as_str()),
                 )
                 .show_ui(ui, |ui| {
-                    ui.selectable_value(&mut self.reference, None, "Feldaufmaß");
+                    ui.selectable_value(&mut self.reference, None, crate::sprache::t("Feldaufmaß"));
                     for i in items
                         .iter()
                         .filter(|i| i.level == self.level && i.old_base.is_none())
@@ -326,7 +346,11 @@ impl Part {
                         if ui
                             .selectable_label(
                                 false,
-                                format!("{} · {} · Lage aus Messfläche", i.kind, i.id),
+                                crate::sprache::satz!(
+                                    "{} · {} · Lage aus Messfläche",
+                                    i.kind,
+                                    i.id
+                                ),
                             )
                             .clicked()
                         {
@@ -346,7 +370,9 @@ impl Part {
         ui.collapsing(w, |ui| self.width.ui(ui, m));
         ui.collapsing(h, |ui| self.height.ui(ui, m));
         if self.kind == Art::Treppe {
-            ui.label("Gerader Lauf. Oberes Podest ist der letzte Austritt.");
+            ui.label(crate::sprache::t(
+                "Gerader Lauf. Oberes Podest ist der letzte Austritt.",
+            ));
             ui.horizontal_wrapped(|ui| {
                 messung::optional(ui, "Steigungen", &mut self.steps);
                 messung::optional(ui, "Kontrollzählung", &mut self.steps_check);
@@ -372,6 +398,9 @@ impl Survey {
             files = &run.files;
             self.mobil.verify_files(files)?;
             self.mobil.check_lines(&run.registration, run.limit)?;
+            if verify {
+                self.mobil.pruefe_strecken(&run.registration)?;
+            }
         }
         if let Some((id, hash)) = &b.reference {
             let i = self
@@ -392,10 +421,17 @@ impl Survey {
                     return Err("Messlauf verändert.".into());
                 }
                 r.verify()?;
+                self.mobil.pruefe_strecken(&r.registration)?;
                 bruecke::nachweis_pruefen(self, i)?;
             }
         }
-        self.mobil.check_place(files, &[&b.width, &b.height])
+        self.mobil.check_place(files, &[&b.width, &b.height])?;
+        if verify {
+            for p in [&b.width, &b.height] {
+                self.mobil.pruefe_paar(p)?;
+            }
+        }
+        Ok(())
     }
     fn part_shape(&self, b: &Part, p: &Plan) -> Resultat<Shape> {
         self.part_sources(b, p, true)?;
@@ -459,8 +495,8 @@ impl Survey {
         )
     }
     pub(super) fn parts_ui(&mut self, ui: &mut Ui, p: &Plan, bilder: &mut Messbilder) {
-        ui.collapsing("Decken, Dächer, Treppen und sichtbare Anlagen", |ui| {
-            ui.label("Editierbare Bestandsvorschläge · eigene Ausgabe ohne PLAN-Import.");
+        ui.collapsing(crate::sprache::t("Decken, Dächer, Treppen und sichtbare Anlagen"), |ui| {
+            ui.label(crate::sprache::t("Editierbare Bestandsvorschläge · eigene Ausgabe ohne PLAN-Import."));
             ui.horizontal_wrapped(|ui| {
                 for art in [
                     Art::Decke,
@@ -470,7 +506,7 @@ impl Survey {
                     Art::Leitung,
                     Art::Fassade,
                 ] {
-                    if ui.button(format!("{art:?} anlegen")).clicked() {
+                    if ui.button(crate::sprache::satz!("{} anlegen",art.anzeige())).clicked() {
                         self.parts.push(Part::new(art, self));
                         self.part = self.parts.len() - 1;
                     }
@@ -485,14 +521,14 @@ impl Survey {
                     ui.selectable_value(
                         &mut self.part,
                         n,
-                        format!("{:?} · {} · {}", b.kind, b.room, n + 1),
+                        format!("{} · {} · {}", b.kind.anzeige(), b.room, n + 1),
                     );
                 }
             });
             let n = self.part;
             let b = &mut self.parts[n];
             ui.push_id(&b.id.clone(), |ui| b.edit(ui, p, &self.mobil, &self.items));
-            if ui.button("Vorschlag entfernen").clicked() {
+            if ui.button(crate::sprache::t("Vorschlag entfernen")).clicked() {
                 self.parts.remove(n);
                 return;
             }
@@ -503,19 +539,19 @@ impl Survey {
                 .collect::<Vec<_>>();
             match &shapes[n] {
                 Err(e) => {
-                    ui.colored_label(crate::design::WARNUNG, e);
-                    if self.parts[n].decision.is_some() && ui.button("Auswahl aufheben").clicked() {
+                    ui.colored_label(crate::design::WARNUNG, crate::sprache::meldung(e));
+                    if self.parts[n].decision.is_some() && ui.button(crate::sprache::t("Auswahl aufheben")).clicked() {
                         self.parts[n].decision = None;
                     }
                 }
                 Ok(g) => {
-                    ui.label(format!(
+                    ui.label(crate::sprache::satz!(
                         "Länge {:.4} m · Breite {:.4} m · Höhe {:.4} m · Neigung {:.2}°",
                         g.length_m, g.width_m, g.height_m, g.angle_deg
                     ));
                     if let Some(v) = g.measured.as_ref() {
                         if let Some(area) = v["netSurface_m2"].as_f64() {
-                            ui.label(format!(
+                            ui.label(crate::sprache::satz!(
                                 "Nettofläche ohne Durchbrüche und Aufbauten · {area:.3} m²"
                             ));
                         }
@@ -526,7 +562,7 @@ impl Survey {
                                     .as_f64()
                                     .map(|d| format!("{:.1} mm", d * 1000.))
                                     .unwrap_or_else(|| "Austritt".into());
-                                ui.label(format!(
+                                ui.label(crate::sprache::satz!(
                                     "{} · Steigung {rise:.1} mm · {} {depth}",
                                     i + 1,
                                     if s["landing"] == true {
@@ -539,7 +575,7 @@ impl Survey {
                         }
                     }
                     if let Some([run, rise]) = g.step_m {
-                        ui.label(format!(
+                        ui.label(crate::sprache::satz!(
                             "Auftritt {:.1} mm · Steigung {:.1} mm",
                             1000. * run,
                             1000. * rise
@@ -550,7 +586,7 @@ impl Survey {
                     if ui
                         .checkbox(
                             &mut ok,
-                            "Lage und sichtbare Grenzen geprüft · für separate Ausgabe auswählen",
+                            crate::sprache::t("Lage und sichtbare Grenzen geprüft · für separate Ausgabe auswählen"),
                         )
                         .changed()
                     {
@@ -579,7 +615,7 @@ impl Survey {
                                     let mut o = modellblick::objekt(
                                         b.id.clone(),
                                         "Bestand",
-                                        format!("{:?} · {}", b.kind, b.room),
+                                        format!("{} · {}", b.kind.anzeige(), b.room),
                                     );
                                     for f in &g.faces {
                                         bau::flaeche(&mut o, *f, [100, 173, 180]);
@@ -603,7 +639,7 @@ impl Survey {
             }
             self.bestand_ifc(ui, p);
             let id = ui.id().with("ausgabe");
-            if ui.button("Bestandsvorschläge speichern …").clicked() {
+            if ui.button(crate::sprache::t("Bestandsvorschläge speichern …")).clicked() {
                 let status = self.parts_package(p).and_then(|data| {
                     let dir = rfd::FileDialog::new().pick_folder().ok_or("Abgebrochen.")?;
                     let path = dir.join("survey.components.json");

@@ -200,7 +200,7 @@ impl Einrichtung {
     }
     fn chatgpt(&mut self, ui: &mut Ui) {
         ui.label(bold("Mit ChatGPT arbeiten", 16.));
-        ui.label("Mit deinem ChatGPT-Konto nutzt der KI-Agent GPT-6.3 für Pläne, Fotos, Videos und Fragen zum Aufmaß.");
+        ui.label(crate::sprache::t("Mit deinem ChatGPT-Konto nutzt der KI-Agent GPT-6.3 für Pläne, Fotos, Videos und Fragen zum Aufmaß."));
         ui.add_space(4.);
         if self.konto.is_none() && self.pruefung.is_none() && !cfg!(test) {
             self.pruefen(ui.ctx(), Art::Konto);
@@ -213,14 +213,20 @@ impl Einrichtung {
                 }
                 Some(Err(e)) => {
                     ui.label(txt(e).color(WARNUNG));
-                    if ui.button("Mit ChatGPT anmelden …").clicked() {
+                    if ui
+                        .button(crate::sprache::t("Mit ChatGPT anmelden …"))
+                        .clicked()
+                    {
                         self.pruefen(ui.ctx(), Art::Anmelden);
                     }
                     ui.label(txt("Die Anmeldung öffnet sich im Browser. Dafür muss die Codex CLI auf diesem Rechner verfügbar sein."));
                 }
                 None => {}
             }
-            if ui.link("Anmeldung erneut prüfen").clicked() {
+            if ui
+                .link(crate::sprache::t("Anmeldung erneut prüfen"))
+                .clicked()
+            {
                 self.pruefen(ui.ctx(), Art::Konto);
             }
         }
@@ -229,9 +235,9 @@ impl Einrichtung {
     fn modellserver(&mut self, ui: &mut Ui) {
         let lokal = self.anbieter == Anbieter::Lokal;
         ui.label(txt(if lokal {
-            "Lokalen Dienst mit OpenAI-kompatibler API starten und seine Adresse angeben."
+            crate::sprache::t("Lokalen Dienst mit OpenAI-kompatibler API starten und seine Adresse angeben.")
         } else {
-            "OpenAI-kompatiblen Server eintragen. Du kannst die Verbindung auch offline speichern."
+            crate::sprache::t("OpenAI-kompatiblen Server eintragen. Du kannst die Verbindung auch offline speichern.")
         }));
         let z = if lokal {
             &mut self.lokal
@@ -266,7 +272,7 @@ impl Einrichtung {
         if klar {
             ui.checkbox(
                 &mut z.http_erlaubt,
-                "Unverschlüsseltes HTTP im eigenen Netz ohne Schlüssel erlauben",
+                crate::sprache::t("Unverschlüsseltes HTTP im eigenen Netz ohne Schlüssel erlauben"),
             );
         } else {
             ui.horizontal_wrapped(|ui| {
@@ -274,21 +280,33 @@ impl Einrichtung {
                 ComboBox::from_id_salt("ki-zugang")
                     .width(152.)
                     .selected_text(match z.zugang {
-                        Zugang::Frei => "Ohne Schlüssel",
-                        Zugang::Sitzung => "Für diese Sitzung",
-                        Zugang::Umgebung => "Umgebungsvariable",
+                        Zugang::Frei => crate::sprache::t("Ohne Schlüssel"),
+                        Zugang::Sitzung => crate::sprache::t("Für diese Sitzung"),
+                        Zugang::Umgebung => crate::sprache::t("Umgebungsvariable"),
                     })
                     .show_ui(ui, |ui| {
-                        ui.selectable_value(&mut z.zugang, Zugang::Frei, "Ohne Schlüssel");
-                        ui.selectable_value(&mut z.zugang, Zugang::Sitzung, "Für diese Sitzung");
-                        ui.selectable_value(&mut z.zugang, Zugang::Umgebung, "Umgebungsvariable");
+                        ui.selectable_value(
+                            &mut z.zugang,
+                            Zugang::Frei,
+                            crate::sprache::t("Ohne Schlüssel"),
+                        );
+                        ui.selectable_value(
+                            &mut z.zugang,
+                            Zugang::Sitzung,
+                            crate::sprache::t("Für diese Sitzung"),
+                        );
+                        ui.selectable_value(
+                            &mut z.zugang,
+                            Zugang::Umgebung,
+                            crate::sprache::t("Umgebungsvariable"),
+                        );
                     });
                 match z.zugang {
                     Zugang::Sitzung => {
                         ui.add(
                             TextEdit::singleline(&mut z.schluessel)
                                 .password(true)
-                                .hint_text("API-Schlüssel")
+                                .hint_text(crate::sprache::t("API-Schlüssel"))
                                 .id_salt(("ki-token", &z.adresse))
                                 .char_limit(8192)
                                 .desired_width(ui.available_width()),
@@ -312,12 +330,12 @@ impl Einrichtung {
                 TextEdit::singleline(&mut z.modell)
                     .desired_width(breite)
                     .char_limit(128)
-                    .hint_text("Modellkennung"),
+                    .hint_text(crate::sprache::t("Modellkennung")),
             );
             if mit_liste {
                 ComboBox::from_id_salt("ki-liste")
                     .width(87.)
-                    .selected_text("Auswahl")
+                    .selected_text(crate::sprache::t("Auswahl"))
                     .show_ui(ui, |ui| {
                         ui.set_max_width(360.);
                         for id in &self.modelle {
@@ -326,32 +344,38 @@ impl Einrichtung {
                     });
             }
             liste = ui
-                .button("Modelle laden")
-                .on_hover_text("Ruft nur die Modellliste über GET /models ab.")
+                .button(crate::sprache::t("Modelle laden"))
+                .on_hover_text(crate::sprache::t(
+                    "Ruft nur die Modellliste über GET /models ab.",
+                ))
                 .clicked();
         });
         ui.horizontal_wrapped(|ui| {
             ui.add_sized([86., 27.], Label::new(bold("Eingaben", 13.)));
             ui.label(txt("Text"));
-            ui.checkbox(&mut z.bilder, "Bilder");
+            ui.checkbox(&mut z.bilder, crate::sprache::t("Bilder"));
             ui.add_enabled(z.bilder, Checkbox::new(&mut z.ton, "Ton"))
-                .on_hover_text("Audio im WAV-Format. Du wählst die Tonspur je Videoauftrag.");
+                .on_hover_text(crate::sprache::t(
+                    "Audio im WAV-Format. Du wählst die Tonspur je Videoauftrag.",
+                ));
             ui.add_enabled(z.bilder, Checkbox::new(&mut z.werkzeuge, "Videoleser"))
-                .on_hover_text("Erfordert Funktionsaufrufe für ausgewählte Filmabschnitte.");
+                .on_hover_text(crate::sprache::t(
+                    "Erfordert Funktionsaufrufe für ausgewählte Filmabschnitte.",
+                ));
         });
-        ui.collapsing("Antwortformat und Länge", |ui| {
+        ui.collapsing(crate::sprache::t("Antwortformat und Länge"), |ui| {
             ui.checkbox(
                 &mut z.schema,
-                "JSON-Schema für Aufmaßdialog und Begehung mitsenden",
+                crate::sprache::t("JSON-Schema für Aufmaßdialog und Begehung mitsenden"),
             );
             ui.horizontal(|ui| {
-                ui.label("Ausgabelimit");
+                ui.label(crate::sprache::t("Ausgabelimit"));
                 ui.add(DragValue::new(&mut z.limit).range(0..=131072).speed(32.));
                 ui.label(txt("Token · 0 übernimmt die Servervorgabe"));
             });
         });
         ui.horizontal_wrapped(|ui| {
-            probe = ui.button("Verbindung prüfen").clicked();
+            probe = ui.button(crate::sprache::t("Verbindung prüfen")).clicked();
             ui.label(txt("Sendet eine kurze Textprobe ohne Projektdaten."));
         });
         if vorher != *z {
@@ -365,11 +389,8 @@ impl Einrichtung {
             match basis {
                 Ok((adresse, _)) => {
                     ui.label(
-                        txt(format!("Ziel · {adresse}/chat/completions")).color(if klar {
-                            WARNUNG
-                        } else {
-                            SUB
-                        }),
+                        txt(crate::sprache::satz!("Ziel · {adresse}/chat/completions"))
+                            .color(if klar { WARNUNG } else { SUB }),
                     );
                 }
                 Err(e) => {
@@ -390,9 +411,9 @@ impl Einrichtung {
                 Anbieter::Lokal|Anbieter::Server=>self.modellserver(ui),
                 Anbieter::Aus=>{
                     ui.label(bold("Ohne KI arbeiten",16.));
-                    ui.label("Du kannst zeichnen, Aufnahmen verwalten, Messwerte prüfen und deine Entwürfe speichern. Der KI-Agent bleibt ausgeschaltet.");
+                    ui.label(crate::sprache::t("Du kannst zeichnen, Aufnahmen verwalten, Messwerte prüfen und deine Entwürfe speichern. Der KI-Agent bleibt ausgeschaltet."));
                     if self.hat_profile {
-                        ui.checkbox(&mut self.vergessen,"Gespeicherte Modelladressen und Kennungen vergessen");
+                        ui.checkbox(&mut self.vergessen,crate::sprache::t("Gespeicherte Modelladressen und Kennungen vergessen"));
                         ui.label(txt("Die ChatGPT-Anmeldung bleibt erhalten."));
                     }
                 }
@@ -408,7 +429,7 @@ impl Einrichtung {
             ui.horizontal(|ui| {
                 ui.spinner();
                 ui.label(text);
-                if ui.button("Abbrechen").clicked() {
+                if ui.button(crate::sprache::t("Abbrechen")).clicked() {
                     self.pruefung = None;
                     self.hinweis = Some(("Vorgang abgebrochen.".into(), SUB));
                     if self.anbieter == Anbieter::ChatGpt && self.konto.is_none() {
@@ -461,15 +482,15 @@ impl Einrichtung {
             ui.horizontal(|ui|{
                 ui.label(bold(if grat{"Survey"}else{"KIONOV.survey"},13.).color(TEAL));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if ui.add_enabled(self.pruefung.is_none(), Button::new("Rechenwerkzeuge …"))
-                        .on_hover_text("Lokale Werkzeuge unabhängig von der KI prüfen, einrichten oder wiederherstellen")
+                    if ui.add_enabled(self.pruefung.is_none(), Button::new(crate::sprache::t("Rechenwerkzeuge …")))
+                        .on_hover_text(crate::sprache::t("Lokale Werkzeuge unabhängig von der KI prüfen, einrichten oder wiederherstellen"))
                         .clicked() {
                         self.werkzeuge = Some(werkzeuge::Dialog::neu(false, self.sichtprobe));
                         ctx.request_repaint();
                     }
                 });
             });
-            ui.label(title(if self.start{"Wie möchtest du arbeiten?"}else{"KI einrichten"},23.));
+            ui.label(title(if self.start{crate::sprache::t("Wie möchtest du arbeiten?")}else{crate::sprache::t("KI einrichten")},23.));
             ui.add_space(5.);
             self.auswahl(ui);
             ui.add_space(5.);
@@ -486,7 +507,7 @@ impl Einrichtung {
             ui.label(txt(hinweis));
             ui.separator();
             ui.horizontal(|ui|{
-                if ui.button(if self.start{"Später"}else{"Abbrechen"}).clicked(){self.schliessen=true;}
+                if ui.button(if self.start{crate::sprache::t("Später")}else{crate::sprache::t("Abbrechen")}).clicked(){self.schliessen=true;}
                 ui.with_layout(Layout::right_to_left(Align::Center),|ui|{
                     let name=match self.anbieter{
                         Anbieter::ChatGpt=>"ChatGPT verwenden",
@@ -537,7 +558,7 @@ impl App {
             || self.auftrag.is_some()
         {
             self.melden(
-                "Den laufenden Auftrag zuerst abschließen oder abbrechen.",
+                crate::sprache::t("Den laufenden Auftrag zuerst abschließen oder abbrechen."),
                 true,
             );
             return;
@@ -562,7 +583,7 @@ impl App {
         if self.einrichtung.is_none() {
             if self.platz.agent.beschaeftigt() || self.dialog.beschaeftigt() {
                 self.melden(
-                    "Den laufenden Auftrag zuerst abschließen oder abbrechen.",
+                    crate::sprache::t("Den laufenden Auftrag zuerst abschließen oder abbrechen."),
                     true,
                 );
                 return;

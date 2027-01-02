@@ -24,7 +24,7 @@ fn diff(alt: Option<&Objekt>, z: &Objekt) -> String {
                     if delta.abs() < 0.0005 {
                         format!("{name} {} < 0,001", if delta > 0. { "↑" } else { "↓" })
                     } else {
-                        format!("{name} {delta:+.3}").replace('.', ",")
+                        format!("{name} {delta:+.3}").replace('.', crate::sprache::dezimal())
                     }
                 }
                 (_, None) => format!("{name} offen"),
@@ -84,7 +84,12 @@ fn zeile(
     let mut x = r.left();
     let mut hilfe = None;
     for (k, (name, w)) in spalten.iter().enumerate() {
-        let text = inhalt.map_or(*name, |werte| werte[k].as_str());
+        let text = inhalt.map_or_else(|| crate::sprache::t(name), |werte| werte[k].as_str());
+        let text = if !matches!(*name, "Geschoss" | "Objekt" | "Wand") {
+            crate::sprache::t(text)
+        } else {
+            text
+        };
         let nummer = matches!(
             *name,
             "L / B" | "Höhe" | "Dicke" | "Brüstung" | "Ab A" | "A [m²]"
@@ -93,7 +98,7 @@ fn zeile(
             TEAL
         } else if inhalt.is_none() || text == "–" {
             SUB
-        } else if text == "offen" {
+        } else if text == crate::sprache::t("offen") {
             WARNUNG
         } else {
             INK
@@ -199,55 +204,80 @@ impl App {
         ui.horizontal(|ui| {
             let nav = &mut self.platz.nav;
             if platz > 365. {
-                ui.label(bold(format!("Modellwerte · {einheit}"), 13.));
+                ui.label(bold(crate::sprache::satz!("Modellwerte · {einheit}"), 13.));
             }
             let filter_an =
                 !nav.klasse.is_empty() || nav.nur_ebene || nav.nur_offene || !nav.filter.is_empty();
-            ui.menu_button(if filter_an { "Filter •" } else { "Alle" }, |ui| {
-                ui.set_min_width(180.);
-                ui.add(
-                    TextEdit::singleline(&mut nav.filter)
-                        .hint_text("Name oder Kennung")
-                        .desired_width(175.),
-                );
-                ui.checkbox(&mut nav.nur_ebene, "Nur aktives Geschoss");
-                ui.checkbox(&mut nav.alle_spalten, "Alle Spalten anzeigen")
-                    .on_hover_text("Bei wenig Platz seitlich scrollen");
-                if !basis {
-                    ui.checkbox(&mut nav.nur_offene, "Nur offene Prüfungen");
-                }
-                ui.separator();
-                ui.selectable_value(&mut nav.klasse, String::new(), "Alle Bauteile");
-                let arten: BTreeSet<_> = daten.iter().map(|x| &x.art).collect();
-                for art in arten {
-                    ui.selectable_value(&mut nav.klasse, art.clone(), art);
-                }
-                if ui.button("Filter zurücksetzen").clicked() {
-                    nav.klasse.clear();
-                    nav.filter.clear();
-                    nav.nur_ebene = false;
-                    nav.nur_offene = false;
-                    nav.sprung_tabelle = true;
-                    ui.close_menu();
-                }
-            });
+            ui.menu_button(
+                if filter_an {
+                    crate::sprache::t("Filter •")
+                } else {
+                    crate::sprache::t("Alle")
+                },
+                |ui| {
+                    ui.set_min_width(180.);
+                    ui.add(
+                        TextEdit::singleline(&mut nav.filter)
+                            .hint_text(crate::sprache::t("Name oder Kennung"))
+                            .desired_width(175.),
+                    );
+                    ui.checkbox(
+                        &mut nav.nur_ebene,
+                        crate::sprache::t("Nur aktives Geschoss"),
+                    );
+                    ui.checkbox(
+                        &mut nav.alle_spalten,
+                        crate::sprache::t("Alle Spalten anzeigen"),
+                    )
+                    .on_hover_text(crate::sprache::t("Bei wenig Platz seitlich scrollen"));
+                    if !basis {
+                        ui.checkbox(
+                            &mut nav.nur_offene,
+                            crate::sprache::t("Nur offene Prüfungen"),
+                        );
+                    }
+                    ui.separator();
+                    ui.selectable_value(
+                        &mut nav.klasse,
+                        String::new(),
+                        crate::sprache::t("Alle Bauteile"),
+                    );
+                    let arten: BTreeSet<_> = daten.iter().map(|x| &x.art).collect();
+                    for art in arten {
+                        ui.selectable_value(&mut nav.klasse, art.clone(), art);
+                    }
+                    if ui
+                        .button(crate::sprache::t("Filter zurücksetzen"))
+                        .clicked()
+                    {
+                        nav.klasse.clear();
+                        nav.filter.clear();
+                        nav.nur_ebene = false;
+                        nav.nur_offene = false;
+                        nav.sprung_tabelle = true;
+                        ui.close_menu();
+                    }
+                },
+            );
             if nav.vergleich.is_none() {
                 if ui
-                    .button("Stand merken")
-                    .on_hover_text("Maße und Prüfstand für diese Sitzung zum Vergleich merken")
+                    .button(crate::sprache::t("Stand merken"))
+                    .on_hover_text(crate::sprache::t(
+                        "Maße und Prüfstand für diese Sitzung zum Vergleich merken",
+                    ))
                     .clicked()
                 {
                     nav.vergleich =
                         Some(daten.iter().map(|z| (z.schluessel(), z.clone())).collect());
                 }
-            } else if ui.button("Vergleich aus").clicked() {
+            } else if ui.button(crate::sprache::t("Vergleich aus")).clicked() {
                 nav.vergleich = None;
             }
             if platz > 580. {
                 let r = ui.add(
                     TextEdit::singleline(&mut nav.filter)
                         .id_salt("modellwertsuche")
-                        .hint_text("Bauteil filtern")
+                        .hint_text(crate::sprache::t("Bauteil filtern"))
                         .desired_width(127.),
                 );
                 if r.changed() {
@@ -256,7 +286,7 @@ impl App {
                 if !nav.filter.is_empty()
                     && ui
                         .small_button("×")
-                        .on_hover_text("Filter leeren")
+                        .on_hover_text(crate::sprache::t("Filter leeren"))
                         .clicked()
                 {
                     nav.filter.clear();
@@ -266,7 +296,7 @@ impl App {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if ui
                     .small_button("×")
-                    .on_hover_text("Tabelle schließen · Strg+Alt+T")
+                    .on_hover_text(crate::sprache::t("Tabelle schließen · Strg+Alt+T"))
                     .clicked()
                 {
                     self.ordnung.tabelle = false;
@@ -274,11 +304,11 @@ impl App {
                 self.andocktaste(ui, Fenster::Tabelle);
                 if ui.available_width() > 111. {
                     ui.label(txt(if basis {
-                        "PLAN · nur lesen"
+                        crate::sprache::t("PLAN · nur lesen")
                     } else if einheit == "m" {
-                        "Maße in m"
+                        crate::sprache::t("Maße in m")
                     } else {
-                        "Maßstab offen"
+                        crate::sprache::t("Maßstab offen")
                     }));
                 }
             });
@@ -296,9 +326,11 @@ impl App {
             .collect();
         if zeilen.is_empty() {
             ui.label(txt(if daten.is_empty() {
-                "Noch keine Bauteile. Zeichne eine Wand oder öffne eine Aufnahme."
+                crate::sprache::t(
+                    "Noch keine Bauteile. Zeichne eine Wand oder öffne eine Aufnahme.",
+                )
             } else {
-                "Kein Treffer. Öffne den Filter und prüfe die Auswahl."
+                crate::sprache::t("Kein Treffer. Öffne den Filter und prüfe die Auswahl.")
             }));
             return;
         }
@@ -354,6 +386,15 @@ impl App {
             spalten.push(("A [m²]", 65.));
         }
         spalten.push(("Prüfstand", 125.));
+        for (name, breite) in &mut spalten {
+            let w = ui
+                .painter()
+                .layout_no_wrap(crate::sprache::t(name).to_owned(), sem(12.), SUB)
+                .size()
+                .x
+                + 14.;
+            *breite = f32::max(*breite, w);
+        }
         // Im kleinen Fenster bleiben Auswahl und Prüfstand immer zusammen.
         // Der Filter kann alle Spalten in voller Breite einblenden.
         let mut indizes = (0..spalten.len()).collect::<Vec<_>>();

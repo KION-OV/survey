@@ -1,7 +1,9 @@
 //! Gemeinsamer Fensterzustand für Aufmaß und registrierte Messflächen.
 //! Nur das Fachmodell wird gespeichert. Ein Treffer gilt genau für das Bild,
 //! die sichtbaren Ebenen und den geprüften Eingabestand, aus dem er entstand.
+mod bedienung;
 use ansicht3d::{Ansicht, Bezug, Kennung, Objekt, Paket, Quelle, Sprache, Stand};
+pub(crate) use bedienung::Planfenster;
 use eframe::egui::{self, Ui};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -202,6 +204,15 @@ impl<T: Clone + PartialEq> Fenster<T> {
         davor: impl FnOnce(&mut Ui),
     ) -> Result<Wahl<T>, String> {
         self.aufbauen(stand, erzeugen);
+        self.anzeigen(ui, wahl, hoehe, davor)
+    }
+    fn anzeigen(
+        &mut self,
+        ui: &mut Ui,
+        wahl: Option<T>,
+        hoehe: f32,
+        davor: impl FnOnce(&mut Ui),
+    ) -> Result<Wahl<T>, String> {
         let beginn = ui.cursor().min.y;
         let bild = self.bild.as_mut().ok_or("Kein Bildstand.")?;
         ui.horizontal_wrapped(|ui| -> Result<(), String> {
@@ -219,9 +230,9 @@ impl<T: Clone + PartialEq> Fenster<T> {
                 b.wahl = wahl;
             }
             a.viewer.gruppe = b.markierung.clone();
-            a.kurzleiste(ui, Sprache::De)?;
+            bedienung::leiste(ui, a)?;
             if !b.hinweise.is_empty() {
-                ui.menu_button("Hinweise", |ui| {
+                ui.menu_button(crate::sprache::t("Hinweise"), |ui| {
                     ui.set_max_width(315.);
                     egui::ScrollArea::vertical()
                         .max_height(240.)
@@ -235,11 +246,16 @@ impl<T: Clone + PartialEq> Fenster<T> {
             if let Some(id) = &b.markierung {
                 if let Some(k) = a.sichtbar().kennungen().iter().find(|k| &k.id == id) {
                     if ui.available_width() > 110. {
-                        ui.add(egui::Label::new(egui::RichText::new(&k.titel).strong()).truncate())
-                            .on_hover_text(&k.titel);
+                        let titel = if let Some((art, id)) = k.titel.split_once(" · ") {
+                            format!("{} · {id}", crate::sprache::t(art))
+                        } else {
+                            k.titel.clone()
+                        };
+                        ui.add(egui::Label::new(egui::RichText::new(&titel).strong()).truncate())
+                            .on_hover_text(titel);
                     }
                 } else {
-                    ui.small("Auswahl ausgeblendet");
+                    ui.small(crate::sprache::t("Auswahl ausgeblendet"));
                 }
             }
             Ok(())
@@ -248,7 +264,9 @@ impl<T: Clone + PartialEq> Fenster<T> {
         let b = bild.as_mut().map_err(|e| e.clone())?;
         let a = &mut b.ansicht;
         if a.sichtbar().kennungen().is_empty() {
-            ui.label("Unter „Ebenen“ mindestens eine Gruppe einblenden.");
+            ui.label(crate::sprache::t(
+                "Unter „Ebenen“ mindestens eine Gruppe einblenden.",
+            ));
             return Ok(Wahl::Unveraendert);
         }
         let h = (hoehe - (ui.cursor().min.y - beginn)).clamp(80., 3200.);

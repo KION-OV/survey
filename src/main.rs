@@ -20,6 +20,7 @@ mod planauftrag;
 mod profil;
 mod programmsymbol;
 mod spatial;
+mod sprache;
 
 use eframe::egui;
 use std::{path::PathBuf, sync::atomic::AtomicBool};
@@ -35,10 +36,13 @@ fn main() -> Result<(), String> {
 }
 
 fn starten() -> Result<(), String> {
+    sprache::start();
     let mut raum = false;
     let mut fachansicht = false;
     let mut args = std::env::args_os().skip(1);
     let mut pfad = None;
+    let mut aufnahme = None;
+    let mut beleg = None;
     let mut einrichten = false;
     let mut rechenwerkzeuge = false;
     let mut bereich = None;
@@ -116,6 +120,10 @@ fn starten() -> Result<(), String> {
                     return atelier::raum::ausgabe::dateilauf(op, &src, &out);
                 }
                 return atelier::agentenlauf::dateilauf(op, &src, &out, basis.as_deref());
+            }
+            Some("--sprache" | "--lang") => {
+                let code = args.next().ok_or("de | it | en")?;
+                sprache::Sprache::lesen(code.to_str().ok_or("de | it | en")?)?.aktivieren();
             }
             Some("--ki-einrichten") => einrichten = true,
             Some("--3d") => sicht = atelier::zeichnung::Sicht::Raum,
@@ -306,8 +314,24 @@ fn starten() -> Result<(), String> {
                 size = [w as f32, h as f32]
             }
             Some("--help" | "-h") => {
-                println!("{} [Projekt.kplan | Aufmaß.survey.json | --atelierhaus | --beispiel] [--objekt Kennung [--auswahl-detail | --pruefstrahl]] [--3d | --fach-3d | --fensterbefunde | --perspektive | --schnitt | --hoehen [--teil Name] [--azimut Grad]] [--ebene 0] [--blatt] [--tabelle | --tabelle-frei] [--detail | --detail-frei] [--drei-ansichten] [--check] [--messbuch | --uebergabe | --messlauf] [--ki-einrichten | --rechenwerkzeuge | --werkzeuge-pruefen] [--grat] [--size 1440x900] [--plan-3d] [--cpu] [--capture Ausgabe.png]\n[--lage] [--dachvergleich] [--osm] [--gelaende | --oberflaeche] [--original N] [--unterlage] [--begehung [--3d]] [--gegen Zweites.survey.json [--kameradetail N]] [--oeffnungsbericht Vergleich.json --paare 0/0,1/1 --radius 1.0]\n[--schatten --zeit JJJJ-MM-TTTHH:MM] [--freistellen | --eigenverschattung | --umfeld-einpassen] [--aufnahmezustand | --sonnenschutz-offen] [--ohne-wandannahmen | --mit-wandannahmen] [--ohne-fernhorizont] [--weitere-oberflaechen] [--schattenbericht Datei.json [--tagesgang]] [--schattenmodell Umfeld.glb|Sonne.png]\n--agent Auftrag.json Vorschlag.json [Aufmaß.survey.json]\n--ort Auftrag.json Kartendaten.json\n--aufnahme Auftrag.json Registrierung.json\n--entwurf Vorschlag.json Aufmaß.survey.json\n--plan-entwurf Aufmaß.survey.json Zeichnung.json\n--plan-raum | --plan-ansicht | --plan-umgebung | --plan-ansicht-umgebung Aufmaß.survey.json Modell.json\n--bild Aufmaß.survey.json Bild.png\n--perspektivbild Aufmaß.survey.json Perspektive.png\n--glb Aufmaß.survey.json Modell.glb\n--bericht Aufmaß.survey.json Prüfung.json",profil::NAME);
+                println!("{} [--sprache de|it|en] [Projekt.kplan | Aufmaß.survey.json | --atelierhaus | --beispiel] [Ort.kaufnahme | survey.receipt.json] [--objekt Kennung [--auswahl-detail | --pruefstrahl]] [--3d | --fach-3d | --fensterbefunde | --perspektive | --schnitt | --hoehen [--teil Name] [--azimut Grad]] [--ebene 0] [--blatt] [--tabelle | --tabelle-frei] [--detail | --detail-frei] [--drei-ansichten] [--check] [--messbuch | --uebergabe | --messlauf] [--ki-einrichten | --rechenwerkzeuge | --werkzeuge-pruefen] [--grat] [--size 1440x900] [--plan-3d] [--cpu] [--capture Ausgabe.png]\n[--lage] [--dachvergleich] [--osm] [--gelaende | --oberflaeche] [--original N] [--unterlage] [--begehung [--3d]] [--gegen Zweites.survey.json [--kameradetail N]] [--oeffnungsbericht Vergleich.json --paare 0/0,1/1 --radius 1.0]\n[--schatten --zeit JJJJ-MM-TTTHH:MM] [--freistellen | --eigenverschattung | --umfeld-einpassen] [--aufnahmezustand | --sonnenschutz-offen] [--ohne-wandannahmen | --mit-wandannahmen] [--ohne-fernhorizont] [--weitere-oberflaechen] [--schattenbericht Datei.json [--tagesgang]] [--schattenmodell Umfeld.glb|Sonne.png]\n--agent Auftrag.json Vorschlag.json [Aufmaß.survey.json]\n--ort Auftrag.json Kartendaten.json\n--aufnahme Auftrag.json Registrierung.json\n--entwurf Vorschlag.json Aufmaß.survey.json\n--plan-entwurf Aufmaß.survey.json Zeichnung.json\n--plan-raum | --plan-ansicht | --plan-umgebung | --plan-ansicht-umgebung Aufmaß.survey.json Modell.json\n--bild Aufmaß.survey.json Bild.png\n--perspektivbild Aufmaß.survey.json Perspektive.png\n--glb Aufmaß.survey.json Modell.glb\n--bericht Aufmaß.survey.json Prüfung.json",profil::NAME);
                 return Ok(());
+            }
+            _ if aufnahme.is_none()
+                && PathBuf::from(&a)
+                    .extension()
+                    .is_some_and(|s| s.eq_ignore_ascii_case("kaufnahme")) =>
+            {
+                aufnahme = Some(PathBuf::from(a))
+            }
+            _ if PathBuf::from(&a)
+                .file_name()
+                .is_some_and(|s| s.eq_ignore_ascii_case("survey.receipt.json")) =>
+            {
+                if beleg.is_some() {
+                    return Err("Einen einzelnen PLAN-Beleg wählen.".into());
+                }
+                beleg = Some(PathBuf::from(a))
             }
             _ if pfad.is_none()
                 && PathBuf::from(&a).extension().is_some_and(|s| {
@@ -326,6 +350,24 @@ fn starten() -> Result<(), String> {
     let mut dateiname = None;
     if atelierhaus && (beispiel || pfad.is_some()) {
         return Err("Das Atelierhaus separat öffnen.".into());
+    }
+    if aufnahme.is_some() || beleg.is_some() {
+        if aufnahme.is_some() && beleg.is_some()
+            || pruefen
+            || raum
+            || beispiel
+            || einrichten
+            || rechenwerkzeuge
+        {
+            return Err(
+                "Mobile Aufnahme oder Importbeleg zur manuellen Prüfung einzeln öffnen.".into(),
+            );
+        }
+        let datei = aufnahme.as_ref().or(beleg.as_ref()).unwrap();
+        if !datei.is_file() {
+            return Err("Datei fehlt.".into());
+        }
+        bereich = Some(app::Seite::Arbeit);
     }
     let einstieg = !atelierhaus
         && !beispiel
@@ -365,6 +407,9 @@ fn starten() -> Result<(), String> {
         stand = Some(s);
         p
     };
+    if beleg.is_some() && (quelle.bezug.beispiel || quelle.path.is_none()) {
+        return Err("Zum Importbeleg das gespeicherte PLAN-Modell öffnen.".into());
+    }
     let mut studie = None;
     if (strahl || nah)
         && (bauteil.is_none()
@@ -697,6 +742,8 @@ fn starten() -> Result<(), String> {
             }
             if einstieg{app.bereich_zeigen(app::Seite::Start);}
             if let Some(z)=bereich{app.bereich_zeigen(z);}
+            if let Some(datei)=aufnahme{ app.aufnahme_zeigen(datei); }
+            if let Some(datei)=beleg{ app.beleg_zeigen(&cc.egui_ctx,&[datei]); }
             if rechenwerkzeuge {app.rechenwerkzeuge_einrichten();}
             else if einrichten {app.ki_einrichten();}
             if raum {

@@ -5,11 +5,11 @@ import re
 import sys
 import unicodedata
 
-TOOLS=dict(Nachmessauftrag="request",Schrägfläche="incline",Aufnahmehilfe="coverage",Brüstungsnachmessung="sill",Bestandszuordnung="associate",Bauteilprüfung="component",
+TOOLS=dict(Geschossauswertung="storey",Nachmessauftrag="request",Schrägfläche="incline",Aufnahmehilfe="coverage",Brüstungsnachmessung="sill",Bestandszuordnung="associate",Bauteilprüfung="component",
            Fotoaufnahmeposition="resurvey",Prüfen="inspect",Auswählen="select",Maßänderung="correct",
            Wandwenden="turn",Fixieren="lock",Entsperren="unlock",Rekonstruieren="reconstruct",
            Einpassen="register",Modellieren="model",Rücknahme="undo",Rückfrage="ask")
-TARGETS=dict(Leitung="pipe",Fassade="facade",Decke="slab",Dach="roof",Treppe="stair",Anlage="plant",Auswahl="selection",Wand="wall",Fenster="window",Tür="door",Öffnung="opening",
+TARGETS=dict(Geschoss="level",Leitung="pipe",Fassade="facade",Decke="slab",Dach="roof",Treppe="stair",Anlage="plant",Auswahl="selection",Wand="wall",Fenster="window",Tür="door",Öffnung="opening",
              Sichtlücke="gap",Wandfuß="foot",Wandabschluss="top",Dicke="depth")
 FIELDS=("none","X","Y","Z","Winkel","Breite","Höhe","Dicke","Links","Brüstung")
 UNITS=("none","m","cm","mm","deg")
@@ -290,6 +290,8 @@ def assistant(job):
     def options(keys):
         return dict(type="string",enum=list(keys))
     rules=("Ordne dem aktuellen Anliegen im Gebäudeaufmaß die gewünschte Handlung und das genannte Objekt zu. "
+           "Für alle Räume einer Etage oder [Geschoss] mit offenen Messstellen wähle Geschossauswertung mit Objekt Geschoss. "
+           "Bei [Geschoss] ist das Geschoss eindeutig benannt, Nummer 0. "
            "Für fehlende Belege oder den nächsten Schritt im Raum wähle Aufnahmehilfe. "
            "Für eine konkrete Kameraposition wähle Fotoaufnahmeposition. "
            "Für einen Messauftrag vor Ort, einen Auftrag fürs Telefon oder ein noch verdecktes Fenster wähle Nachmessauftrag mit Objekt Fenster. "

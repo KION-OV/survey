@@ -86,11 +86,11 @@ fn titel(ui: &mut Ui, m: &Modell, s: &Serie, aktuell: bool) {
     let (raum, ebene) = (count(true, false), count(false, false));
     let offen = s.bilder.len() - raum - ebene;
     ui.label(bold(
-        format!("{raum} Kamerastände · {ebene} Ebenen · {offen} offen"),
+        crate::sprache::satz!("{raum} Kamerastände · {ebene} Ebenen · {offen} offen"),
         14.,
     ));
     let n = s.korrekturen.iter().filter(|k| k.angewandt).count();
-    ui.label(txt(format!(
+    ui.label(txt(crate::sprache::satz!(
         "Kontrolle bestanden · {} von {raum} in 3D · {} von {ebene} in der Ebene · {n} Änderungen",
         count(true, true),
         count(false, true)
@@ -337,7 +337,7 @@ impl Rahmen {
             if antwort.clicked() {
                 return Some(n);
             }
-            antwort.on_hover_text(format!("#{n} · Aufnahme wählen"));
+            antwort.on_hover_text(crate::sprache::satz!("#{n} · Aufnahme wählen"));
         }
         None
     }
@@ -356,9 +356,10 @@ fn kennwerte(ui: &mut Ui, b: &Bild, m: &Modell) {
         } else {
             "Nur Fassadenebene".into()
         };
-        ui.label(txt(format!(
+        ui.label(txt(crate::sprache::satz!(
             "{ort} · {} Passpunkte · {} Kontrollen",
-            p.passpunkte, p.kontrollen
+            p.passpunkte,
+            p.kontrollen
         )))
         .on_hover_text(&p.optik);
     }
@@ -370,7 +371,7 @@ fn kennwerte(ui: &mut Ui, b: &Bild, m: &Modell) {
         .map(|q| q.id.as_str())
         .collect::<std::collections::BTreeSet<_>>();
     if !ziele.is_empty() {
-        ui.label(txt(format!(
+        ui.label(txt(crate::sprache::satz!(
             "Prüfbereich · {}",
             ziele.into_iter().collect::<Vec<_>>().join(", ")
         )));
@@ -473,9 +474,9 @@ impl Bildvergleich {
         };
         let serien = [s, t];
         ui.horizontal_wrapped(|ui| {
-            ui.selectable_value(&mut self.original, false, "Standorte");
+            ui.selectable_value(&mut self.original, false, crate::sprache::t("Standorte"));
             if self.aktuell == [true, true] {
-                ui.selectable_value(&mut self.original, true, "Im Original");
+                ui.selectable_value(&mut self.original, true, crate::sprache::t("Im Original"));
             }
             ui.separator();
             if ui.add_enabled(self.wahl > 0, Button::new("<")).clicked() {
@@ -484,7 +485,7 @@ impl Bildvergleich {
             let n = s.bilder[self.paare[self.wahl].0].bild;
             ComboBox::from_id_salt("kamera-paar")
                 .width(134.)
-                .selected_text(format!("Aufnahme #{n}"))
+                .selected_text(crate::sprache::satz!("Aufnahme #{n}"))
                 .show_ui(ui, |ui| {
                     for (nr, &(i, j)) in self.paare.iter().enumerate() {
                         let (p, q) = (&s.bilder[i], &t.bilder[j]);
@@ -509,9 +510,9 @@ impl Bildvergleich {
                 self.wahl += 1;
             }
             if self.original {
-                ui.toggle_value(&mut self.ansicht.netz, "Modellkanten");
-                ui.toggle_value(&mut self.ansicht.punkte, "Bildmarken");
-                if ui.button("Einpassen").clicked() {
+                ui.toggle_value(&mut self.ansicht.netz, crate::sprache::t("Modellkanten"));
+                ui.toggle_value(&mut self.ansicht.punkte, crate::sprache::t("Bildmarken"));
+                if ui.button(crate::sprache::t("Einpassen")).clicked() {
                     self.quelle.zoom = 1.;
                     self.quelle.pan = Vec2::ZERO;
                 }
@@ -520,7 +521,8 @@ impl Bildvergleich {
                 if ui
                     .add_enabled(
                         raum,
-                        Button::new("Kameras vergrößern").selected(self.karte.nah && raum),
+                        Button::new(crate::sprache::t("Kameras vergrößern"))
+                            .selected(self.karte.nah && raum),
                     )
                     .clicked()
                 {
@@ -529,11 +531,11 @@ impl Bildvergleich {
                         ..Default::default()
                     };
                 }
-                if ui.button("Einpassen").clicked() {
+                if ui.button(crate::sprache::t("Einpassen")).clicked() {
                     self.karte = Karte::default();
                 }
             }
-            ui.label(txt(format!(
+            ui.label(txt(crate::sprache::satz!(
                 "{} identische Aufnahmen · gleiche Ausgangsgeometrie",
                 self.paare.len()
             )));
@@ -597,7 +599,7 @@ impl Bildvergleich {
                                 }
                             }
                         } else {
-                            p.text(r.center(),Align2::CENTER_CENTER,if self.quelle.fehler.is_empty(){"Original wird geladen …"}else{"Original fehlt"},FontId::proportional(14.),SUB);
+                            p.text(r.center(),Align2::CENTER_CENTER,if self.quelle.fehler.is_empty(){crate::sprache::t("Original wird geladen …")}else{crate::sprache::t("Original fehlt")},FontId::proportional(14.),SUB);
                         }
                     } else if let Some(n)=rahmen.karte(ui,m,s,bild.bild,h,&mut self.karte) {
                         auswahl=self.paare.iter().position(|&(i,j)|s.bilder[if k==0{i}else{j}].bild==n);
@@ -608,15 +610,15 @@ impl Bildvergleich {
                     versatz(ui,bild);
                     ui.push_id(("zielblick",k),|ui|zielblicke(ui,s,Some(bild.bild),&m.einheit));
                     if s.verbindungen.iter().any(|v|v.bilder.contains(&bild.bild)){
-                        ui.push_id(("spuren",k),|ui|ui.collapsing("Gemeinsame Bildmerkmale",|ui|spuren(ui,s,bild.bild)));
+                        ui.push_id(("spuren",k),|ui|ui.collapsing(crate::sprache::t("Gemeinsame Bildmerkmale"),|ui|spuren(ui,s,bild.bild)));
                     }
                 }
             });
             if self.original && !self.quelle.fehler.is_empty(){ui.label(txt(&self.quelle.fehler).color(RED));}
             ui.separator();
             if let Some(zeit)=&bilder[0].zeit{ui.label(txt(zeit));}
-            ui.label(txt(if self.original{"Ziehen und Mausrad verändern beide Ausschnitte. Wandkanten türkis, Öffnungen pink, Auswahl gelb."}
-                else{"Punkt oder Bildnummer wählen. Mausrad und Ziehen bewegen beide Karten, Doppelklick passt sie ein. Türkis steht für bestandene Kontrollen, Orange für vorläufige Standorte."}));
+            ui.label(txt(if self.original{crate::sprache::t("Ziehen und Mausrad verändern beide Ausschnitte. Wandkanten türkis, Öffnungen pink, Auswahl gelb.")}
+                else{crate::sprache::t("Punkt oder Bildnummer wählen. Mausrad und Ziehen bewegen beide Karten, Doppelklick passt sie ein. Türkis steht für bestandene Kontrollen, Orange für vorläufige Standorte.")}));
             ui.label(txt("Pixelwerte beziehen sich auf die je Durchgang gewählten Pass- und Kontrollpunkte. Verschiedene Punkte erlauben keinen direkten Genauigkeitsvergleich. Kein Maßnachweis.").color(SUB));
         });
         if let Some(i) = auswahl {

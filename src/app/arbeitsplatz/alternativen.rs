@@ -12,14 +12,14 @@ pub(super) fn ablage(ui: &mut Ui, m: &mut Modell, b: &mut Blatt, edit: bool) {
         .map(|a| a.objekte.len())
         .sum::<usize>();
     let mut ruecknahme = None;
-    ui.collapsing(format!("Zurückgestellte Öffnungen · {n}"),|ui|{
+    ui.collapsing(crate::sprache::satz!("Zurückgestellte Öffnungen · {n}"),|ui|{
         ui.label(txt("Die früheren Zuordnungen bleiben gespeichert. Gezählt und gezeichnet sind nur die aktiven Varianten."));
         for (i,a) in m.alternativen.iter().enumerate(){
             ui.push_id(i,|ui|{
                 for p in &a.objekte{
-                    ui.label(bold(format!("{} auf {} ruht",p.oeffnung.id,p.wand),13.).color(WARNUNG));
-                    ui.label(txt(format!("{} · Breite {:.3} {} · {}",p.oeffnung.art,p.oeffnung.breite,m.einheit,p.oeffnung.quelle)));
-                    if ui.small_button(format!("Aktiv · {} zeigen",p.stattdessen)).clicked(){
+                    ui.label(bold(crate::sprache::satz!("{} auf {} ruht",p.oeffnung.id,p.wand),13.).color(WARNUNG));
+                    ui.label(txt(crate::sprache::satz!("{} · Breite {:.3} {} · {}",p.oeffnung.art,p.oeffnung.breite,m.einheit,p.oeffnung.quelle)));
+                    if ui.small_button(crate::sprache::satz!("Aktiv · {} zeigen",p.stattdessen)).clicked(){
                         if let Some((j,w,l))=m.waende.iter().enumerate().find_map(|(j,w)|w.oeffnungen.iter().position(|o|o.id==p.stattdessen).map(|l|(j,w,l))){
                             b.ebene(w.ebene);
                             b.wahl(Some(j),Some(l));
@@ -27,9 +27,9 @@ pub(super) fn ablage(ui: &mut Ui, m: &mut Modell, b: &mut Blatt, edit: bool) {
                         }
                     }
                 }
-                for d in &a.details{ui.label(txt(format!("Ausgeblendet · {}",d.name)));}
+                for d in &a.details{ui.label(txt(crate::sprache::satz!("Ausgeblendet · {}",d.name)));}
                 ui.label(txt(&a.beleg));
-                if ui.add_enabled(edit,Button::new("Gruppe wieder aufnehmen")).on_hover_text("Auch die früheren Objekte und Details wieder anzeigen und zählen. Die aktiven Objekte bleiben erhalten.").clicked(){ruecknahme=Some(i);}
+                if ui.add_enabled(edit,Button::new(crate::sprache::t("Gruppe wieder aufnehmen"))).on_hover_text(crate::sprache::t("Auch die früheren Objekte und Details wieder anzeigen und zählen. Die aktiven Objekte bleiben erhalten.")).clicked(){ruecknahme=Some(i);}
                 ui.separator();
             });
         }
@@ -75,24 +75,24 @@ pub(super) fn vorschlag(ui: &mut Ui, m: &mut Modell, b: &mut Blatt, k: usize, j:
         .data_mut(|d| d.get_temp::<Entwurf>(id))
         .unwrap_or_default();
     let mut anwenden = None;
-    CollapsingHeader::new("Doppelerfassung zurückstellen")
+    CollapsingHeader::new(crate::sprache::t("Doppelerfassung zurückstellen"))
         .id_salt(id)
         .show(ui, |ui| {
-            ui.label(txt(format!(
+            ui.label(txt(crate::sprache::satz!(
                 "{} bis zur Klärung ausblenden. Welche andere Öffnung zeigt dasselbe Bildmotiv?",
                 o.id
             )));
             ComboBox::from_id_salt(("alternative", id))
                 .width(ui.available_width() - 12.)
                 .selected_text(if v.ziel.is_empty() {
-                    "Aktive Öffnung wählen"
+                    crate::sprache::t("Aktive Öffnung wählen")
                 } else {
                     v.ziel.as_str()
                 })
                 .show_ui(ui, |ui| {
                     ui.add(
                         TextEdit::singleline(&mut v.filter)
-                            .hint_text("Geschoss, Wand oder Kennung"),
+                            .hint_text(crate::sprache::t("Geschoss, Wand oder Kennung")),
                     );
                     let suche = v.filter.to_lowercase();
                     for a in m.waende.iter().filter(|a| a.id != w.id && !a.fixiert) {
@@ -112,7 +112,7 @@ pub(super) fn vorschlag(ui: &mut Ui, m: &mut Modell, b: &mut Blatt, k: usize, j:
                 });
             if let Some(a) = &m.ausbau {
                 ui.collapsing(
-                    format!("Details mit ausblenden · {}", v.details.len()),
+                    crate::sprache::satz!("Details mit ausblenden · {}", v.details.len()),
                     |ui| {
                         ScrollArea::vertical().max_height(155.).show(ui, |ui| {
                             for (n, d) in a
@@ -140,7 +140,7 @@ pub(super) fn vorschlag(ui: &mut Ui, m: &mut Modell, b: &mut Blatt, k: usize, j:
             ui.add(
                 TextEdit::multiline(&mut v.beleg)
                     .desired_rows(2)
-                    .hint_text("Bildbeleg und Grund der Entscheidung")
+                    .hint_text(crate::sprache::t("Bildbeleg und Grund der Entscheidung"))
                     .char_limit(1200),
             );
             if !v.fehler.is_empty() {
@@ -149,7 +149,7 @@ pub(super) fn vorschlag(ui: &mut Ui, m: &mut Modell, b: &mut Blatt, k: usize, j:
             if ui
                 .add_enabled(
                     !v.beleg.trim().is_empty() && !v.ziel.is_empty(),
-                    Button::new(format!("{} zurückstellen", o.id)),
+                    Button::new(crate::sprache::satz!("{} zurückstellen", o.id)),
                 )
                 .clicked()
             {

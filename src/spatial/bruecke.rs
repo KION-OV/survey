@@ -109,14 +109,17 @@ pub(super) fn zeichnungsobjekt(ui: &mut Ui, p: &Plan, i: &mut Item) {
     if i.target != vor.target || i.geom != vor.geom || i.holes != vor.holes {
         i.changed();
     }
-    ui.checkbox(&mut i.checked, "Abmessungen, Lage und Sperren geprüft");
+    ui.checkbox(
+        &mut i.checked,
+        crate::sprache::t("Abmessungen, Lage und Sperren geprüft"),
+    );
     match i.valid(p, false) {
         Ok(()) => {
-            ui.checkbox(&mut i.accepted, "Für Übergabe auswählen");
+            ui.checkbox(&mut i.accepted, crate::sprache::t("Für Übergabe auswählen"));
         }
         Err(e) => {
             i.accepted = false;
-            ui.label(e);
+            ui.label(crate::sprache::meldung(e));
         }
     }
 }
@@ -424,11 +427,14 @@ fn messobjekt(m: &Modell, name: &str, b: &Bezug) -> Resultat<(Run, Item)> {
     Ok((r, i))
 }
 
-fn aufmass(p: &Path) -> Resultat<Modell> {
+fn aufmass(p: &Path, wand: &str) -> Resultat<Modell> {
     let (_, s) =
         entwurf::eigen(p)?.ok_or("Bitte ein eigenständiges Aufmaß (.survey.json) wählen.")?;
-    s.modell
-        .ok_or_else(|| "Die Datei enthält keine eigene Zeichnung.".into())
+    let m = s
+        .modell
+        .ok_or("Die Datei enthält keine eigene Zeichnung.")?;
+    s.fach.survey.zeichnungsbelege(&m, Some(wand))?;
+    Ok(m)
 }
 fn daten(i: &Item) -> Resultat<Nachweis> {
     serde_json::from_value(i.source.quality["zeichnung"].clone())
@@ -475,7 +481,8 @@ pub(super) fn nachweis_pruefen(s: &Survey, i: &Item) -> Resultat<()> {
     }
     let d = daten(i)?;
     let path = datei.ok_or("Verknüpfte Zeichnung fehlt. Aufmaß erneut zuordnen.")?;
-    let m = aufmass(path).map_err(|e| format!("Aufmaß nicht lesbar. Zuordnung prüfen. {e}"))?;
+    let m = aufmass(path, &d.wand)
+        .map_err(|e| format!("Aufmaß nicht lesbar. Zuordnung prüfen. {e}"))?;
     if m.id != d.projekt || sha(&m) != d.stand {
         return Err(format!("{} · Die verknüpfte Zeichnung hat einen anderen Stand. Neu laden und die Übernahme erneut prüfen.",i.id));
     }
@@ -501,9 +508,9 @@ impl Survey {
         ui.horizontal_wrapped(|ui| {
             if ui
                 .button(if self.request.is_some() {
-                    "Auftrag aktualisieren"
+                    crate::sprache::t("Auftrag aktualisieren")
                 } else {
-                    "PLAN-Auftrag verknüpfen"
+                    crate::sprache::t("PLAN-Auftrag verknüpfen")
                 })
                 .clicked()
             {
@@ -526,7 +533,7 @@ impl Survey {
                 };
                 ui.data_mut(|d| d.insert_temp(key, info));
             }
-            if self.request.is_some() && ui.button("Lösen").clicked() {
+            if self.request.is_some() && ui.button(crate::sprache::t("Lösen")).clicked() {
                 self.request = None;
                 ui.data_mut(|d| d.remove::<String>(key));
             }
@@ -539,16 +546,16 @@ impl Survey {
             f.show(ui, p, &self.level);
         }
         if let Some(Err(e)) = &fokus {
-            ui.colored_label(crate::design::WARNUNG, e);
+            ui.colored_label(crate::design::WARNUNG, crate::sprache::meldung(e));
         }
         self.plan_verlauf(ui, p);
         for i in self.items.iter().filter(|i| i.accepted) {
             ui.collapsing(
-                format!("{} · {} · {} Öffnungen", i.id, i.level, i.holes.len()),
+                crate::sprache::satz!("{} · {} · {} Öffnungen", i.id, i.level, i.holes.len()),
                 |ui| match self.plan_teil(i) {
                     Ok(objekt) => rueckgabe::vergleich(&objekt, p).zeigen(ui),
                     Err(e) => {
-                        ui.colored_label(crate::design::WARNUNG, e);
+                        ui.colored_label(crate::design::WARNUNG, crate::sprache::meldung(e));
                     }
                 },
             );
@@ -574,7 +581,7 @@ impl Survey {
             return Err("Für den Bestand zuerst eine echte PLAN-Datei öffnen.".into());
         }
         current(p)?;
-        if aufmass(quelle)? != *m {
+        if aufmass(quelle, wand)? != *m {
             return Err(
                 "Das gespeicherte Aufmaß hat sich geändert. Datei noch einmal öffnen.".into(),
             );

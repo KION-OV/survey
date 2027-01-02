@@ -82,7 +82,7 @@ pub(super) fn anzeige(
         .show(ui,|ui|{
             if !verfuegbar.is_empty(){
                 ui.add_enabled_ui(!f.offen(),|ui|{
-                    ui.menu_button("Neue Bildstrecke …",|ui|{
+                    ui.menu_button(crate::sprache::t("Neue Bildstrecke …"),|ui|{
                         ui.set_max_width(320.);
                         ScrollArea::vertical().max_height(280.).show(ui,|ui|{
                             for b in &verfuegbar{
@@ -115,39 +115,39 @@ pub(super) fn anzeige(
                 let zeile=p.reihe.and_then(|r|r.werte.get(k));
                 ui.push_id(("bildmass",v.index),|ui|{
                     ui.separator();
-                    ui.label(bold(format!("Bild {} · {} · {} m",ab.bild,ab.name(),mass(Some(ab.wert))),14.));
+                    ui.label(bold(crate::sprache::satz!("Bild {} · {} · {} m",ab.bild,ab.name(),mass(Some(ab.wert))),14.));
                     ui.label(txt(v.status()).color(if warn {RED}else{SUB}));
-                    ui.label(txt(format!("Modell {}   Messung {}   Kontrolle {}",
+                    ui.label(txt(crate::sprache::satz!("Modell {}   Messung {}   Kontrolle {}",
                         d(p.werte[k]),d(zeile.and_then(|q|q.messung)),d(zeile.and_then(|q|q.kontrolle)))));
-                    if !aktiv{ui.label(txt(format!("Grund · {}",ab.zurueckgestellt)));}
+                    if !aktiv{ui.label(txt(crate::sprache::satz!("Grund · {}",ab.zurueckgestellt)));}
                     ui.horizontal_wrapped(|ui|{
-                        ui.menu_button("Beleg",|ui|{
+                        ui.menu_button(crate::sprache::t("Beleg"),|ui|{
                             ui.set_max_width(290.);
                             ui.label(txt(format!("{}{}",if ab.fassade{"Fassade"}else{"Grundriss"},ab.zeit.as_ref().map_or_else(String::new,|t|format!(" · {t}")))));
-                            ui.label(txt(format!("Querversatz {:.1} mm · Passpunkte RMS {:.1} mm",1000.*ab.quer,1000.*ab.rms)));
-                            ui.label(txt(format!("Bildkontrolle maximal {} m",mass(ab.kontrolle))));
-                            for q in ab.uv{ui.label(txt(format!("Bildpunkt {:.5} / {:.5}",q[0],q[1])));}
+                            ui.label(txt(crate::sprache::satz!("Querversatz {:.1} mm · Passpunkte RMS {:.1} mm",1000.*ab.quer,1000.*ab.rms)));
+                            ui.label(txt(crate::sprache::satz!("Bildkontrolle maximal {} m",mass(ab.kontrolle))));
+                            for q in ab.uv{ui.label(txt(crate::sprache::satz!("Bildpunkt {:.5} / {:.5}",q[0],q[1])));}
                             ui.add(Label::new(txt(&ab.sha)).wrap());
                         });
                         let original=folge.get(ab.bild-1).is_some_and(|q|ab.original(q));
-                        if ui.add_enabled(!f.offen()&&original,Button::new("Im Bild")).on_disabled_hover_text("Zuerst die Eingabe abschließen und den Bildbezug prüfen.").clicked(){
+                        if ui.add_enabled(!f.offen()&&original,Button::new(crate::sprache::t("Im Bild"))).on_disabled_hover_text(crate::sprache::t("Zuerst die Eingabe abschließen und den Bildbezug prüfen.")).clicked(){
                             aktion=AktionMessung::Bild(p.ziel.clone(),ab.bild,k,(!v.veraltet).then_some(ab.uv));
                         }
                         if aktiv && !v.veraltet && !ab.ausserhalb && p.reihe.is_none_or(|r|r.werte[k].messung.is_none()) && f.text.werte[k].iter().all(|q|q.trim().is_empty())
-                            && ui.add_enabled(f.vorschau.is_none(),Button::new("Als Annahme laden")).on_hover_text("Leeres Feld füllen. Vor der Übernahme im Formular prüfen.").clicked(){
+                            && ui.add_enabled(f.vorschau.is_none(),Button::new(crate::sprache::t("Als Annahme laden"))).on_hover_text(crate::sprache::t("Leeres Feld füllen. Vor der Übernahme im Formular prüfen.")).clicked(){
                             annahme(f,ab,v.index);
                         }
                         ui.add_enabled_ui(!f.offen(),|ui|{
                             if aktiv {
-                                ui.menu_button("Zurückstellen …",|ui|{
+                                ui.menu_button(crate::sprache::t("Zurückstellen …"),|ui|{
                                     ui.set_max_width(265.);
                                     ui.label(txt("Der Bildbefund bleibt im Bericht. Die übrigen Messungen werden separat geprüft."));
                                     let id=ui.make_persistent_id(("grund",messbuch::digest(ab)));
                                     let mut grund=ui.data_mut(|d|d.get_temp::<String>(id).unwrap_or_default());
-                                    if ui.add(TextEdit::multiline(&mut grund).hint_text("Warum passt der Beleg nicht?").char_limit(480).desired_rows(2).desired_width(240.)).changed(){
+                                    if ui.add(TextEdit::multiline(&mut grund).hint_text(crate::sprache::t("Warum passt der Beleg nicht?")).char_limit(480).desired_rows(2).desired_width(240.)).changed(){
                                         ui.data_mut(|d|d.insert_temp(id,grund.clone()));
                                     }
-                                    if ui.add_enabled(!grund.trim().is_empty(),Button::new("Mit Begründung zurückstellen")).clicked(){
+                                    if ui.add_enabled(!grund.trim().is_empty(),Button::new(crate::sprache::t("Mit Begründung zurückstellen"))).clicked(){
                                         match ab.zurueckstellen(m,v.index,&grund){
                                             Ok(neu)=>{
                                                 aktion=AktionMessung::Bildstand(neu);
@@ -158,7 +158,7 @@ pub(super) fn anzeige(
                                         }
                                     }
                                 });
-                            }else if ui.button("Wieder berücksichtigen").clicked(){
+                            }else if ui.button(crate::sprache::t("Wieder berücksichtigen")).clicked(){
                                 match ab.zurueckstellen(m,v.index,""){
                                     Ok(neu)=>aktion=AktionMessung::Bildstand(neu),
                                     Err(e)=>f.fehler=e,

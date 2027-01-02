@@ -24,8 +24,10 @@ options = pc.IncrementalPipelineOptions()
 options.num_threads = 2
 options.min_model_size = 3
 models = pc.incremental_mapping(db, images, out, options=options)
-if not models:
-    raise ValueError("Keine räumliche Lösung. Überlappung und seitlichen Versatz erhöhen.")
+# Bei zu wenig Parallaxe dürfen bereits gelesene Scans getrennt geprüft werden.
+# Eine leere Liste liefert dem Aufrufer ausdrücklich keine Bildgeometrie.
+if models is None:
+    models = {}
 
 
 def baseline_angle(rays):
@@ -105,6 +107,4 @@ for k, model in sorted(models.items()):
     np.save(root/f"{k}.npy", np.array(points))
     np.save(root/f"{k}-tracks.npy", np.array(tracks))
     summary.append(dict(index=k, cameras=cameras, errorPx=model.compute_mean_reprojection_error(),weakParallax=weak,rejectedObservations=rejected,medianAngle=float(np.median(angles))))
-if not summary:
-    raise ValueError("Zu wenige stabile 3D-Punkte")
 (root/"summary.json").write_text(json.dumps(summary, allow_nan=False))

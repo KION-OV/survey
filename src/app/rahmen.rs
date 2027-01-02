@@ -3,18 +3,44 @@
 use super::*;
 
 impl App {
+    fn sprachwahl(&mut self, ui: &mut Ui) {
+        use crate::sprache::{aktiv, Sprache};
+        for (code, wort) in [
+            (Sprache::De, "Deutsch"),
+            (Sprache::It, "Italiano"),
+            (Sprache::En, "English"),
+        ] {
+            if ui.selectable_label(aktiv() == code, wort).clicked() {
+                code.aktivieren();
+                if !cfg!(test)
+                    && self.capture.is_none()
+                    && lokal("sprache.json", &code.code()).is_err()
+                {
+                    self.melden(
+                        crate::sprache::t("Sprache nur für dieses Fenster geändert."),
+                        true,
+                    );
+                }
+                ui.close_menu();
+                ui.ctx().request_repaint();
+            }
+        }
+    }
     fn dateimenue(&mut self, ui: &mut Ui, c: &Context) {
-        ui.menu_button("Datei", |ui| {
-            if ui.button("Projekt starten").clicked() {
+        ui.menu_button(crate::sprache::t("Datei"), |ui| {
+            ui.menu_button("Sprache · Lingua · Language", |ui| {
+                self.sprachwahl(ui);
+            });
+            if ui.button(crate::sprache::t("Projekt starten")).clicked() {
                 self.weg(Seite::Start);
                 ui.close_menu();
             }
-            if ui.button("Rechenwerkzeuge …").clicked() {
+            if ui.button(crate::sprache::t("Rechenwerkzeuge …")).clicked() {
                 self.rechenwerkzeuge_einrichten();
                 ui.close_menu();
             }
             if ui
-                .button("KI einrichten …")
+                .button(crate::sprache::t("KI einrichten …"))
                 .on_hover_text(self.ki.empfaenger())
                 .clicked()
             {
@@ -29,17 +55,20 @@ impl App {
                 ("Atelierhaus · Aufmaßbeispiel", Aktion::Atelierhaus),
                 ("Campus Lindenhof · PLAN-Beispiel", Aktion::Beispiel),
             ] {
-                if ui.button(s).clicked() {
+                if ui.button(crate::sprache::t(s)).clicked() {
                     ui.close_menu();
                     self.anfordern(a, c)
                 }
             }
             if self.stand.modell.is_some() {
                 ui.separator();
-                if ui.button("Mit anderem Aufmaß vergleichen …").clicked() {
+                if ui
+                    .button(crate::sprache::t("Mit anderem Aufmaß vergleichen …"))
+                    .clicked()
+                {
                     ui.close_menu();
                     if let Some(path) = rfd::FileDialog::new()
-                        .add_filter("SURVEY-Entwurf", &["json"])
+                        .add_filter(crate::sprache::t("SURVEY-Entwurf"), &["json"])
                         .pick_file()
                     {
                         match entwurf::eigen(&path) {
@@ -47,26 +76,32 @@ impl App {
                                 self.vergleichen(s.modell.unwrap())
                             }
                             Err(e) => self.melden(e, true),
-                            _ => {
-                                self.melden("Zum Vergleich ein eigenständiges Aufmaß wählen.", true)
-                            }
+                            _ => self.melden(
+                                crate::sprache::t(
+                                    "Zum Vergleich ein eigenständiges Aufmaß wählen.",
+                                ),
+                                true,
+                            ),
                         }
                     }
                 }
-                if ui.button("Prüfbericht speichern …").clicked() {
+                if ui
+                    .button(crate::sprache::t("Prüfbericht speichern …"))
+                    .clicked()
+                {
                     ui.close_menu();
                     if let (Some(m), Some(path)) = (
                         &self.stand.modell,
                         rfd::FileDialog::new()
-                            .add_filter("Prüfbericht", &["json"])
+                            .add_filter(crate::sprache::t("Prüfbericht"), &["json"])
                             .set_file_name("Prüfbericht.json")
                             .save_file(),
                     ) {
-                        let wert = crate::atelier::bericht::bericht(m);
-                        match crate::atelier::agentenlauf::schreiben(&path, &wert) {
-                            Ok(_) => {
-                                self.melden("Prüfbericht zum aktuellen Entwurf gespeichert.", false)
-                            }
+                        match self.stand.fach.survey.bericht_schreiben(m, &path) {
+                            Ok(_) => self.melden(
+                                crate::sprache::t("Prüfbericht zum aktuellen Entwurf gespeichert."),
+                                false,
+                            ),
                             Err(e) => self.melden(e, true),
                         }
                     }
@@ -166,14 +201,17 @@ impl App {
         self.ordnung.navigation = self.menu;
         self.gemerkt = Some(self.ordnung.clone());
         if cfg!(test) || self.capture.is_some() {
-            self.melden("Anordnung für diese Sitzung gemerkt.", false)
+            self.melden(
+                crate::sprache::t("Anordnung für diese Sitzung gemerkt."),
+                false,
+            )
         } else if let Err(e) = lokal("anordnung.json", &self.ordnung) {
             self.melden(
-                format!("Anordnung nur für diese Sitzung gemerkt. {e}"),
+                crate::sprache::satz!("Anordnung nur für diese Sitzung gemerkt. {e}"),
                 true,
             )
         } else {
-            self.melden("Anordnung lokal gespeichert.", false)
+            self.melden(crate::sprache::t("Anordnung lokal gespeichert."), false)
         }
     }
     pub(super) fn raumtasten(&mut self, c: &Context) {
@@ -214,7 +252,7 @@ impl App {
     }
     fn bereiche(&mut self, ui: &mut Ui, c: &Context) {
         let platz = c.screen_rect().width() - self.menumodus(c).width();
-        ui.menu_button("Bereiche", |ui| {
+        ui.menu_button(crate::sprache::t("Bereiche"), |ui| {
             ui.set_min_width(215.);
             ui.label(bold("Bereich öffnen", 13.));
             for (ix, (z, _, titel, _)) in BEREICHE
@@ -222,8 +260,9 @@ impl App {
                 .chain([PROJEKT, VERLAUF, HILFE])
                 .enumerate()
             {
+                let titel = crate::sprache::t(titel);
                 let name = if ix < 4 {
-                    format!("{titel}     Strg+Alt+{}", ix + 1)
+                    crate::sprache::satz!("{titel}     Strg+Alt+{}", ix + 1)
                 } else {
                     titel.to_owned()
                 };
@@ -233,18 +272,18 @@ impl App {
                 }
             }
             ui.separator();
-            ui.menu_button("Im Kopf anheften", |ui| {
+            ui.menu_button(crate::sprache::t("Im Kopf anheften"), |ui| {
                 ui.label(txt("Sichtbar, sobald der Platz reicht."));
                 for ((_, _, s, _), pin) in BEREICHE.into_iter().zip(&mut self.ordnung.pins) {
-                    ui.checkbox(pin, s);
+                    ui.checkbox(pin, crate::sprache::t(s));
                 }
             });
             let baum = self.ordnung.baum_sichtbar(platz);
             if ui
                 .button(if baum {
-                    "Projektbaum ausblenden"
+                    crate::sprache::t("Projektbaum ausblenden")
                 } else {
-                    "Projektbaum zeigen"
+                    crate::sprache::t("Projektbaum zeigen")
                 })
                 .clicked()
             {
@@ -266,18 +305,27 @@ impl App {
                     ui.close_menu();
                 }
             }
-            ui.menu_button("Anordnung und Tastatur", |ui| {
-                ui.checkbox(&mut self.ordnung.tabelle_oben, "Tabelle oben");
+            ui.menu_button(crate::sprache::t("Anordnung und Tastatur"), |ui| {
+                ui.checkbox(
+                    &mut self.ordnung.tabelle_oben,
+                    crate::sprache::t("Tabelle oben"),
+                );
                 if !c.embed_viewports() {
                     if ui
-                        .checkbox(&mut self.ordnung.frei[0], "Tabelle im Zweitfenster")
+                        .checkbox(
+                            &mut self.ordnung.frei[0],
+                            crate::sprache::t("Tabelle im Zweitfenster"),
+                        )
                         .changed()
                     {
                         self.ordnung.tabelle = true;
                         self.weg(Seite::Modell);
                     }
                     if ui
-                        .checkbox(&mut self.ordnung.frei[1], "Detail im Zweitfenster")
+                        .checkbox(
+                            &mut self.ordnung.frei[1],
+                            crate::sprache::t("Detail im Zweitfenster"),
+                        )
                         .changed()
                     {
                         self.ordnung.detail = true;
@@ -285,11 +333,17 @@ impl App {
                     }
                     ui.label(txt("Strg+Enter im Zweitfenster dockt es an."));
                 }
-                ui.checkbox(&mut self.ordnung.eigenschaften_links, "Eigenschaften links");
-                ui.checkbox(&mut self.ordnung.zusatz_links, "Zusatzansicht links");
+                ui.checkbox(
+                    &mut self.ordnung.eigenschaften_links,
+                    crate::sprache::t("Eigenschaften links"),
+                );
+                ui.checkbox(
+                    &mut self.ordnung.zusatz_links,
+                    crate::sprache::t("Zusatzansicht links"),
+                );
                 ui.checkbox(
                     &mut self.ordnung.getauscht,
-                    "Grundriss und Schnitt tauschen",
+                    crate::sprache::t("Grundriss und Schnitt tauschen"),
                 );
                 ui.separator();
                 for s in [
@@ -306,10 +360,10 @@ impl App {
                 }
             });
             if ui
-                .button("Anordnung merken")
-                .on_hover_text(
+                .button(crate::sprache::t("Anordnung merken"))
+                .on_hover_text(crate::sprache::t(
                     "Bereiche, Fenstergrößen und Teilung für den nächsten Start speichern",
-                )
+                ))
                 .clicked()
             {
                 self.anordnung_merken();
@@ -318,7 +372,7 @@ impl App {
             if ui
                 .add_enabled(
                     self.gemerkt.is_some(),
-                    Button::new("Anordnung wiederherstellen"),
+                    Button::new(crate::sprache::t("Anordnung wiederherstellen")),
                 )
                 .clicked()
             {
@@ -329,8 +383,8 @@ impl App {
                 ui.close_menu();
             }
             if ui
-                .button("Standardanordnung")
-                .on_hover_text("Die gemerkte Anordnung bleibt erhalten")
+                .button(crate::sprache::t("Standardanordnung"))
+                .on_hover_text(crate::sprache::t("Die gemerkte Anordnung bleibt erhalten"))
                 .clicked()
             {
                 self.ordnung = Anordnung::default();
@@ -339,7 +393,7 @@ impl App {
             }
         })
         .response
-        .on_hover_text("Bereich öffnen und Fenster anordnen");
+        .on_hover_text(crate::sprache::t("Bereich öffnen und Fenster anordnen"));
     }
     pub(super) fn kopf(&mut self, c: &Context) {
         let breite = c.screen_rect().width();
@@ -356,7 +410,7 @@ impl App {
                 ui.horizontal_centered(|ui| {
                     if self
                         .ui
-                        .control(ui, 0, "Navigation wechseln", false)
+                        .control(ui, 0, crate::sprache::t("Navigation wechseln"), false)
                         .clicked()
                     {
                         self.menu = self.menumodus(c).next(breite, false);
@@ -364,7 +418,10 @@ impl App {
                             && self.capture.is_none()
                             && lokal("navigation.json", &self.menu).is_err()
                         {
-                            self.melden("Menü nur für dieses Fenster geändert.", true)
+                            self.melden(
+                                crate::sprache::t("Menü nur für dieses Fenster geändert."),
+                                true,
+                            )
                         }
                     }
                     if self
@@ -396,7 +453,7 @@ impl App {
                         .filter(|(_, pin)| *pin)
                         .map(|((_, _, name, _), _)| {
                             ui.painter()
-                                .layout_no_wrap((*name).into(), sem(13.), INK)
+                                .layout_no_wrap(crate::sprache::t(name).into(), sem(13.), INK)
                                 .size()
                                 .x
                                 + 26.
@@ -404,7 +461,11 @@ impl App {
                         .sum();
                     if ui.available_width() > benoetigt + 650. {
                         for ((z, _, name, _), pin) in BEREICHE.into_iter().zip(pins) {
-                            if pin && ui.selectable_label(self.seite == z, name).clicked() {
+                            if pin
+                                && ui
+                                    .selectable_label(self.seite == z, crate::sprache::t(name))
+                                    .clicked()
+                            {
                                 self.weg(z);
                             }
                         }
@@ -423,14 +484,23 @@ impl App {
                                 .fill(if dirty { INK } else { WHITE });
                         if ui
                             .add(taste)
-                            .on_hover_text("Entwurf lokal speichern · Strg+S")
+                            .on_hover_text(crate::sprache::t("Entwurf lokal speichern · Strg+S"))
                             .clicked()
                         {
                             self.nach_eingabe(Aktion::Sichern, c);
                         }
                         self.dateimenue(ui, c);
+                        if breite >= 990. {
+                            ui.menu_button(
+                                crate::sprache::aktiv().code().to_ascii_uppercase(),
+                                |ui| self.sprachwahl(ui),
+                            );
+                        }
                         if breite >= 685.
-                            && self.ui.control(ui, 12, "KI einrichten", false).clicked()
+                            && self
+                                .ui
+                                .control(ui, 12, crate::sprache::t("KI einrichten"), false)
+                                .clicked()
                         {
                             self.ki_oeffnen = true;
                         }
@@ -441,7 +511,7 @@ impl App {
                                 Layout::left_to_right(Align::Center).with_main_align(Align::Center),
                                 |ui| {
                                     let revision = if self.stand.modell.is_some() {
-                                        "Entwurf".to_owned()
+                                        crate::sprache::t("Entwurf").to_owned()
                                     } else {
                                         self.plan.bezug.revision.clone()
                                     };
@@ -450,17 +520,28 @@ impl App {
                                     } else {
                                         0.
                                     };
-                                    let name = format!(
-                                        "{}{}",
-                                        self.plan.name,
-                                        if dirty { "  •" } else { "" }
-                                    );
+                                    // Projektnamen und PLAN-Kennungen bleiben auch bei einem
+                                    // gleichlautenden Eintrag im Sprachkatalog unverändert.
+                                    let projekt = if self.dateiname.is_none()
+                                        && self.stand.modell.is_some()
+                                        && self.plan.name == "Neues Aufmaß"
+                                    {
+                                        crate::sprache::t("Neues Aufmaß")
+                                    } else {
+                                        self.plan.name.as_str()
+                                    };
+                                    let name =
+                                        format!("{projekt}{}", if dirty { "  •" } else { "" });
                                     if ui
                                         .add_sized(
                                             [((rest - status - 12.).max(20.)).min(290.), 32.],
-                                            Button::new(bold(&name, 14.)).frame(false).truncate(),
+                                            Button::new(
+                                                RichText::new(name).font(sem(14.)).color(INK),
+                                            )
+                                            .frame(false)
+                                            .truncate(),
                                         )
-                                        .on_hover_text(format!(
+                                        .on_hover_text(crate::sprache::satz!(
                                             "{} · {revision} · Projektstand öffnen",
                                             self.plan.name
                                         ))
@@ -471,7 +552,10 @@ impl App {
                                     if status > 0. {
                                         ui.add_sized(
                                             [status, 28.],
-                                            Label::new(txt(&revision)).truncate(),
+                                            Label::new(
+                                                RichText::new(&revision).size(12.).color(SUB),
+                                            )
+                                            .truncate(),
                                         )
                                         .on_hover_text(revision);
                                     }
@@ -525,7 +609,7 @@ impl App {
                         if text && matches!(n, 0 | 1 | 5) {
                             ui.label(
                                 RichText::new(match n {
-                                    0 => "PROJEKT".to_owned(),
+                                    0 => crate::sprache::t("PROJEKT").to_owned(),
                                     1 => GRUPPE.to_uppercase(),
                                     _ => "ARBEIT".to_owned(),
                                 })
@@ -584,6 +668,8 @@ impl App {
                         .ebenen
                         .get(self.plan.aktiv)
                         .map_or("–", String::as_str);
+                    let quelle = crate::sprache::t(quelle);
+                    let status = crate::sprache::t(status);
                     let text = if breit > 920. {
                         format!(
                             "{quelle}   ·   {}   /   {geschoss}   ·   {status}",
@@ -661,12 +747,15 @@ impl App {
                     }
                     if self.seite == Seite::Arbeit && ui.available_width() > 475. {
                         ui.separator();
-                        ui.menu_button("Werkzeuge", |ui| {
-                            if ui.button("Rechenwerkzeuge …").clicked() {
+                        ui.menu_button(crate::sprache::t("Werkzeuge"), |ui| {
+                            if ui.button(crate::sprache::t("Rechenwerkzeuge …")).clicked() {
                                 self.rechenwerkzeuge_einrichten();
                                 ui.close_menu();
                             }
-                            if ui.button("Messflächen zuordnen").clicked() {
+                            if ui
+                                .button(crate::sprache::t("Messflächen zuordnen"))
+                                .clicked()
+                            {
                                 self.weg(Seite::Uebergabe);
                                 ui.close_menu();
                             }
@@ -752,7 +841,9 @@ impl App {
                                                 |ui| {
                                                     if ui
                                                         .small_button("×")
-                                                        .on_hover_text("Zum Modell · Esc")
+                                                        .on_hover_text(crate::sprache::t(
+                                                            "Zum Modell · Esc",
+                                                        ))
                                                         .clicked()
                                                     {
                                                         auswahl = Some(6);
@@ -762,7 +853,7 @@ impl App {
                                         });
                                         if !leer {
                                             ui.add(
-                                                Label::new(txt(format!(
+                                                Label::new(txt(crate::sprache::satz!(
                                                     "Aktuelles Projekt · {}",
                                                     self.plan.name
                                                 )))
@@ -880,7 +971,9 @@ impl App {
                                             if ui
                                                 .add_sized(
                                                     [half, 35.],
-                                                    Button::new("Neues Aufmaß    Strg+N"),
+                                                    Button::new(crate::sprache::t(
+                                                        "Neues Aufmaß    Strg+N",
+                                                    )),
                                                 )
                                                 .clicked()
                                             {
@@ -900,7 +993,12 @@ impl App {
                                                 auswahl = Some(8);
                                             }
                                         });
-                                        if ui.link("Einstellungen · KI einrichten").clicked() {
+                                        if ui
+                                            .link(crate::sprache::t(
+                                                "Einstellungen · KI einrichten",
+                                            ))
+                                            .clicked()
+                                        {
                                             self.ki_oeffnen = true;
                                         }
                                     });

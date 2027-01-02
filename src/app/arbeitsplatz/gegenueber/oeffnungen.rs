@@ -33,7 +33,7 @@ impl Auswahl {
         rechts: &mut Blatt,
     ) -> bool {
         let mut gewaehlt = false;
-        ui.menu_button("Öffnungen",|ui|{
+        ui.menu_button(crate::sprache::t("Öffnungen"),|ui|{
             ui.set_width((ui.ctx().screen_rect().width()-110.).clamp(265.,505.));
             ui.label(title("Öffnungen vergleichen",16.));
             let vorher=self.ebenen;
@@ -41,7 +41,7 @@ impl Auswahl {
             let mut ebenen=self.ebenen.unwrap_or([links.ebene,rechts.ebene]);
             for (ix,m) in [a,b].into_iter().enumerate(){
                 ui.horizontal(|ui|{
-                    ui.label(txt(if ix==0{"Links"}else{"Rechts"}));
+                    ui.label(txt(if ix==0{crate::sprache::t("Links")}else{crate::sprache::t("Rechts")}));
                     ComboBox::from_id_salt(("vergleichsgeschoss",ix)).width(ui.available_width()-12.)
                         .selected_text(&m.ebenen[ebenen[ix]].name).show_ui(ui,|ui|{
                         for(k,e) in m.ebenen.iter().enumerate(){
@@ -65,11 +65,11 @@ impl Auswahl {
             }
             if let Some(r)=&self.stand{
                 let median=r.median_horizontal_m.map_or("offen".into(),|v|format!("{v:.2} m"));
-                ui.label(bold(format!("{} mögliche Paare · Median {median}",r.paare.len()),13.).color(TEAL));
+                ui.label(bold(crate::sprache::satz!("{} mögliche Paare · Median {median}",r.paare.len()),13.).color(TEAL));
                 let anders=r.paare.iter().filter(|q|q.links.art!=q.rechts.art).count();
                 let gleich=r.paare.iter().filter(|q|q.links.art!=q.rechts.art && q.links.darstellung==q.rechts.darstellung).count();
-                ui.label(txt(format!("{anders} verschiedene Typangaben, davon {gleich} mit gleicher Darstellung.")));
-                ui.label(txt(format!("Ohne eindeutiges Gegenstück bleiben links {} und rechts {} Öffnungen.",r.links.len(),r.rechts.len())));
+                ui.label(txt(crate::sprache::satz!("{anders} verschiedene Typangaben, davon {gleich} mit gleicher Darstellung.")));
+                ui.label(txt(crate::sprache::satz!("Ohne eindeutiges Gegenstück bleiben links {} und rechts {} Öffnungen.",r.links.len(),r.rechts.len())));
                 ui.label(txt("Nur horizontale Lage im ausgewählten Geschosspaar. Beide Seiten müssen genau einen Kandidaten haben. Keine Maßkontrolle."));
                 ui.label(txt("Δ UK und Sturz jeweils ab unversetzter Geschosshöhe, rechts minus links. Weitere Werte beim Überfahren."));
                 let mut auswahl=None;
@@ -102,8 +102,8 @@ impl Auswahl {
                     gewaehlt=true;
                     ui.close_menu();
                 }
-                if ui.button("Vergleich dieses Geschosspaars speichern …").clicked(){
-                    if let Some(path)=rfd::FileDialog::new().set_title("Neue Vergleichsdatei")
+                if ui.button(crate::sprache::t("Vergleich dieses Geschosspaars speichern …")).clicked(){
+                    if let Some(path)=rfd::FileDialog::new().set_title(crate::sprache::t("Neue Vergleichsdatei"))
                         .add_filter("JSON",&["json"]).set_file_name("Oeffnungsvergleich.json").save_file(){
                         match abgleich::speichern(a,b,&[ebenen],self.radius,&path){
                             Ok(())=>{self.info="Vergleich gesichert.".into();self.fehler.clear();}

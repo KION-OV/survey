@@ -100,7 +100,7 @@ pub(super) fn beschreibung(ui: &mut Ui, m: &Modell, t: Teil) {
             textzeile(ui, name, &text);
         }
         if !z.quelle.is_empty() {
-            ui.label(txt(z.quelle));
+            ui.label(RichText::new(z.quelle).size(12.).color(SUB));
         }
     } else {
         match t {
@@ -110,12 +110,12 @@ pub(super) fn beschreibung(ui: &mut Ui, m: &Modell, t: Teil) {
                         textzeile(ui, "Planfläche", &format!("{} m²", zahl(a, 2)));
                     }
                     ui.label(txt("Beschriftung aus dem Aufmaß. Eine Planfläche ist kein unabhängiger Messbeleg."));
-                    ui.label(txt(&r.quelle));
+                    ui.label(RichText::new(&r.quelle).size(12.).color(SUB));
                 }
             }
             Teil::Ausbau(i) => {
                 if let Some(d) = m.ausbau.as_ref().and_then(|a| a.details.get(i)) {
-                    ui.label(txt(format!("{} · Darstellung", d.art)));
+                    ui.label(txt(crate::sprache::satz!("{} · Darstellung", d.art)));
                     ui.label(txt(&d.quelle));
                 }
             }
@@ -138,14 +138,18 @@ impl App {
         };
         ui.horizontal_wrapped(|ui| {
             ui.label(txt(format!("{} · {}", z.ebene, z.art)));
-            if ui.link("Zum Geschoss").clicked() {
+            if ui.link(crate::sprache::t("Zum Geschoss")).clicked() {
                 self.platz.blatt.wahl(None, None);
             }
         });
         if let Some(stand) = z.stand {
             ui.label(txt(stand.text()).color(super::super::pruefung::farbe(stand)))
                 .on_hover_text(stand.schritt());
-            if edit && ui.add(aktionstaste("Maße prüfen")).clicked() {
+            if edit
+                && ui
+                    .add(aktionstaste(crate::sprache::t("Maße prüfen")))
+                    .clicked()
+            {
                 if let Some(ziel) = t.messziel() {
                     self.messen(ziel);
                 }
@@ -153,7 +157,9 @@ impl App {
             }
         }
         if !self.ordnung.detail {
-            ui.collapsing("Werte und Belege", |ui| beschreibung(ui, m, t));
+            ui.collapsing(crate::sprache::t("Werte und Belege"), |ui| {
+                beschreibung(ui, m, t)
+            });
         }
         ui.separator();
         ui.push_id((m.id.clone(), t), |ui| {

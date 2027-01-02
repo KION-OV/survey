@@ -20,7 +20,7 @@ class Fusion(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.worker={"__name__":"survey"}
-        for name in ("pilot.py","spatial.py"):
+        for name in ("pilot.py","spatial.py","bildkanten.py"):
             path=Path(__file__).with_name(name)
             exec(compile(path.read_text(encoding="utf-8"),str(path),"exec"),cls.worker)
 
@@ -106,6 +106,8 @@ class Fusion(unittest.TestCase):
             self.assertEqual(len(vote["views"]),3)
             source_point=self.run_job(dict(action="observe",group=groups[1],point=vote["index"],
                                            paths=[],files=[]))
+            self.assertTrue(source_point["metadataOnly"])
+            self.assertNotIn("image",source_point)
             self.assertEqual(len(source_point["pixels"]),3)
             self.assertAlmostEqual(points[vote["index"],[0,2][rim["side"]//2]],vote["positionM"])
         del job["bounds"]
@@ -113,6 +115,30 @@ class Fusion(unittest.TestCase):
         item,=self.run_job(job)["items"]
         self.assertFalse(item["holes"])
         self.assertIn("infill",item["quality"]["unresolved"][0]["issues"])
+
+    def test_intersection_rows_remain_checkable_after_extracting_the_first_wall(self):
+        front=wall(filled=True)
+        station,z=np.meshgrid(np.arange(4,201,4),np.arange(0,321,4))
+        side=np.column_stack([np.zeros(z.size),station.ravel()/100,z.ravel()/100])
+
+        def corner(front):
+            pts=np.vstack([front,side])
+            refs=np.column_stack([np.zeros(len(pts),dtype=int),np.arange(len(pts))])
+            faces=self.worker["segment"](pts,refs,.012)
+            match,=(f for f in faces if f["kind"]=="Wand" and f["geom"][4]<3)
+            return match
+
+        result=corner(front)
+        self.assertAlmostEqual(result["geom"][4],2.)
+        rim,=result["quality"]["sharedRims"]
+        self.assertTrue(result["quality"]["x"]["weak"])
+        self.assertEqual(rim["bands"],10)
+        self.assertAlmostEqual(rim["extensionM"],.04)
+        self.assertTrue(all(i<len(front) and np.allclose(front[i,:2],0.) for _,i in rim["indices"]))
+        # A few isolated returns along the presumed corner cannot close it.
+        partial=corner(front[(front[:,0]>0.) | (front[:,2]<1.)])
+        self.assertNotIn("sharedRims",partial["quality"])
+        self.assertAlmostEqual(partial["geom"][4],1.96)
 
     def test_shifted_jamb_is_not_outvoted_by_density(self):
         base=self.block("base",np.repeat(wall(),4,axis=0))
@@ -146,6 +172,62 @@ class Fusion(unittest.TestCase):
         item=self.joint(self.block("base",wall()),self.block("new",unrelated[unrelated[:,0]<.5]))
         self.assertFalse(item["holes"])
         self.assertIn("noCommonRim",item["quality"]["unresolved"][0]["issues"])
+
+    def test_projected_lines_localise_only_a_search(self):
+        # Four calibrated views of a plain rectangle. On a continuous plane
+        # the same lines are paint. Without points they remain a search region.
+        import cv2 as cv
+        from types import SimpleNamespace
+        area=self.worker["cache"]()
+        cameras={}
+        views=[]
+        rot=np.array([[1.,0.,0.],[0.,0.,-1.],[0.,1.,0.]])
+        for i in range(4):
+            center=np.array([1.5+i*.5,-3.,1.4])
+            pts=np.array([[1.2,0.,.8],[2.6,0.,2.2]])
+            local=(pts-center)@rot.T
+            uv=local[:,:2]/local[:,2,None]*510+[400,300]
+            image=np.full((600,800),189,np.uint8)
+            cv.rectangle(image,*np.round(uv).astype(int),45,-1)
+            path=area/f"{i}.jpg"
+            path.write_bytes(cv.imencode(".jpg",image)[1].tobytes())
+            raw=cv.imdecode(np.frombuffer(path.read_bytes(),dtype=np.uint8),0)
+            lines=self.worker["frame_edges"](cv.imdecode(cv.imencode(".jpg",raw,[cv.IMWRITE_JPEG_QUALITY,96])[1],0))
+            name=f"{i:06d}.jpg"
+            cameras[str(i)]=dict(camera="SIMPLE_RADIAL",parameters=[510,400,300,0.],
+                center=center.tolist(),worldToCamera=np.column_stack([rot,-rot@center]).tolist(),
+                imageEdges=lines,view=name,sha=self.worker["digest"](path))
+            views.append(dict(view=name,observations=24,file=path.name))
+        source=SimpleNamespace(images=True,report=dict(matrix=np.eye(4)),group=dict(key="local",cameras=cameras))
+        axes=self.worker["face_axes"](self.geom,None)
+        def detect(filled):
+            x,_,z=wall(filled=filled).T
+            seeds=[]
+            self.worker["image_seeds"](seeds,{0:source},{0:views},self.geom,axes,.03,x,z,x>=0,.06)
+            return seeds
+        self.assertFalse(detect(True))
+        seed,=detect(False)
+        np.testing.assert_allclose(seed["rect"],[1.2,.8,1.4,1.4],atol=.02)
+        record=dict(issues=[])
+        self.worker["attach_contours"](record,seed,.03)
+        self.assertIn("imageOnly",record["issues"])
+        side=record["imageContours"][0]["sides"][2]
+        self.assertGreaterEqual(len(side["views"]),2)
+        view=side["views"][0]
+        cam=next(c for c in cameras.values() if c["view"]==view["view"])
+        edge=dict(view=view["view"],sha=cam["sha"],side=2,key="local",
+                  segments=[cam["imageEdges"][k] for k in view["lines"]])
+        file=dict(file=view["file"],sha=cam["sha"],observations=[dict(view=cam["view"],scale=1.)])
+        job=dict(file=file,frame=0,paths=[str(area/view["file"])],edge=edge)
+        preview=self.worker["frame_evidence"](job)
+        self.assertEqual(preview["side"],2)
+        self.assertTrue(preview["image"])
+        with self.assertRaises(ValueError):
+            self.worker["frame_evidence"](dict(job,edge=dict(edge,segments=[[11,12,100,12]])))
+        # A repeated camera centre provides no second perspective.
+        for k in list(cameras):
+            cameras[k]=dict(cameras["0"],view=cameras[k]["view"])
+        self.assertFalse(detect(False))
 
     def test_parallel_edges_and_camera_sight(self):
         base=self.block("base",wall())

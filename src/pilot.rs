@@ -62,7 +62,11 @@ pub(crate) fn worker(job: Value) -> Answer {
     let job = if job.get("action").is_some() {
         json!([
             include_str!("pilot.py"),
-            include_str!("spatial.py"),
+            concat!(
+                include_str!("spatial.py"),
+                "\n",
+                include_str!("bildkanten.py")
+            ),
             include_str!("sfm.py"),
             job
         ])
@@ -103,13 +107,13 @@ except Exception as error:
 }
 fn input(ui: &mut Ui, label: &str, value: &mut String) {
     ui.horizontal_wrapped(|ui| {
-        ui.label(label);
+        ui.label(crate::sprache::t(label));
         ui.add(TextEdit::singleline(value).desired_width(170.));
     });
 }
 fn measure(ui: &mut Ui, label: &str, value: &mut f64) {
     ui.horizontal_wrapped(|ui| {
-        ui.label(label);
+        ui.label(crate::sprache::t(label));
         let mut mm = *value * 1000.;
         if ui
             .add(DragValue::new(&mut mm).range(0.0..=100000.).suffix(" mm"))
@@ -118,7 +122,7 @@ fn measure(ui: &mut Ui, label: &str, value: &mut f64) {
             *value = mm / 1000.;
         }
         if *value == 0. {
-            ui.label("offen");
+            ui.label(crate::sprache::t("offen"));
         }
     });
 }
@@ -363,7 +367,7 @@ impl Pilot {
         input(ui, "Herkunft · Aufnahmeauftrag", &mut self.origin);
         ui.checkbox(
             &mut self.consent,
-            "Einwilligung für diese lokale Verarbeitung liegt vor",
+            crate::sprache::t("Einwilligung für diese lokale Verarbeitung liegt vor"),
         );
         ui.horizontal_wrapped(|ui| {
             ui.label("XYZ · PCD · LAS · LAZ · PLY");
@@ -380,7 +384,7 @@ impl Pilot {
             .filter(|p| crate::fach::quelle(p).is_some_and(|i| active[i]))
             .collect();
         ui.collapsing(
-            format!("{} aktive Dateien · Pfade prüfen", paths.len()),
+            crate::sprache::satz!("{} aktive Dateien · Pfade prüfen", paths.len()),
             |ui| {
                 for p in &paths {
                     ui.label(p.display().to_string());
@@ -412,15 +416,15 @@ impl Pilot {
                 }
             } else {
                 ui.spinner();
-                ui.label("SURVEY prüft die Aufnahmen lokal …");
-                if ui.button("Ergebnis verwerfen").clicked() {
+                ui.label(crate::sprache::t("SURVEY prüft die Aufnahmen lokal …"));
+                if ui.button(crate::sprache::t("Ergebnis verwerfen")).clicked() {
                     ui.data_mut(|d| d.remove::<Task>(key));
                 }
             }
         } else if ui
             .add_enabled(
                 !paths.is_empty() && self.consent && !self.origin.trim().is_empty(),
-                Button::new("Lokal auswerten"),
+                Button::new(crate::sprache::t("Lokal auswerten")),
             )
             .clicked()
         {
@@ -434,15 +438,15 @@ impl Pilot {
             });
         }
         if let Some(text) = ui.data_mut(|d| d.get_temp::<String>(msg)) {
-            ui.label(text);
+            ui.label(crate::sprache::meldung(text));
         }
         let Some(r) = &self.report else { return };
-        ui.strong(format!(
+        ui.strong(crate::sprache::satz!(
             "{} registrierte Ansichten · {} Belege",
             self.registered(),
             r.rows.len()
         ));
-        ui.collapsing("Quellen und Zuordnung", |ui| {
+        ui.collapsing(crate::sprache::t("Quellen und Zuordnung"), |ui| {
             ScrollArea::vertical().max_height(190.).show(ui, |ui| {
                 for (i, row) in r.rows.iter().enumerate() {
                     ui.push_id(i, |ui| {
@@ -465,16 +469,16 @@ impl Pilot {
             });
         });
         self.preview(ui, r);
-        ui.label("Relative Wandansicht · Bildrand = Wandrand. Nur frontal, links nach rechts und vollständig erfasst verwenden.");
+        ui.label(crate::sprache::t("Relative Wandansicht · Bildrand = Wandrand. Nur frontal, links nach rechts und vollständig erfasst verwenden."));
         if r.width == 0. {
             measure(ui, "Gemessene Breite", &mut self.width);
         } else {
-            ui.label(format!("Scanbreite {:.3} m", self.width));
+            ui.label(crate::sprache::satz!("Scanbreite {:.3} m", self.width));
         }
         input(ui, "Einpassung · ID", &mut self.fit_id);
         ui.checkbox(
             &mut self.aligned,
-            "Alle Stationen und Bilder zeigen dieselben Wandgrenzen und Achsen",
+            crate::sprache::t("Alle Stationen und Bilder zeigen dieselben Wandgrenzen und Achsen"),
         );
         input(ui, "Wandkennung", &mut self.object);
         ui.horizontal_wrapped(|ui| {
@@ -482,15 +486,20 @@ impl Pilot {
                 ui.selectable_value(&mut self.level, level.clone(), p.ebenentext(i));
             }
         });
-        ui.checkbox(&mut self.lock, "Öffnung bei Nachaufnahme fixieren");
+        ui.checkbox(
+            &mut self.lock,
+            crate::sprache::t("Öffnung bei Nachaufnahme fixieren"),
+        );
         ui.add_enabled_ui(!self.lock, |ui| {
-            ui.label("Öffnung ab links unten · in Prozent der Wandbreite");
+            ui.label(crate::sprache::t(
+                "Öffnung ab links unten · in Prozent der Wandbreite",
+            ));
             ui.horizontal_wrapped(|ui| {
                 for (label, v) in ["Links", "Brüstung", "Breite", "Höhe"]
                     .into_iter()
                     .zip(&mut self.edges)
                 {
-                    ui.label(label);
+                    ui.label(crate::sprache::t(label));
                     let mut n = *v * 100.;
                     if ui
                         .add(DragValue::new(&mut n).speed(0.1).range(0.0..=1000.))
@@ -506,11 +515,11 @@ impl Pilot {
         }
         ui.checkbox(
             &mut self.confirmed,
-            "Öffnung vor Ort belegt · keine Verdeckung",
+            crate::sprache::t("Öffnung vor Ort belegt · keine Verdeckung"),
         );
         measure(ui, "Wanddicke an der Laibung", &mut self.depth);
         if self.width > 0. {
-            ui.label(format!(
+            ui.label(crate::sprache::satz!(
                 "Abgeleitete Höhe {:.1} mm · Abweichung zur Kontrolle {}",
                 self.width * r.ratio * 1000.,
                 if self.control > 0. {
@@ -532,10 +541,10 @@ impl Pilot {
         if self.geometry().is_ok() {
             ui.checkbox(
                 &mut self.accepted,
-                "Wand und Öffnung in den lokalen Entwurf übernehmen",
+                crate::sprache::t("Wand und Öffnung in den lokalen Entwurf übernehmen"),
             );
             if self.accepted {
-                ui.label("Lokaler Ursprung · keine Freigabe. Das Quellenmanifest enthält Dateinamen und Messprotokoll.");
+                ui.label(crate::sprache::t("Lokaler Ursprung · keine Freigabe. Das Quellenmanifest enthält Dateinamen und Messprotokoll."));
                 for (label, ifc) in [
                     ("IFC und Quellen speichern", true),
                     ("PLAN-Testentwurf P27 speichern", false),
@@ -556,7 +565,7 @@ impl Pilot {
                     }
                 }
                 if !p.bezug.beispiel {
-                    ui.label("PLAN-Rückgabe wartet auf Modellkennung, Snapshot und autorisierten Auftrag.");
+                    ui.label(crate::sprache::t("PLAN-Rückgabe wartet auf Modellkennung, Snapshot und autorisierten Auftrag."));
                 }
             }
         }

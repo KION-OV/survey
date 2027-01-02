@@ -94,7 +94,7 @@ impl Survey {
         }
         let mut wechsel = None;
         if let Some(alt) = self.fruehere_ziele.get(&i.id) {
-            ui.label(format!(
+            ui.label(crate::sprache::satz!(
                 "Früherer PLAN-Bezug · {alt} · Ziel im geöffneten Stand erneut wählen."
             ));
         }
@@ -104,28 +104,28 @@ impl Survey {
             .filter(|(_, z)| z.wand == i.id)
             .collect::<Vec<_>>();
         if !liste.is_empty() {
-            ui.colored_label(crate::design::WARNUNG,format!("{} Öffnungen für PLAN zurückgestellt. Vorhandene Öffnungen bleiben an ihrer Station.",liste.len()));
+            ui.colored_label(crate::design::WARNUNG,crate::sprache::satz!("{} Öffnungen für PLAN zurückgestellt. Vorhandene Öffnungen bleiben an ihrer Station.",liste.len()));
         }
         if i.holes.is_empty() && liste.is_empty() {
             return;
         }
         ui.push_id(("teilmenge",&i.id),|ui|{
-            ui.collapsing("Öffnungen für PLAN auswählen",|ui|{
-                ui.label("Zurückgestellte Öffnungen bleiben bis zur erneuten Auswahl aus der PLAN-Rückgabe ausgenommen. Aufmaß und IFC bleiben vollständig.");
+            ui.collapsing(crate::sprache::t("Öffnungen für PLAN auswählen"),|ui|{
+                ui.label(crate::sprache::t("Zurückgestellte Öffnungen bleiben bis zur erneuten Auswahl aus der PLAN-Rückgabe ausgenommen. Aufmaß und IFC bleiben vollständig."));
                 for (id,z) in liste {
                     ui.push_id(id,|ui|{
                         ui.label(format!("{id} · {}",z.grund));
-                        if ui.button("Zurückstellung aufheben").clicked() { wechsel=Some((id.clone(),None)); }
+                        if ui.button(crate::sprache::t("Zurückstellung aufheben")).clicked() { wechsel=Some((id.clone(),None)); }
                     });
                 }
                 for o in &i.holes {
                     if let Some(alt) = self.fruehere_ziele.get(&o.id) {
-                        ui.label(format!("{} · früheres PLAN-Ziel {alt}",o.id));
+                        ui.label(crate::sprache::satz!("{} · früheres PLAN-Ziel {alt}",o.id));
                     }
                     if self.zurueckgestellt.contains_key(&o.id) { continue; }
                     ui.push_id(&o.id,|ui|{
                         ui.label(format!("{} {} · {}",o.kind,o.id,rueckgabe::masse(o.rect)));
-                        if ui.button("Nur für PLAN zurückstellen").clicked() {
+                        if ui.button(crate::sprache::t("Nur für PLAN zurückstellen")).clicked() {
                             wechsel=Some((o.id.clone(),Some("Teilmenge manuell gewählt".into())));
                         }
                     });
@@ -134,9 +134,11 @@ impl Survey {
         });
         if let Some((id, grund)) = wechsel {
             if let Err(e) = self.umschalten(index, &id, grund) {
-                ui.colored_label(crate::design::WARNUNG, e);
+                ui.colored_label(crate::design::WARNUNG, crate::sprache::meldung(e));
             } else {
-                ui.label("Teilmenge geändert. Rückgabe vor dem Speichern erneut prüfen.");
+                ui.label(crate::sprache::t(
+                    "Teilmenge geändert. Rückgabe vor dem Speichern erneut prüfen.",
+                ));
             }
         }
     }
@@ -338,7 +340,7 @@ impl Zurueckgestellt {
     }
 }
 
-fn sitzung(p: &Plan) -> Id {
+pub(super) fn sitzung(p: &Plan) -> Id {
     Id::new((
         "survey-rueckgabe",
         &p.bezug.projekt_id,
@@ -400,11 +402,14 @@ fn planstand(ui: &mut Ui, w: &Wand, p: &Plan) {
     let Some(ix) = ebene else {
         ui.colored_label(
             crate::design::WARNUNG,
-            "Bisheriges Geschoss nicht eindeutig im aktuellen Stand.",
+            crate::sprache::t("Bisheriges Geschoss nicht eindeutig im aktuellen Stand."),
         );
         return;
     };
-    ui.label(format!("Geöffneter PLAN-Stand · {}", p.ebenentext(ix)));
+    ui.label(crate::sprache::satz!(
+        "Geöffneter PLAN-Stand · {}",
+        p.ebenentext(ix)
+    ));
     let a = Achse::aufmass(w.geom);
     let matches = p
         .teile
@@ -421,28 +426,35 @@ fn planstand(ui: &mut Ui, w: &Wand, p: &Plan) {
         .collect::<Vec<_>>();
     let [wand] = matches.as_slice() else {
         ui.label(match matches.len() {
-            0 if w.target.is_empty() => "Kein eindeutiger Achstreffer. Übernahme in PLAN offen.",
-            0 => "Früheres Ziel fehlt im Geschoss.",
-            _ => "Mehrere passende Wände. Zuordnung offen.",
+            0 if w.target.is_empty() => {
+                crate::sprache::t("Kein eindeutiger Achstreffer. Übernahme in PLAN offen.")
+            }
+            0 => crate::sprache::t("Früheres Ziel fehlt im Geschoss."),
+            _ => crate::sprache::t("Mehrere passende Wände. Zuordnung offen."),
         });
         return;
     };
     if p.formen.contains_key(&wand.token) {
-        ui.label(format!("{} · Profilwand separat vergleichen.", wand.token));
+        ui.label(crate::sprache::satz!(
+            "{} · Profilwand separat vergleichen.",
+            wand.token
+        ));
         return;
     }
     let b = Achse::plan(wand);
     let gegen = (b.b[0] - b.a[0]) * (a.b[0] - a.a[0]) + (b.b[1] - b.a[1]) * (a.b[1] - a.a[1]) <= 0.;
     let da = (b.a[0] - a.a[0]).hypot(b.a[1] - a.a[1]);
     let db = (b.b[0] - a.b[0]).hypot(b.b[1] - a.b[1]);
-    ui.label(format!("{} {} · PLAN minus Ausgabe · Weg A {:.2} · B {:.2} · Δ Länge {:+.2} · Höhe {:+.2} · Dicke {:+.2} mm",
+    ui.label(crate::sprache::satz!("{} {} · PLAN minus Ausgabe · Weg A {:.2} · B {:.2} · Δ Länge {:+.2} · Höhe {:+.2} · Dicke {:+.2} mm",
         if w.target.is_empty() {"Achstreffer, Bezug offen"} else {"PLAN-Ziel"},
         wand.token,da*1000.,db*1000.,(wand.laenge()-w.geom[4])*1000.,
         (wand.hoehe-w.geom[5])*1000.,(wand.dicke-w.geom[6])*1000.));
     if gegen {
         ui.colored_label(
             crate::design::WARNUNG,
-            "Achsrichtung geändert. Stationen erst nach manuellem Abgleich vergleichen.",
+            crate::sprache::t(
+                "Achsrichtung geändert. Stationen erst nach manuellem Abgleich vergleichen.",
+            ),
         );
         return;
     }
@@ -472,7 +484,7 @@ fn planstand(ui: &mut Ui, w: &Wand, p: &Plan) {
                 rueckgabe::differenz(o.rect, *r)
             ));
         } else {
-            ui.label(format!(
+            ui.label(crate::sprache::satz!(
                 "{} · Ziel fehlt, ist mehrdeutig oder Maße sind offen.",
                 o.id
             ));
@@ -490,22 +502,24 @@ impl Survey {
     ) -> Option<Resultat<String>> {
         let gelesen = pfad.is_some();
         let mut aktion = None;
-        ui.label(format!(
+        ui.label(crate::sprache::satz!(
             "Modell {} · {} · Vorgang {}",
             a.modell(),
             a.bezug.revision,
             a.op()
         ));
-        ui.add(Label::new(format!("Prüfwert {}", a.inhalt)).wrap());
+        ui.add(Label::new(crate::sprache::satz!("Prüfwert {}", a.inhalt)).wrap());
         let selber_stand = a.bezug == p.bezug
             && self
                 .request
                 .as_ref()
                 .is_none_or(|q| q["modelId"] == a.modell());
         if !selber_stand {
-            ui.colored_label(crate::design::WARNUNG,"Anderer Modell- oder Revisionsstand. Nur Vergleich. Vor einer Korrektur neu einpassen und ausdrücklich zuordnen.");
+            ui.colored_label(crate::design::WARNUNG,crate::sprache::t("Anderer Modell- oder Revisionsstand. Nur Vergleich. Vor einer Korrektur neu einpassen und ausdrücklich zuordnen."));
         } else if !gelesen {
-            ui.label("Für eine lokale Rücknahme die ausgegebene Datei erneut lesen.");
+            ui.label(crate::sprache::t(
+                "Für eine lokale Rücknahme die ausgegebene Datei erneut lesen.",
+            ));
         }
         for w in &a.waende {
             ui.push_id(&w.id,|ui|{
@@ -517,35 +531,35 @@ impl Survey {
                 let darf = gelesen && selber_stand && i.is_some_and(|i| passt(i,w) && belege(i)==w.belege);
                 if let Some(i) = i {
                     if i.geom != w.geom || i.target != w.target || w.level != i.level {
-                        ui.label(format!("Lokal · {} → {} · {}",i.level,ziel(&i.target),rueckgabe::wandtext(i.geom)));
+                        ui.label(crate::sprache::satz!("Lokal · {} → {} · {}",i.level,ziel(&i.target),rueckgabe::wandtext(i.geom)));
                     }
                     if !passt(i,w) || gelesen && selber_stand && !darf {
-                        ui.label("Messlauf, Bezug oder offene Nacharbeit weichen ab. Aktuelle Bearbeitung bleibt erhalten.");
+                        ui.label(crate::sprache::t("Messlauf, Bezug oder offene Nacharbeit weichen ab. Aktuelle Bearbeitung bleibt erhalten."));
                     }
-                    if ui.button("Im Aufmaß anzeigen").clicked() { self.selected=lokal.unwrap(); }
-                    if darf && i.geom != w.geom && ui.button("Nur Wandmaße lokal zurücksetzen").clicked() {
+                    if ui.button(crate::sprache::t("Im Aufmaß anzeigen")).clicked() { self.selected=lokal.unwrap(); }
+                    if darf && i.geom != w.geom && ui.button(crate::sprache::t("Nur Wandmaße lokal zurücksetzen")).clicked() {
                         aktion=Some((w,None,true));
                     }
-                    if darf && i.accepted && i.geom == w.geom && ui.button("Wand aus der lokalen Auswahl nehmen").clicked() {
+                    if darf && i.accepted && i.geom == w.geom && ui.button(crate::sprache::t("Wand aus der lokalen Auswahl nehmen")).clicked() {
                         aktion=Some((w,None,false));
                     }
-                } else { ui.label("Wand nicht im geöffneten Aufmaß."); }
+                } else { ui.label(crate::sprache::t("Wand nicht im geöffneten Aufmaß.")); }
                 for o in &w.holes {
                     ui.push_id(&o.id,|ui|{
                         ui.label(format!("{} {} → {} · {}",o.kind,o.id,ziel(&o.target),rueckgabe::masse(o.rect)));
                         let Some(h) = i.and_then(|i|i.holes.iter().find(|h|h.id==o.id)) else {
-                            ui.label("Lokal nicht vorhanden. Keine automatische Wiederanlage.");
+                            ui.label(crate::sprache::t("Lokal nicht vorhanden. Keine automatische Wiederanlage."));
                             return;
                         };
                         if h.rect != o.rect || h.target != o.target || h.kind != o.kind {
-                            ui.label(format!("Lokal · {} → {} · {}",h.kind,ziel(&h.target),rueckgabe::differenz(o.rect,h.rect)));
+                            ui.label(crate::sprache::satz!("Lokal · {} → {} · {}",h.kind,ziel(&h.target),rueckgabe::differenz(o.rect,h.rect)));
                         }
                         if !darf || i.is_none_or(|i|i.geom!=w.geom) || h.target != o.target || h.kind != o.kind {return;}
                         if self.zurueckgestellt.contains_key(&h.id) {
-                            ui.label("Für PLAN zurückgestellt. Am Bauteil wieder einbeziehen.");
+                            ui.label(crate::sprache::t("Für PLAN zurückgestellt. Am Bauteil wieder einbeziehen."));
                         } else if h.rect != o.rect {
-                            if ui.button("Nur diese Laibung lokal zurücksetzen").clicked() { aktion=Some((w,Some(o),true)); }
-                        } else if ui.button("Nur diese Öffnung lokal zurücknehmen").clicked() {
+                            if ui.button(crate::sprache::t("Nur diese Laibung lokal zurücksetzen")).clicked() { aktion=Some((w,Some(o),true)); }
+                        } else if ui.button(crate::sprache::t("Nur diese Öffnung lokal zurücknehmen")).clicked() {
                             aktion=Some((w,Some(o),false));
                         }
                     });
@@ -553,7 +567,7 @@ impl Survey {
                 if let Some(i)=i {
                     for h in &i.holes {
                         if !w.holes.iter().any(|o|o.id==h.id) {
-                            ui.label(format!("Lokal zusätzlich · {} {} · {}",h.kind,h.id,rueckgabe::masse(h.rect)));
+                            ui.label(crate::sprache::satz!("Lokal zusätzlich · {} {} · {}",h.kind,h.id,rueckgabe::masse(h.rect)));
                         }
                     }
                 }
@@ -573,30 +587,30 @@ impl Survey {
         })
     }
 
-    pub(super) fn plan_verlauf(&mut self, ui: &mut Ui, p: &Plan) {
+    pub(crate) fn plan_verlauf(&mut self, ui: &mut Ui, p: &Plan) {
         let key = sitzung(p).with("verlauf");
         let ausgewählt = ui
             .data_mut(|d| d.get_temp::<Verlauf>(key))
             .and_then(|v| v.datei.map(|(_, path)| path));
         self.beleg_dialog(ui, p, key.with("beleg"), ausgewählt.as_deref());
-        ui.collapsing("PLAN · Exportverlauf und lokale Rücknahme",|ui|{
-            ui.label("Belege zeigen den gemeldeten Stand. Eine Freigabe ist damit nicht verbunden. Eine Änderung in PLAN lässt sich nur dort über den Journalvorgang zurücknehmen.");
+        ui.collapsing(crate::sprache::t("PLAN · Exportverlauf und lokale Rücknahme"),|ui|{
+            ui.label(crate::sprache::t("Belege zeigen den gemeldeten Stand. Eine Freigabe ist damit nicht verbunden. Eine Änderung in PLAN lässt sich nur dort über den Journalvorgang zurücknehmen."));
             let mut state = ui.data_mut(|d| d.get_temp::<Verlauf>(key)).unwrap_or_default();
             let projekt = &p.bezug.projekt_id;
-            if ui.button("Verlauf und Quellstand neu lesen").clicked() || state.liste.is_none() {
+            if ui.button(crate::sprache::t("Verlauf und Quellstand neu lesen")).clicked() || state.liste.is_none() {
                 state.datei = None;
                 state.meldung = None;
                 state.liste = Some(current(p).and_then(|_|protokoll::laden(&protokoll::ort()?,projekt)).map(Arc::new));
             }
             if let Some(Err(e)) = &state.liste { ui.colored_label(crate::design::WARNUNG,e.as_str()); }
             #[cfg(not(windows))]
-            field(ui,"Pfad zur Rückgabe (optional)",&mut state.pfad);
-            if ui.button("PLAN-Entwurf erneut lesen …").clicked() {
+            field(ui,crate::sprache::t("Pfad zur Rückgabe (optional)"),&mut state.pfad);
+            if ui.button(crate::sprache::t("PLAN-Entwurf erneut lesen …")).clicked() {
                 #[cfg(windows)]
-                let datei = rfd::FileDialog::new().add_filter("PLAN-Entwurf",&["json"]).pick_file();
+                let datei = rfd::FileDialog::new().add_filter(crate::sprache::t("PLAN-Entwurf"),&["json"]).pick_file();
                 #[cfg(not(windows))]
                 let datei = if state.pfad.trim().is_empty() {
-                    rfd::FileDialog::new().add_filter("PLAN-Entwurf", &["json"]).pick_file()
+                    rfd::FileDialog::new().add_filter(crate::sprache::t("PLAN-Entwurf"), &["json"]).pick_file()
                 } else {Some(PathBuf::from(state.pfad.trim()))};
                 if let Some(path)=datei {
                     state.datei=None;
@@ -611,20 +625,20 @@ impl Survey {
             }
             if let Some((a,path)) = &state.datei {
                 self.empfang_ui(ui,p,a);
-                ui.label("Lokales Zurücksetzen übernimmt nur die angezeigten Maße. Prüfungen danach erneuern. Mit Strg+Z lässt sich der lokale Schritt rückgängig machen.");
+                ui.label(crate::sprache::t("Lokales Zurücksetzen übernimmt nur die angezeigten Maße. Prüfungen danach erneuern. Mit Strg+Z lässt sich der lokale Schritt rückgängig machen."));
                 if let Some(res) = ui.push_id(("gelesen",&a.inhalt),|ui|self.vergleichen(ui,p,a,Some(path))).inner {
                     state.meldung=Some(res);
                 }
             }
             meldung(ui,&state.meldung);
             if let Some(Ok(liste)) = &state.liste {
-                if liste.is_empty() {ui.label("Keine protokollierten Entwürfe zu diesem Projekt. Ältere Dateien einzeln öffnen.");}
+                if liste.is_empty() {ui.label(crate::sprache::t("Keine protokollierten Entwürfe zu diesem Projekt. Ältere Dateien einzeln öffnen."));}
                 for e in liste.iter() {
                     let a = &e.ausgabe;
                     let anzahl=if a.waende.len()==1 {"1 Wand".into()} else {format!("{} Wände",a.waende.len())};
                     ui.collapsing(format!("{} · {} · {} · {anzahl}",e.zeitpunkt(),a.bezug.revision,a.op()),|ui|{
                         if !e.grund.is_empty() {
-                            ui.label(format!("Erneute Ausgabe · {}\n{}",e.grund,e.vorgaenger.join("\n")));
+                            ui.label(crate::sprache::satz!("Erneute Ausgabe · {}\n{}",e.grund,e.vorgaenger.join("\n")));
                         }
                         self.empfang_ui(ui,p,a);
                         let _ = self.vergleichen(ui,p,a,None);
@@ -648,7 +662,7 @@ impl Survey {
         ))
     }
 
-    fn vorbereiten(&self, p: &Plan) -> Resultat<Pruefung> {
+    pub(super) fn vorbereiten(&self, p: &Plan) -> Resultat<Pruefung> {
         let data = self.package(p, false)?;
         let projekt = &p.bezug.projekt_id;
         let a = Ausgabe::aus_paket(&data, projekt)?;
@@ -656,7 +670,7 @@ impl Survey {
         protokoll::vorbereiten(&root, &a, &protokoll::laden(&root, projekt)?)
     }
 
-    fn plan_speichern(
+    pub(super) fn plan_speichern(
         &self,
         p: &Plan,
         verzeichnis: &std::path::Path,
@@ -679,7 +693,7 @@ impl Survey {
         }
         let bericht = format!(
             "{}\nÄnderungen gegenüber PLAN · Entwurf minus Bestand\n{}",
-            messung::text(&teil, p),
+            messung::text_mit_belegen(&teil, p, &self.mobil),
             aenderungen
         );
         protokoll::schreiben(
@@ -703,7 +717,7 @@ impl Survey {
 
     pub(super) fn plan_ausgabe(&self, ui: &mut Ui, p: &Plan, focus: Option<&Focus>) {
         ui.separator();
-        ui.strong("Rückgabe an PLAN");
+        ui.strong(crate::sprache::t("Rückgabe an PLAN"));
         let key = sitzung(p).with("pruefung");
         let mut state = ui
             .data_mut(|d| d.get_temp::<Vorschau>(key))
@@ -711,9 +725,9 @@ impl Survey {
         let zahl = self.items.iter().filter(|i| i.accepted).count();
         if focus.is_none() || zahl == 0 {
             ui.label(if focus.is_none() {
-                "Für die Rückgabe einen aktuellen PLAN-Auftrag verknüpfen."
+                crate::sprache::t("Für die Rückgabe einen aktuellen PLAN-Auftrag verknüpfen.")
             } else {
-                "Geprüfte Wände für die Übergabe auswählen."
+                crate::sprache::t("Geprüfte Wände für die Übergabe auswählen.")
             });
             ui.data_mut(|d| d.remove::<Vorschau>(key));
             return;
@@ -724,7 +738,9 @@ impl Survey {
             state.meldung = None;
         }
         if ui
-            .button("Auswahl, Quellen und PLAN-Auftrag prüfen")
+            .button(crate::sprache::t(
+                "Auswahl, Quellen und PLAN-Auftrag prüfen",
+            ))
             .clicked()
         {
             state.stand = self.vorschau_stand();
@@ -746,14 +762,15 @@ impl Survey {
             } else {
                 format!("{zahl} Wände")
             };
-            ui.label(format!(
+            ui.label(crate::sprache::satz!(
                 "{} · {anzahl} · Entwurf, Übernahme offen",
                 p.bezug.revision
             ));
             if let Some(req) = &self.request {
-                ui.label(format!(
+                ui.label(crate::sprache::satz!(
                     "Modell {} · Vorgang {}",
-                    req["modelId"], req["operationId"]
+                    req["modelId"],
+                    req["operationId"]
                 ));
             }
             for i in self.items.iter().filter(|i| i.accepted) {
@@ -763,7 +780,7 @@ impl Survey {
                         if self.zurueckgestellt.contains_key(&o.id) {
                             ui.colored_label(
                                 crate::design::WARNUNG,
-                                format!(
+                                crate::sprache::satz!(
                                     "{} · lokal zurückgestellt, nicht Teil der Rückgabe.",
                                     o.id
                                 ),
@@ -773,26 +790,32 @@ impl Survey {
                 }
             }
             if !v.vorgaenger.is_empty() {
-                ui.colored_label(crate::design::WARNUNG,"Frühere Entwürfe betreffen dieselben Objekte. Vor einer weiteren Ausgabe in PLAN prüfen, ob sie übernommen wurden. Bei Übernahme den gespeicherten Stand öffnen und die Ziele zuordnen.");
+                ui.colored_label(crate::design::WARNUNG,crate::sprache::t("Frühere Entwürfe betreffen dieselben Objekte. Vor einer weiteren Ausgabe in PLAN prüfen, ob sie übernommen wurden. Bei Übernahme den gespeicherten Stand öffnen und die Ziele zuordnen."));
                 for s in &v.vorgaenger {
                     ui.label(s.as_str());
                 }
-                ui.label("Warum ist die erneute Ausgabe erforderlich?");
+                ui.label(crate::sprache::t(
+                    "Warum ist die erneute Ausgabe erforderlich?",
+                ));
                 ui.add(
                     TextEdit::singleline(&mut v.grund)
                         .char_limit(600)
-                        .hint_text("Abgleich und Korrekturgrund"),
+                        .hint_text(crate::sprache::t("Abgleich und Korrekturgrund")),
                 );
             }
             #[cfg(not(windows))]
-            field(ui, "Ausgabeordner (optional)", &mut state.pfad);
+            field(
+                ui,
+                crate::sprache::t("Ausgabeordner (optional)"),
+                &mut state.pfad,
+            );
             if ui
                 .add_enabled(
                     v.bereit(),
                     Button::new(if v.bekannt {
-                        "Identischen Entwurf erneut speichern …"
+                        crate::sprache::t("Identischen Entwurf erneut speichern …")
                     } else {
-                        "PLAN-Entwurf speichern …"
+                        crate::sprache::t("PLAN-Entwurf speichern …")
                     }),
                 )
                 .clicked()
@@ -811,7 +834,8 @@ impl Survey {
                     state.meldung = Some(Ok("Abgebrochen. Keine Ausgabe.".into()));
                 }
             }
-            if ui.button("Vorschau schließen").clicked() || ui.input(|i| i.key_pressed(Key::Escape))
+            if ui.button(crate::sprache::t("Vorschau schließen")).clicked()
+                || ui.input(|i| i.key_pressed(Key::Escape))
             {
                 state.pruefung = None;
                 state.meldung = None;

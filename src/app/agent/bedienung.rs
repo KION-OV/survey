@@ -148,9 +148,12 @@ impl Bezug {
             ui.label(txt(&self.hinweis));
         }
         if !self.bilder.is_empty() {
-            ui.label(txt(format!("Bildverweise · {}", nummern(&self.bilder))));
+            ui.label(txt(crate::sprache::satz!(
+                "Bildverweise · {}",
+                nummern(&self.bilder)
+            )));
         }
-        ui.collapsing("Messstatus · lokal", |ui| {
+        ui.collapsing(crate::sprache::t("Messstatus · lokal"), |ui| {
             if let Some(id) = &self.id {
                 let index = messbuch::Index::neu(m);
                 for ziel in index
@@ -264,7 +267,7 @@ impl Agent {
                         }
                         ui.separator();
                         if ui
-                            .add_enabled(!busy, Button::new("KI einrichten …"))
+                            .add_enabled(!busy, Button::new(crate::sprache::t("KI einrichten …")))
                             .clicked()
                         {
                             *einrichten = true;
@@ -273,7 +276,7 @@ impl Agent {
                         if ui
                             .add_enabled(
                                 !busy && self.vorschlag.is_none(),
-                                Button::new("Gespräch leeren"),
+                                Button::new(crate::sprache::t("Gespräch leeren")),
                             )
                             .clicked()
                         {
@@ -287,7 +290,7 @@ impl Agent {
                         }
                     })
                     .response
-                    .on_hover_text(format!(
+                    .on_hover_text(crate::sprache::satz!(
                         "{} · Modell, Werkzeuge, Internet und Verlauf",
                         ki.empfaenger()
                     ));
@@ -415,7 +418,7 @@ impl Agent {
     ) -> Option<usize> {
         let mut ansehen = None;
         let bilder = bildfolge(&m.quellen);
-        ui.label(txt(format!(
+        ui.label(txt(crate::sprache::satz!(
             "{} · {} registrierte Quellen · {} Bilder",
             ki.anbieter.titel(),
             m.quellzahl(),
@@ -426,11 +429,16 @@ impl Agent {
             ui.label(txt("Nur Text · für Aufnahmen ein Bildmodell wählen.").color(WARNUNG));
         }
         if ki.bilder() && !bezug.bilder.is_empty() {
-            ui.label(bold(format!("Verweise · {}", bezug.titel), 13.));
+            ui.label(bold(
+                crate::sprache::satz!("Verweise · {}", bezug.titel),
+                13.,
+            ));
             ui.label(txt(nummern(&bezug.bilder)));
             if ui
-                .button("Nur diese Belege anhängen")
-                .on_hover_text("Ersetzt die Auswahl nach der Prüfung aller benötigten Originale.")
+                .button(crate::sprache::t("Nur diese Belege anhängen"))
+                .on_hover_text(crate::sprache::t(
+                    "Ersetzt die Auswahl nach der Prüfung aller benötigten Originale.",
+                ))
                 .clicked()
             {
                 if let Err(e) = self.nummern_anhaengen(belege, m, stand, &bezug.bilder) {
@@ -486,7 +494,7 @@ impl Agent {
                             }
                         }
                     }
-                    if ui.small_button("Ansehen").clicked() {
+                    if ui.small_button(crate::sprache::t("Ansehen")).clicked() {
                         ansehen = Some(n);
                     }
                     let label = format!("{} {}", b.zeit.as_deref().unwrap_or(""), b.name);
@@ -509,14 +517,17 @@ impl Agent {
                     .collect::<Vec<_>>();
                 if !fehlt.is_empty() {
                     ui.label(
-                        txt(format!(
+                        txt(crate::sprache::satz!(
                             "Originale noch nicht angehängt · {}",
                             nummern(&fehlt)
                         ))
                         .color(WARNUNG),
                     );
                 }
-                if ui.button("Auswahl prüfen und anhängen").clicked() {
+                if ui
+                    .button(crate::sprache::t("Auswahl prüfen und anhängen"))
+                    .clicked()
+                {
                     if let Err(e) = self.nummern_anhaengen(belege, m, stand, &nr) {
                         self.fehler = e;
                     }
@@ -525,7 +536,9 @@ impl Agent {
             if ki.bilder()
                 && self.quellen.is_empty()
                 && nr.is_empty()
-                && ui.button("Alle Originale anhängen").clicked()
+                && ui
+                    .button(crate::sprache::t("Alle Originale anhängen"))
+                    .clicked()
             {
                 self.originale(belege, m, stand);
             }
@@ -552,12 +565,12 @@ pub(super) fn ort(
     if a.begehung {
         online = false;
     }
-    if ui.add_enabled(!a.begehung,Checkbox::new(&mut online,if ki.ist_chatgpt(){"Internet"}else{"Kartendienste"})).on_hover_text(if ki.ist_chatgpt(){"Erlaubt Websuche und den Abruf öffentlicher Kartendaten für die Adresse."}else{"Adress- und Kartenabruf bei öffentlichen Geodiensten. Das Modell hat keinen Webzugriff."}).changed(){a.ohne_web=!online;}
+    if ui.add_enabled(!a.begehung,Checkbox::new(&mut online,if ki.ist_chatgpt(){"Internet"}else{"Kartendienste"})).on_hover_text(if ki.ist_chatgpt(){crate::sprache::t("Erlaubt Websuche und den Abruf öffentlicher Kartendaten für die Adresse.")}else{crate::sprache::t("Adress- und Kartenabruf bei öffentlichen Geodiensten. Das Modell hat keinen Webzugriff.")}).changed(){a.ohne_web=!online;}
     ui.label(txt("Eine neue Adresse kannst du lokal speichern. Beim Kartenabruf gehen Adresse und Koordinaten an öffentliche Geodienste."));
     let mut adresse = a.adresse.clone().unwrap_or_else(|| aktuell.adresse.clone());
     let feld = ui.add(
         TextEdit::singleline(&mut adresse)
-            .hint_text("Straße Hausnummer, Ort")
+            .hint_text(crate::sprache::t("Straße Hausnummer, Ort"))
             .desired_width(ui.available_width())
             .char_limit(240),
     );
@@ -572,36 +585,36 @@ pub(super) fn ort(
         ui.horizontal_wrapped(|ui| {
             if ui
                 .button(if adresse.trim().is_empty() {
-                    "Adresse lösen"
+                    crate::sprache::t("Adresse lösen")
                 } else {
-                    "Adresse übernehmen"
+                    crate::sprache::t("Adresse übernehmen")
                 })
-                .on_hover_text(
+                .on_hover_text(crate::sprache::t(
                     "Ändert die Projektadresse lokal. Der bisherige Kartenbezug wird gelöst.",
-                )
+                ))
                 .clicked()
             {
                 adresse_merken = Some(adresse.trim().to_owned());
             }
-            if ui.small_button("Zurück").clicked() {
+            if ui.small_button(crate::sprache::t("Zurück")).clicked() {
                 a.adresse = None;
             }
         });
     }
     if !adresse.is_empty() && !a.ohne_web && !a.begehung {
-        ui.collapsing("Karten und Höhen",|ui|{
+        ui.collapsing(crate::sprache::t("Karten und Höhen"),|ui|{
                     ui.label(txt("SURVEY fragt die Adresse beim Südtiroler Geodienst ab. Bei einem eindeutigen Treffer lädt es den Kartenausschnitt von OpenStreetMap oder OpenFreeMap. Für den Berghorizont gehen die geographischen Koordinaten an PVGIS. Gespeicherte Daten kannst du offline ansehen."));
-                    ui.checkbox(&mut a.neu_abrufen,"Beim Senden neu abrufen");
-                    if a.vorschlag.is_none() && ui.button("Karten abrufen · ohne KI").clicked(){kartenabruf=Some(adresse.clone());}
+                    ui.checkbox(&mut a.neu_abrufen,crate::sprache::t("Beim Senden neu abrufen"));
+                    if a.vorschlag.is_none() && ui.button(crate::sprache::t("Karten abrufen · ohne KI")).clicked(){kartenabruf=Some(adresse.clone());}
                     if let Some(ort)=aktuell.ort.as_ref().filter(|o|o["adresse"].as_str()==Some(adresse.as_str())){
-                        ui.label(txt(format!("{} Gebäudeumrisse",ort["gebaeude"].as_array().map_or(0,Vec::len))));
+                        ui.label(txt(crate::sprache::satz!("{} Gebäudeumrisse",ort["gebaeude"].as_array().map_or(0,Vec::len))));
                         if let Some(q)=ort["weitere_adresspunkte"].as_array().filter(|v|!v.is_empty()){
-                            ui.label(txt(format!("Weitere Adresspunkte · {}",q.iter().filter_map(|p|p["nummer"].as_str()).collect::<Vec<_>>().join(", "))));
+                            ui.label(txt(crate::sprache::satz!("Weitere Adresspunkte · {}",q.iter().filter_map(|p|p["nummer"].as_str()).collect::<Vec<_>>().join(", "))));
                         }
-                        if let Some(d)=ort["hoehen"]["datensatz"].as_str(){ui.label(txt(format!("Höhenraster · {d}")));}
-                        ui.hyperlink_to("© OpenStreetMap-Mitwirkende","https://www.openstreetmap.org/copyright");
-                        ui.hyperlink_to("EU-Kommission · PVGIS","https://joint-research-centre.ec.europa.eu/photovoltaic-geographical-information-system-pvgis_en");
-                        ui.hyperlink_to("Gemeindenverband und Land Südtirol","https://natur-raum.provinz.bz.it/de/geodienste-nutzen");
+                        if let Some(d)=ort["hoehen"]["datensatz"].as_str(){ui.label(txt(crate::sprache::satz!("Höhenraster · {d}")));}
+                        ui.hyperlink_to(crate::sprache::t("© OpenStreetMap-Mitwirkende"),"https://www.openstreetmap.org/copyright");
+                        ui.hyperlink_to(crate::sprache::t("EU-Kommission · PVGIS"),"https://joint-research-centre.ec.europa.eu/photovoltaic-geographical-information-system-pvgis_en");
+                        ui.hyperlink_to(crate::sprache::t("Gemeindenverband und Land Südtirol"),"https://natur-raum.provinz.bz.it/de/geodienste-nutzen");
                     }
                 });
     }
@@ -621,10 +634,10 @@ pub(super) fn werkzeuge(
         let aktuell = m;
         ui.horizontal_wrapped(|ui|{
                 if ki.bilder(){
-                ui.add_enabled(!a.begehung,Checkbox::new(&mut a.bildabgleich,"Bildabgleich")).on_hover_text("Der KI-Agent sucht Passpunkte, berechnet den Kamerastand und prüft projizierte Kanten. Für Korrekturen sind mehrere Blickwinkel erforderlich.");
-                ui.add_enabled(!a.bildabgleich&&!a.begehung,Checkbox::new(&mut a.bildlupe,"Bildlupe")).on_hover_text("Ein zusätzlicher Prüfdurchgang wählt bis zu 16 Ausschnitte aus den angehängten Bildern. Danach prüft der Agent die Details in Farbe und mit verstärktem Kontrast.");
+                ui.add_enabled(!a.begehung,Checkbox::new(&mut a.bildabgleich,"Bildabgleich")).on_hover_text(crate::sprache::t("Der KI-Agent sucht Passpunkte, berechnet den Kamerastand und prüft projizierte Kanten. Für Korrekturen sind mehrere Blickwinkel erforderlich."));
+                ui.add_enabled(!a.bildabgleich&&!a.begehung,Checkbox::new(&mut a.bildlupe,"Bildlupe")).on_hover_text(crate::sprache::t("Ein zusätzlicher Prüfdurchgang wählt bis zu 16 Ausschnitte aus den angehängten Bildern. Danach prüft der Agent die Details in Farbe und mit verstärktem Kontrast."));
                 let mut bilder=!a.ohne_bilder;
-                if ui.add_enabled(!a.begehung,Checkbox::new(&mut bilder,"3D prüfen")).on_hover_text("Drei Modellansichten und bis zu sechs Überlagerungen mit den Originalen. Bei versetzten Gebäudeteilen zusätzlich zwei frontale Ansichten.").changed(){a.ohne_bilder=!bilder;}
+                if ui.add_enabled(!a.begehung,Checkbox::new(&mut bilder,"3D prüfen")).on_hover_text(crate::sprache::t("Drei Modellansichten und bis zu sechs Überlagerungen mit den Originalen. Bei versetzten Gebäudeteilen zusätzlich zwei frontale Ansichten.")).changed(){a.ohne_bilder=!bilder;}
                 }
             });
         if a.bildabgleich {
@@ -637,8 +650,8 @@ pub(super) fn werkzeuge(
                 a.bildpunkte_behalten = false;
             }
             if wiederholbar {
-                ui.checkbox(&mut a.bildpunkte_behalten,"Gespeicherte Bildmarken verwenden")
-                        .on_hover_text("Kameras und Bildspuren neu berechnen. Der KI-Agent prüft Originale und Überlagerungen, ohne vorher die Bauteile neu zuzuordnen.");
+                ui.checkbox(&mut a.bildpunkte_behalten,crate::sprache::t("Gespeicherte Bildmarken verwenden"))
+                        .on_hover_text(crate::sprache::t("Kameras und Bildspuren neu berechnen. Der KI-Agent prüft Originale und Überlagerungen, ohne vorher die Bauteile neu zuzuordnen."));
             }
         } else {
             a.bildpunkte_behalten = false;
@@ -651,7 +664,11 @@ pub(super) fn werkzeuge(
         .last()
         .and_then(|s| Some((s, m.protokoll.iter().rev().find(|l| l.id == s.lauf)?)))
     {
-        if !s.bilder.is_empty() && ui.button("Mit denselben Bildern vorbereiten").clicked() {
+        if !s.bilder.is_empty()
+            && ui
+                .button(crate::sprache::t("Mit denselben Bildern vorbereiten"))
+                .clicked()
+        {
             let nr = s.bilder.iter().map(|b| b.bild).collect::<Vec<_>>();
             match a.nummern_anhaengen(belege, m, stand, &nr) {
                 Err(e) => a.fehler = e,
@@ -665,7 +682,9 @@ pub(super) fn werkzeuge(
         }
     }
     if (!m.quellen.is_empty() || !a.quellen.is_empty())
-        && ui.button("Bildabgleich vorbereiten").clicked()
+        && ui
+            .button(crate::sprache::t("Bildabgleich vorbereiten"))
+            .clicked()
         && a.originale(belege, m, stand)
     {
         a.begehung = false;
@@ -674,7 +693,7 @@ pub(super) fn werkzeuge(
         a.ohne_bilder = false;
         a.vorlage("Vergleiche das Modell räumlich mit den Aufnahmen. Prüfe besonders die Brüstungen und schlage nur durch mehrere Bilder gestützte Korrekturen vor.");
     }
-    if ui.button("3D-Prüfung vorbereiten").on_hover_text("Verwendet angehängte Quellen oder sucht die registrierten Originale. Du kannst vor dem Senden auswählen.").clicked()
+    if ui.button(crate::sprache::t("3D-Prüfung vorbereiten")).on_hover_text(crate::sprache::t("Verwendet angehängte Quellen oder sucht die registrierten Originale. Du kannst vor dem Senden auswählen.")).clicked()
         && (m.quellen.is_empty() || a.originale(belege,m,stand)) {
         a.ohne_bilder=false;
         a.begehung=false;
@@ -691,7 +710,9 @@ pub(super) fn werkzeuge(
         ui.label(txt(b.titel()));
     }
     if (!m.quellen.is_empty() || !a.quellen.is_empty())
-        && ui.button("Stiegenhäuser prüfen …").clicked()
+        && ui
+            .button(crate::sprache::t("Stiegenhäuser prüfen …"))
+            .clicked()
         && a.originale(belege, m, stand)
     {
         a.begehung = true;
@@ -783,8 +804,8 @@ impl Agent {
             ui.add_sized([breite.max(48.),22.],Label::new(bold(&bezug.titel,12.5).color(TEAL)).truncate())
                 .on_hover_text(&bezug.titel);
             if !folge {
-                if ui.add_enabled(!busy,Button::new("Alles").selected(self.alle))
-                    .on_hover_text("Den ganzen Entwurf als Bezug wählen. Die Auswahl ist der Arbeitsauftrag, der Modellkontext bleibt erhalten.")
+                if ui.add_enabled(!busy,Button::new(crate::sprache::t("Alles")).selected(self.alle))
+                    .on_hover_text(crate::sprache::t("Den ganzen Entwurf als Bezug wählen. Die Auswahl ist der Arbeitsauftrag, der Modellkontext bleibt erhalten."))
                     .clicked() { self.alle = !self.alle; }
             }
         });
@@ -796,7 +817,7 @@ impl Agent {
                 }
                 let status=self.quellenstatus(ki);
                 ui.add(Label::new(txt(&status).color(if self.quellen.is_empty(){SUB}else{INK})).truncate())
-                    .on_hover_text(format!("{status}\n{} erhält Auftrag, Modellkontext, Verlauf und gewählte Belege. Ein Direktvideo enthält die ganze Aufnahme mit Ton.",ki.empfaenger()));
+                    .on_hover_text(crate::sprache::satz!("{status}\n{} erhält Auftrag, Modellkontext, Verlauf und gewählte Belege. Ein Direktvideo enthält die ganze Aufnahme mit Ton.",ki.empfaenger()));
             });
         }
         let id = ui.id().with("frage");
@@ -820,9 +841,9 @@ impl Agent {
                 .char_limit(12000)
                 .interactive(!busy)
                 .hint_text(if folge {
-                    "Prüffrage anpassen"
+                    crate::sprache::t("Prüffrage anpassen")
                 } else {
-                    "Was soll sich ändern?   „/“ für Vorschläge"
+                    crate::sprache::t("Was soll sich ändern?   „/“ für Vorschläge")
                 })
                 .desired_rows(2),
         );
@@ -838,7 +859,7 @@ impl Agent {
             .on_hover_text(ki.empfaenger());
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if !offen && !busy {
-                    if ui.button("Zum Auftrag").clicked() {
+                    if ui.button(crate::sprache::t("Zum Auftrag")).clicked() {
                         self.bereich = Bereich::Dialog;
                         self.fokus = true;
                         self.neu = true;
@@ -848,13 +869,20 @@ impl Agent {
                         .add_enabled(
                             bereit,
                             Button::new(
-                                bold(if folge { "Prüfung senden" } else { "Senden" }, 13.)
-                                    .color(WHITE),
+                                bold(
+                                    if folge {
+                                        crate::sprache::t("Prüfung senden")
+                                    } else {
+                                        crate::sprache::t("Senden")
+                                    },
+                                    13.,
+                                )
+                                .color(WHITE),
                             )
                             .fill(INK)
                             .min_size(vec2(82., 31.)),
                         )
-                        .on_hover_text(format!("Senden an {}", ki.empfaenger()))
+                        .on_hover_text(crate::sprache::satz!("Senden an {}", ki.empfaenger()))
                         .clicked();
                 }
             });

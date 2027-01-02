@@ -36,7 +36,7 @@ impl Griffe {
         leiste.spacing_mut().interact_size.y = 28.;
         let mut start = None;
         leiste
-            .menu_button("Maße …", |ui| {
+            .menu_button(crate::sprache::t("Maße …"), |ui| {
                 ui.set_max_width(315.);
                 ui.spacing_mut().interact_size.y = 29.;
                 ScrollArea::vertical()
@@ -48,8 +48,11 @@ impl Griffe {
                             ui.separator();
                             if w.fixiert {
                                 ui.label(
-                                    txt(format!("{} und die Öffnungen sind fixiert.", w.id))
-                                        .color(WARNUNG),
+                                    txt(crate::sprache::satz!(
+                                        "{} und die Öffnungen sind fixiert.",
+                                        w.id
+                                    ))
+                                    .color(WARNUNG),
                                 );
                             } else if let Some(j) = b.loch.filter(|&j| j < w.oeffnungen.len()) {
                                 for rand in [
@@ -99,7 +102,9 @@ impl Griffe {
                     });
             })
             .response
-            .on_hover_text("Maße exakt eingeben und im Modell prüfen");
+            .on_hover_text(crate::sprache::t(
+                "Maße exakt eingeben und im Modell prüfen",
+            ));
         start
     }
 }
@@ -137,7 +142,7 @@ impl Aktion {
                 let vorher = ziel
                     .wert(&self.basis)
                     .map_or_else(|| "offen".into(), |w| format!("{} {einheit}", w.text()));
-                ui.label(txt(format!("Bisher · {vorher}")));
+                ui.label(txt(crate::sprache::satz!("Bisher · {vorher}")));
                 let erkl = ziel.hinweis(&self.basis);
                 ScrollArea::vertical()
                     .id_salt("auswirkung")
@@ -156,7 +161,7 @@ impl Aktion {
                         ui.label(*name);
                         let mut feld = TextEdit::singleline(&mut self.feld[i])
                             .id(id.with(i))
-                            .hint_text("offen")
+                            .hint_text(crate::sprache::t("offen"))
                             .desired_width((ui.available_width() - 64.).max(60.))
                             .char_limit(64)
                             .show(ui);
@@ -190,7 +195,13 @@ impl Aktion {
                     ui.label(txt(e).color(RED));
                 } else if self.vorschau.is_some() {
                     if let Some(wert) = self.letzter_wert {
-                        ui.label(txt(format!("Vorschau · {} {einheit}", wert.text())).color(TEAL));
+                        ui.label(
+                            txt(crate::sprache::satz!(
+                                "Vorschau · {} {einheit}",
+                                wert.text()
+                            ))
+                            .color(TEAL),
+                        );
                     }
                     ui.label(txt("Maß am Bau prüfen."));
                 } else if einheit == "m" {
@@ -200,14 +211,15 @@ impl Aktion {
                     let bereit = self.vorschau.is_some();
                     let ok = ui.add_enabled(
                         bereit,
-                        Button::new(RichText::new("Übernehmen").color(WHITE)).fill(INK),
+                        Button::new(RichText::new(crate::sprache::t("Übernehmen")).color(WHITE))
+                            .fill(INK),
                     );
                     if bereit && (ok.clicked() || enter) {
                         ende = Ende::Uebernehmen;
                     } else if enter {
                         ui.memory_mut(|mem| mem.request_focus(id.with(0usize)));
                     }
-                    if ui.button("Abbrechen").clicked() {
+                    if ui.button(crate::sprache::t("Abbrechen")).clicked() {
                         ende = Ende::Abbruch;
                     }
                 });

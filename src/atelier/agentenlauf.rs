@@ -13,6 +13,9 @@ use std::{
 pub const MODEL: &str = "gpt-6.3-astra";
 pub const MAX_BILDER: usize = 48;
 mod auswahl;
+mod foto;
+#[cfg(test)]
+pub(crate) use foto::pruefen as heif_pruefen;
 pub(crate) mod client;
 mod denken;
 #[cfg(test)]
@@ -332,10 +335,16 @@ pub fn belegbild(
             );
         }
         temp.0.join("beleg.png")
+    } else if foto::heif(p) {
+        temp = Temp::neu()?;
+        foto::kopie(&temp, p, "beleg", stop, Some(&b.sha))?.0
     } else {
         p.to_owned()
     };
     let mut img = dekodieren(&datei)?;
+    if hash(p, stop)? != b.sha {
+        return Err("Die Datei hat einen anderen Prüfwert als die ausgewertete Aufnahme.".into());
+    }
     if img.width() > 4096 || img.height() > 4096 {
         img = img.thumbnail(4096, 4096);
     }
@@ -379,6 +388,7 @@ fn bilder(
         }
         let name = p.file_name().unwrap_or_default().to_string_lossy();
         let mut zeiten = Vec::new();
+        let mut foto_hash = None;
         let vorher = if video(&src) {
             Some(hash(&src, stop)?)
         } else {
@@ -427,34 +437,19 @@ fn bilder(
                 zeiten.push(label);
             }
         } else {
-            if fs::metadata(&src).map_err(|e| e.to_string())?.len() > 40_000_000 {
-                return Err(format!("{name} · Bild ist größer als 40 MB."));
-            }
-            let format = image::ImageReader::open(&src)
-                .and_then(|r| r.with_guessed_format())
-                .map_err(|e| e.to_string())?
-                .format();
-            let ext = match format {
-                Some(image::ImageFormat::Jpeg) => "jpg",
-                Some(image::ImageFormat::Png) => "png",
-                _ => return Err(format!("{name} · Bitte JPEG oder PNG auswählen.")),
-            };
-            let dest = t.0.join(format!("bild-{i}.{ext}"));
-            fs::copy(&src, &dest).map_err(|e| e.to_string())?;
+            let (dest, original) = foto::kopie(t, &src, &format!("bild-{i}"), stop, None)
+                .map_err(|e| format!("{name} · {e}"))?;
+            foto_hash = Some(original);
             nummern.push(format!("#{} · {name}", dateien.len() + 1));
             dateien.push(dest);
         }
         if dateien.len() > MAX_BILDER {
             return Err("Höchstens 48 Bilder pro Auftrag. Die Bildzahl im Video reduzieren oder getrennte Aufträge senden.".into());
         }
-        let sum = hash(
-            if zeiten.is_empty() {
-                dateien.last().unwrap()
-            } else {
-                &src
-            },
-            stop,
-        )?;
+        let sum = match foto_hash {
+            Some(original) => original,
+            None => hash(&src, stop)?,
+        };
         if vorher.is_some_and(|s| s != sum) {
             return Err(format!("{name} · Video während der Bildauswahl verändert."));
         }
@@ -1660,9 +1655,9 @@ pub fn dateilauf(op: &str, src: &Path, dest: &Path, basis: Option<&Path>) -> Res
     }
     match op {
         "--bericht" => {
-            let m = crate::entwurf::eigen(src)?
-                .and_then(|(_, s)| s.modell)
-                .ok_or("Bitte einen SURVEY-Entwurf wählen.")?;
+            let (_, s) = crate::entwurf::eigen(src)?.ok_or("Bitte einen SURVEY-Entwurf wählen.")?;
+            let m = s.modell.ok_or("Bitte einen SURVEY-Entwurf wählen.")?;
+            s.fach.survey.zeichnungsbelege(&m, None)?;
             let b = super::bericht::bericht(&m);
             schreiben(dest, &b)?;
             println!(
@@ -1796,9 +1791,9 @@ pub fn dateilauf(op: &str, src: &Path, dest: &Path, basis: Option<&Path>) -> Res
             crate::entwurf::speichern(dest, &p, &s)
         }
         "--plan-raum" | "--plan-ansicht" | "--plan-umgebung" | "--plan-ansicht-umgebung" => {
-            let m = crate::entwurf::eigen(src)?
-                .and_then(|(_, s)| s.modell)
-                .ok_or("Eigenen Entwurf wählen.")?;
+            let (_, s) = crate::entwurf::eigen(src)?.ok_or("Eigenen Entwurf wählen.")?;
+            let m = s.modell.ok_or("Eigenen Entwurf wählen.")?;
+            s.fach.survey.zeichnungsbelege(&m, None)?;
             println!(
                 "{}",
                 super::planexport::paket_speichern(
@@ -1811,9 +1806,9 @@ pub fn dateilauf(op: &str, src: &Path, dest: &Path, basis: Option<&Path>) -> Res
             Ok(())
         }
         "--plan-entwurf" => {
-            let m = crate::entwurf::eigen(src)?
-                .and_then(|(_, s)| s.modell)
-                .ok_or("Eigenen Entwurf wählen.")?;
+            let (_, s) = crate::entwurf::eigen(src)?.ok_or("Eigenen Entwurf wählen.")?;
+            let m = s.modell.ok_or("Eigenen Entwurf wählen.")?;
+            s.fach.survey.zeichnungsbelege(&m, None)?;
             println!("{}", super::planexport::speichern(dest, &m)?);
             Ok(())
         }

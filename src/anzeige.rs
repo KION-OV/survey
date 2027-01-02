@@ -12,24 +12,33 @@ pub fn zahl(x: f64, stellen: usize) -> String {
     let a = a.trim_start_matches('-');
     for (i, c) in a.chars().enumerate() {
         if i > 0 && (a.len() - i) % 3 == 0 {
-            v.push('.')
+            v.push(if crate::sprache::aktiv() == crate::sprache::Sprache::En {
+                ','
+            } else {
+                '.'
+            })
         }
         v.push(c)
     }
     if !b.is_empty() {
-        v.push(',');
+        v.push_str(crate::sprache::dezimal());
         v.push_str(b)
     }
     v
 }
 pub fn textzeile(ui: &mut Ui, label: &str, value: &str) {
+    wertzeile(ui, label, crate::sprache::t(value));
+}
+
+/// Fremde Bezeichnungen und Kennungen gehören zum gespeicherten Stand.
+pub fn wertzeile(ui: &mut Ui, label: &str, value: &str) {
     let w = ui.available_width();
     ui.horizontal_top(|ui| {
         ui.allocate_ui(vec2((w * 0.42).min(160.), 17.), |ui| {
-            ui.label(RichText::new(label).size(13.).color(SUB));
+            ui.label(RichText::new(crate::sprache::t(label)).size(13.).color(SUB));
         });
         ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-            ui.add(Label::new(bold(value, 13.)).wrap());
+            ui.add(Label::new(RichText::new(value).font(sem(13.)).color(INK)).wrap());
         });
     });
     ui.add_space(2.);

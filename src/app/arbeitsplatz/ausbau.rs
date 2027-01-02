@@ -14,7 +14,7 @@ fn farbe(ui: &mut Ui, name: &str, s: &mut String) {
             ui.label(txt(s.as_str()));
             if ui
                 .small_button("×")
-                .on_hover_text("Standardfarbe")
+                .on_hover_text(crate::sprache::t("Standardfarbe"))
                 .clicked()
             {
                 s.clear();
@@ -45,7 +45,7 @@ fn liste(ui: &mut Ui, p: &mut Vec<Ort3>) {
     if let Some(i) = raus {
         p.remove(i);
     }
-    if ui.button("+ Koordinate").clicked() {
+    if ui.button(crate::sprache::t("+ Koordinate")).clicked() {
         p.push(*p.last().unwrap_or(&[0.; 3]));
     }
 }
@@ -56,26 +56,32 @@ fn zeige_detail(
     staffeln: &[(String, f64)],
     bilder: usize,
 ) {
-    namefeld(ui, "Name", &mut d.name);
-    ui.checkbox(&mut d.verdeckt, "Ausblenden");
-    ui.checkbox(&mut d.dach, "Mit dem Dach ausblenden");
+    namefeld(ui, crate::sprache::t("Name"), &mut d.name);
+    ui.checkbox(&mut d.verdeckt, crate::sprache::t("Ausblenden"));
+    ui.checkbox(&mut d.dach, crate::sprache::t("Mit dem Dach ausblenden"));
     if !staffeln.is_empty() {
         ui.label(txt("Höhenbezug · Versatz zu Z"));
         ComboBox::from_id_salt("detail_staffel")
             .width(ui.available_width())
             .selected_text(if d.staffel.is_empty() {
-                "Hauptteil · ±0 m"
+                crate::sprache::t("Hauptteil · ±0 m")
             } else {
                 &d.staffel
             })
             .show_ui(ui, |ui| {
-                ui.selectable_value(&mut d.staffel, String::new(), "Hauptteil · ±0 m");
+                ui.selectable_value(
+                    &mut d.staffel,
+                    String::new(),
+                    crate::sprache::t("Hauptteil · ±0 m"),
+                );
                 for (n, z) in staffeln {
                     ui.selectable_value(&mut d.staffel, n.clone(), format!("{n} · {z:+.3} m"));
                 }
             });
         if let Some((_, z)) = staffeln.iter().find(|(n, _)| n == &d.staffel) {
-            ui.label(txt(format!("Zum eingegebenen Z kommt einmal {z:+.3} m.")));
+            ui.label(txt(crate::sprache::satz!(
+                "Zum eingegebenen Z kommt einmal {z:+.3} m."
+            )));
         }
         if !d.kopien_staffeln.is_empty() {
             ui.label(txt(
@@ -96,7 +102,7 @@ fn zeige_detail(
     if let Some(z) = &mut d.sonnenschutz {
         ComboBox::from_id_salt("schutzart")
             .selected_text(if z.art.is_empty() {
-                "Art auswählen"
+                crate::sprache::t("Art auswählen")
             } else {
                 &z.art
             })
@@ -113,7 +119,7 @@ fn zeige_detail(
         );
         if bilder > 0 {
             ui.collapsing(
-                format!(
+                crate::sprache::satz!(
                     "Bildbelege · {}",
                     z.bilder
                         .iter()
@@ -141,7 +147,7 @@ fn zeige_detail(
     }
     ComboBox::from_id_salt("typ")
         .selected_text(if d.art.is_empty() {
-            "Typ wählen"
+            crate::sprache::t("Typ wählen")
         } else {
             &d.art
         })
@@ -168,7 +174,7 @@ fn zeige_detail(
                 .map_or("Gesamtmodell", String::as_str),
         )
         .show_ui(ui, |ui| {
-            ui.selectable_value(&mut d.ebene, None, "Gesamtmodell");
+            ui.selectable_value(&mut d.ebene, None, crate::sprache::t("Gesamtmodell"));
             for (k, name) in namen.iter().enumerate() {
                 ui.selectable_value(&mut d.ebene, Some(k), name);
             }
@@ -188,7 +194,7 @@ fn zeige_detail(
     ui.label(txt("Koordinaten · X / Y / Z"));
     ui.push_id("punkte", |ui| liste(ui, &mut d.punkte));
     ui.collapsing(
-        format!("Wiederholen · {} Versätze", d.versatz.len()),
+        crate::sprache::satz!("Wiederholen · {} Versätze", d.versatz.len()),
         |ui| liste(ui, &mut d.versatz),
     );
     ui.label(txt("Beleg und Annahmen"));
@@ -240,12 +246,16 @@ fn zeige_gruppe(ui: &mut Ui, g: &mut Gruppe) {
     });
     ComboBox::from_id_salt("gruppe")
         .selected_text(if g.art.is_empty() {
-            "Ursprünglicher Typ"
+            crate::sprache::t("Ursprünglicher Typ")
         } else {
             &g.art
         })
         .show_ui(ui, |ui| {
-            ui.selectable_value(&mut g.art, String::new(), "Ursprünglicher Typ");
+            ui.selectable_value(
+                &mut g.art,
+                String::new(),
+                crate::sprache::t("Ursprünglicher Typ"),
+            );
             for t in ["Fenster", "Tür", "Tor", "Glas", "Lamellen", "Offen", "Putz"] {
                 ui.selectable_value(&mut g.art, t.into(), t);
             }
@@ -275,14 +285,18 @@ pub(super) fn inhalt(ui: &mut Ui, m: &mut Modell, b: &mut Blatt) {
         .map(|s| (s.name.clone(), m.dz(&s.name)))
         .collect::<Vec<_>>();
     let bilder = crate::atelier::bildbezug::bildfolge(&m.quellen).len();
-    if m.ausbau.is_none() && ui.button("+ Darstellungsdetails").clicked() {
+    if m.ausbau.is_none()
+        && ui
+            .button(crate::sprache::t("+ Darstellungsdetails"))
+            .clicked()
+    {
         m.ausbau = Some(Default::default());
     }
     let Some(a) = &mut m.ausbau else {
         return;
     };
     let namen = m.ebenen.iter().map(|e| e.name.clone()).collect::<Vec<_>>();
-    ui.collapsing("Farben und Gebäudehülle", |ui| {
+    ui.collapsing(crate::sprache::t("Farben und Gebäudehülle"), |ui| {
         ui.label(txt(
             "Darstellungsannahmen bleiben getrennt von übernommenen Maßen.",
         ));
@@ -304,7 +318,10 @@ pub(super) fn inhalt(ui: &mut Ui, m: &mut Modell, b: &mut Blatt) {
             }
             feld(ui, "Gelände Z", &mut a.horizont);
         });
-        if ui.button("Aktuellen Blick merken").clicked() {
+        if ui
+            .button(crate::sprache::t("Aktuellen Blick merken"))
+            .clicked()
+        {
             a.blick = Some([
                 b.drehung.to_degrees().rem_euclid(360.) as f64,
                 b.blick.to_degrees() as f64,
@@ -313,7 +330,7 @@ pub(super) fn inhalt(ui: &mut Ui, m: &mut Modell, b: &mut Blatt) {
         for (k, g) in a.gruppen.iter_mut().enumerate() {
             ui.push_id(k, |ui| {
                 ui.collapsing(
-                    format!(
+                    crate::sprache::satz!(
                         "Gruppe {} · {}",
                         k + 1,
                         g.ids.first().map_or("", String::as_str)
@@ -323,7 +340,10 @@ pub(super) fn inhalt(ui: &mut Ui, m: &mut Modell, b: &mut Blatt) {
             });
         }
     });
-    ui.label(bold(format!("Details in 3D · {}", a.details.len()), 13.));
+    ui.label(bold(
+        crate::sprache::satz!("Details in 3D · {}", a.details.len()),
+        13.,
+    ));
     ComboBox::from_id_salt("bauteile")
         .width(ui.available_width())
         .selected_text(
@@ -332,7 +352,7 @@ pub(super) fn inhalt(ui: &mut Ui, m: &mut Modell, b: &mut Blatt) {
                 .map_or("Detail auswählen", |d| d.name.as_str()),
         )
         .show_ui(ui, |ui| {
-            ui.selectable_value(&mut b.detail, None, "Keine Auswahl");
+            ui.selectable_value(&mut b.detail, None, crate::sprache::t("Keine Auswahl"));
             for (k, d) in a.details.iter().enumerate() {
                 ui.selectable_value(&mut b.detail, Some(k), &d.name);
             }
@@ -345,11 +365,11 @@ pub(super) fn inhalt(ui: &mut Ui, m: &mut Modell, b: &mut Blatt) {
             ui.label(txt("Gesamtversatz · X / Y / Z"));
             vektor(ui, &mut delta);
             ui.horizontal(|ui| {
-                if ui.button("Verschieben").clicked() {
+                if ui.button(crate::sprache::t("Verschieben")).clicked() {
                     a.details[k].verschiebe(delta);
                     delta = [0.; 3];
                 }
-                if ui.button("Kopieren").clicked() {
+                if ui.button(crate::sprache::t("Kopieren")).clicked() {
                     let mut neu = a.details[k].clone();
                     neu.verschiebe(delta);
                     neu.name.push_str(" · Kopie");
@@ -357,7 +377,7 @@ pub(super) fn inhalt(ui: &mut Ui, m: &mut Modell, b: &mut Blatt) {
                     b.detail = Some(a.details.len() - 1);
                     delta = [0.; 3];
                 }
-                if ui.button("Löschen").clicked() {
+                if ui.button(crate::sprache::t("Löschen")).clicked() {
                     a.details.remove(k);
                     b.detail = None;
                 }
@@ -365,14 +385,14 @@ pub(super) fn inhalt(ui: &mut Ui, m: &mut Modell, b: &mut Blatt) {
             ui.data_mut(|d| d.insert_temp(id, delta));
         });
     }
-    ui.collapsing("+ Neues Detail", |ui| {
+    ui.collapsing(crate::sprache::t("+ Neues Detail"), |ui| {
         let id = ui.id().with("neu");
         let mut d = ui
             .data_mut(|d| d.get_temp::<Detail>(id))
             .unwrap_or_default();
         zeige_detail(ui, &mut d, &namen, &staffeln, bilder);
         ui.data_mut(|v| v.insert_temp(id, d.clone()));
-        if ui.button("Einsetzen").clicked() {
+        if ui.button(crate::sprache::t("Einsetzen")).clicked() {
             b.detail = Some(a.details.len());
             a.details.push(d);
         }

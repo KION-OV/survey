@@ -233,7 +233,7 @@ fn mass(p: &Painter, a: Pos2, b: Pos2, wert: f64, einheit: &str, versatz: f32) -
     }
     strecke(p, l, r, SUB, 1.);
     let mid = l.lerp(r, 0.5);
-    let text = format!("{wert:.2} {einheit}").replace('.', ",");
+    let text = format!("{wert:.2} {einheit}").replace('.', crate::sprache::dezimal());
     let galley = p.layout_no_wrap(text, sem(12.), TEAL);
     let size = galley.size();
     let r = Rect::from_center_size(mid, size + vec2(9., 4.));
@@ -863,10 +863,13 @@ impl Blatt {
             }
             let size = if scale > 38. || !metrisch { 12. } else { 10. };
             let name = pen.layout_no_wrap(z.name.clone(), sem(size), TEAL);
-            let area = z
-                .flaeche
-                .filter(|_| scale > 36. && metrisch)
-                .map(|a| pen.layout_no_wrap(format!("{a:.2} m²").replace('.', ","), sem(11.), INK));
+            let area = z.flaeche.filter(|_| scale > 36. && metrisch).map(|a| {
+                pen.layout_no_wrap(
+                    format!("{a:.2} m²").replace('.', crate::sprache::dezimal()),
+                    sem(11.),
+                    INK,
+                )
+            });
             let mut size = name.size();
             if let Some(v) = &area {
                 size.x = size.x.max(v.size().x);
@@ -960,19 +963,22 @@ impl Blatt {
         }
         griffe.auswahl(self, m, &res);
         res.context_menu(|ui| {
-            if ui.button("Agent fragen …    Strg+J").clicked() {
+            if ui
+                .button(crate::sprache::t("Agent fragen …    Strg+J"))
+                .clicked()
+            {
                 self.agent = true;
                 ui.close_menu();
             }
-            if ui.button("Eigenschaften").clicked() {
+            if ui.button(crate::sprache::t("Eigenschaften")).clicked() {
                 self.eigenschaften = true;
                 ui.close_menu();
             }
-            if ui.button("Einpassen").clicked() {
+            if ui.button(crate::sprache::t("Einpassen")).clicked() {
                 self.fit();
                 ui.close_menu();
             }
-            if ui.button("Messen    M").clicked() {
+            if ui.button(crate::sprache::t("Messen    M")).clicked() {
                 self.werkzeug(Werkzeug::Mass);
                 ui.close_menu();
             }
@@ -1089,7 +1095,7 @@ impl Blatt {
             p.text(
                 r.center(),
                 Align2::CENTER_CENTER,
-                "Wand im Grundriss wählen",
+                crate::sprache::t("Wand im Grundriss wählen"),
                 sem(13.),
                 SUB,
             );
@@ -1099,7 +1105,7 @@ impl Blatt {
             p.text(
                 r.center(),
                 Align2::CENTER_CENTER,
-                "Wandhöhe offen",
+                crate::sprache::t("Wandhöhe offen"),
                 sem(13.),
                 WARNUNG,
             );
@@ -1163,7 +1169,8 @@ impl Blatt {
                         format!(
                             "{}\n{}",
                             o.id,
-                            format!("{:.2} × {:.2}", o.breite, height).replace('.', ",")
+                            format!("{:.2} × {:.2}", o.breite, height)
+                                .replace('.', crate::sprache::dezimal())
                         )
                     } else {
                         o.id.clone()
@@ -1173,7 +1180,8 @@ impl Blatt {
                         p.text(
                             hole.center_bottom() + vec2(0., 2.),
                             Align2::CENTER_TOP,
-                            format!("UK {b:.2}").replace('.', ","),
+                            crate::sprache::satz!("UK {b:.2}")
+                                .replace('.', crate::sprache::dezimal()),
                             sem(11.),
                             INK,
                         );
@@ -1248,12 +1256,15 @@ impl Blatt {
                 griffe.masszahl(rect, geometrie::Ziel::Wandhoehe(k));
             }
         }
-        let kopf = format!(
+        let kopf = crate::sprache::satz!(
             "{} · Ansicht A → B{}",
             w.id,
             m.wandfuss(w)
-                .map_or(String::new(), |z| format!(" · Fuß {z:+.3} {}", m.einheit)
-                    .replace('.', ","))
+                .map_or(String::new(), |z| crate::sprache::satz!(
+                    " · Fuß {z:+.3} {}",
+                    m.einheit
+                )
+                .replace('.', crate::sprache::dezimal()))
         );
         let titel = if w.staffel.is_empty() {
             kopf
@@ -1272,7 +1283,7 @@ impl Blatt {
             p.text(
                 r.center_bottom() - vec2(0., 10.),
                 Align2::CENTER_BOTTOM,
-                format!("{open} Öffnungen ohne Höhenbeleg"),
+                crate::sprache::satz!("{open} Öffnungen ohne Höhenbeleg"),
                 sem(12.),
                 WARNUNG,
             );
@@ -1320,17 +1331,25 @@ impl Blatt {
         ui.add_enabled_ui(aktiv, |ui| {
             let perspektive = aktiv && self.bild.bildwinkel > 0.;
             ui.horizontal(|ui| {
-                if ui.selectable_label(!perspektive, "Parallel").clicked() {
+                if ui
+                    .selectable_label(!perspektive, crate::sprache::t("Parallel"))
+                    .clicked()
+                {
                     self.bild.bildwinkel = 0.;
                     self.fit();
                 }
-                if ui.selectable_label(perspektive, "Perspektive").clicked() {
+                if ui
+                    .selectable_label(perspektive, crate::sprache::t("Perspektive"))
+                    .clicked()
+                {
                     self.perspektive();
                 }
             });
             if perspektive {
                 ui.add(Slider::new(&mut self.bild.bildwinkel, 15.0..=72.0).suffix("°"))
-                    .on_hover_text("Bildwinkel um die Modellmitte. Die Maße bleiben unverändert.");
+                    .on_hover_text(crate::sprache::t(
+                        "Bildwinkel um die Modellmitte. Die Maße bleiben unverändert.",
+                    ));
             }
         });
         if !aktiv {
@@ -1366,7 +1385,10 @@ impl Blatt {
     }
     pub(crate) fn relieftasten(&mut self, ui: &mut Ui) {
         if ui
-            .selectable_label(!self.mit_relief() && !self.prueffarben(), "Modell")
+            .selectable_label(
+                !self.mit_relief() && !self.prueffarben(),
+                crate::sprache::t("Modell"),
+            )
             .clicked()
         {
             if self.prueffarben() {
@@ -1390,7 +1412,10 @@ impl Blatt {
     pub(crate) fn reliefoptionen(&mut self, ui: &mut Ui, aktiv: bool) {
         ui.separator();
         if ui
-            .selectable_label(!self.mit_relief(), "Modell ohne Umgebung")
+            .selectable_label(
+                !self.mit_relief(),
+                crate::sprache::t("Modell ohne Umgebung"),
+            )
             .clicked()
         {
             if self.prueffarben() {
@@ -1432,13 +1457,28 @@ impl Blatt {
             }
         });
         ui.add_enabled_ui(!self.mit_relief(), |ui| {
-            ui.checkbox(&mut self.bild.einzeln, "Nur aktives Geschoss");
-            ui.checkbox(&mut self.bild.roh, "Rohmodell ohne Ausbaudetails");
-            ui.checkbox(&mut self.bild.keller, "Unter Gelände zeigen");
-            ui.checkbox(&mut self.bild.dach_aus, "Dach ausblenden");
-            ui.checkbox(&mut self.bild.schnitt, "Wände halbhoch schneiden");
+            ui.checkbox(
+                &mut self.bild.einzeln,
+                crate::sprache::t("Nur aktives Geschoss"),
+            );
+            ui.checkbox(
+                &mut self.bild.roh,
+                crate::sprache::t("Rohmodell ohne Ausbaudetails"),
+            );
+            ui.checkbox(
+                &mut self.bild.keller,
+                crate::sprache::t("Unter Gelände zeigen"),
+            );
+            ui.checkbox(
+                &mut self.bild.dach_aus,
+                crate::sprache::t("Dach ausblenden"),
+            );
+            ui.checkbox(
+                &mut self.bild.schnitt,
+                crate::sprache::t("Wände halbhoch schneiden"),
+            );
         });
-        if ui.button("Standardansicht").clicked() {
+        if ui.button(crate::sprache::t("Standardansicht")).clicked() {
             self.bild.umgebung = Umgebung::Aus;
             self.bild.bildwinkel = 0.;
             self.drehung = 0.62;
@@ -1490,13 +1530,15 @@ impl Blatt {
         let nah = self.pruefblick == Blick::Bauteil;
         if ui
             .button(if nah {
-                "Einpassen"
+                crate::sprache::t("Einpassen")
             } else if self.loch.is_some() {
-                "Fenster im Detail"
+                crate::sprache::t("Fenster im Detail")
             } else {
-                "Wand im Detail"
+                crate::sprache::t("Wand im Detail")
             })
-            .on_hover_text("Mit Umgebung der Auswahl vergrößern. Nur die Ansicht ändert sich.")
+            .on_hover_text(crate::sprache::t(
+                "Mit Umgebung der Auswahl vergrößern. Nur die Ansicht ändert sich.",
+            ))
             .clicked()
         {
             self.ausschnitt_setzen(m, if nah { Blick::Modell } else { Blick::Bauteil })

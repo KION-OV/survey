@@ -35,10 +35,10 @@ pub(super) fn zeigen(ui: &mut Ui, m: &mut Modell, b: &mut Blatt, edit: bool, wan
             let (j,k)=(m.waende.iter().position(|w|w.id==f.unten).unwrap(),m.waende.iter().position(|w|w.id==f.oben).unwrap());
             ui.push_id(key,|ui|{
                 ui.label(bold(format!("{} → {} · {:.3} {einheit}",f.unten,f.oben,f.laenge),14.));
-                ui.label(txt(format!("Kopf aus Eingabe {:+.3} · Fuß oben {:+.3} {einheit}",f.eingabe_kopf_z,f.anschluss_z)));
-                ui.label(txt(format!("Überdeckung vor Bindung {:.3} {einheit} · {}",f.ueberdeckung,if f.gegenlaeufig{"Gegenrichtung"}else{"gleiche Richtung"})));
+                ui.label(txt(crate::sprache::satz!("Kopf aus Eingabe {:+.3} · Fuß oben {:+.3} {einheit}",f.eingabe_kopf_z,f.anschluss_z)));
+                ui.label(txt(crate::sprache::satz!("Überdeckung vor Bindung {:.3} {einheit} · {}",f.ueberdeckung,if f.gegenlaeufig{"Gegenrichtung"}else{"gleiche Richtung"})));
                 if f.dachbindung_unten{ui.label(txt("Bei Bindung endet die untere Wand am Fuß der oberen Wand. Die bisherige Verlängerung zum Dach ruht.").color(WARNUNG));}
-                if ui.button("Im Schnitt prüfen").clicked(){
+                if ui.button(crate::sprache::t("Im Schnitt prüfen")).clicked(){
                     b.ebene(m.waende[j].ebene);
                     b.wahl(Some(j),None);
                     b.teilen=false;
@@ -46,17 +46,17 @@ pub(super) fn zeigen(ui: &mut Ui, m: &mut Modell, b: &mut Blatt, edit: bool, wan
                     b.fit();
                 }
                 if let Some(beleg)=&f.beleg{
-                    ui.label(txt(format!("Gebunden · Höhe unten {:.3} {einheit} · {beleg}",f.hoehe_unten)).color(TEAL));
-                    if ui.add_enabled(edit && !m.waende[j].fixiert && !m.waende[k].fixiert,Button::new("Bindung lösen")).on_hover_text("Die ursprünglichen Höhen und Dachzuordnungen gelten wieder.").clicked(){
+                    ui.label(txt(crate::sprache::satz!("Gebunden · Höhe unten {:.3} {einheit} · {beleg}",f.hoehe_unten)).color(TEAL));
+                    if ui.add_enabled(edit && !m.waende[j].fixiert && !m.waende[k].fixiert,Button::new(crate::sprache::t("Bindung lösen"))).on_hover_text(crate::sprache::t("Die ursprünglichen Höhen und Dachzuordnungen gelten wieder.")).clicked(){
                         m.wandfugen.retain(|v|v.unten!=f.unten);
                     }
                 }else if let Some(h)=&f.hindernis{ui.label(txt(h).color(WARNUNG));}
                 else{
-                    ui.label(txt(format!("Vorschlag · Höhe unten {:.3} {einheit}. Beide Wandkennungen bleiben erhalten. Die Fuge folgt dem oberen Fußpunkt.",f.hoehe_unten)));
+                    ui.label(txt(crate::sprache::satz!("Vorschlag · Höhe unten {:.3} {einheit}. Beide Wandkennungen bleiben erhalten. Die Fuge folgt dem oberen Fußpunkt.",f.hoehe_unten)));
                     if edit{
                         let mut text=ui.data_mut(|d|d.get_temp::<String>(key)).unwrap_or_default();
-                        ui.add(TextEdit::multiline(&mut text).hint_text("Beleg oder Begründung der Annahme").char_limit(1200).desired_rows(2));
-                        if ui.add_enabled(!text.trim().is_empty(),Button::new("Kopf an oberen Fuß binden")).clicked(){
+                        ui.add(TextEdit::multiline(&mut text).hint_text(crate::sprache::t("Beleg oder Begründung der Annahme")).char_limit(1200).desired_rows(2));
+                        if ui.add_enabled(!text.trim().is_empty(),Button::new(crate::sprache::t("Kopf an oberen Fuß binden"))).clicked(){
                             if let Err(e)=m.verbinden(vec![Fuge{unten:f.unten.clone(),oben:f.oben.clone(),beleg:text.trim().to_owned()}]){
                                 ui.label(txt(e).color(WARNUNG));
                             }else{text.clear();}

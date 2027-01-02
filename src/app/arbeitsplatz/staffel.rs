@@ -31,7 +31,7 @@ fn punkte(ui: &mut Ui, kontur: &mut Vec<Punkt>, achsen: bool) {
             if achsen {
                 if ui
                     .small_button("+")
-                    .on_hover_text("Kante hier teilen")
+                    .on_hover_text(crate::sprache::t("Kante hier teilen"))
                     .clicked()
                 {
                     neu = Some(i)
@@ -39,7 +39,7 @@ fn punkte(ui: &mut Ui, kontur: &mut Vec<Punkt>, achsen: bool) {
                 if len > 3
                     && ui
                         .small_button("−")
-                        .on_hover_text("Ecke entfernen")
+                        .on_hover_text(crate::sprache::t("Ecke entfernen"))
                         .clicked()
                 {
                     weg = Some(i)
@@ -62,7 +62,7 @@ fn anbau_eingabe(ui: &mut Ui, v: &mut Anbau, m: &Modell, b: &mut Blatt) {
     let alt = v.gebaeude.clone();
     ComboBox::from_id_salt("anbau_umriss")
         .selected_text(if alt.is_empty() {
-            "Umriss wählen"
+            crate::sprache::t("Umriss wählen")
         } else {
             &alt
         })
@@ -98,27 +98,31 @@ fn anbau_eingabe(ui: &mut Ui, v: &mut Anbau, m: &Modell, b: &mut Blatt) {
             }
         }
     }
-    ui.add(TextEdit::singleline(&mut v.prefix).hint_text("Kürzel der neuen Wandkennungen"));
+    ui.add(
+        TextEdit::singleline(&mut v.prefix)
+            .hint_text(crate::sprache::t("Kürzel der neuen Wandkennungen")),
+    );
     ui.label(bold("Geschosse des Anbaus", 13.));
     for (k, e) in m.ebenen.iter().enumerate().filter(|(_, e)| e.z.is_some()) {
         eintrag(ui, &mut v.geschosse, k, &e.name);
     }
-    ui.collapsing("Plattenkontur und Wandachsen",|ui|{
+    ui.collapsing(crate::sprache::t("Plattenkontur und Wandachsen"),|ui|{
         ui.label(txt("Ecken vor der Übernahme anpassen. Auf allen gewählten Geschossen wird dieselbe Kontur verwendet."));
-        if ui.button("Kartenkontur wiederherstellen").clicked(){
+        if ui.button(crate::sprache::t("Kartenkontur wiederherstellen")).clicked(){
             let mut original=v.clone();original.umriss.clear();
             if let Ok(r)=original.kontur(m){v.umriss=r;v.fugen.clear()}
         }
         punkte(ui,&mut v.umriss,true);
-        if ui.button("Bestandsecken im Grundriss").clicked(){b.ansicht(Sicht::Grundriss);b.ecken=true;}
+        if ui.button(crate::sprache::t("Bestandsecken im Grundriss")).clicked(){b.ansicht(Sicht::Grundriss);b.ecken=true;}
     });
     let mut moeglich = vec![];
     for &k in &v.geschosse {
         let e = &m.ebenen[k];
         if let Some(d) = abstand(&v.umriss, &e.kontur) {
-            ui.label(txt(format!(
+            ui.label(txt(crate::sprache::satz!(
                 "{} · Abstand zur Hauptkontur {d:.3} {}",
-                e.name, m.einheit
+                e.name,
+                m.einheit
             )));
         }
         for (i, (&x, &y)) in v
@@ -183,7 +187,7 @@ impl Editor {
             }
             if !m.staffeln.is_empty() {
                 if let Some(l) = &m.lage {
-                    ui.collapsing("Richtung am Dach prüfen",|ui|{
+                    ui.collapsing(crate::sprache::t("Richtung am Dach prüfen"),|ui|{
                         let r=crate::atelier::raum::dachvergleich::richtungen(m,l);
                         for (k,t) in [("ohneVersatz","Ohne Versatz"),("entwurf","Entwurf"),("umgekehrteRichtung","Gegenrichtung")] {
                             if let Some(x)=r[k]["rmsM"].as_f64(){ui.label(txt(format!("{t} · RMS {x:.3} m")));}
@@ -192,14 +196,14 @@ impl Editor {
                         ui.label(txt("Höhenraster gegen Dachform. Ohne Festpunkt wird der Median je Variante abgezogen. Kein Messbeleg für die Fußböden."));
                         let teile=&r["einzelprobe"];
                         if let Some(d)=teile["abzugM"].as_f64() {
-                            ui.label(bold(format!("Gleicher Höhenbezug · {d:.3} m"),13.));
+                            ui.label(bold(crate::sprache::satz!("Gleicher Höhenbezug · {d:.3} m"),13.));
                             if teile["fest"]!=true{
-                                ui.label(txt(format!("Gemeinsamer Abzug aus {} unveränderten Dachpunkten am Hauptteil.",teile["bezugspunkte"])));
+                                ui.label(txt(crate::sprache::satz!("Gemeinsamer Abzug aus {} unveränderten Dachpunkten am Hauptteil.",teile["bezugspunkte"])));
                             }
                             for t in teile["teile"].as_array().into_iter().flatten(){
-                                ui.label(txt(format!("{} · {} Punkte",t["name"].as_str().unwrap_or_default(),t["anzahl"])));
+                                ui.label(txt(crate::sprache::satz!("{} · {} Punkte",t["name"].as_str().unwrap_or_default(),t["anzahl"])));
                                 if let(Some(a),Some(b),Some(c))=(t["entwurfRmsM"].as_f64(),t["ohneRmsM"].as_f64(),t["umgekehrtRmsM"].as_f64()){
-                                    ui.label(txt(format!("RMS im Entwurf {a:.2} m · ohne Sprung {b:.2} m · umgekehrt {c:.2} m")));
+                                    ui.label(txt(crate::sprache::satz!("RMS im Entwurf {a:.2} m · ohne Sprung {b:.2} m · umgekehrt {c:.2} m")));
                                 }else{ui.label(txt("Zu wenige vergleichbare Stellen auf diesem Flügel.").color(WARNUNG));}
                             }
                         }
@@ -211,7 +215,7 @@ impl Editor {
                 ui.label(bold(format!("{} · {dz:+.3} {}", s.name, m.einheit), 14.).color(TEAL));
                 ui.label(txt(&s.grund));
                 if !s.gebaeude.is_empty() {
-                    ui.label(txt(format!("Kartenumriss · {}", s.gebaeude)));
+                    ui.label(txt(crate::sprache::satz!("Kartenumriss · {}", s.gebaeude)));
                     if let Some(p) = m
                         .platten(b.ebene)
                         .unwrap_or_default()
@@ -224,7 +228,7 @@ impl Editor {
                                 .any(|t| t.ebene == b.ebene && t.teilgeschoss.is_some())
                         {
                             if let Some(d) = abstand(&p.ring, &m.ebenen[b.ebene].kontur) {
-                                ui.label(txt(format!(
+                                ui.label(txt(crate::sprache::satz!(
                                     "Abstand zur Hauptkontur {d:.3} {}",
                                     m.einheit
                                 )));
@@ -235,7 +239,7 @@ impl Editor {
                             .as_ref()
                             .and_then(|l| l.ringvergleich(m, &s.gebaeude, &p.ring))
                         {
-                            ui.label(txt(format!(
+                            ui.label(txt(crate::sprache::satz!(
                                 "Karte · {n} Ecken · RMS {r:.3} m · max. {h:.3} m"
                             )));
                         }
@@ -243,9 +247,10 @@ impl Editor {
                 }
                 if let (Some([von, bis]), Some(f)) = (s.bezug, s.anteil) {
                     if let Some((u, v)) = m.ebenen.get(von).zip(m.ebenen.get(bis)) {
-                        ui.label(txt(format!(
+                        ui.label(txt(crate::sprache::satz!(
                             "{f:+.3} × Abstand von {} bis {}",
-                            u.name, v.name
+                            u.name,
+                            v.name
                         )));
                     }
                 }
@@ -255,30 +260,34 @@ impl Editor {
                     .and_then(|e| e.z)
                     .filter(|_| s.platten.iter().any(|t| t.ebene == b.ebene))
                 {
-                    ui.label(txt(format!(
+                    ui.label(txt(crate::sprache::satz!(
                         "Fußboden der Auswahl · {:+.3} {}",
                         z + dz,
                         m.einheit
                     )));
                 }
                 ui.horizontal_wrapped(|ui| {
-                    if ui.button("Im Aufriss").clicked() {
+                    if ui.button(crate::sprache::t("Im Aufriss")).clicked() {
                         b.teil = None;
                         b.ansicht(Sicht::Hoehen);
                     }
-                    if ui.button("Einzeln zeigen").clicked() {
+                    if ui.button(crate::sprache::t("Einzeln zeigen")).clicked() {
                         b.teil = Some(s.name.clone());
                         b.ansicht(Sicht::Hoehen);
                         b.wahl(None, None);
                     }
-                    if edit && ui.button("Versatz bearbeiten").clicked() {
+                    if edit && ui.button(crate::sprache::t("Versatz bearbeiten")).clicked() {
                         self.basis = Some(m.clone());
                         self.alt = Some(s.name.clone());
                         self.eingabe = Auswahl::lesen(m, s);
                     }
                 });
             }
-            if edit && ui.button("+ Gebäudeteil versetzen").clicked() {
+            if edit
+                && ui
+                    .button(crate::sprache::t("+ Gebäudeteil versetzen"))
+                    .clicked()
+            {
                 self.basis = Some(m.clone());
                 self.eingabe = Auswahl::default();
                 if m.ebenen.len() >= 2 {
@@ -291,7 +300,9 @@ impl Editor {
             if edit
                 && m.lage.is_some()
                 && m.gebaeude().len() > 1
-                && ui.button("+ Weiteren Umriss anbauen").clicked()
+                && ui
+                    .button(crate::sprache::t("+ Weiteren Umriss anbauen"))
+                    .clicked()
             {
                 self.basis = Some(m.clone());
                 self.eingabe = Auswahl::default();
@@ -304,7 +315,7 @@ impl Editor {
         if !edit || !self.ausgang(m) {
             self.vorschau = None;
             ui.label(txt("Seit dem Beginn der Eingabe hat sich der Entwurf geändert. Bitte mit dem aktuellen Stand neu beginnen.").color(WARNUNG));
-            if ui.button("Eingabe schließen").clicked() {
+            if ui.button(crate::sprache::t("Eingabe schließen")).clicked() {
                 *self = Default::default()
             }
             return true;
@@ -318,7 +329,7 @@ impl Editor {
         let mut anteil = s.anteil.is_some();
         if m.ebenen.len() > 1
             && ui
-                .checkbox(&mut anteil, "An Geschossabstand binden")
+                .checkbox(&mut anteil, crate::sprache::t("An Geschossabstand binden"))
                 .changed()
         {
             let d = s.delta(m).ok();
@@ -337,7 +348,11 @@ impl Editor {
                 if ui.button("+½").clicked() {
                     *q = 0.5;
                 }
-                ui.add(DragValue::new(q).speed(0.005).prefix("Anteil "));
+                ui.add(
+                    DragValue::new(q)
+                        .speed(0.005)
+                        .prefix(crate::sprache::t("Anteil ")),
+                );
             });
         } else if let Some(v) = &mut s.versatz {
             ui.add(
@@ -352,7 +367,7 @@ impl Editor {
         ui.add(
             TextEdit::multiline(&mut s.grund)
                 .desired_rows(2)
-                .hint_text("Beleg, Herleitung und Unsicherheit"),
+                .hint_text(crate::sprache::t("Beleg, Herleitung und Unsicherheit")),
         );
         let anbau = s.eigenstaendig();
         if let Some(v) = &mut self.neu {
@@ -364,13 +379,17 @@ impl Editor {
             v.grund = s.grund.trim().to_owned();
         } else if anbau {
             ui.label(txt("Der eigene Umriss bleibt auch ohne Versatz erhalten. Für dieselbe Fußbodenhöhe 0 eingeben."));
-            if !s.gebaeude.is_empty() && ui.button("Kartenkennung lösen").clicked() {
+            if !s.gebaeude.is_empty()
+                && ui
+                    .button(crate::sprache::t("Kartenkennung lösen"))
+                    .clicked()
+            {
                 s.gebaeude.clear();
             }
             if let Some(l) = &m.lage {
                 ComboBox::from_id_salt("anbau_bindung")
                     .selected_text(if s.gebaeude.is_empty() {
-                        "Kartenkennung auswählen"
+                        crate::sprache::t("Kartenkennung auswählen")
                     } else {
                         &s.gebaeude
                     })
@@ -382,14 +401,14 @@ impl Editor {
                         }
                     });
             }
-            ui.collapsing("Eigene Plattenkonturen",|ui|{
+            ui.collapsing(crate::sprache::t("Eigene Plattenkonturen"),|ui|{
                 ui.label(txt("Die Plattenkanten lassen sich unabhängig von den Wandachsen ändern. Änderungen an den Wänden in den Bauteileigenschaften prüfen."));
                 for t in &mut s.platten{
                     ui.collapsing(&m.ebenen[t.ebene].name,|ui|punkte(ui,&mut t.anbau,true));
                 }
             });
         } else {
-            ui.collapsing("Geschossplatten und Schnittkanten",|ui|{
+            ui.collapsing(crate::sprache::t("Geschossplatten und Schnittkanten"),|ui|{
             ui.label(txt("Für einen Teil zwei Ecknummern in der Reihenfolge des Umrisses wählen. Die Vorschau zeigt beide Platten."));
             for (k,e) in m.ebenen.iter().enumerate().filter(|(_,e)|!e.kontur.is_empty()){
                 ui.push_id(k,|ui|{
@@ -401,7 +420,7 @@ impl Editor {
                         if m.teilgeschosse.iter().any(|g|g.ebene==k) {
                             let vorher=t.teilgeschoss.clone();
                             ComboBox::from_id_salt("platte").selected_text(t.teilgeschoss.as_deref().unwrap_or("Hauptkontur")).width((ui.available_width()-12.).max(60.)).show_ui(ui,|ui|{
-                                ui.selectable_value(&mut t.teilgeschoss,None,"Hauptkontur");
+                                ui.selectable_value(&mut t.teilgeschoss,None,crate::sprache::t("Hauptkontur"));
                                 for g in m.teilgeschosse.iter().filter(|g|g.ebene==k) {
                                     ui.selectable_value(&mut t.teilgeschoss,Some(g.name.clone()),format!("{} · {:+.3} {}",g.name,g.z,m.einheit));
                                 }
@@ -417,14 +436,14 @@ impl Editor {
                             }
                         }
                         let mut ganz=t.von.is_none();
-                        if ui.checkbox(&mut ganz,"Ganze Platte").changed(){
+                        if ui.checkbox(&mut ganz,crate::sprache::t("Ganze Platte")).changed(){
                             t.von=(!ganz).then_some(0);
                             t.bis=(!ganz).then_some(e.kontur.len()/2);
                             t.weg.clear();
                         }
                         if let (Some(x),Some(y))=(&mut t.von,&mut t.bis){
                             for (id,wert) in [("Von",x),("Bis",y)]{
-                                ComboBox::from_id_salt(id).selected_text(format!("{id} · Ecke {}",*wert)).show_ui(ui,|ui|{
+                                ComboBox::from_id_salt(id).selected_text(crate::sprache::satz!("{id} · Ecke {}",*wert)).show_ui(ui,|ui|{
                                     for(i,[x,y]) in e.kontur.iter().enumerate(){
                                         ui.selectable_value(wert,i,format!("{i} · X {x:.3} / Y {y:.3}"));
                                     }
@@ -436,9 +455,9 @@ impl Editor {
                                     ui.add(DragValue::new(&mut p[1]).speed(0.01).prefix("Y "));
                                 });
                             }
-                            if ui.small_button("+ Knick auf dem Rückweg").clicked(){t.weg.push(e.kontur[t.bis.unwrap()]);}
-                            if !t.weg.is_empty()&&ui.small_button("Letzten Knick lösen").clicked(){t.weg.pop();}
-                            if ui.button("Ecken im Grundriss zeigen").clicked(){b.ebene(k);b.ansicht(Sicht::Grundriss);}
+                            if ui.small_button(crate::sprache::t("+ Knick auf dem Rückweg")).clicked(){t.weg.push(e.kontur[t.bis.unwrap()]);}
+                            if !t.weg.is_empty()&&ui.small_button(crate::sprache::t("Letzten Knick lösen")).clicked(){t.weg.pop();}
+                            if ui.button(crate::sprache::t("Ecken im Grundriss zeigen")).clicked(){b.ebene(k);b.ansicht(Sicht::Grundriss);}
                         }
                     }
                 });
@@ -447,11 +466,11 @@ impl Editor {
         }
         if self.neu.is_none() {
             if !anbau && (!s.gebaeude.is_empty() || (m.lage.is_some() && m.gebaeude().len() > 1)) {
-                ui.collapsing("Zusätzlichen Kartenumriss zuordnen",|ui|{
+                ui.collapsing(crate::sprache::t("Zusätzlichen Kartenumriss zuordnen"),|ui|{
                     ui.label(txt("Nur für einen eigenen, bereits gezeichneten Flügel. Der gewählte Umriss liefert Dachproben und zählt nicht mehr zur Umgebung."));
                     if !s.gebaeude.is_empty() {
                         ui.label(txt(&s.gebaeude));
-                        if ui.button("Kartenkennung lösen").clicked() { s.gebaeude.clear(); }
+                        if ui.button(crate::sprache::t("Kartenkennung lösen")).clicked() { s.gebaeude.clear(); }
                     }
                     if let Some(l)=&m.lage {
                         let mut treffer = 0;
@@ -480,17 +499,20 @@ impl Editor {
                 };
             }
             if let Some(ids) = &mut a.waende {
-                ui.collapsing(format!("{} Wände einzeln zugeordnet", ids.len()), |ui| {
-                    for p in &a.stufe.platten {
-                        ui.collapsing(&m.ebenen[p.ebene].name, |ui| {
-                            for w in m.waende.iter().filter(|w| w.ebene == p.ebene) {
-                                eintrag(ui, ids, w.id.clone(), &w.id);
-                            }
-                        });
-                    }
-                });
+                ui.collapsing(
+                    crate::sprache::satz!("{} Wände einzeln zugeordnet", ids.len()),
+                    |ui| {
+                        for p in &a.stufe.platten {
+                            ui.collapsing(&m.ebenen[p.ebene].name, |ui| {
+                                for w in m.waende.iter().filter(|w| w.ebene == p.ebene) {
+                                    eintrag(ui, ids, w.id.clone(), &w.id);
+                                }
+                            });
+                        }
+                    },
+                );
             }
-            ui.collapsing("Dächer, Balkone und Treppen", |ui| {
+            ui.collapsing(crate::sprache::t("Dächer, Balkone und Treppen"), |ui| {
                 for (i, d) in m.daecher.iter().enumerate() {
                     eintrag(
                         ui,
@@ -517,8 +539,11 @@ impl Editor {
                 }
             });
             if let Some(au) = &m.ausbau {
-                ui.collapsing("Baudetails und Wiederholungen", |ui| {
-                    ui.add(TextEdit::singleline(&mut self.filter).hint_text("Detail suchen"));
+                ui.collapsing(crate::sprache::t("Baudetails und Wiederholungen"), |ui| {
+                    ui.add(
+                        TextEdit::singleline(&mut self.filter)
+                            .hint_text(crate::sprache::t("Detail suchen")),
+                    );
                     for (i, d) in au.details.iter().enumerate().filter(|(_, d)| {
                         d.name.to_lowercase().contains(&self.filter.to_lowercase())
                     }) {
@@ -527,7 +552,7 @@ impl Editor {
                             if a.details.contains(&i) {
                                 a.kopien.remove(&i);
                             } else if !d.versatz.is_empty() {
-                                ui.collapsing("Einzelne auswählen", |ui| {
+                                ui.collapsing(crate::sprache::t("Einzelne auswählen"), |ui| {
                                     for (j, h) in d.kopien().enumerate() {
                                         eintrag(
                                             ui,
@@ -543,7 +568,7 @@ impl Editor {
                     a.kopien.retain(|_, v| !v.is_empty());
                 });
             }
-            ui.collapsing("Lokale Fassadenbezüge",|ui|{
+            ui.collapsing(crate::sprache::t("Lokale Fassadenbezüge"),|ui|{
             ui.label(txt("Nur vollständig mitbewegte Fassaden auswählen. Lokale Passpunkte und Kontrollen bleiben unverändert."));
             for q in &m.bildbezuege{
                 if let Some(f)=&q.fassade{eintrag(ui,&mut a.bilder,q.bild,&format!("#{} · {}",q.bild,f.bezug));}
@@ -554,7 +579,7 @@ impl Editor {
             self.fehler.clear();
             self.vorschau = None;
         }
-        if ui.button("Vorschau prüfen").clicked() {
+        if ui.button(crate::sprache::t("Vorschau prüfen")).clicked() {
             self.fehler.clear();
             let v = if let Some(neu) = &self.neu {
                 let mut v = m.clone();
@@ -575,7 +600,10 @@ impl Editor {
             }
         }
         if let Some(n) = self.alt.as_ref().filter(|_| !anbau) {
-            if ui.button("Versatz lösen · Vorschau").clicked() {
+            if ui
+                .button(crate::sprache::t("Versatz lösen · Vorschau"))
+                .clicked()
+            {
                 let mut v = m.clone();
                 match Auswahl::loesen(&mut v, n).and_then(|_| v.pruefen()) {
                     Ok(()) => {
@@ -593,10 +621,12 @@ impl Editor {
         if !self.fehler.is_empty() {
             ui.label(txt(&self.fehler).color(WARNUNG));
         }
-        if self.vorschau.is_some() && primary(ui, "Geprüfte Vorschau übernehmen").clicked() {
+        if self.vorschau.is_some()
+            && primary(ui, crate::sprache::t("Geprüfte Vorschau übernehmen")).clicked()
+        {
             *m = self.vorschau.take().unwrap();
             *self = Default::default();
-        } else if ui.button("Abbrechen").clicked() {
+        } else if ui.button(crate::sprache::t("Abbrechen")).clicked() {
             *self = Default::default();
         }
         true

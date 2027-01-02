@@ -136,7 +136,7 @@ impl App {
             ui.label(txt(
                 "Für das gemeinsame 3D-Modell fehlt eine metrische Grundlage.",
             ));
-            if ui.button("Fachansicht öffnen").clicked() {
+            if ui.button(crate::sprache::t("Fachansicht öffnen")).clicked() {
                 self.ansicht_waehlen(Sicht::Raum);
             }
         }
@@ -161,14 +161,23 @@ impl App {
             ui.horizontal_wrapped(|ui| {
                 ui.label(txt("Für geteilte Ansichten mehr Platz schaffen."));
                 if self.platz.panel != Panel::Zu
-                    && ui.small_button("Seitenleiste schließen").clicked()
+                    && ui
+                        .small_button(crate::sprache::t("Seitenleiste schließen"))
+                        .clicked()
                 {
                     self.platz.panel = Panel::Zu;
                 }
-                if self.ordnung.tabelle && ui.small_button("Tabelle schließen").clicked() {
+                if self.ordnung.tabelle
+                    && ui
+                        .small_button(crate::sprache::t("Tabelle schließen"))
+                        .clicked()
+                {
                     self.ordnung.tabelle = false;
                 }
-                if ui.small_button("Einzelansicht").clicked() {
+                if ui
+                    .small_button(crate::sprache::t("Einzelansicht"))
+                    .clicked()
+                {
                     self.ansicht_waehlen(Sicht::Grundriss);
                 }
             });
@@ -215,8 +224,8 @@ impl App {
                 ui.label(
                     bold(
                         match sicht {
-                            Sicht::Grundriss => "Grundriss",
-                            Sicht::Schnitt => "Schnitt",
+                            Sicht::Grundriss => crate::sprache::t("Grundriss"),
+                            Sicht::Schnitt => crate::sprache::t("Schnitt"),
                             _ => "3D",
                         },
                         13.,
@@ -224,8 +233,8 @@ impl App {
                     .color(if sicht == Sicht::Grundriss { TEAL } else { INK }),
                 );
                 if ui
-                    .small_button("Fit")
-                    .on_hover_text("Ansicht einpassen")
+                    .small_button(crate::sprache::t("Fit"))
+                    .on_hover_text(crate::sprache::t("Ansicht einpassen"))
                     .clicked()
                 {
                     match sicht {
@@ -243,11 +252,11 @@ impl App {
                 }
                 if ui
                     .small_button(if rect.width() > 217. {
-                        "Maximieren"
+                        crate::sprache::t("Maximieren")
                     } else {
                         "↗"
                     })
-                    .on_hover_text("Als Einzelansicht öffnen")
+                    .on_hover_text(crate::sprache::t("Als Einzelansicht öffnen"))
                     .clicked()
                 {
                     gross = Some(sicht);
@@ -256,7 +265,7 @@ impl App {
                     && ui.available_width() > 24.
                     && ui
                         .small_button("×")
-                        .on_hover_text("Teilung schließen")
+                        .on_hover_text(crate::sprache::t("Teilung schließen"))
                         .clicked()
                 {
                     schliessen = true;
@@ -285,14 +294,16 @@ impl App {
         let Some(z) = daten.iter().find(|z| Some(&z.id) == self.wahl.as_ref()) else {
             ui.label(title(&self.plan.name, 17.));
             ui.label(txt("PLAN-Grundlage · nur lesen"));
-            ui.label("Ein Bauteil im Grundriss, im Projektbaum oder in der Tabelle wählen.");
-            if ui.button("Tabelle öffnen").clicked() {
+            ui.label(crate::sprache::t(
+                "Ein Bauteil im Grundriss, im Projektbaum oder in der Tabelle wählen.",
+            ));
+            if ui.button(crate::sprache::t("Tabelle öffnen")).clicked() {
                 self.ordnung.tabelle = true;
             }
             return;
         };
 
-        ui.label(txt(format!("{} · PLAN · nur lesen", z.ebene)));
+        ui.label(txt(crate::sprache::satz!("{} · PLAN · nur lesen", z.ebene)));
         gruppe(ui, "ABMESSUNGEN");
         if z.art != "Decke" {
             wert(
@@ -311,16 +322,28 @@ impl App {
         if let Some(host) = &z.wand {
             gruppe(ui, "LAGE");
             wert(ui, "Abstand ab A", z.station, "m");
-            if ui.link(format!("Wand {host}")).clicked() {
+            if ui.link(crate::sprache::satz!("Wand {host}")).clicked() {
                 self.objekt_zeigen(host);
             }
         }
         ui.separator();
-        ui.label(txt(format!("Modellstand · {}", self.plan.bezug.revision)));
-        if ui.button("Aufnahmen zuordnen").clicked() {
+        ui.label(txt(crate::sprache::satz!(
+            "Modellstand · {}",
+            self.plan.bezug.revision
+        )));
+        if z.art == "Fenster"
+            && self
+                .stand
+                .fach
+                .survey
+                .plan_nachmessung(ui, &self.plan, &z.id, &mut self.mobil)
+        {
             self.weg(Seite::Arbeit);
         }
-        if ui.button("Übergabe prüfen").clicked() {
+        if ui.button(crate::sprache::t("Aufnahmen zuordnen")).clicked() {
+            self.weg(Seite::Arbeit);
+        }
+        if ui.button(crate::sprache::t("Übergabe prüfen")).clicked() {
             self.weg(Seite::Uebergabe);
         }
     }
@@ -355,7 +378,7 @@ impl App {
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         if ui
                             .small_button("×")
-                            .on_hover_text("Detail schließen")
+                            .on_hover_text(crate::sprache::t("Detail schließen"))
                             .clicked()
                         {
                             self.ordnung.detail = false;
@@ -427,7 +450,7 @@ impl App {
             ui.label(bold(stand.text(), 13.).color(super::super::pruefung::farbe(stand)));
             ui.label(txt(stand.schritt()));
             if self.platz.agent.vorschau(self.modell()).is_none()
-                && ui.button("Im Messbuch prüfen").clicked()
+                && ui.button(crate::sprache::t("Im Messbuch prüfen")).clicked()
             {
                 self.markierung_pruefen();
             }
@@ -528,7 +551,7 @@ pub(super) fn wanddetail(
                 .on_hover_text(if feld.is_some() {
                     name
                 } else {
-                    format!("{name} · Höhe oder Brüstung offen")
+                    crate::sprache::satz!("{name} · Höhe oder Brüstung offen")
                 })
                 .clicked()
             {

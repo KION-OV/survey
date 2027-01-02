@@ -556,7 +556,11 @@ fn report(i: &Item, p: &Plan) -> Resultat<String> {
 }
 
 fn edit_station(ui: &mut Ui, r: &mut Station, i: &Item, p: &Plan) {
-    field(ui, "Messbeleg / Punktnummer", &mut r.evidence);
+    field(
+        ui,
+        crate::sprache::t("Messbeleg / Punktnummer"),
+        &mut r.evidence,
+    );
     ui.horizontal_wrapped(|ui| {
         for (q, name) in ["Außen", "Mitte", "Innen"].iter().enumerate() {
             ui.selectable_value(&mut r.side, Some(q as u8), *name);
@@ -570,7 +574,7 @@ fn edit_station(ui: &mut Ui, r: &mut Station, i: &Item, p: &Plan) {
     if i.proof.measured[2] > 0. && !i.proof.depth_control.trim().is_empty() || r.depth_link {
         ui.checkbox(
             &mut r.depth_link,
-            format!(
+            crate::sprache::satz!(
                 "Dickenkontrolle {} gehört zu dieser Station",
                 i.proof.depth_control
             ),
@@ -580,10 +584,14 @@ fn edit_station(ui: &mut Ui, r: &mut Station, i: &Item, p: &Plan) {
         ui.horizontal_wrapped(|ui| messung::optional(ui, "Dicke", &mut r.depth));
     }
     let old = r.opening.clone();
-    ComboBox::from_label("Öffnung vergleichen")
-        .selected_text(if old.is_empty() { "Keine" } else { &old })
+    ComboBox::from_label(crate::sprache::t("Öffnung vergleichen"))
+        .selected_text(if old.is_empty() {
+            crate::sprache::t("Keine")
+        } else {
+            &old
+        })
         .show_ui(ui, |ui| {
-            ui.selectable_value(&mut r.opening, String::new(), "Keine");
+            ui.selectable_value(&mut r.opening, String::new(), crate::sprache::t("Keine"));
             for o in review::children(p, &i.target) {
                 ui.selectable_value(&mut r.opening, o.token.clone(), o.label());
             }
@@ -595,14 +603,18 @@ fn edit_station(ui: &mut Ui, r: &mut Station, i: &Item, p: &Plan) {
     if r.opening.is_empty() {
         return;
     }
-    ComboBox::from_label("Maßbeleg")
+    ComboBox::from_label(crate::sprache::t("Maßbeleg"))
         .selected_text(if r.existing.is_empty() {
-            "Feldmaße"
+            crate::sprache::t("Feldmaße")
         } else {
             &r.existing
         })
         .show_ui(ui, |ui| {
-            ui.selectable_value(&mut r.existing, String::new(), "Feldmaße");
+            ui.selectable_value(
+                &mut r.existing,
+                String::new(),
+                crate::sprache::t("Feldmaße"),
+            );
             for h in i.holes.iter().filter(|h| h.target == r.opening) {
                 ui.selectable_value(
                     &mut r.existing,
@@ -612,7 +624,9 @@ fn edit_station(ui: &mut Ui, r: &mut Station, i: &Item, p: &Plan) {
             }
         });
     if r.existing.is_empty() {
-        ui.label("Erste Laibung und Breite entlang der Achse. Brüstung ab lokalem Fuß.");
+        ui.label(crate::sprache::t(
+            "Erste Laibung und Breite entlang der Achse. Brüstung ab lokalem Fuß.",
+        ));
         for (k, name) in ["Erste Laibung", "Brüstung", "Breite", "Öffnungshöhe"]
             .iter()
             .enumerate()
@@ -672,19 +686,19 @@ pub(super) fn show(
     let mut result = None;
     ui.push_id(("BIM10",&i.id.clone()),|ui|{
  ui.separator();
- ui.strong("Profilwand · Soll-Ist-Vergleich");
- let Some(w)=review::wall(i,p)else{ui.label("Wand und Geschoss prüfen.");return};
- let axis=match Axis::new(w,f){Ok(a)=>a,Err(e)=>{ui.label(e);return}};
- ui.label(format!("{} · A ({:.3}, {:.3}) → B ({:.3}, {:.3}) · Achslänge {:.4} m · Richtungsdifferenz {:+.2}°",w.token,w.a.x,w.a.y,w.b.x,w.b.y,axis.len,review::axis_angle(i,w)));
- let reverse=match direction(i,w){Ok(v)=>v,Err(e)=>{ui.label(e);return}};
- if i.old_base.is_some()||i.correcting||!i.pending.is_empty(){ui.label("Zuerst Revision und offene Messvergleiche klären.");return}
+ ui.strong(crate::sprache::t("Profilwand · Soll-Ist-Vergleich"));
+ let Some(w)=review::wall(i,p)else{ui.label(crate::sprache::t("Wand und Geschoss prüfen."));return};
+ let axis=match Axis::new(w,f){Ok(a)=>a,Err(e)=>{ui.label(crate::sprache::meldung(e));return}};
+ ui.label(crate::sprache::satz!("{} · A ({:.3}, {:.3}) → B ({:.3}, {:.3}) · Achslänge {:.4} m · Richtungsdifferenz {:+.2}°",w.token,w.a.x,w.a.y,w.b.x,w.b.y,axis.len,review::axis_angle(i,w)));
+ let reverse=match direction(i,w){Ok(v)=>v,Err(e)=>{ui.label(crate::sprache::meldung(e));return}};
+ if i.old_base.is_some()||i.correcting||!i.pending.is_empty(){ui.label(crate::sprache::t("Zuerst Revision und offene Messvergleiche klären."));return}
  let key=binding(i,p);
  if i.vergleich.binding!=key||i.vergleich.reverse!=Some(reverse){
     if !i.vergleich.points.is_empty(){
-        ui.colored_label(crate::design::WARNUNG,format!("Bisherige Messstationen zu {} · {}. Bezug geändert. Abstände und Belege vor neuer Zuordnung prüfen.",i.vergleich.target,i.vergleich.revision));
-        ui.collapsing("Bisherige Eingaben",|ui|{ui.monospace(serde_json::to_string_pretty(&i.vergleich.points).unwrap());});
+        ui.colored_label(crate::design::WARNUNG,crate::sprache::satz!("Bisherige Messstationen zu {} · {}. Bezug geändert. Abstände und Belege vor neuer Zuordnung prüfen.",i.vergleich.target,i.vergleich.revision));
+        ui.collapsing(crate::sprache::t("Bisherige Eingaben"),|ui|{ui.monospace(serde_json::to_string_pretty(&i.vergleich.points).unwrap());});
     }
-    if ui.button(if reverse{"Bezug bestätigen · ab PLAN-Ende B zurück messen"}else{"Bezug bestätigen · ab PLAN-Anfang A messen"}).clicked(){
+    if ui.button(if reverse{crate::sprache::t("Bezug bestätigen · ab PLAN-Ende B zurück messen")}else{crate::sprache::t("Bezug bestätigen · ab PLAN-Anfang A messen")}).clicked(){
         let c=&mut i.vergleich;
         if c.reverse!=Some(reverse) || c.target!=i.target{
             for r in &mut c.points{r.s=None;r.dimensions[0]=None;}
@@ -695,17 +709,17 @@ pub(super) fn show(
         c.binding=key;c.target=i.target.clone();c.revision=p.bezug.digest.clone();c.reverse=Some(reverse);
     }else{return}
  }
- ui.label(format!("Messung ab {} entlang der Achse · Z absolut im PLAN-System · alle Eingaben in m",if reverse{"B"}else{"A"}));
+ ui.label(crate::sprache::satz!("Messung ab {} entlang der Achse · Z absolut im PLAN-System · alle Eingaben in m",if reverse{"B"}else{"A"}));
  ui.horizontal_wrapped(|ui|messung::optional(ui,"Vergleichsgrenze",&mut i.vergleich.tolerance));
- if ui.button("Messstation ergänzen").clicked(){i.vergleich.points.push(Default::default());}
+ if ui.button(crate::sprache::t("Messstation ergänzen")).clicked(){i.vergleich.points.push(Default::default());}
  controls(ui,&axis,i,p,runs,reverse);
  let mut points=std::mem::take(&mut i.vergleich.points);
  let mut remove=None;
  for (n,r) in points.iter_mut().enumerate(){
     ui.push_id(n,|ui|{
-        ui.strong(format!("Station {}",n+1));
+        ui.strong(crate::sprache::satz!("Station {}",n+1));
         edit_station(ui,r,i,p);
-        if ui.button("Station entfernen").clicked(){remove=Some(n);}
+        if ui.button(crate::sprache::t("Station entfernen")).clicked(){remove=Some(n);}
     });
  }
  if let Some(n)=remove{points.remove(n);}
@@ -717,12 +731,12 @@ pub(super) fn show(
  });
  match calculated{
     Ok(text)=>{
-        ui.label(text);
-        if !i.vergleich.points.is_empty()&&ui.button("Vergleich als Text speichern").clicked(){
+        ui.label(crate::sprache::meldung(text));
+        if !i.vergleich.points.is_empty()&&ui.button(crate::sprache::t("Vergleich als Text speichern")).clicked(){
             if let Some(path)=rfd::FileDialog::new().set_file_name("Profilvergleich.txt").save_file(){result=Some(save(p,i,runs,&path));}
         }
     }
-    Err(e)=>{ui.colored_label(crate::design::WARNUNG,e);}
+    Err(e)=>{ui.colored_label(crate::design::WARNUNG,crate::sprache::meldung(e));}
  }
  });
     result
@@ -795,8 +809,8 @@ fn controls(
     let Some(lean) = p.formen[&i.target]["lean"].as_f64() else {
         return;
     };
-    ui.collapsing("Station aus unabhängigem Kontrollpunkt",|ui|{
-    ui.label("Nur Punkte am gemessenen Fuß oder Kopf der Wand wählen. Die Messlaufgrenze gilt für den seitlichen Abstand.");
+    ui.collapsing(crate::sprache::t("Station aus unabhängigem Kontrollpunkt"),|ui|{
+    ui.label(crate::sprache::t("Nur Punkte am gemessenen Fuß oder Kopf der Wand wählen. Die Messlaufgrenze gilt für den seitlichen Abstand."));
     for key in std::iter::once(&i.run).chain(i.supplements.keys()){
         let Some(run)=runs.get(key)else{continue};
         for (g,registration) in run.registration.iter().enumerate(){
@@ -820,7 +834,7 @@ fn controls(
                             }
                         });
                     }
-                    if !available{ui.label("Keine eindeutige Lage auf dieser Wand.");}
+                    if !available{ui.label(crate::sprache::t("Keine eindeutige Lage auf dieser Wand."));}
                 });
             }
         }

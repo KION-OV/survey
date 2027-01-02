@@ -39,7 +39,18 @@ fn bezug(m: &Modell, z: &Ziel, mobil: &mobil::Mobil) -> Resultat<Auftrag> {
         o.hoehe,
         &o.weiter_in,
     ));
-    Auftrag::new(mobil, id, &key, "sill")
+    let mut job = Auftrag::new(mobil, id, &key, "sill")?;
+    if w.oeffnungen.iter().all(|o| o.weiter_in.is_empty()) {
+        job.fensterfolge(
+            &w.id,
+            w.laenge(),
+            w.oeffnungen
+                .iter()
+                .filter(|o| o.art == "Fenster")
+                .map(|o| (o.id.as_str(), o.ab, o.ab + o.breite)),
+        );
+    }
+    Ok(job)
 }
 fn to_pair(a: &Measure, b: &Measure) -> Resultat<(Beleg, Werte)> {
     if a.role != Role::Detail
@@ -93,6 +104,11 @@ impl Survey {
             a.id,
             b.id
         );
+        for c in [&a, &b] {
+            if let Some(name) = self.mobil.dateiname(c)? {
+                beleg.notiz.push_str(&format!(" · {} · {name}", c.evidence));
+            }
+        }
         Ok(Some((beleg, werte, spur)))
     }
     pub(crate) fn mobilort(&self) -> String {
@@ -140,7 +156,51 @@ impl Survey {
     }
     pub(crate) fn mobilvorschau(&self, m: &Modell) -> Resultat<()> {
         let r = m.messbuch.reihen.last().ok_or("Messung fehlt.")?;
-        self.spur_gueltig(r, Some(m))
+        self.spur_gueltig(r, Some(m))?;
+        self.belege_lesen(r)
+    }
+    fn belege_lesen(&self, r: &Reihe) -> Resultat<()> {
+        if let Some(t) = &r.mobil {
+            for id in [&t.messung, &t.kontrolle] {
+                let c = self
+                    .mobil
+                    .point(id)
+                    .ok_or("Mobilbeleg veraltet oder nicht eindeutig.")?;
+                self.mobil.pruefe_beleg(c)?;
+            }
+        }
+        Ok(())
+    }
+    // Nur aktuelle Nachweise des ausgewählten Bauteils lesen. Frühere
+    // Revisionen bleiben im Verlauf und sperren keine neue, unabhängige Reihe.
+    pub(crate) fn zeichnungsbelege(&self, m: &Modell, wand: Option<&str>) -> Resultat<()> {
+        use crate::atelier::messbuch::{Index, Status};
+        let ziele = m
+            .messbuch
+            .reihen
+            .iter()
+            .filter(|r| r.mobil.is_some() && wand.is_none_or(|w| r.ziel.wand() == Some(w)))
+            .map(|r| &r.ziel)
+            .collect::<BTreeSet<_>>();
+        if ziele.is_empty() {
+            return Ok(());
+        }
+        let index = Index::neu(m);
+        for z in ziele {
+            let Some(p) = index.ergebnis(z) else { continue };
+            let Some(r) = p.reihe.filter(|r| r.mobil.is_some()) else {
+                continue;
+            };
+            if p.status.get(1) == Some(&Status::Geprueft) {
+                self.spur_gueltig(r, Some(m))?;
+                self.belege_lesen(r)?;
+            }
+        }
+        Ok(())
+    }
+    pub(crate) fn bericht_schreiben(&self, m: &Modell, p: &std::path::Path) -> Resultat<()> {
+        self.zeichnungsbelege(m, None)?;
+        crate::atelier::agentenlauf::schreiben(p, &crate::atelier::bericht::bericht(m))
     }
     pub(crate) fn aktualisiere_mobilmasse(&self, m: &mut Modell) {
         for r in &mut m.messbuch.reihen {

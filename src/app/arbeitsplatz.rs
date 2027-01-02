@@ -134,7 +134,7 @@ fn wertfeld(ui: &mut Ui, label: &str, v: &mut Option<f64>, metrisch: bool) {
             format!("{v:.5}")
                 .trim_end_matches('0')
                 .trim_end_matches('.')
-                .replace('.', ",")
+                .replace('.', crate::sprache::dezimal())
         })
         .unwrap_or_default();
     let mut text = ui
@@ -157,16 +157,16 @@ fn wertfeld(ui: &mut Ui, label: &str, v: &mut Option<f64>, metrisch: bool) {
             TextEdit::singleline(&mut text)
                 .id(id)
                 .text_color(farbe)
-                .hint_text("offen")
+                .hint_text(crate::sprache::t("offen"))
                 .font(sem(13.))
                 .horizontal_align(Align::Center)
                 .desired_width(113.)
                 .char_limit(16),
         )
         .on_hover_text(if metrisch {
-            "m, cm oder mm · Eingabe übernimmt · Esc verwirft"
+            crate::sprache::t("m, cm oder mm · Eingabe übernimmt · Esc verwirft")
         } else {
-            "Eingabe übernimmt · Esc verwirft die Änderung"
+            crate::sprache::t("Eingabe übernimmt · Esc verwirft die Änderung")
         });
     #[cfg(test)]
     ui.ctx().data_mut(|d| {
@@ -218,7 +218,12 @@ fn pflichtwert(ui: &mut Ui, name: &str, v: &mut f64, metrisch: bool) {
 }
 fn gruppe(ui: &mut Ui, t: &str) {
     ui.add_space(6.);
-    let r = ui.label(RichText::new(t).font(sem(11.5)).color(SUB));
+    let label = t
+        .split(" · ")
+        .map(crate::sprache::t)
+        .collect::<Vec<_>>()
+        .join(" · ");
+    let r = ui.label(RichText::new(label).font(sem(11.5)).color(SUB));
     let x = r.rect.right() + 6.;
     if x < ui.max_rect().right() {
         ui.painter().hline(
@@ -299,14 +304,16 @@ fn verlaufstaste(ui: &mut Ui, redo: bool, aktiv: bool) -> bool {
 }
 pub(super) fn taste(ui: &mut Ui, t: &str, an: bool) -> bool {
     let ink = if an { TEAL } else { INK };
-    let text = ui.painter().layout_no_wrap(t.to_owned(), sem(13.), ink);
+    let text = ui
+        .painter()
+        .layout_no_wrap(crate::sprache::t(t).to_owned(), sem(13.), ink);
     let icon = if matches!(t, "Agent" | "3D" | "Grundriss") {
         21.
     } else {
         0.
     };
     let (a, r) = ui.allocate_exact_size(vec2(text.size().x + 18. + icon, 30.), Sense::click());
-    let r = access(r, t, Some(an));
+    let r = access(r, crate::sprache::t(t), Some(an));
     if r.hovered() || an {
         ui.painter()
             .rect_filled(a, 6, if an { SOFT } else { PAPER });
@@ -423,7 +430,10 @@ impl App {
             || dateien.iter().any(|p| {
                 !crate::atelier::agentenlauf::video(p)
                     && !p.extension().and_then(|v| v.to_str()).is_some_and(|s| {
-                        matches!(s.to_ascii_lowercase().as_str(), "jpg" | "jpeg" | "png")
+                        matches!(
+                            s.to_ascii_lowercase().as_str(),
+                            "jpg" | "jpeg" | "png" | "heic" | "heif"
+                        )
                     })
             })
         {
@@ -436,7 +446,7 @@ impl App {
         self.ansicht.liste = false;
         match self.platz.agent.anhaengen(dateien) {
             Ok(n) => self.melden(
-                format!(
+                crate::sprache::satz!(
                     "{n} Anhänge für den KI-Agenten ausgewählt. Erst „Senden“ übermittelt sie an das gewählte Modell."
                 ),
                 false,
@@ -521,13 +531,16 @@ impl App {
     }
     pub(super) fn werkzeug(&mut self, w: Werkzeug) {
         if self.stand.modell.is_none() && !matches!(w, Werkzeug::Auswahl | Werkzeug::Mass) {
-            self.melden("PLAN bleibt schreibgeschützt. Für eine eigene Zeichnung unter Datei ein neues Aufmaß anlegen.",true);
+            self.melden(crate::sprache::t("PLAN bleibt schreibgeschützt. Für eine eigene Zeichnung unter Datei ein neues Aufmaß anlegen."),true);
             return;
         }
         if !matches!(w, Werkzeug::Auswahl | Werkzeug::Mass)
             && self.platz.agent.vorschau(self.modell()).is_some()
         {
-            self.melden("Zuerst den Vorschlag übernehmen oder verwerfen.", true);
+            self.melden(
+                crate::sprache::t("Zuerst den Vorschlag übernehmen oder verwerfen."),
+                true,
+            );
             return;
         }
         self.platz.neben = None;
@@ -541,7 +554,7 @@ impl App {
     }
     fn befehlliste(&self) -> Vec<(String, Befehl)> {
         let q = self.suche.wort.trim().to_lowercase();
-        let mut list = vec![
+        let mut list: Vec<(String, Befehl)> = vec![
             ("Neues Aufmaß".into(), Befehl::Neu),
             ("Agent fragen · Strg+J".into(), Befehl::Agent(String::new())),
             (
@@ -567,7 +580,10 @@ impl App {
             ),
         ];
         for w in Werkzeug::ALLE {
-            list.push((format!("{} · {:?}", w.name(), w.key()), Befehl::Werkzeug(w)));
+            list.push((
+                format!("{} · {:?}", crate::sprache::t(w.name()), w.key()),
+                Befehl::Werkzeug(w),
+            ));
         }
         for (name, b) in [
             ("Grundriss", Sicht::Grundriss),
@@ -577,20 +593,37 @@ impl App {
         ] {
             list.push((name.into(), Befehl::Bild(b)));
         }
-        list.retain(|(label, _)| label.to_lowercase().contains(&q));
+        list.retain_mut(|(label, _)| {
+            let bekannt = label.to_lowercase().contains(&q);
+            let name = crate::sprache::t(label);
+            if name != label.as_str() {
+                *label = name.to_owned();
+            }
+            bekannt || label.to_lowercase().contains(&q)
+        });
         if self.stand.modell.is_some() {
             let m = self.sichtbar();
             if m.ort.is_some()
-                && format!("Lage Karte Höhen {}", m.adresse)
+                && crate::sprache::satz!("Lage Karte Höhen {}", m.adresse)
                     .to_lowercase()
                     .contains(&q)
             {
-                list.push((format!("Lage · {}", m.adresse), Befehl::Lage));
+                list.push((crate::sprache::satz!("Lage · {}", m.adresse), Befehl::Lage));
             }
             if let Some(letzte) = m.begehungen.len().checked_sub(1) {
-                let name = "Begehung · Stiegenhäuser · Bild und Ton";
+                let name = crate::sprache::t("Begehung · Stiegenhäuser · Bild und Ton");
                 if name.to_lowercase().contains(&q)
-                    || matches!(q.as_str(), "audio" | "treppe" | "video" | "sprache")
+                    || matches!(
+                        q.as_str(),
+                        "audio"
+                            | "treppe"
+                            | "video"
+                            | "sprache"
+                            | "stair"
+                            | "scala"
+                            | "voice"
+                            | "voce"
+                    )
                 {
                     list.push((name.into(), Befehl::Begehung(letzte, 0)));
                 }
@@ -609,26 +642,35 @@ impl App {
                     for (n, s) in b.ergebnis.stiegen.iter().enumerate() {
                         test(
                             &s.name,
-                            format!("Stiegenhaus · {} · Durchgang {}", s.name, i + 1),
+                            crate::sprache::satz!("Stiegenhaus · {} · Durchgang {}", s.name, i + 1),
                             Befehl::Begehung(i, n),
                         );
                     }
                 }
             }
             for (k, e) in m.ebenen.iter().enumerate() {
-                test(&e.name, format!("Geschoss · {}", e.name), Befehl::Ebene(k))
+                test(
+                    &e.name,
+                    crate::sprache::satz!("Geschoss · {}", e.name),
+                    Befehl::Ebene(k),
+                )
             }
             for w in &m.waende {
                 let e = &m.ebenen[w.ebene].name;
                 test(
                     &w.id,
-                    format!("Wand {} · {e}", w.id),
+                    crate::sprache::satz!("Wand {} · {e}", w.id),
                     Befehl::Element(w.id.clone()),
                 );
                 for o in &w.oeffnungen {
                     test(
                         &o.id,
-                        format!("{} {} · {e} · Wand {}", o.art, o.id, w.id),
+                        crate::sprache::satz!(
+                            "{} {} · {e} · Wand {}",
+                            crate::sprache::t(&o.art),
+                            o.id,
+                            w.id
+                        ),
                         Befehl::Element(o.id.clone()),
                     );
                 }
@@ -793,14 +835,14 @@ impl App {
             return;
         }
         if self.ansicht.raum {
-            if ui.button("Einpassen").clicked() {
+            if ui.button(crate::sprache::t("Einpassen")).clicked() {
                 self.ansicht.fenster.verwerfen();
             }
             ui.label(txt("3D · PLAN · nur lesen"));
             return;
         }
         if self.planzeichnung() {
-            if ui.button("Einpassen").clicked() {
+            if ui.button(crate::sprache::t("Einpassen")).clicked() {
                 self.ansicht.zoom = 1.;
                 self.ansicht.verschiebung = Vec2::ZERO;
             }
@@ -816,7 +858,7 @@ impl App {
             return;
         }
         let b = &mut self.platz.blatt;
-        if ui.button("Einpassen").clicked() {
+        if ui.button(crate::sprache::t("Einpassen")).clicked() {
             b.fit();
         }
         let gemeinsam = b.sicht == Sicht::Raum
@@ -840,19 +882,22 @@ impl App {
         }
         if b.sicht == Sicht::Grundriss && ui.available_width() > 195. {
             if self.stand.modell.as_ref().is_none_or(|m| m.einheit == "m") {
-                ui.menu_button(format!("Raster {} cm", (b.raster * 100.).round()), |ui| {
-                    for x in [0., 0.01, 0.05, 0.1, 0.5, 1.] {
-                        if ui
-                            .selectable_value(&mut b.raster, x, format!("{} cm", x * 100.))
-                            .clicked()
-                        {
-                            ui.close_menu()
+                ui.menu_button(
+                    crate::sprache::satz!("Raster {} cm", (b.raster * 100.).round()),
+                    |ui| {
+                        for x in [0., 0.01, 0.05, 0.1, 0.5, 1.] {
+                            if ui
+                                .selectable_value(&mut b.raster, x, format!("{} cm", x * 100.))
+                                .clicked()
+                            {
+                                ui.close_menu()
+                            }
                         }
-                    }
-                });
+                    },
+                );
             }
-            ui.toggle_value(&mut b.ortho, "Orthogonal");
-            ui.toggle_value(&mut b.fang, "Fang");
+            ui.toggle_value(&mut b.ortho, crate::sprache::t("Orthogonal"));
+            ui.toggle_value(&mut b.fang, crate::sprache::t("Fang"));
             if let Some(xy) = b.maus {
                 if ui.available_width() > 150. {
                     let unit = if self.stand.modell.as_ref().is_none_or(|m| m.einheit == "m") {
@@ -871,7 +916,10 @@ impl App {
     }
     fn neue_ebene(&mut self) {
         if self.platz.agent.vorschau(self.modell()).is_some() {
-            self.melden("Zuerst den Vorschlag übernehmen oder verwerfen.", true);
+            self.melden(
+                crate::sprache::t("Zuerst den Vorschlag übernehmen oder verwerfen."),
+                true,
+            );
             return;
         }
         let before = self.stand.clone();
@@ -977,14 +1025,24 @@ impl App {
                 return;
             }
             ui.add_enabled_ui(edit, |ui| {
-                namefeld(ui, "Projekt", &mut m.name);
+                namefeld(ui, crate::sprache::t("Projekt"), &mut m.name);
                 if !m.staffeln.is_empty() || !m.hauptteil.is_empty() {
-                    namefeld(ui, "Name des Bezugsteils", &mut m.hauptteil);
+                    namefeld(
+                        ui,
+                        crate::sprache::t("Name des Bezugsteils"),
+                        &mut m.hauptteil,
+                    );
                 }
                 let alt = m.adresse.clone();
-                namefeld(ui, "Straße Hausnummer, Ort", &mut m.adresse);
+                namefeld(
+                    ui,
+                    crate::sprache::t("Straße Hausnummer, Ort"),
+                    &mut m.adresse,
+                );
                 if !m.adresse.is_empty()
-                    && ui.small_button("Adresse und Kartenbezug lösen").clicked()
+                    && ui
+                        .small_button(crate::sprache::t("Adresse und Kartenbezug lösen"))
+                        .clicked()
                 {
                     m.adresse.clear();
                 }
@@ -1013,7 +1071,7 @@ impl App {
                 let e = &mut m.ebenen[level];
                 let vorher_z = e.z;
                 ui.push_id(level, |ui| {
-                    namefeld(ui, "Ebene", &mut e.name);
+                    namefeld(ui, crate::sprache::t("Ebene"), &mut e.name);
                     Grid::new("ebene")
                         .num_columns(2)
                         .spacing(vec2(12., 6.))
@@ -1045,7 +1103,9 @@ impl App {
                         .is_some_and(|a| a.details.iter().any(|d| d.ebene == Some(level)))
                     && !m.raeume.iter().any(|w| w.ebene == level)
                     && !m.flaechen.iter().any(|w| w.ebene == level)
-                    && ui.button("Leeres Geschoss entfernen").clicked()
+                    && ui
+                        .button(crate::sprache::t("Leeres Geschoss entfernen"))
+                        .clicked()
                 {
                     m.ebenen.remove(level);
                     if let Some(a) = &mut m.ausbau {
@@ -1098,12 +1158,12 @@ impl App {
             if edit {
                 self.plan_menue(ui);
                 self.kalibrieren(ui, m);
-            } else if primary(ui, "Neues Aufmaß").clicked() {
+            } else if primary(ui, crate::sprache::t("Neues Aufmaß")).clicked() {
                 self.anfordern(Aktion::Neu, c);
             }
             if !m.hinweise.is_empty() {
                 ui.collapsing(
-                    format!("{} Hinweise zu Herkunft und Prüfung", m.hinweise.len()),
+                    crate::sprache::satz!("{} Hinweise zu Herkunft und Prüfung", m.hinweise.len()),
                     |ui| {
                         for s in &m.hinweise {
                             ui.label(txt(s));
@@ -1112,7 +1172,7 @@ impl App {
                 );
             }
             if !m.quellen.is_empty() {
-                ui.collapsing("Quellen", |ui| {
+                ui.collapsing(crate::sprache::t("Quellen"), |ui| {
                     for q in &m.quellen {
                         ui.label(txt(q));
                     }
@@ -1155,10 +1215,15 @@ impl App {
                 let host = &m.waende[f.wand];
                 let o = &host.oeffnungen[f.loch];
                 if ui
-                    .button(format!("↓ {} · {} aus {}", o.id, o.art, host.id))
-                    .on_hover_text(
+                    .button(crate::sprache::satz!(
+                        "↓ {} · {} aus {}",
+                        o.id,
+                        crate::sprache::t(&o.art),
+                        host.id
+                    ))
+                    .on_hover_text(crate::sprache::t(
                         "Die durchgehende Öffnung im darunterliegenden Geschoss bearbeiten.",
-                    )
+                    ))
                     .clicked()
                 {
                     b.ebene(host.ebene);
@@ -1171,7 +1236,7 @@ impl App {
             if let Some(z) = m.wandfuss(w) {
                 ui.label(
                     bold(
-                        format!(
+                        crate::sprache::satz!(
                             "{} · Fuß {z:+.3} {einheit}",
                             if w.staffel.is_empty() {
                                 "Hauptebene"
@@ -1188,7 +1253,7 @@ impl App {
                     .and_then(|i| w.oeffnungen.get(i))
                     .and_then(|o| o.bruestung.zip(o.hoehe))
                 {
-                    ui.label(txt(format!(
+                    ui.label(txt(crate::sprache::satz!(
                         "Unterkante {:+.3} · Sturz {:+.3} {einheit}",
                         z + a,
                         z + a + h
@@ -1200,7 +1265,7 @@ impl App {
             use crate::atelier::raum::{dachvergleich, relief};
             if matches!(o.art.as_str(), "Tür" | "Tor" | "Öffnung") && relief::Umgebung::vorhanden(m)
             {
-                ui.collapsing("Schwelle und Gelände", |ui| {
+                ui.collapsing(crate::sprache::t("Schwelle und Gelände"), |ui| {
                     let h = m
                         .lage
                         .as_ref()
@@ -1214,22 +1279,28 @@ impl App {
                         ));
                         return;
                     };
-                    ui.label(txt(format!(
+                    ui.label(txt(crate::sprache::satz!(
                         "{} · Raster {:.2} m",
-                        v.stand, v.rasterweite_m
+                        v.stand,
+                        v.rasterweite_m
                     )));
                     if !v.fest {
                         ui.label(
                             txt(if v.abzug_m.is_some() {
-                                "Bezug über die Dachform. Kein Nivellement."
+                                crate::sprache::t("Bezug über die Dachform. Kein Nivellement.")
                             } else {
-                                "Bezug zum Modell offen. Lage und Höhenbezug prüfen."
+                                crate::sprache::t(
+                                    "Bezug zum Modell offen. Lage und Höhenbezug prüfen.",
+                                )
                             })
                             .color(WARNUNG),
                         );
                     }
                     for a in v.eintraege {
-                        ui.label(txt(format!("Ab Wandachse · Seite {:+}", a.seite)));
+                        ui.label(txt(crate::sprache::satz!(
+                            "Ab Wandachse · Seite {:+}",
+                            a.seite
+                        )));
                         Grid::new(("profil", &o.id, a.seite))
                             .spacing(vec2(9., 3.))
                             .show(ui, |ui| {
@@ -1286,16 +1357,16 @@ impl App {
     }
     fn kalibrieren(&mut self, ui: &mut Ui, m: &mut Modell) {
         let b = &mut self.platz.blatt;
-        ui.collapsing("Maßstab aus Strecke",|ui|{
+        ui.collapsing(crate::sprache::t("Maßstab aus Strecke"),|ui|{
         if let Some((a,z))=b.mass{
             let d=crate::atelier::dist(a,z);
-            ui.label(txt(format!("Zeichnung · {:.4} {}",d,m.einheit)));
+            ui.label(txt(crate::sprache::satz!("Zeichnung · {:.4} {}",d,m.einheit)));
             Grid::new("mass").show(ui,|ui|wertfeld(ui,"Gemessen · m",&mut self.platz.messwert,true));
             ui.label(txt("Beleg der Messung"));
             ui.text_edit_singleline(&mut self.platz.beleg);
             if let Some(x)=self.platz.messwert.filter(|x|*x>0.){
-                ui.label(txt(format!("Alle Achsen, Dicken und Höhen mit {:.5} multiplizieren.",x/d)));
-                if ui.add_enabled(!self.platz.beleg.trim().is_empty()&&!m.waende.iter().any(|w|w.fixiert),Button::new("Gesamtmodell skalieren")).clicked(){
+                ui.label(txt(crate::sprache::satz!("Alle Achsen, Dicken und Höhen mit {:.5} multiplizieren.",x/d)));
+                if ui.add_enabled(!self.platz.beleg.trim().is_empty()&&!m.waende.iter().any(|w|w.fixiert),Button::new(crate::sprache::t("Gesamtmodell skalieren"))).clicked(){
                     m.skalieren(x/d,&format!("{} · {:?} bis {:?} auf {:.5} m",self.platz.beleg,a,z,x));
                     b.ebene(b.ebene);self.platz.messwert=None;self.platz.beleg.clear();
                 }
@@ -1306,8 +1377,8 @@ impl App {
     fn raumausgabe(&mut self, glb: bool) {
         let ext = if glb { "glb" } else { "png" };
         if let Some(p) = rfd::FileDialog::new()
-            .set_title("Darstellung · neue Datei anlegen")
-            .add_filter("Modellansicht", &[ext])
+            .set_title(crate::sprache::t("Darstellung · neue Datei anlegen"))
+            .add_filter(crate::sprache::t("Modellansicht"), &[ext])
             .set_file_name(format!("Studie.{ext}"))
             .save_file()
         {
@@ -1364,7 +1435,7 @@ impl App {
             if &links != m {
                 if self.platz.agent.vorschau(m).is_some() || self.messplatz.offen() {
                     self.melden(
-                        "Vor der Zuordnung erst die laufende Vorschau oder Messung abschließen.",
+                        crate::sprache::t("Vor der Zuordnung erst die laufende Vorschau oder Messung abschließen."),
                         true,
                     );
                 } else if let Err(f) = links
@@ -1381,7 +1452,7 @@ impl App {
                     self.platz.neben = None;
                     self.platz.rundgang = None;
                     self.transfer.aktualisieren();
-                    self.melden("Änderung aus dem Vergleich eingetragen. Das Vergleichsmodell bleibt unverändert.",false);
+                    self.melden(crate::sprache::t("Änderung aus dem Vergleich eingetragen. Das Vergleichsmodell bleibt unverändert."),false);
                 }
                 return;
             }
@@ -1498,7 +1569,11 @@ impl App {
                             },
                         );
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            if ui.button("×").on_hover_text("Schließen · Esc").clicked() {
+                            if ui
+                                .button("×")
+                                .on_hover_text(crate::sprache::t("Schließen · Esc"))
+                                .clicked()
+                            {
                                 self.platz.panel = Panel::Zu;
                             }
                             if agent {
@@ -1511,10 +1586,10 @@ impl App {
                                     ui.selectable_value(
                                         &mut self.platz.lokal,
                                         true,
-                                        "Lokaler Messassistent",
+                                        crate::sprache::t("Lokaler Messassistent"),
                                     );
                                     ui.separator();
-                                    if ui.button("KI einrichten …").clicked() {
+                                    if ui.button(crate::sprache::t("KI einrichten …")).clicked() {
                                         self.ki_oeffnen = true;
                                         ui.close_menu();
                                     }
@@ -1596,7 +1671,7 @@ impl App {
                 }
                 if preview {
                     ui.label(
-                        txt(if fenstermodus{"Öffnung · Vorschau · Teilung und Unterkanten in den Eigenschaften prüfen"}else if hoehenmodus{"Höhenversatz · Vorschau · In den Eigenschaften übernehmen oder abbrechen"}else{"KI-Agent · Vorschau · Änderungen noch nicht übernommen"}).color(TEAL),
+                        txt(if fenstermodus{crate::sprache::t("Öffnung · Vorschau · Teilung und Unterkanten in den Eigenschaften prüfen")}else if hoehenmodus{crate::sprache::t("Höhenversatz · Vorschau · In den Eigenschaften übernehmen oder abbrechen")}else{crate::sprache::t("KI-Agent · Vorschau · Änderungen noch nicht übernommen")}).color(TEAL),
                     );
                 }
                 self.modellflaeche(ui,ansicht.as_mut().unwrap_or(&mut m),edit&&!preview&&!fenstermodus&&!hoehenmodus);
@@ -1805,7 +1880,7 @@ fn namefeld(ui: &mut Ui, t: &str, s: &mut String) {
     }
 }
 fn beleg(ui: &mut Ui, s: &mut String, offen: &mut Vec<String>) {
-    namefeld(ui, "Quelle oder Messbeleg", s);
+    namefeld(ui, crate::sprache::t("Quelle oder Messbeleg"), s);
     if !offen.is_empty() {
         gruppe(ui, "ZU PRÜFEN");
         for a in offen.iter() {

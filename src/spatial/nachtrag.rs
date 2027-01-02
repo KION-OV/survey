@@ -131,29 +131,29 @@ impl Survey {
     }
     pub(super) fn form_ui(&mut self, ui: &mut Ui) -> Option<Resultat<String>> {
         let mut result = None;
-        ui.collapsing("Fläche aus Feldmaßen ergänzen",|ui|{
-        ui.label("PLAN-Koordinaten in m. A und B liegen auf derselben Höhe. Die Tiefe verläuft links von A nach B.");
+        ui.collapsing(crate::sprache::t("Fläche aus Feldmaßen ergänzen"),|ui|{
+        ui.label(crate::sprache::t("PLAN-Koordinaten in m. A und B liegen auf derselben Höhe. Die Tiefe verläuft links von A nach B."));
         let f=&mut self.form;
         ui.horizontal(|ui|{
-            ui.selectable_value(&mut f.slab,false,"Wand");
-            ui.selectable_value(&mut f.slab,true,"Decke");
+            ui.selectable_value(&mut f.slab,false,crate::sprache::t("Wand"));
+            ui.selectable_value(&mut f.slab,true,crate::sprache::t("Decke"));
         });
-        field(ui,"Messkennung der Grundkante und Spannweite",&mut f.reference);
+        field(ui,crate::sprache::t("Messkennung der Grundkante und Spannweite"),&mut f.reference);
         for (k,name) in ["A · X","A · Y","A · Z","B · X","B · Y",if f.slab{"Tiefe"}else{"Höhe"}].iter().enumerate(){
             ui.push_id(k,|ui|ui.horizontal_wrapped(|ui|messung::optional(ui,name,&mut f.values[k])));
         }
         {
-            field(ui,"Unabhängige Messkennung",&mut f.control);
+            field(ui,crate::sprache::t("Unabhängige Messkennung"),&mut f.control);
             for (k,name) in ["Kontrolle A · X","A · Y","A · Z","Kontrolle B · X","B · Y","B · Z"].iter().enumerate(){
                 ui.push_id(("control",k),|ui|ui.horizontal_wrapped(|ui|messung::optional(ui,name,&mut f.check[k])));
             }
             ui.label(f.report());
         }
         match self.form.detection(self){
-            Err(e)=>{ui.label(e);}
+            Err(e)=>{ui.label(crate::sprache::meldung(e));}
             Ok(d)=>{
-                ui.label(format!("{} · {:.4} × {:.4} m · {:.3}° · Dicke offen",d.kind,d.geom[4],d.geom[5],d.geom[3]));
-                if ui.button("Gemessenen Umriss als Entwurf anlegen").clicked(){
+                ui.label(crate::sprache::satz!("{} · {:.4} × {:.4} m · {:.3}° · Dicke offen",d.kind,d.geom[4],d.geom[5],d.geom[3]));
+                if ui.button(crate::sprache::t("Gemessenen Umriss als Entwurf anlegen")).clicked(){
                     let transfer=if self.fit.passed{self.single(d)}else{self.direct(d)};result=Some(transfer.map(|_|{self.form=Default::default();"Umriss zur unabhängigen Kontrolle bereit.".into()}));
                 }
             }

@@ -39,9 +39,9 @@ pub(super) fn uebersicht(ui: &mut Ui, m: &Modell, b: &mut Blatt, filter: &mut St
         ui.add(
             TextEdit::singleline(filter)
                 .desired_width((ui.available_width() - 62.).max(60.))
-                .hint_text("Name, Etage, Bild oder Status"),
+                .hint_text(crate::sprache::t("Name, Etage, Bild oder Status")),
         );
-        if ui.small_button("Alle").clicked() {
+        if ui.small_button(crate::sprache::t("Alle")).clicked() {
             filter.clear()
         }
     });
@@ -95,10 +95,10 @@ pub(super) fn uebersicht(ui: &mut Ui, m: &Modell, b: &mut Blatt, filter: &mut St
     }
     ui.horizontal_wrapped(|ui| {
         b.ausschnitt_taste(ui, m);
-        if b.wand.is_some() && ui.button("Wandschnitt").clicked() {
+        if b.wand.is_some() && ui.button(crate::sprache::t("Wandschnitt")).clicked() {
             b.ansicht(Sicht::Schnitt);
         }
-        if ui.button("Zurück zum Modell").clicked() {
+        if ui.button(crate::sprache::t("Zurück zum Modell")).clicked() {
             b.prueffarben_setzen(false)
         }
     });
@@ -109,7 +109,7 @@ pub(super) fn uebersicht(ui: &mut Ui, m: &Modell, b: &mut Blatt, filter: &mut St
                 13.,
             ));
             if let (Some(a), Some(h)) = (o.bruestung, o.hoehe) {
-                ui.label(txt(format!(
+                ui.label(txt(crate::sprache::satz!(
                     "Unterkante {a:.3} · Sturz {:.3} {}",
                     a + h,
                     m.einheit
@@ -180,7 +180,7 @@ impl Editor {
                 ui.label(txt(&e.beleg));
                 ui.horizontal_wrapped(|ui| {
                     for &n in &e.bilder {
-                        if ui.link(format!("Original #{n}")).clicked() {
+                        if ui.link(crate::sprache::satz!("Original #{n}")).clicked() {
                             *bild = Some(n)
                         }
                     }
@@ -212,15 +212,18 @@ impl Editor {
                                 return true;
                             }
                         } else {
-                            ui.label(txt(format!("{id} · fehlt auf dieser Wand")).color(WARNUNG));
+                            ui.label(
+                                txt(crate::sprache::satz!("{id} · fehlt auf dieser Wand"))
+                                    .color(WARNUNG),
+                            );
                         }
                     }
                     if e.nachher.len() == 1 || e.veraendert(m) {
                         ui.label(txt("Einzelne Felder getrennt bearbeiten. Zum Aufheben der Teilung die späteren Feldänderungen zuerst zurücknehmen."));
                     }
                 }
-                if erlaubt && ui.small_button(if e.aenderung(){"Öffnungsänderung zurücknehmen"}else{"Befund zurücknehmen"})
-                    .on_hover_text("Die vorherige Öffnung samt Darstellung wiederherstellen. Getrennte Änderungen an anderen Details bleiben erhalten.").clicked(){
+                if erlaubt && ui.small_button(if e.aenderung(){crate::sprache::t("Öffnungsänderung zurücknehmen")}else{crate::sprache::t("Befund zurücknehmen")})
+                    .on_hover_text(crate::sprache::t("Die vorherige Öffnung samt Darstellung wiederherstellen. Getrennte Änderungen an anderen Details bleiben erhalten.")).clicked(){
                     let id=e.vorher.id.clone();
                     match m.fenster_zurueck(&o.id){
                         Ok(alt)=>{self.fehler.clear();eintragen(m,b,k,alt,&id)},Err(s)=>self.fehler=s
@@ -243,8 +246,14 @@ impl Editor {
                 return false;
             };
             let einzeln = eintrag.is_some_and(|e| e.nachher.len() > 1 && !e.veraendert(m))
-                && ui.button(format!("Nur {} ändern …", o.id)).clicked();
-            if !ui.button("Brüstung und Teilung …").clicked() && !einzeln {
+                && ui
+                    .button(crate::sprache::satz!("Nur {} ändern …", o.id))
+                    .clicked();
+            if !ui
+                .button(crate::sprache::t("Brüstung und Teilung …"))
+                .clicked()
+                && !einzeln
+            {
                 return false;
             }
             let mut v = Vorschlag {
@@ -292,7 +301,7 @@ impl Editor {
         let v = &mut self.entwurf;
         gruppe(ui, &format!("{} · A → B · {}", v.ids[0], m.einheit));
         ui.label(txt("Die Außenlaibungen bleiben bei der Teilung stehen. Die Breite des letzten Felds ergibt sich aus dem Rest."));
-        if ui.button("Wandansicht").clicked() {
+        if ui.button(crate::sprache::t("Wandansicht")).clicked() {
             b.ansicht(Sicht::Schnitt)
         }
         Grid::new(("zuschnitt", &o.id)).show(ui, |ui| {
@@ -315,7 +324,7 @@ impl Editor {
                     if n > 1
                         && ui
                             .small_button("−")
-                            .on_hover_text("Teilfeld entfernen")
+                            .on_hover_text(crate::sprache::t("Teilfeld entfernen"))
                             .clicked()
                     {
                         entfernen = Some(i)
@@ -360,12 +369,12 @@ impl Editor {
         }
         ui.label(txt("Eigene Höhe leer lassen für den gemeinsamen Sturz."));
         ui.horizontal_wrapped(|ui|{
-            if v.felder.len()<8 && ui.button("+ Feld").on_hover_text("Letztes Feld zunächst halbieren. Die Teilung anschließend nach Beleg einstellen.").clicked(){
+            if v.felder.len()<8 && ui.button(crate::sprache::t("+ Feld")).on_hover_text(crate::sprache::t("Letztes Feld zunächst halbieren. Die Teilung anschließend nach Beleg einstellen.")).clicked(){
                 let f=v.felder.last_mut().unwrap();
                 f.anteil*=0.5;
                 let neu=f.clone();v.felder.push(neu);
             }
-            if v.felder.len()>1&&ui.button("Spiegeln").clicked(){v.felder.reverse()}
+            if v.felder.len()>1&&ui.button(crate::sprache::t("Spiegeln")).clicked(){v.felder.reverse()}
         });
         ui.horizontal_wrapped(|ui| {
             for t in ["Annahme", "sichtbar", "Aufmaß"] {
@@ -374,13 +383,13 @@ impl Editor {
         });
         ui.add(
             TextEdit::singleline(&mut self.nummern)
-                .hint_text("Bildnummern, durch Komma getrennt")
+                .hint_text(crate::sprache::t("Bildnummern, durch Komma getrennt"))
                 .desired_width(f32::INFINITY),
         );
         ui.add(
             TextEdit::multiline(&mut v.beleg)
                 .desired_rows(2)
-                .hint_text("Messbeleg oder Herleitung der Teilung")
+                .hint_text(crate::sprache::t("Messbeleg oder Herleitung der Teilung"))
                 .desired_width(f32::INFINITY),
         );
         let pruefen = || -> Result<Modell, String> {
@@ -424,9 +433,12 @@ impl Editor {
         let (ja, nein) = ui
             .horizontal_wrapped(|ui| {
                 (
-                    ui.add_enabled(self.vorschau.is_some(), Button::new("Übernehmen"))
-                        .clicked(),
-                    ui.button("Abbrechen").clicked(),
+                    ui.add_enabled(
+                        self.vorschau.is_some(),
+                        Button::new(crate::sprache::t("Übernehmen")),
+                    )
+                    .clicked(),
+                    ui.button(crate::sprache::t("Abbrechen")).clicked(),
                 )
             })
             .inner;

@@ -52,14 +52,14 @@ impl Auswahl {
         let mut ziel = None;
         ui.horizontal_wrapped(|ui| {
             ui.label(title("Prüfstrecke", 21.));
-            if ui.button("Zurück").clicked() {
+            if ui.button(crate::sprache::t("Zurück")).clicked() {
                 fertig = true;
             }
-            if ui.button("A und B tauschen").clicked() {
+            if ui.button(crate::sprache::t("A und B tauschen")).clicked() {
                 std::mem::swap(&mut self.s.von, &mut self.s.bis);
                 self.suche.swap(0, 1);
             }
-            if ui.button("B am Bauteil von A").clicked() {
+            if ui.button(crate::sprache::t("B am Bauteil von A")).clicked() {
                 self.s.bis.objekt = self.s.von.objekt.clone();
                 self.s.bis.nummer = 0;
                 self.suche[1].clear();
@@ -107,11 +107,13 @@ impl Auswahl {
             ui.label(txt("Für diese Richtung fehlen Koordinaten. Fehlende Höhe, Dicke oder Brüstung vorher belegen.").color(WARNUNG));
         } else {
             ui.label(bold(
-                format!("Modell · {}  {} m", self.s.art.name(), mass(wert)),
+                crate::sprache::satz!("Modell · {}  {} m", self.s.art.name(), mass(wert)),
                 16.,
             ));
             if ui
-                .add(aktionstaste("Mit eigener Messung vergleichen"))
+                .add(aktionstaste(crate::sprache::t(
+                    "Mit eigener Messung vergleichen",
+                )))
                 .clicked()
             {
                 ziel = Some(Ziel::Strecke(Box::new(self.s.clone())));
@@ -141,11 +143,11 @@ fn punkt(
                 ui.add(
                     TextEdit::singleline(q)
                         .desired_width(ui.available_width() - 42.)
-                        .hint_text("Bauteil oder Geschoss suchen"),
+                        .hint_text(crate::sprache::t("Bauteil oder Geschoss suchen")),
                 );
                 if ui
                     .small_button("×")
-                    .on_hover_text("Suche löschen")
+                    .on_hover_text(crate::sprache::t("Suche löschen"))
                     .clicked()
                 {
                     q.clear();
@@ -169,7 +171,7 @@ fn punkt(
                 .show_ui(ui, |ui| {
                     ui.set_width((w - 18.).max(60.));
                     if auswahl.is_empty() {
-                        ui.label("Keine Treffer. Suche ändern.");
+                        ui.label(crate::sprache::t("Keine Treffer. Suche ändern."));
                     }
                     for (o, n) in &auswahl {
                         if ui.selectable_label(p.objekt == *o, n).clicked() {
@@ -182,7 +184,7 @@ fn punkt(
                 .response
                 .on_hover_text(&name);
             if !frage.is_empty() {
-                ui.label(txt(format!(
+                ui.label(txt(crate::sprache::satz!(
                     "{} Treffer · Bauteil aus der Liste wählen",
                     auswahl.len()
                 )));
@@ -226,14 +228,16 @@ pub fn anzeigen(ui: &mut Ui, m: &Modell, s: &Strecke) {
                 .on_hover_text(quelle);
         } else {
             ui.label(
-                txt(format!(
+                txt(crate::sprache::satz!(
                     "{name} · Bezug fehlt. Die Prüfstrecke neu anlegen."
                 ))
                 .color(RED),
             );
         }
     }
-    ui.collapsing("Prüfstrecke anzeigen", |ui| zeichnen(ui, m, s));
+    ui.collapsing(crate::sprache::t("Prüfstrecke anzeigen"), |ui| {
+        zeichnen(ui, m, s)
+    });
 }
 fn zeichnen(ui: &mut Ui, m: &Modell, s: &Strecke) {
     let Some([a, b]) = s.paar(m) else {
@@ -265,7 +269,7 @@ fn zeichnen(ui: &mut Ui, m: &Modell, s: &Strecke) {
             "Nur die Höhen sind bekannt"
         }
     } else {
-        "Lage der Punkte · Y nach oben"
+        crate::sprache::t("Lage der Punkte · Y nach oben")
     }));
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 155.), Sense::hover());
     let p = ui.painter().with_clip_rect(r.intersect(ui.clip_rect()));

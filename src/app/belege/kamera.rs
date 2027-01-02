@@ -26,25 +26,25 @@ impl Anzeige {
         };
         let alt = !s.aktuell(m);
         ui.horizontal_wrapped(|ui|{
-            if !q.linien.is_empty() && ui.toggle_value(&mut self.netz,"Modellkanten").clicked(){
+            if !q.linien.is_empty() && ui.toggle_value(&mut self.netz,crate::sprache::t("Modellkanten")).clicked(){
                 *messen=false;
                 *durchlicht=false;
             }
             if self.netz{
-                if !q.vorher.is_empty(){ui.toggle_value(&mut self.vorher,"Vorher");}
-                ui.toggle_value(&mut self.gross,"Volles Bild");
+                if !q.vorher.is_empty(){ui.toggle_value(&mut self.vorher,crate::sprache::t("Vorher"));}
+                ui.toggle_value(&mut self.gross,crate::sprache::t("Volles Bild"));
             }
-            ui.toggle_value(&mut self.punkte,"Bildmarken");
+            ui.toggle_value(&mut self.punkte,crate::sprache::t("Bildmarken"));
             ui.menu_button(q.titel(),|ui|{
                 ui.set_max_width(320.);
                 ui.label(crate::ki::anzeigen(&q.befund));
                 if let Some(p)=&q.projektion{
                     if let Some([x,y,z])=p.standort{
-                        ui.label(format!("Standort X {x:.2} · Y {y:.2} · Z {z:.2} {}",m.einheit));
+                        ui.label(crate::sprache::satz!("Standort X {x:.2} · Y {y:.2} · Z {z:.2} {}",m.einheit));
                     }
-                    if let Some(f)=p.brennweite_px{ui.label(format!("Brennweite {f:.1} px"));}
+                    if let Some(f)=p.brennweite_px{ui.label(crate::sprache::satz!("Brennweite {f:.1} px"));}
                     ui.label(txt(&p.optik));
-                    ui.label(txt(format!("{} Passpunkte · {} Kontrollpunkte · {} × {} px",p.passpunkte,p.kontrollen,q.pixel[0],q.pixel[1])));
+                    ui.label(txt(crate::sprache::satz!("{} Passpunkte · {} Kontrollpunkte · {} × {} px",p.passpunkte,p.kontrollen,q.pixel[0],q.pixel[1])));
                 }
                 hoehe(ui,q);
                 versatz(ui,q);
@@ -141,23 +141,26 @@ impl Anzeige {
 fn hoehe(ui: &mut Ui, b: &Bild) {
     if let Some(h) = &b.gelaende {
         ui.label(
-            txt(format!(
+            txt(crate::sprache::satz!(
                 "Kamera {:+.2} m zum Gelände · {}",
                 h.ueber_boden_m,
                 if h.fest { "Festpunkt" } else { "vorläufig" }
             ))
             .color(if h.ueber_boden_m <= 0. { WARNUNG } else { SUB }),
         )
-        .on_hover_text(format!(
+        .on_hover_text(crate::sprache::satz!(
             "DGM {:.2} m · Modellnull {:.2} m · Raster {:.2} m · {}. Kein gemessener Standort.",
-            h.boden_m, h.modellnull_m, h.raster_m, h.stand
+            h.boden_m,
+            h.modellnull_m,
+            h.raster_m,
+            h.stand
         ));
     }
 }
 fn versatz(ui: &mut Ui, b: &Bild) {
     for v in b.versatz() {
         let [x, y] = v.versatz_px;
-        ui.label(txt(v.hinweis()).color(WARNUNG)).on_hover_text(format!(
+        ui.label(txt(v.hinweis()).color(WARNUNG)).on_hover_text(crate::sprache::satz!(
             "Modell minus Bild · X {x:+.1} px, Y {y:+.1} px an {} Ecken. Rechts und unten positiv. Keine Verschiebung in Metern.",v.ecken));
     }
 }
@@ -192,13 +195,16 @@ fn zielblicke(
                         }
                     }
                 }
-                ui.label(txt(format!("Kameraabstand {:.2} {unit}", p.basis)));
+                ui.label(txt(crate::sprache::satz!(
+                    "Kameraabstand {:.2} {unit}",
+                    p.basis
+                )));
             });
-            ui.push_id(("ziel",&v.id), |ui|ui.collapsing("Prüfung der Ecken",|ui|{
-                ui.label(txt(format!("Gemeinsame Strahlen im Bildpaar #{a} und #{b}. Untergrenze {:.1}° mit Bildfehlern. Keine Maßkontrolle.",p.grenze_grad)));
+            ui.push_id(("ziel",&v.id), |ui|ui.collapsing(crate::sprache::t("Prüfung der Ecken"),|ui|{
+                ui.label(txt(crate::sprache::satz!("Gemeinsame Strahlen im Bildpaar #{a} und #{b}. Untergrenze {:.1}° mit Bildfehlern. Keine Maßkontrolle.",p.grenze_grad)));
                 for (i,q) in p.ecken.iter().enumerate(){
                     let name=["Oben A","Oben B","Unten B","Unten A"][i];
-                    let Some(q)=q else{ui.label(txt(format!("{name} · keine gemeinsame Marke")));continue;};
+                    let Some(q)=q else{ui.label(txt(crate::sprache::satz!("{name} · keine gemeinsame Marke")));continue;};
                     let grund=match q.rest_px{
                         Some([x,y])=>format!("Rest {x:.1} / {y:.1} px"),
                         None if q.winkel_grad<p.grenze_grad=>"Winkel zu klein".to_owned(),
@@ -224,7 +230,7 @@ fn spuren(ui: &mut Ui, s: &kamerabild::Serie, n: usize) {
             "Einzeln geprüft"
         };
         ui.label(txt(format!("#{a} / #{b} · {info} · {:.1} → {:.1} px",v.vorher_px,v.nachher_px))
-            .color(if v.konsistent {GUT} else {WARNUNG})).on_hover_text(format!(
+            .color(if v.konsistent {GUT} else {WARNUNG})).on_hover_text(crate::sprache::satz!(
             "{} Passpaare · {} Kontrollpaare · Grenze {:.1} px. Median des Sampson-Abstands der Kontrollpaare vor und nach der Orientierung. Punkte müssen vor beiden Kameras liegen.", v.passpaare,v.kontrollpaare,v.grenze_px));
     }
 }
@@ -246,7 +252,7 @@ pub(in crate::app) fn auswahl(ui: &mut Ui, m: &Modell) -> Option<usize> {
             }
             ui.label(txt("Eine Aufnahme öffnet das Original mit Modellkanten."));
             if !s.verbindungen.is_empty() {
-                ui.collapsing("Prüfung der Bildpaare", |ui| {
+                ui.collapsing(crate::sprache::t("Prüfung der Bildpaare"), |ui| {
                     for b in &s.bilder {
                         for v in &s.verbindungen {
                             if v.bilder[0] == b.bild {
@@ -259,9 +265,11 @@ pub(in crate::app) fn auswahl(ui: &mut Ui, m: &Modell) -> Option<usize> {
                                         neu = Some(b);
                                     }
                                     ui.label(
-                                        txt(format!(
+                                        txt(crate::sprache::satz!(
                                             "{} Paare · {:.1} → {:.1} px",
-                                            v.kontrollpaare, v.vorher_px, v.nachher_px
+                                            v.kontrollpaare,
+                                            v.vorher_px,
+                                            v.nachher_px
                                         ))
                                         .color(if v.konsistent { GUT } else { WARNUNG }),
                                     );
@@ -275,7 +283,7 @@ pub(in crate::app) fn auswahl(ui: &mut Ui, m: &Modell) -> Option<usize> {
                 .iter()
                 .any(|b| b.marken.iter().any(|q| q.rolle == "Ziel"))
             {
-                ui.collapsing("Blickwinkel und Nachaufnahme", |ui| {
+                ui.collapsing(crate::sprache::t("Blickwinkel und Nachaufnahme"), |ui| {
                     if let Some(n) = zielblicke(ui, s, None, &m.einheit) {
                         neu = Some(n);
                     }
@@ -297,11 +305,12 @@ pub(in crate::app) fn auswahl(ui: &mut Ui, m: &Modell) -> Option<usize> {
                 ui.label(txt(if k.angewandt {
                     &k.beleg
                 } else {
-                    "Unverändert"
+                    crate::sprache::t("Unverändert")
                 }));
-                ui.label(txt(format!(
+                ui.label(txt(crate::sprache::satz!(
                     "Unsicherheit ±{:.3} {}",
-                    k.unsicherheit, m.einheit
+                    k.unsicherheit,
+                    m.einheit
                 )));
                 for v in &k.pruefung {
                     if ui
@@ -329,21 +338,24 @@ pub(in crate::app) fn auswahl(ui: &mut Ui, m: &Modell) -> Option<usize> {
                     .iter()
                     .any(|b| b.projektion.as_ref().is_none_or(|p| !p.belastbar))
             {
-                ui.collapsing("Offene Stellen und Nachaufnahmen", |ui| {
-                    for t in &s.offen {
-                        ui.label(txt(t));
-                    }
-                    for b in s
-                        .bilder
-                        .iter()
-                        .filter(|b| b.projektion.as_ref().is_none_or(|p| !p.belastbar))
-                    {
-                        if ui.link(b.titel()).clicked() {
-                            neu = Some(b.bild);
+                ui.collapsing(
+                    crate::sprache::t("Offene Stellen und Nachaufnahmen"),
+                    |ui| {
+                        for t in &s.offen {
+                            ui.label(txt(t));
                         }
-                        ui.label(txt(crate::ki::anzeigen(&b.befund)));
-                    }
-                });
+                        for b in s
+                            .bilder
+                            .iter()
+                            .filter(|b| b.projektion.as_ref().is_none_or(|p| !p.belastbar))
+                        {
+                            if ui.link(b.titel()).clicked() {
+                                neu = Some(b.bild);
+                            }
+                            ui.label(txt(crate::ki::anzeigen(&b.befund)));
+                        }
+                    },
+                );
             }
         });
     neu

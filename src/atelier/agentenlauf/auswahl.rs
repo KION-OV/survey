@@ -136,20 +136,7 @@ pub(super) fn genau(
                 return Err(format!("{name} · Bildbezug oder Größe prüfen."));
             }
             let j = gruppe[0].0;
-            let ext = match image::ImageReader::open(&src)
-                .and_then(|r| r.with_guessed_format())
-                .map_err(|e| e.to_string())?
-                .format()
-            {
-                Some(image::ImageFormat::Png) => "png",
-                Some(image::ImageFormat::Jpeg) => "jpg",
-                _ => return Err("Nur JPEG- oder PNG-Bildbelege verwenden.".into()),
-            };
-            dateien[j] = t.0.join(format!("wahl-{j}.{ext}"));
-            fs::copy(&src, &dateien[j]).map_err(|e| e.to_string())?;
-            if !hash(&dateien[j], stop)?.eq_ignore_ascii_case(sha) {
-                return Err("Bild während der Auswahl verändert.".into());
-            }
+            dateien[j] = foto::kopie(t, &src, &format!("wahl-{j}"), stop, Some(sha))?.0;
         }
         qs.push(nachweis);
     }

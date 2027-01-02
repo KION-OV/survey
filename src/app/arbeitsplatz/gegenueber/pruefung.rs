@@ -127,14 +127,16 @@ impl Editor {
     ) -> bool {
         if self.verwerfen {
             ui.label(bold("Ungesicherte Angaben im Modellabgleich", 16.));
-            ui.label("Die eingegebenen Punkte oder der Vorschlag wurden noch nicht in den linken Entwurf übernommen.");
+            ui.label(crate::sprache::t("Die eingegebenen Punkte oder der Vorschlag wurden noch nicht in den linken Entwurf übernommen."));
             let mut zu = false;
             ui.horizontal_wrapped(|ui| {
-                if ui.button("Weiterbearbeiten").clicked() {
+                if ui.button(crate::sprache::t("Weiterbearbeiten")).clicked() {
                     self.verwerfen = false;
                     self.offen = true;
                 }
-                zu = ui.button("Eingaben verwerfen und schließen").clicked();
+                zu = ui
+                    .button(crate::sprache::t("Eingaben verwerfen und schließen"))
+                    .clicked();
             });
             return zu;
         }
@@ -142,15 +144,20 @@ impl Editor {
             return self.vorschau_zeigen(ui, a, b);
         }
         ui.horizontal_wrapped(|ui| {
-            if ui.button("Zu den Modellen").clicked() {
+            if ui.button(crate::sprache::t("Zu den Modellen")).clicked() {
                 self.offen = false;
             }
             if ui
                 .add_enabled(
                     self.ziel.beleg.trim().is_empty(),
-                    SelectableLabel::new(self.seite == Seite::Eingabe, "Passpunkte"),
+                    SelectableLabel::new(
+                        self.seite == Seite::Eingabe,
+                        crate::sprache::t("Passpunkte"),
+                    ),
                 )
-                .on_disabled_hover_text("Vor dem Wechsel den Maßbeleg übernehmen oder verwerfen.")
+                .on_disabled_hover_text(crate::sprache::t(
+                    "Vor dem Wechsel den Maßbeleg übernehmen oder verwerfen.",
+                ))
                 .clicked()
             {
                 self.seite = Seite::Eingabe;
@@ -158,7 +165,10 @@ impl Editor {
             if ui
                 .add_enabled(
                     self.pruefung.is_some(),
-                    SelectableLabel::new(self.seite == Seite::Vergleich, "Abweichungen"),
+                    SelectableLabel::new(
+                        self.seite == Seite::Vergleich,
+                        crate::sprache::t("Abweichungen"),
+                    ),
                 )
                 .clicked()
             {
@@ -167,21 +177,25 @@ impl Editor {
             ui.selectable_value(
                 &mut self.seite,
                 Seite::Verlauf,
-                format!("Verlauf ({})", a.bezugspaare.len()),
+                crate::sprache::satz!("Verlauf ({})", a.bezugspaare.len()),
             );
         });
-        ui.label(txt(format!(
+        ui.label(txt(crate::sprache::satz!(
             "Links · {} (Entwurf)     ↔     Rechts · {} (nur lesen)",
-            a.name, b.name
+            a.name,
+            b.name
         )));
         let mut pruefen = false;
         let mut merken = false;
         if self.seite == Seite::Eingabe {
             ui.horizontal_wrapped(|ui| {
-                pruefen = ui.button("Zuordnung prüfen").clicked();
+                pruefen = ui.button(crate::sprache::t("Zuordnung prüfen")).clicked();
                 if self.initial.as_ref().is_some_and(|v| v != &self.formular) {
                     ui.label(txt("Eingaben noch nicht im Entwurf").color(WARNUNG));
-                    if ui.small_button("Eingaben zurücksetzen").clicked() {
+                    if ui
+                        .small_button(crate::sprache::t("Eingaben zurücksetzen"))
+                        .clicked()
+                    {
                         self.formular = self.initial.clone().unwrap_or_default();
                         self.eingabe_geaendert();
                     }
@@ -195,11 +209,11 @@ impl Editor {
                 merken = ui
                     .add_enabled(
                         self.ziel.beleg.trim().is_empty(),
-                        Button::new("Bezug im Entwurf ablegen …"),
+                        Button::new(crate::sprache::t("Bezug im Entwurf ablegen …")),
                     )
-                    .on_disabled_hover_text(
+                    .on_disabled_hover_text(crate::sprache::t(
                         "Den Maßvorschlag übernehmen oder zuerst den Beleg verwerfen.",
-                    )
+                    ))
                     .clicked();
                 ui.label(txt("Eine Maßkorrektur speichert den Bezug mit."));
             });
@@ -260,8 +274,8 @@ impl Editor {
             }
             ui.label(txt("Der rechte Stand bleibt unverändert. Die Änderung ist nach der Übernahme mit Strg+Z rückgängig zu machen. Das Aufmaß anschließend mit Strg+S speichern."));
             ui.horizontal_wrapped(|ui| {
-                ja = ui.button("Links übernehmen").clicked();
-                nein = ui.button("Abbrechen").clicked();
+                ja = ui.button(crate::sprache::t("Links übernehmen")).clicked();
+                nein = ui.button(crate::sprache::t("Abbrechen")).clicked();
             });
         });
         if ja {
@@ -279,27 +293,30 @@ impl Editor {
 
     fn verlauf(&mut self, ui: &mut Ui, a: &Modell, b: &Modell) {
         if a.bezugspaare.is_empty() {
-            ui.label(
+            ui.label(crate::sprache::t(
                 "Für diesen Entwurf gibt es noch keine gespeicherten Zuordnungen oder Korrekturen.",
-            );
+            ));
             return;
         }
         ui.label(txt("Die Revisionen beziehen sich auf die beiden Ausgangsstände. Nach einer Änderung die Punkte erneut prüfen. Eine Rücknahme prüft separat das betroffene Maß."));
         for (i, e) in a.bezugspaare.iter().enumerate().rev() {
             ui.push_id(i, |ui| {
                 ui.label(bold(format!("Nr. {} · {}", i + 1, e.beschreibung()), 13.));
-                ui.collapsing("Quellen und Revisionen", |ui| {
+                ui.collapsing(crate::sprache::t("Quellen und Revisionen"), |ui| {
                     let [l, r] = e.revisionen();
-                    ui.label(txt(format!("Links · {l}\nRechts · {r}")));
+                    ui.label(txt(crate::sprache::satz!("Links · {l}\nRechts · {r}")));
                     ui.label(txt(e.nachweis()));
                 });
                 ui.horizontal_wrapped(|ui| {
                     if e.passt_zu(a, b) {
                         if ui
-                            .add_enabled(!self.offen_geaendert(), Button::new("Punkte laden"))
-                            .on_disabled_hover_text(
-                                "Zuerst die Eingaben übernehmen oder zurücksetzen.",
+                            .add_enabled(
+                                !self.offen_geaendert(),
+                                Button::new(crate::sprache::t("Punkte laden")),
                             )
+                            .on_disabled_hover_text(crate::sprache::t(
+                                "Zuerst die Eingaben übernehmen oder zurücksetzen.",
+                            ))
                             .clicked()
                         {
                             self.laden(a, b, i);
@@ -311,11 +328,11 @@ impl Editor {
                         && ui
                             .add_enabled(
                                 !self.offen_geaendert(),
-                                Button::new("Dieses Maß zurücknehmen …"),
+                                Button::new(crate::sprache::t("Dieses Maß zurücknehmen …")),
                             )
-                            .on_disabled_hover_text(
+                            .on_disabled_hover_text(crate::sprache::t(
                                 "Zuerst die Eingaben übernehmen oder zurücksetzen.",
-                            )
+                            ))
                             .clicked()
                     {
                         self.vorbereiten(abgleich::ruecknahme(a, b, i));
@@ -331,7 +348,7 @@ impl Editor {
         ergebnis(ui, p);
         let v = &p.vergleich;
         ui.label(bold(
-            format!(
+            crate::sprache::satz!(
                 "{} ↔ {} · {} eindeutige Paare · {} links und {} rechts ungeklärt",
                 v.ebenen[0],
                 v.ebenen[1],
@@ -345,10 +362,13 @@ impl Editor {
         ui.horizontal_wrapped(|ui| {
             ui.add(
                 TextEdit::singleline(&mut self.suche)
-                    .hint_text("Kennung oder Öffnungsart")
+                    .hint_text(crate::sprache::t("Kennung oder Öffnungsart"))
                     .desired_width(175.),
             );
-            ui.checkbox(&mut self.konflikte, "Nur Abweichungen und Lücken");
+            ui.checkbox(
+                &mut self.konflikte,
+                crate::sprache::t("Nur Abweichungen und Lücken"),
+            );
         });
         let suche = self.suche.trim().to_lowercase();
         let trifft = |o: &Objekt| {
@@ -358,9 +378,12 @@ impl Editor {
                     .contains(&suche)
         };
         let mut auswahl = None;
-        ui.collapsing("Grundrisse im Punktbezug überlagern", |ui| {
-            auswahl = deckung::zeichnen(ui, a, b, p, self.ziel.paar);
-        });
+        ui.collapsing(
+            crate::sprache::t("Grundrisse im Punktbezug überlagern"),
+            |ui| {
+                auswahl = deckung::zeichnen(ui, a, b, p, self.ziel.paar);
+            },
+        );
         let mut zeigen = false;
         let liste = |ui: &mut Ui,
                      auswahl: &mut Option<usize>,
@@ -466,7 +489,10 @@ impl Editor {
                 ),
                 15.,
             ));
-            if ui.button("In beiden Modellen zeigen").clicked() {
+            if ui
+                .button(crate::sprache::t("In beiden Modellen zeigen"))
+                .clicked()
+            {
                 markieren(l, a, Some(&paar.links));
                 markieren(r, b, Some(&paar.rechts));
                 self.offen = false;
@@ -474,7 +500,7 @@ impl Editor {
         });
         let lage = paar.horizontal_m > p.eintrag.eingabe.grenze_m;
         ui.label(
-            txt(format!(
+            txt(crate::sprache::satz!(
                 "{} · Abstand der Mitten {:.1} mm{}",
                 paar.befund,
                 paar.horizontal_m * 1000.,
@@ -549,7 +575,7 @@ impl Editor {
         ui.horizontal_wrapped(|ui| {
             for feld in [Mass::Breite,Mass::Hoehe,Mass::Bruestung] {
                 if ui.add_enabled(feld.ziel(paar).is_some() && self.ziel.beleg.trim().is_empty(),SelectableLabel::new(self.ziel.mass==Some(feld),feld.name()))
-                    .on_disabled_hover_text("Fehlendes Maß oder laufender Vorschlag. Vor dem Wechsel den Maßbeleg verwerfen.").clicked() {
+                    .on_disabled_hover_text(crate::sprache::t("Fehlendes Maß oder laufender Vorschlag. Vor dem Wechsel den Maßbeleg verwerfen.")).clicked() {
                     self.ziel.mass = Some(feld);
                 }
             }
@@ -565,7 +591,7 @@ impl Editor {
             .find(|m| m.mass == Some(feld))
             .and_then(|m| m.belege)
         {
-            ui.label(txt(format!(
+            ui.label(txt(crate::sprache::satz!(
                 "Messbuch links · {}     Rechts · {}",
                 l.text(),
                 r.text()
@@ -573,7 +599,9 @@ impl Editor {
         }
         if let Err(s) = p.mass_pruefen(a, b, i, feld) {
             ui.label(txt(s).color(WARNUNG));
-            if !self.ziel.beleg.is_empty() && ui.button("Maßbeleg verwerfen").clicked() {
+            if !self.ziel.beleg.is_empty()
+                && ui.button(crate::sprache::t("Maßbeleg verwerfen")).clicked()
+            {
                 self.ziel = Auswahl {
                     paar: Some(i),
                     ..Default::default()
@@ -589,14 +617,14 @@ impl Editor {
             };
             ui.label(
                 bold(
-                    format!("Vorschlag für {} · {:.4} m{info}", feld.name(), wert),
+                    crate::sprache::satz!("Vorschlag für {} · {:.4} m{info}", feld.name(), wert),
                     13.,
                 )
                 .color(TEAL),
             );
         }
         if !b.quellen.is_empty() && self.ziel.beleg.trim().is_empty() {
-            ui.menu_button("Fundstelle aus dem rechten Aufmaß", |ui| {
+            ui.menu_button(crate::sprache::t("Fundstelle aus dem rechten Aufmaß"), |ui| {
                 ui.set_width((ui.ctx().screen_rect().width()-110.).clamp(240.,520.));
                 ui.label(txt("Zum Einfügen auswählen. Bildnummer oder Zeitpunkt für das Fenster im Beleg ergänzen."));
                 ScrollArea::vertical().max_height(240.).show(ui,|ui| {
@@ -620,9 +648,9 @@ impl Editor {
                 TextEdit::singleline(&mut self.ziel.beleg)
                     .desired_width(f32::INFINITY)
                     .char_limit(1024)
-                    .hint_text(
+                    .hint_text(crate::sprache::t(
                         "Quelle und Fundstelle für dieses Maß, etwa Blatt, Bild oder Videozeit",
-                    ),
+                    )),
             )
             .changed()
         {
@@ -631,12 +659,14 @@ impl Editor {
         }
         ui.checkbox(
             &mut self.ziel.bestaetigt,
-            "Dasselbe Fenster und die unabhängige Herkunft des rechten Maßes habe ich geprüft.",
+            crate::sprache::t(
+                "Dasselbe Fenster und die unabhängige Herkunft des rechten Maßes habe ich geprüft.",
+            ),
         );
         let mut pruefen = false;
         ui.horizontal_wrapped(|ui| {
-            pruefen = ui.button("Vorschau prüfen").clicked();
-            if ui.button("Maßbeleg verwerfen").clicked() {
+            pruefen = ui.button(crate::sprache::t("Vorschau prüfen")).clicked();
+            if ui.button(crate::sprache::t("Maßbeleg verwerfen")).clicked() {
                 self.ziel.beleg.clear();
                 self.ziel.bestaetigt = false;
                 self.ziel.mass = None;
@@ -673,7 +703,7 @@ fn ergebnis(ui: &mut Ui, p: &Pruefung) {
     let ok = fit.eingehalten(e.grenze_m);
     ui.label(
         bold(
-            format!(
+            crate::sprache::satz!(
                 "{} · Prüfgrenze {:.1} mm",
                 if ok {
                     "Punkte innerhalb der Grenze"
@@ -686,24 +716,24 @@ fn ergebnis(ui: &mut Ui, p: &Pruefung) {
         )
         .color(if ok { TEAL } else { WARNUNG }),
     );
-    ui.label(txt(format!(
+    ui.label(txt(crate::sprache::satz!(
         "Passpunkte · RMS {:.1} mm · maximal {:.1} mm     Kontrolle · maximal {:.1} mm",
         1000. * fit.rms_pass,
         1000. * fit.max_pass,
         1000. * fit.max_kontrolle
     )));
     let [x, y, z] = fit.versatz;
-    ui.label(txt(format!("Rechts nach links · Drehung {:+.4}° · X {x:+.4} m · Y {y:+.4} m · Z {z:+.4} m · Faktoren links {:.7} und rechts {:.7}",
+    ui.label(txt(crate::sprache::satz!("Rechts nach links · Drehung {:+.4}° · X {x:+.4} m · Y {y:+.4} m · Z {z:+.4} m · Faktoren links {:.7} und rechts {:.7}",
         fit.winkel.to_degrees(),fit.faktoren[0],fit.faktoren[1])));
     if let Some(s) = &p.sperre {
         ui.label(txt(s).color(WARNUNG));
     }
-    ui.collapsing("Punktabweichungen und Belege", |ui| {
+    ui.collapsing(crate::sprache::t("Punktabweichungen und Belege"), |ui| {
         ui.label(txt(&e.hoehenbeleg));
         for (punkt, [x, y, z]) in e.punkte.iter().zip(&fit.rest) {
             let d = x.hypot(*y).hypot(*z);
             ui.label(
-                txt(format!(
+                txt(crate::sprache::satz!(
                     "{} · {} · ΔX {:+.1} · ΔY {:+.1} · ΔZ {:+.1} · Betrag {:.1} mm · {}",
                     if punkt.kontrolle {
                         "Kontrolle"

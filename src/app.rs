@@ -238,7 +238,7 @@ impl App {
         }
     }
     fn melden(&mut self, text: impl Into<String>, fehler: bool) {
-        self.hinweis = Some((text.into(), fehler))
+        self.hinweis = Some((crate::sprache::meldung(text), fehler))
     }
     pub(crate) fn startfenster(
         &mut self,
@@ -280,6 +280,18 @@ impl App {
         }
         self.details = false;
         self.hinweis = None;
+    }
+    pub(crate) fn aufnahme_zeigen(&mut self, datei: PathBuf) {
+        self.weg(Seite::Arbeit);
+        if let Err(e) = self.mobil.vorbereiten(datei) {
+            self.melden(e, true)
+        }
+    }
+    pub(crate) fn beleg_zeigen(&mut self, c: &Context, dateien: &[PathBuf]) {
+        match crate::spatial::Survey::beleg_ablegen(c, &self.plan, dateien) {
+            Ok(()) => self.weg(Seite::Arbeit),
+            Err(e) => self.melden(e, true),
+        }
     }
     pub(crate) fn bereich_zeigen(&mut self, z: Seite) {
         self.weg(z);
@@ -350,7 +362,7 @@ impl App {
     }
     fn empfehlung(&self) -> String {
         if self.seite == Seite::Arbeit {
-            self.stand.fach.empfehlung()
+            crate::sprache::meldung(self.stand.fach.empfehlung())
         } else if let Some(m) = &self.stand.modell {
             crate::atelier::messbuch::kurz(m)
         } else {
@@ -367,7 +379,7 @@ impl App {
         self.stand.markierung = self.wahl.clone();
         self.merke(alt, "Lokale Regel · Prüfvorschlag");
         self.melden(
-            "Lokaler Vorschlag im Entwurf. Keine Freigabe oder Übertragung.",
+            crate::sprache::t("Lokaler Vorschlag im Entwurf. Keine Freigabe oder Übertragung."),
             false,
         );
     }
@@ -416,7 +428,9 @@ impl App {
                 self.weg(Seite::Modell);
             }
             self.melden(
-                "Das Maß am Zeiger zuerst mit der Eingabetaste setzen oder mit Esc verwerfen.",
+                crate::sprache::t(
+                    "Das Maß am Zeiger zuerst mit der Eingabetaste setzen oder mit Esc verwerfen.",
+                ),
                 true,
             );
             return;
@@ -430,7 +444,10 @@ impl App {
             return;
         }
         if self.auftrag.is_some() {
-            self.melden("Bitte den laufenden Import beenden oder abbrechen.", true);
+            self.melden(
+                crate::sprache::t("Bitte den laufenden Import beenden oder abbrechen."),
+                true,
+            );
             return;
         }
         if self.offen() && !matches!(aktion, Aktion::Oeffnen(Datei::Speichern)) {
@@ -488,13 +505,18 @@ impl App {
                     let picker = rfd::FileDialog::new();
                     let pfad = match art {
                         Datei::Plan => picker
-                            .add_filter("KIONOV.survey und KIONOV.plan", &["json", "kplan"])
-                            .add_filter("SURVEY-Entwurf", &["json"])
+                            .add_filter(
+                                crate::sprache::t("KIONOV.survey und KIONOV.plan"),
+                                &["json", "kplan"],
+                            )
+                            .add_filter(crate::sprache::t("SURVEY-Entwurf"), &["json"])
                             .add_filter("KIONOV.plan", &["kplan"])
                             .pick_file(),
-                        Datei::Entwurf => picker.add_filter("Fachentwurf", &["json"]).pick_file(),
+                        Datei::Entwurf => picker
+                            .add_filter(crate::sprache::t("Fachentwurf"), &["json"])
+                            .pick_file(),
                         Datei::Speichern => picker
-                            .add_filter("Fachentwurf", &["json"])
+                            .add_filter(crate::sprache::t("Fachentwurf"), &["json"])
                             .set_file_name(format!("KIONOV-{ID}-Entwurf.survey.json"))
                             .save_file(),
                     };
@@ -511,7 +533,10 @@ impl App {
             return;
         }
         if self.auftrag.is_some() {
-            self.melden("Zuerst den Import abschließen oder abbrechen.", true);
+            self.melden(
+                crate::sprache::t("Zuerst den Import abschließen oder abbrechen."),
+                true,
+            );
             return;
         }
         let Some(pfad) = &self.dateiname else {
@@ -521,9 +546,9 @@ impl App {
         match entwurf::fortschreiben(pfad, &self.plan, &self.gesichert, &self.stand) {
             Ok(Some(_)) => {
                 self.gesichert = self.stand.clone();
-                self.melden("Gespeichert und geprüft. Die vorherige Fassung liegt im Ordner SURVEY-Verlauf.",false);
+                self.melden(crate::sprache::t("Gespeichert und geprüft. Die vorherige Fassung liegt im Ordner SURVEY-Verlauf."),false);
             }
-            Ok(None) => self.melden("Keine ungesicherten Änderungen.", false),
+            Ok(None) => self.melden(crate::sprache::t("Keine ungesicherten Änderungen."), false),
             Err(e) => self.melden(e, true),
         }
     }
@@ -552,7 +577,10 @@ impl App {
                 Ok(_) => {
                     self.dateiname = Some(path.to_owned());
                     self.gesichert = self.stand.clone();
-                    self.melden("Entwurf lokal gespeichert und wieder eingelesen.", false)
+                    self.melden(
+                        crate::sprache::t("Entwurf lokal gespeichert und wieder eingelesen."),
+                        false,
+                    )
                 }
                 Err(e) => self.melden(e, true),
             },
@@ -591,7 +619,7 @@ impl App {
                     } else {
                         self.weg(Seite::Arbeit)
                     }
-                    self.melden("Entwurf geöffnet.", false)
+                    self.melden(crate::sprache::t("Entwurf geöffnet."), false)
                 }
                 Err(e) => self.melden(e, true),
             },
@@ -626,7 +654,7 @@ impl App {
             self.auftrag = None;
             if stop {
                 self.melden(
-                    "Import abgebrochen. Der vorherige Stand bleibt geöffnet.",
+                    crate::sprache::t("Import abgebrochen. Der vorherige Stand bleibt geöffnet."),
                     false,
                 );
                 return;
@@ -638,7 +666,10 @@ impl App {
                         self.aufmass_zuordnen(datei, wand);
                         return;
                     }
-                    self.melden("PLAN-Stand gelesen und Prüfsumme bestätigt.", false)
+                    self.melden(
+                        crate::sprache::t("PLAN-Stand gelesen und Prüfsumme bestätigt."),
+                        false,
+                    )
                 }
                 Err(e) => self.melden(e, true),
             }
@@ -720,7 +751,7 @@ impl App {
             let edit = ui.add_sized(
                 [ui.available_width(), 40.],
                 TextEdit::singleline(&mut self.suche.wort)
-                    .hint_text("Befehl, Bereich, Geschoss oder Kennung"),
+                    .hint_text(crate::sprache::t("Befehl, Bereich, Geschoss oder Kennung")),
             );
             let sprung = self.suche.neu || edit.changed();
             if self.suche.neu {
@@ -740,6 +771,7 @@ impl App {
     }
     fn aufmass_dialog(&mut self, ui: &mut Ui, modell: Option<&crate::atelier::Modell>) {
         use crate::atelier::messbuch::Ziel;
+        let modell = modell.or(self.stand.modell.as_ref());
         let ziel = modell.and_then(|m| {
             let b = &self.platz.blatt;
             let wand = b.objekt(m)?;
@@ -762,6 +794,16 @@ impl App {
         use crate::spatial::dialog::Action;
         match action {
             Some(Action::Undo) => self.rueck(false),
+            Some(Action::Storey(id)) => {
+                let alt = self.stand.clone();
+                match self.mobil.geschoss_zeigen(&mut self.stand.fach, &id) {
+                    Ok(()) => {
+                        self.merke(alt, "Geschoss zur Prüfung öffnen");
+                        self.weg(Seite::Arbeit);
+                    }
+                    Err(e) => self.melden(e, true),
+                }
+            }
             Some(Action::Book(z, laden)) => {
                 if let Err(e) = self.agent_messbuch(z, laden) {
                     self.melden(e, true);
@@ -769,7 +811,7 @@ impl App {
             }
             Some(Action::Import) => {
                 if let Some(files) = rfd::FileDialog::new()
-                    .set_title("Aufnahmen für Scan-to-BIM")
+                    .set_title(crate::sprache::t("Aufnahmen für Scan-to-BIM"))
                     .pick_files()
                 {
                     if !files.is_empty() {
@@ -805,8 +847,8 @@ impl App {
                 }
             } else if let Some(v) = self.auswahl() {
                 ui.label(title(&v.art, 20.));
-                ui.label(txt(&v.token));
-                textzeile(ui, "Ebene", &self.plan.ebenentext(v.geschoss));
+                ui.label(RichText::new(&v.token).size(12.).color(SUB));
+                wertzeile(ui, "Ebene", &self.plan.ebenentext(v.geschoss));
                 if v.laenge() > 0. && v.art != "Decke" {
                     textzeile(ui, "Länge", &format!("{} m", zahl(v.laenge(), 3)));
                 }
@@ -821,7 +863,7 @@ impl App {
                     textzeile(ui, "Höhe", &format!("{} m", zahl(v.hoehe, 2)));
                 }
                 if let Some(host) = &v.bezug {
-                    textzeile(ui, "Wand", host)
+                    wertzeile(ui, "Wand", host)
                 }
             } else {
                 ui.label(title("Projekt", 19.));
@@ -830,10 +872,10 @@ impl App {
             if let Some(m) = &self.stand.modell {
                 textzeile(ui, "Quelle", &crate::ki::anzeigen(&m.herkunft));
                 if let Some(ebene) = m.ebenen.get(self.platz.blatt.ebene) {
-                    textzeile(ui, "Geschoss", &ebene.name);
+                    wertzeile(ui, "Geschoss", &ebene.name);
                 }
                 if let Some(id) = self.aktuelle_wahl() {
-                    textzeile(ui, "Auswahl", &id);
+                    wertzeile(ui, "Auswahl", &id);
                 }
             } else {
                 textzeile(
@@ -846,10 +888,10 @@ impl App {
             if demo {
                 ui.label(bold("Nächster Schritt", 14.));
                 ui.label(self.empfehlung());
-                if ui.button("Rechenwerkzeuge …").clicked() {
+                if ui.button(crate::sprache::t("Rechenwerkzeuge …")).clicked() {
                     self.rechenwerkzeuge_einrichten();
                 }
-                if ui.button("Zuordnung prüfen").clicked() {
+                if ui.button(crate::sprache::t("Zuordnung prüfen")).clicked() {
                     self.weg(Seite::Uebergabe);
                 }
                 ui.label(txt(
@@ -857,7 +899,7 @@ impl App {
                 ));
             } else if let Some(m) = &self.stand.modell {
                 ui.label(txt(crate::atelier::messbuch::kurz(m)));
-                if ui.button("Im Modell ansehen").clicked() {
+                if ui.button(crate::sprache::t("Im Modell ansehen")).clicked() {
                     self.weg(Seite::Modell);
                 }
             } else {
@@ -909,23 +951,22 @@ impl App {
             ui.add_space(3.);
             ui.label(&hint);
             if ui
-                .button("KI einrichten …")
+                .button(crate::sprache::t("KI einrichten …"))
                 .on_hover_text(self.ki.empfaenger())
                 .clicked()
             {
                 self.ki_oeffnen = true;
             }
-            let modell = self.stand.modell.clone();
-            self.aufmass_dialog(ui, modell.as_ref());
+            self.aufmass_dialog(ui, None);
             ui.add_space(4.);
             if primary(
                 ui,
                 if demo && self.stand.fach.bereit() {
-                    "Vorschlag übernehmen"
+                    crate::sprache::t("Vorschlag übernehmen")
                 } else if demo {
                     AKTION
                 } else {
-                    "Prüfhinweis vormerken"
+                    crate::sprache::t("Prüfhinweis vormerken")
                 },
             )
             .clicked()
@@ -940,7 +981,11 @@ impl App {
                 }
             }
             if let Some(t) = &self.stand.vorschlag {
-                ui.label(RichText::new("Im Entwurf").font(sem(13.)).color(GUT));
+                ui.label(
+                    RichText::new(crate::sprache::t("Im Entwurf"))
+                        .font(sem(13.))
+                        .color(GUT),
+                );
                 ui.label(txt(t));
             }
             ui.label(txt(
@@ -956,7 +1001,7 @@ impl App {
                 .desired_width(f32::INFINITY)
                 .desired_rows(3)
                 .char_limit(12000)
-                .hint_text("Was soll als Nächstes geprüft werden?"),
+                .hint_text(crate::sprache::t("Was soll als Nächstes geprüft werden?")),
         );
         if resp.changed() {
             if !self
@@ -969,7 +1014,7 @@ impl App {
                 self.wieder.clear()
             }
         }
-        if self.schmal && ui.button("Zur Arbeitsfläche").clicked() {
+        if self.schmal && ui.button(crate::sprache::t("Zur Arbeitsfläche")).clicked() {
             self.details = false;
         }
     }
@@ -1025,15 +1070,15 @@ impl App {
                         textzeile(ui,"Projektkennung",&m.id);
                         textzeile(ui,"Geometrie",if m.einheit=="m"{"Meter · Entwurf prüfen"}else{"Relativ · Maßstab offen"});
                         let u=m.uebersicht();
-                        ui.label(format!("{} Ebenen · {} Wände · {} Öffnungen · {} Raumtexte",m.ebenen.len(),m.waende.len(),u["oeffnungen"],m.raeume.len()));
-                        ui.label(txt(format!("{} Wandhöhen, {} Dicken und {} Öffnungsmaße fehlen.",u["ohneWandhoehe"],u["ohneDicke"],u["ohneOeffnungshoehen"])));
+                        ui.label(crate::sprache::satz!("{} Ebenen · {} Wände · {} Öffnungen · {} Raumtexte",m.ebenen.len(),m.waende.len(),u["oeffnungen"],m.raeume.len()));
+                        ui.label(txt(crate::sprache::satz!("{} Wandhöhen, {} Dicken und {} Öffnungsmaße fehlen.",u["ohneWandhoehe"],u["ohneDicke"],u["ohneOeffnungshoehen"])));
                         ui.label(txt(crate::atelier::messbuch::kurz(m)));
                         for fehler in crate::atelier::bericht::treppen(m).iter().take(6){ui.label(txt(fehler).color(WARNUNG));}
-                        if ui.button("Prüfbericht als JSON speichern …").clicked(){
-                            if let Some(p)=rfd::FileDialog::new().add_filter("Prüfbericht",&["json"]).set_file_name("Prüfbericht.json").save_file(){
-                                let ergebnis=crate::atelier::agentenlauf::schreiben(&p,&crate::atelier::bericht::bericht(m));
+                        if ui.button(crate::sprache::t("Prüfbericht als JSON speichern …")).clicked(){
+                            if let Some(p)=rfd::FileDialog::new().add_filter(crate::sprache::t("Prüfbericht"),&["json"]).set_file_name("Prüfbericht.json").save_file(){
+                                let ergebnis=self.stand.fach.survey.bericht_schreiben(m,&p);
                                 match ergebnis{
-                                    Ok(())=>self.melden("Prüfbericht gesichert.",false),
+                                    Ok(())=>self.melden(crate::sprache::t("Prüfbericht gesichert."),false),
                                     Err(e)=>self.melden(e,true)
                                 }
                                 return;
@@ -1042,23 +1087,23 @@ impl App {
                         for lauf in m.protokoll.iter().rev(){
                             ui.collapsing(crate::ki::anzeigen(&lauf.id),|ui|{
                                 ui.label(crate::ki::anzeigen(&lauf.auftrag));ui.label(crate::ki::anzeigen(&lauf.antwort));
-                                ui.label(txt(format!("{} Originaldateien · {} Modellansichten · Internet {}",lauf.quellen.len(),lauf.ansichten,if lauf.internet{"an"}else{"aus"})));
-                                for bild in &lauf.ueberlagerungen {ui.label(txt(format!("Bildvergleich · {}",crate::ki::anzeigen(bild))));}
+                                ui.label(txt(crate::sprache::satz!("{} Originaldateien · {} Modellansichten · Internet {}",lauf.quellen.len(),lauf.ansichten,if lauf.internet{"an"}else{"aus"})));
+                                for bild in &lauf.ueberlagerungen {ui.label(txt(crate::sprache::satz!("Bildvergleich · {}",crate::ki::anzeigen(bild))));}
                                 for q in &lauf.suche{ui.label(txt(q));}
                             });
                         }
                         for h in &m.hinweise{ui.label(txt(h));}
-                        if ui.button("Zurück zum Modell").clicked(){self.weg(Seite::Modell);}
+                        if ui.button(crate::sprache::t("Zurück zum Modell")).clicked(){self.weg(Seite::Modell);}
                         return;
                     }
                     let p=&self.plan;
-                    for (n,v) in [("Quelle",if p.bezug.beispiel{"Katalogbeispiel"}else{"KIONOV.plan · Format 2"}),("Projektkennung",p.bezug.projekt_id.as_str()),("Revision",p.bezug.revision.as_str())]{textzeile(ui,n,v);}
+                    for (n,v) in [("Quelle",if p.bezug.beispiel{crate::sprache::t("Katalogbeispiel")}else{"KIONOV.plan · Format 2"}),("Projektkennung",p.bezug.projekt_id.as_str()),("Revision",p.bezug.revision.as_str())]{wertzeile(ui,n,v);}
                     ui.label(txt("Prüfwert des Stands"));ui.add(Label::new(RichText::new(&p.bezug.digest).monospace().size(12.)).wrap());
                     ui.add_space(8.);
                     ui.horizontal_wrapped(|ui|{
-                       if ui.button("PLAN-Datei öffnen").clicked(){self.anfordern(Aktion::Oeffnen(Datei::Plan),c)}
-                       if ui.button("Entwurf laden").clicked(){self.anfordern(Aktion::Oeffnen(Datei::Entwurf),c)}
-                       if ui.button("Beispiel öffnen").clicked(){self.anfordern(Aktion::Beispiel,c)}
+                       if ui.button(crate::sprache::t("PLAN-Datei öffnen")).clicked(){self.anfordern(Aktion::Oeffnen(Datei::Plan),c)}
+                       if ui.button(crate::sprache::t("Entwurf laden")).clicked(){self.anfordern(Aktion::Oeffnen(Datei::Entwurf),c)}
+                       if ui.button(crate::sprache::t("Beispiel öffnen")).clicked(){self.anfordern(Aktion::Beispiel,c)}
                     });
                     if !self.plan.bezug.beispiel{self.auswertung(ui);}
                     band(ui,"Übernahme und Rückgabe");ui.label(DATEN);
@@ -1066,10 +1111,10 @@ impl App {
                     ui.label(txt("Die PLAN-Quelle bleibt schreibgeschützt. Ein eigenes Aufmaß kannst du als neue PLAN-Studie ausgeben. Kontrollierte Änderungen am Bestand benötigen einen passenden PLAN-Auftrag."));
                 }
                 Seite::Verlauf=>{
-                    ui.label("Die letzten 80 lokalen Änderungen bleiben bis zum Projektwechsel oder Schließen verfügbar.");
+                    ui.label(crate::sprache::t("Die letzten 80 lokalen Änderungen bleiben bis zum Projektwechsel oder Schließen verfügbar."));
                     if self.historie.is_empty(){ui.label(txt("Bisher gibt es keine Änderungen im Verlauf."));}
                     for i in (0..self.historie.len()).rev(){ui.separator();ui.label(format!("{:02}    {}",i+1,self.verlaufszeile(i)));}
-                    if ui.button("Zurück").clicked(){self.weg(self.letzte)}
+                    if ui.button(crate::sprache::t("Zurück")).clicked(){self.weg(self.letzte)}
                 }
                 Seite::Hilfe=>{
                     ui.label(title(NAME,20.));ui.label(KURZ);band(ui,"Bedienung");
@@ -1085,8 +1130,8 @@ impl App {
                     "Im metrischen Aufmaß zeichnet W eine Wand. Klicke den Anfang an, zeige die Richtung und tippe die Länge in m, cm oder mm. Tab wechselt zu Winkel und Höhe. Eingabe setzt den Punkt.",
                     "Mit F oder T zeigst du auf die Wand und tippst die Breite. Tab wechselt zur Mitte ab A. Alternativ klickst du beide Laibungen an. Mit V kannst du die Maßzahlen der Auswahl direkt anklicken.",
                     "Unter Lage vergleichst du den Entwurf mit der Karte. Original zeigt das zugehörige Bild. Die Belege kannst du in einem Ordner Belege neben dem Aufmaß ablegen."]{ui.label(a);}
-                    band(ui,"Daten und Grenzen");ui.label(GRENZE);ui.label("Unter Datei → KI einrichten wählst du den Empfänger für Aufträge, Modellkontext und ausgewählte Belege. Internet steuert bei ChatGPT die Websuche und die öffentlichen Geodienste. Bei eigenen Modellen kannst du den Kartenabruf separat einschalten. Keine automatische Freigabe.");
-                    if ui.button("Zurück").clicked(){self.weg(self.letzte)}
+                    band(ui,"Daten und Grenzen");ui.label(GRENZE);ui.label(crate::sprache::t("Unter Datei → KI einrichten wählst du den Empfänger für Aufträge, Modellkontext und ausgewählte Belege. Internet steuert bei ChatGPT die Websuche und die öffentlichen Geodienste. Bei eigenen Modellen kannst du den Kartenabruf separat einschalten. Keine automatische Freigabe."));
+                    if ui.button(crate::sprache::t("Zurück")).clicked(){self.weg(self.letzte)}
                 }
             }
         });
@@ -1185,12 +1230,18 @@ impl App {
                 p.extension()
                     .is_some_and(|s| s.eq_ignore_ascii_case("kaufnahme"))
             }) {
-                self.weg(Seite::Arbeit);
                 if drop.len() != 1 {
-                    self.melden("Ein mobiles Projekt einzeln ablegen. Die aktuelle Auswahl bleibt erhalten.",true)
-                } else if let Err(e) = self.mobil.vorbereiten(p.to_owned()) {
-                    self.melden(e, true)
+                    self.melden(crate::sprache::t("Ein mobiles Projekt einzeln ablegen. Die aktuelle Auswahl bleibt erhalten."),true)
+                } else {
+                    self.aufnahme_zeigen(p.to_owned());
                 }
+            } else if drop.iter().any(|p| {
+                p.file_name().is_some_and(|n| {
+                    n.eq_ignore_ascii_case("survey.receipt.json")
+                        || n.eq_ignore_ascii_case("survey.candidates.json")
+                })
+            }) {
+                self.beleg_zeigen(c, &drop);
             } else if let Some(p) = projekt {
                 self.nach_eingabe(Aktion::Pfad(p.to_owned()), c)
             } else if !drop.is_empty() && !self.bildablage(&drop) {
@@ -1254,7 +1305,7 @@ impl App {
                         ui.horizontal_wrapped(|ui| {
                             if ui
                                 .small_button("×")
-                                .on_hover_text("Hinweis schließen")
+                                .on_hover_text(crate::sprache::t("Hinweis schließen"))
                                 .clicked()
                             {
                                 self.hinweis = None;
@@ -1305,11 +1356,11 @@ impl App {
                     if primary(ui,name).clicked() {
                         self.sichern_und_weiter(a.clone(),c);
                     }
-                    if ui.button("Verwerfen").on_hover_text("Alle ungesicherten Änderungen verwerfen").clicked(){
+                    if ui.button(crate::sprache::t("Verwerfen")).on_hover_text(crate::sprache::t("Alle ungesicherten Änderungen verwerfen")).clicked(){
                         self.bestaetigung=None;
                         self.start(a,c);
                     }
-                    if ui.button("Zurück").clicked() { self.bestaetigung=None; }
+                    if ui.button(crate::sprache::t("Zurück")).clicked() { self.bestaetigung=None; }
                 });
             });
             if ask.should_close() {
@@ -1318,8 +1369,10 @@ impl App {
         }
         if let Some(job) = &self.auftrag {
             Modal::new(Id::new("laden")).show(c, |ui| {
-                ui.label("PLAN-Stand wird gelesen und geprüft …");
-                if ui.button("Abbrechen").clicked() || c.input(|i| i.key_pressed(Key::Escape)) {
+                ui.label(crate::sprache::t("PLAN-Stand wird gelesen und geprüft …"));
+                if ui.button(crate::sprache::t("Abbrechen")).clicked()
+                    || c.input(|i| i.key_pressed(Key::Escape))
+                {
                     job.stop.store(true, Ordering::Relaxed)
                 }
             });
@@ -1329,14 +1382,14 @@ impl App {
             let response = Modal::new(Id::new("pfad")).show(c, |ui| {
                 ui.set_width(460.);
                 ui.label(match art {
-                    Datei::Plan => "Pfad zu .survey.json oder .kplan",
-                    Datei::Entwurf => "Pfad zur Entwurfsdatei",
-                    Datei::Speichern => "Neuer Dateiname (.json)",
+                    Datei::Plan => crate::sprache::t("Pfad zu .survey.json oder .kplan"),
+                    Datei::Entwurf => crate::sprache::t("Pfad zur Entwurfsdatei"),
+                    Datei::Speichern => crate::sprache::t("Neuer Dateiname (.json)"),
                 });
                 ui.text_edit_singleline(pfad);
-                if ui.button("Bestätigen").clicked() {
+                if ui.button(crate::sprache::t("Bestätigen")).clicked() {
                     Some(Some(PathBuf::from(pfad.trim())))
-                } else if ui.button("Abbrechen").clicked() {
+                } else if ui.button(crate::sprache::t("Abbrechen")).clicked() {
                     Some(None)
                 } else {
                     None

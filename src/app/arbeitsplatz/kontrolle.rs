@@ -14,7 +14,7 @@ pub(super) struct Kontext {
 fn dachanschluss(ui: &mut Ui, m: &mut Modell, k: usize, edit: bool) {
     let w = &m.waende[k];
     if let Some(f) = m.wandfuge(w) {
-        ui.label(txt(format!(
+        ui.label(txt(crate::sprache::satz!(
             "Anschluss an {} · Höhe aus dem oberen Wandfuß",
             f.oben
         )));
@@ -31,20 +31,20 @@ fn dachanschluss(ui: &mut Ui, m: &mut Modell, k: usize, edit: bool) {
         && w.ebene + 1 == m.ebenen.len();
     let mut neu = false;
     ui.add_enabled_ui(edit&&!w.fixiert,|ui|{
-        ui.menu_button(if folgt{"Wandkopf · Dachbindung"}else{"Wandkopf · Gerade"},|ui|{
+        ui.menu_button(if folgt{crate::sprache::t("Wandkopf · Dachbindung")}else{crate::sprache::t("Wandkopf · Gerade")},|ui|{
             ui.set_max_width(315.);
             if folgt{
-                ui.label("Die Eingabehöhe gilt außerhalb der gebundenen Dachflächen. Das vorhandene Profil lässt sich nur vergleichen.");
+                ui.label(crate::sprache::t("Die Eingabehöhe gilt außerhalb der gebundenen Dachflächen. Das vorhandene Profil lässt sich nur vergleichen."));
                 if wild{ui.label(txt("Die gemeinsame Bindung im obersten Geschoss wird einzeln an den übrigen Wänden gespeichert.").color(WARNUNG));}
-                if ui.button("Diese Wand von der Dachfläche lösen").clicked(){neu=true;ui.close_menu();}
+                if ui.button(crate::sprache::t("Diese Wand von der Dachfläche lösen")).clicked(){neu=true;ui.close_menu();}
             }else{
-                ui.label("Die Wand folgt den Dachflächen des Gebäudeteils. Bei fehlender Dicke oder mehreren Dachanschlüssen bleibt der genaue Wandkopf offen.");
-                if ui.button("An Dachfläche anschließen").clicked(){neu=true;ui.close_menu();}
+                ui.label(crate::sprache::t("Die Wand folgt den Dachflächen des Gebäudeteils. Bei fehlender Dicke oder mehreren Dachanschlüssen bleibt der genaue Wandkopf offen."));
+                if ui.button(crate::sprache::t("An Dachfläche anschließen")).clicked(){neu=true;ui.close_menu();}
             }
         });
     });
     if folgt {
-        ui.label(txt(format!(
+        ui.label(txt(crate::sprache::satz!(
             "UK Dach · A {} · B {} m",
             metrisch(m.wandabschluss(w, w.a)),
             metrisch(m.wandabschluss(w, w.b))
@@ -86,9 +86,11 @@ fn geometrie(ui: &mut Ui, m: &mut Modell, b: &mut Blatt, k: usize, edit: bool, d
     let Some(w) = m.waende.get_mut(k) else { return };
     if edit {
         ui.horizontal_wrapped(|ui| {
-            ui.checkbox(&mut w.fixiert, "Wand fixieren")
-                .on_hover_text("Schützt die Wand und alle ihre Öffnungen vor Änderungen.");
-            if ui.small_button("Zum Projekt").clicked() {
+            ui.checkbox(&mut w.fixiert, crate::sprache::t("Wand fixieren"))
+                .on_hover_text(crate::sprache::t(
+                    "Schützt die Wand und alle ihre Öffnungen vor Änderungen.",
+                ));
+            if ui.small_button(crate::sprache::t("Zum Projekt")).clicked() {
                 b.wahl(None, None);
             }
         });
@@ -120,12 +122,12 @@ fn geometrie(ui: &mut Ui, m: &mut Modell, b: &mut Blatt, k: usize, edit: bool, d
                     ui.label(bold(metrisch(rest),13.));
                     ui.end_row();
                     ui.label(txt("In Wand"));
-                    if ui.link(format!("{} · {} {einheit}",w.id,zahl(laenge,2))).on_hover_text("Zugehörige Wand auswählen").clicked(){b.wahl(Some(k),None);}
+                    if ui.link(format!("{} · {} {einheit}",w.id,zahl(laenge,2))).on_hover_text(crate::sprache::t("Zugehörige Wand auswählen")).clicked(){b.wahl(Some(k),None);}
                     ui.end_row();
                     if einheit=="m"{
                         if let Some(h)=o.hoehe.filter(|h|*h>0.&&o.breite>0.){
                             ui.label(txt("Öffnungsfläche"));
-                            ui.label(bold(format!("{} m²",zahl(h*o.breite,3)),13.)).on_hover_text("Breite × Höhe in der Zeichnung");
+                            ui.label(bold(format!("{} m²",zahl(h*o.breite,3)),13.)).on_hover_text(crate::sprache::t("Breite × Höhe in der Zeichnung"));
                             ui.end_row();
                         }
                     }
@@ -134,26 +136,26 @@ fn geometrie(ui: &mut Ui, m: &mut Modell, b: &mut Blatt, k: usize, edit: bool, d
                 let vorher=o.art.clone();
                 ui.horizontal_wrapped(|ui| {
                     for n in ["Fenster", "Tür", "Tor", "Öffnung"] {
-                        ui.selectable_value(&mut o.art, n.to_string(), n);
+                        ui.selectable_value(&mut o.art, n.to_string(), crate::sprache::t(n));
                     }
                 });
                 if o.art=="Tor" {
-                    ui.checkbox(&mut o.plan_als_tuer,"In PLAN vereinfacht als Tür zeichnen")
-                        .on_hover_text("In SURVEY bleibt das Tor erhalten. In einer neuen PLAN-Zeichnung erscheint es als Tür mit symbolischem Anschlag.");
+                    ui.checkbox(&mut o.plan_als_tuer,crate::sprache::t("In PLAN vereinfacht als Tür zeichnen"))
+                        .on_hover_text(crate::sprache::t("In SURVEY bleibt das Tor erhalten. In einer neuen PLAN-Zeichnung erscheint es als Tür mit symbolischem Anschlag."));
                 }else if vorher!=o.art {o.plan_als_tuer=false;}
                 if o.art=="Tür" {
                     if let Some(a)=&mut o.anschlag {
                         ui.horizontal_wrapped(|ui|{
-                            if ui.button("Band wechseln").clicked(){
+                            if ui.button(crate::sprache::t("Band wechseln")).clicked(){
                                 a.band_b=!a.band_b;
                                 a.umgekehrt=!a.umgekehrt;
                             }
-                            if ui.button("Seite wechseln").clicked(){a.umgekehrt=!a.umgekehrt;}
+                            if ui.button(crate::sprache::t("Seite wechseln")).clicked(){a.umgekehrt=!a.umgekehrt;}
                         });
-                        if ui.button("Anschlag offenlassen").clicked(){o.anschlag=None;}
+                        if ui.button(crate::sprache::t("Anschlag offenlassen")).clicked(){o.anschlag=None;}
                     }else{
                         ui.label(txt("Anschlag offen. PLAN stellt eine Tür immer mit einem Anschlag dar.").color(WARNUNG));
-                        if ui.button("Anschlag festlegen").clicked(){o.anschlag=Some(Default::default());}
+                        if ui.button(crate::sprache::t("Anschlag festlegen")).clicked(){o.anschlag=Some(Default::default());}
                     }
                 }else if vorher!=o.art {o.anschlag=None;}
                 if detail {
@@ -164,10 +166,10 @@ fn geometrie(ui: &mut Ui, m: &mut Modell, b: &mut Blatt, k: usize, edit: bool, d
                 }
                 let o=&mut w.oeffnungen[j];
                 beleg(ui, &mut o.quelle, &mut o.offen);
-                ui.menu_button("Öffnung entfernen …",|ui|{
-                    ui.label(format!("{} aus {} entfernen?",o.id,w.id));
-                    if ui.button("Entfernen").clicked(){loeschen=true; ui.close_menu();}
-                    if ui.button("Abbrechen").clicked(){ui.close_menu();}
+                ui.menu_button(crate::sprache::t("Öffnung entfernen …"),|ui|{
+                    ui.label(crate::sprache::satz!("{} aus {} entfernen?",o.id,w.id));
+                    if ui.button(crate::sprache::t("Entfernen")).clicked(){loeschen=true; ui.close_menu();}
+                    if ui.button(crate::sprache::t("Abbrechen")).clicked(){ui.close_menu();}
                 });
                 if loeschen{
                     w.oeffnungen.remove(j);
@@ -194,21 +196,21 @@ fn geometrie(ui: &mut Ui, m: &mut Modell, b: &mut Blatt, k: usize, edit: bool, d
                     });
                 if w.hoehe.is_none() && !fugenhoehe {
                     if let Some(h) = m.ebenen[w.ebene].hoehe {
-                        ui.label(txt(format!("Aus Geschoss übernommen · {h} {einheit}")));
+                        ui.label(txt(crate::sprache::satz!("Aus Geschoss übernommen · {h} {einheit}")));
                     }
                 }
                 if ui
-                    .button("A und B tauschen")
-                    .on_hover_text("Öffnungen bleiben am selben Ort.")
+                    .button(crate::sprache::t("A und B tauschen"))
+                    .on_hover_text(crate::sprache::t("Öffnungen bleiben am selben Ort."))
                     .clicked()
                 {
                     w.drehen();
                 }
                 beleg(ui, &mut w.quelle, &mut w.offen);
-                ui.menu_button("Wand entfernen …",|ui|{
-                    ui.label(format!("{} mit {} Öffnungen entfernen?",w.id,w.oeffnungen.len()));
-                    if ui.button("Entfernen").clicked(){loeschen=true;ui.close_menu();}
-                    if ui.button("Abbrechen").clicked(){ui.close_menu();}
+                ui.menu_button(crate::sprache::t("Wand entfernen …"),|ui|{
+                    ui.label(crate::sprache::satz!("{} mit {} Öffnungen entfernen?",w.id,w.oeffnungen.len()));
+                    if ui.button(crate::sprache::t("Entfernen")).clicked(){loeschen=true;ui.close_menu();}
+                    if ui.button(crate::sprache::t("Abbrechen")).clicked(){ui.close_menu();}
                 });
             }
         });
@@ -225,7 +227,12 @@ fn geometrie(ui: &mut Ui, m: &mut Modell, b: &mut Blatt, k: usize, edit: bool, d
         if ui
             .selectable_label(
                 b.loch == Some(j),
-                format!("{} · {} · {} {einheit}", o.id, o.art, zahl(o.breite, 2)),
+                format!(
+                    "{} · {} · {} {einheit}",
+                    o.id,
+                    crate::sprache::t(&o.art),
+                    zahl(o.breite, 2)
+                ),
             )
             .clicked()
         {
@@ -237,7 +244,9 @@ fn geometrie(ui: &mut Ui, m: &mut Modell, b: &mut Blatt, k: usize, edit: bool, d
             for w in [Werkzeug::Fenster, Werkzeug::Tuer] {
                 if ui
                     .button(format!("+ {}", w.name()))
-                    .on_hover_text("Zwei Laibungspunkte auf der Wand anklicken")
+                    .on_hover_text(crate::sprache::t(
+                        "Zwei Laibungspunkte auf der Wand anklicken",
+                    ))
                     .clicked()
                 {
                     b.werkzeug(w);
@@ -248,7 +257,7 @@ fn geometrie(ui: &mut Ui, m: &mut Modell, b: &mut Blatt, k: usize, edit: bool, d
 }
 
 fn metrisch(v: Option<f64>) -> String {
-    v.map(|v| format!("{v:.3}").replace('.', ","))
+    v.map(|v| format!("{v:.3}").replace('.', crate::sprache::dezimal()))
         .unwrap_or_else(|| "offen".into())
 }
 
@@ -308,18 +317,25 @@ impl App {
                 fenster::uebersicht(ui, m, &mut self.platz.blatt, &mut self.platz.fensterfilter);
                 return true;
             }
-            if !m.quellen.is_empty() && ui.button("Original ansehen").clicked() {
+            if !m.quellen.is_empty() && ui.button(crate::sprache::t("Original ansehen")).clicked() {
                 self.platz.belege.anzeigen(&mut self.platz.blatt, m);
                 self.platz.panel = Panel::Zu;
                 return true;
             }
             if edit {
                 if let Some(e) = m.ebenen.get(self.platz.blatt.ebene) {
-                    if e.aufbau.is_some() && ui.button("Deckenaufbau prüfen").clicked() {
+                    if e.aufbau.is_some()
+                        && ui
+                            .button(crate::sprache::t("Deckenaufbau prüfen"))
+                            .clicked()
+                    {
                         self.messen(Ziel::Aufbau(e.name.clone()));
                         return true;
                     }
-                    if ui.button("Geschossmaße prüfen").clicked() {
+                    if ui
+                        .button(crate::sprache::t("Geschossmaße prüfen"))
+                        .clicked()
+                    {
                         self.messen(Ziel::Ebene(e.name.clone()));
                         return true;
                     }
@@ -347,7 +363,7 @@ impl App {
         ui.horizontal_wrapped(|ui| {
             ui.label(txt(&m.ebenen[w.ebene].name));
             if let Some(o) = o {
-                ui.label(txt(format!("· {} · {}", w.id, o.art)));
+                ui.label(txt(format!("· {} · {}", w.id, crate::sprache::t(&o.art))));
             }
             if !w.staffel.is_empty() {
                 ui.label(txt(&w.staffel));
@@ -358,8 +374,11 @@ impl App {
                 } else {
                     s.text()
                 };
+                let bildbefund = crate::sprache::t(bildbefund);
                 ui.label(bold(format!("■ {bildbefund}"), 12.).color(s.farbe()))
-                    .on_hover_text("Sichtbefund am Bild. Die Maßkontrolle ist davon unabhängig.");
+                    .on_hover_text(crate::sprache::t(
+                        "Sichtbefund am Bild. Die Maßkontrolle ist davon unabhängig.",
+                    ));
             }
         });
         let index = Index::neu(m);
@@ -371,14 +390,18 @@ impl App {
             let stand = p.stand();
             let text = if stand == Status::Geprueft {
                 if o.is_some() {
-                    format!("Alle {} Öffnungsmaße geprüft", p.erledigt())
+                    crate::sprache::satz!("Alle {} Öffnungsmaße geprüft", p.erledigt())
                 } else {
                     "Wandmaße, Dicke und Lage geprüft".into()
                 }
             } else if stand == Status::Fehlt && o.is_some_and(|o| o.bruestung.is_none()) {
                 "Brüstung vor Ort messen".into()
             } else if p.status.iter().all(|s| *s == stand) && o.is_some() {
-                format!("{} · alle {} Maße", stand.text(), p.status.len())
+                crate::sprache::satz!(
+                    "{} · alle {} Maße",
+                    crate::sprache::t(stand.text()),
+                    p.status.len()
+                )
             } else {
                 let name = p
                     .status
@@ -387,10 +410,14 @@ impl App {
                     .and_then(|i| p.ziel.namen().get(i))
                     .copied()
                     .unwrap_or("Maß");
-                format!("{name} · {}", stand.text())
+                format!(
+                    "{} · {}",
+                    crate::sprache::t(name),
+                    crate::sprache::t(stand.text())
+                )
             };
             ui.label(txt(text).color(super::super::pruefung::farbe(stand)))
-                .on_hover_text(stand.schritt());
+                .on_hover_text(crate::sprache::t(stand.schritt()));
         }
         let mut messen = None;
         let mut original = false;
@@ -398,8 +425,8 @@ impl App {
         ui.horizontal_wrapped(|ui| {
             if let Some(p) = status.filter(|_| edit) {
                 if ui
-                    .add(aktionstaste("Maße prüfen"))
-                    .on_hover_text(p.ziel.titel())
+                    .add(aktionstaste(crate::sprache::t("Maße prüfen")))
+                    .on_hover_text(p.ziel.anzeige())
                     .clicked()
                 {
                     messen = Some(p.ziel);
@@ -417,8 +444,8 @@ impl App {
             }
             if pruefen
                 && ui
-                    .button("Weiter ›")
-                    .on_hover_text("Nächstes Fenster mit offener Messung")
+                    .button(crate::sprache::t("Weiter ›"))
+                    .on_hover_text(crate::sprache::t("Nächstes Fenster mit offener Messung"))
                     .clicked()
             {
                 weitergehen = true;
@@ -440,7 +467,7 @@ impl App {
         if weitergehen {
             if !weiter(m, &mut self.platz.blatt, false) {
                 self.melden(
-                    "Es gibt kein weiteres Fenster mit offener Maßkontrolle.",
+                    crate::sprache::t("Es gibt kein weiteres Fenster mit offener Maßkontrolle."),
                     false,
                 );
             }
@@ -449,34 +476,38 @@ impl App {
         if pruefen {
             ui.horizontal_wrapped(|ui| {
                 self.platz.blatt.ausschnitt_taste(ui, m);
-                if ui.button("Schnitt").clicked() {
+                if ui.button(crate::sprache::t("Schnitt")).clicked() {
                     self.platz.blatt.ansicht(Sicht::Schnitt);
                 }
-                if ui.button("Gesamtmodell").clicked() {
+                if ui.button(crate::sprache::t("Gesamtmodell")).clicked() {
                     self.platz.blatt.prueffarben_setzen(false);
                 }
             });
         }
         ui.separator();
         ui.horizontal_wrapped(|ui| {
-            ui.selectable_value(&mut kontext.tab, 0, "Bearbeiten");
+            ui.selectable_value(&mut kontext.tab, 0, crate::sprache::t("Bearbeiten"));
             ui.selectable_value(
                 &mut kontext.tab,
                 1,
-                if o.is_some() { "Belege" } else { "Anschlüsse" },
+                if o.is_some() {
+                    crate::sprache::t("Belege")
+                } else {
+                    crate::sprache::t("Anschlüsse")
+                },
             );
             if pruefen {
-                ui.selectable_value(&mut kontext.tab, 2, "Liste");
+                ui.selectable_value(&mut kontext.tab, 2, crate::sprache::t("Liste"));
             }
         });
         match kontext.tab {
             0 => {
                 if edit && o.is_none() {
                     ui.horizontal_wrapped(|ui| {
-                        if ui.link("Dicke prüfen").clicked() {
+                        if ui.link(crate::sprache::t("Dicke prüfen")).clicked() {
                             self.messen(Ziel::Dicke(w.id.clone()));
                         }
-                        if ui.link("Vorderkante prüfen").clicked() {
+                        if ui.link(crate::sprache::t("Vorderkante prüfen")).clicked() {
                             self.messen(Ziel::Lage(w.id.clone()));
                         }
                     });

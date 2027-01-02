@@ -52,6 +52,10 @@ def main():
         v = probe(text, "Maßänderung", field="Links", unit="cm", mode="subtract")
         assert v["tool"] == "ask", (text, v)
     assert dialog["quantity"](["40 cm", "Nein, doch 41."], "cm") is None
+    for text in ["Rekonstruiere das gesamte [Geschoss] und zeige mir alle Stellen, an denen ich nachmessen muss.",
+                 "Ricostruisci i locali del [Geschoss].", "Show all missing checks across the [Geschoss]."]:
+        v = probe(text, "Geschossauswertung", "Geschoss")
+        assert v["tool"] == "storey" and v["args"]["target"] == "level"
     assert probe("Die Brüstung ist verdeckt.", "Nachmessauftrag")["tool"] == "request"
     assert probe("Die neue Messung ist da.", "Brüstungsnachmessung")["tool"] == "sill"
     assert probe("Verwende die erste Dachschräge.", "Schrägfläche", "Dach")["tool"] == "incline"

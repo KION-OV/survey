@@ -65,7 +65,7 @@ pub fn zeigen(ui: &mut Ui, p: &Plan) -> Option<usize> {
                     for (i, d) in zeilen.iter().enumerate() {
                         if ui
                             .button(RichText::new(&d.ebene).font(sem(13.)).color(TEAL))
-                            .on_hover_text("Geschoss im Modell öffnen")
+                            .on_hover_text(crate::sprache::t("Geschoss im Modell öffnen"))
                             .clicked()
                         {
                             ziel = Some(i);

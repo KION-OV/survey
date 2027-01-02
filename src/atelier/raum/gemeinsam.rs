@@ -385,19 +385,29 @@ impl Aufmass {
                 wahl,
                 h,
                 |ui| {
-                    ui.menu_button(if *einzeln { "Geschoss" } else { "Gesamtmodell" }, |ui| {
-                        for (wert, name) in
-                            [(false, "Gesamtes Modell"), (true, "Nur aktives Geschoss")]
-                        {
-                            if ui.selectable_value(einzeln, wert, name).clicked() {
+                    ui.menu_button(
+                        if *einzeln {
+                            crate::sprache::t("Geschoss")
+                        } else {
+                            crate::sprache::t("Gesamtmodell")
+                        },
+                        |ui| {
+                            for (wert, name) in
+                                [(false, "Gesamtes Modell"), (true, "Nur aktives Geschoss")]
+                            {
+                                if ui.selectable_value(einzeln, wert, name).clicked() {
+                                    bildwechsel(ui);
+                                }
+                            }
+                            ui.separator();
+                            if ui
+                                .checkbox(roh, crate::sprache::t("Baukörper ohne Ausbau"))
+                                .changed()
+                            {
                                 bildwechsel(ui);
                             }
-                        }
-                        ui.separator();
-                        if ui.checkbox(roh, "Baukörper ohne Ausbau").changed() {
-                            bildwechsel(ui);
-                        }
-                    });
+                        },
+                    );
                 },
             )
         });
@@ -436,7 +446,7 @@ impl Aufmass {
             Ok(Wahl::Unveraendert) => {}
             Err(e) => {
                 ui.label(e);
-                if ui.button("Fachansicht öffnen").clicked() {
+                if ui.button(crate::sprache::t("Fachansicht öffnen")).clicked() {
                     b.fachansicht = true;
                 }
             }

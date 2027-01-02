@@ -212,24 +212,27 @@ impl Survey {
         let mut found = false;
         for b in self.empfang.iter().filter(|b| b.operation_id == a.op()) {
             if let Err(e) = b.pruefen(a).and_then(|_| b.abgleich(a, p)) {
-                ui.colored_label(crate::design::WARNUNG, e);
+                ui.colored_label(crate::design::WARNUNG, crate::sprache::meldung(e));
                 continue;
             }
             found = true;
-            ui.strong(format!(
+            ui.strong(crate::sprache::satz!(
                 "PLAN-Beleg · {} · {}",
-                b.current_revision_id, b.current_snapshot_hash
+                b.current_revision_id,
+                b.current_snapshot_hash
             ));
             if !b.passt(p) {
                 ui.colored_label(
                     crate::design::WARNUNG,
-                    "Anderer aktueller PLAN-Stand. Nur historische Meldung.",
+                    crate::sprache::t("Anderer aktueller PLAN-Stand. Nur historische Meldung."),
                 );
             }
             b.objektliste(ui, a);
         }
         if !found {
-            ui.label("Nur exportiert · kein geprüfter Importbeleg.");
+            ui.label(crate::sprache::t(
+                "Nur exportiert · kein geprüfter Importbeleg.",
+            ));
         }
     }
 }
@@ -286,6 +289,52 @@ impl Survey {
         }
         self.zuordnen(&x.ausgabe, &x.bytes, p)
     }
+    pub(crate) fn beleg_ablegen(ctx: &Context, p: &Plan, dateien: &[PathBuf]) -> Resultat<()> {
+        if p.path.is_none() || p.bezug.beispiel {
+            return Err("Zum Importbeleg das gespeicherte PLAN-Modell öffnen.".into());
+        }
+        let mut beleg = None;
+        let mut paket = None;
+        let mut bericht = None;
+        for path in dateien {
+            let name = path.file_name().ok_or("Datei fehlt.")?;
+            if !path.is_file() {
+                return Err("Datei fehlt.".into());
+            }
+            if name.eq_ignore_ascii_case("survey.receipt.json") && beleg.is_none() {
+                beleg = Some(path.to_owned());
+            } else if name.eq_ignore_ascii_case(protokoll::DATEI) && paket.is_none() {
+                paket = Some(path.to_owned());
+            } else if name.eq_ignore_ascii_case("Messbericht.txt") && bericht.is_none() {
+                bericht = Some(path.to_owned());
+            } else {
+                return Err(
+                    "Nur den Importbeleg mit zugehörigem Rückgabepaket und Messbericht ablegen."
+                        .into(),
+                );
+            }
+        }
+        let beleg = beleg.ok_or("Bitte auch den Importbeleg survey.receipt.json auswählen.")?;
+        let paket = paket.unwrap_or_else(|| beleg.with_file_name(protokoll::DATEI));
+        if !paket.is_file()
+            || bericht.is_some_and(|path| path != paket.with_file_name("Messbericht.txt"))
+        {
+            return Err("Rückgabepaket samt Messbericht fehlt. Beleg und survey.candidates.json gemeinsam ablegen.".into());
+        }
+        let id = verlauf::sitzung(p).with("verlauf").with("beleg");
+        let neu = id.with("ablegen");
+        ctx.data_mut(|d| {
+            if d.get_temp::<Arc<Vorschau>>(id).is_some()
+                || d.get_temp::<(PathBuf, PathBuf)>(neu).is_some()
+            {
+                Err("Den offenen Beleg zuerst prüfen oder schließen.".into())
+            } else {
+                d.insert_temp(neu, (beleg, paket));
+                Ok(())
+            }
+        })
+    }
+
     pub(super) fn beleg_dialog(
         &mut self,
         ui: &mut Ui,
@@ -298,52 +347,77 @@ impl Survey {
         }
         let mut auswahl = ui.data_mut(|d| d.get_temp::<Arc<Vorschau>>(id));
         let info = id.with("status");
-        if ui.button("PLAN-Importbeleg prüfen …").on_hover_text("survey.receipt.json auswählen. SURVEY prüft Rückgabepaket, Messbericht und den gespeicherten PLAN-Stand.").clicked() {
-            auswahl=None;
+        let neu = ui.data_mut(|d| d.remove_temp::<(PathBuf, PathBuf)>(id.with("ablegen")));
+        let knopf=ui.add_enabled(auswahl.is_none()&&neu.is_none(),Button::new(crate::sprache::t("PLAN-Importbeleg prüfen …")))
+            .on_hover_text(crate::sprache::t("survey.receipt.json auswählen. SURVEY prüft Rückgabepaket, Messbericht und den gespeicherten PLAN-Stand."));
+        if neu.is_some() {
+            knopf.scroll_to_me(Some(Align::Min));
+        }
+        let pfade = neu.or_else(|| {
+            if !knopf.clicked() {
+                return None;
+            }
+            let beleg = rfd::FileDialog::new()
+                .add_filter("survey.receipt.json", &["json"])
+                .pick_file()?;
+            let nebenan = beleg.with_file_name(protokoll::DATEI);
+            let datei = paket
+                .map(PathBuf::from)
+                .or_else(|| nebenan.is_file().then_some(nebenan))
+                .or_else(|| {
+                    rfd::FileDialog::new()
+                        .set_title(crate::sprache::t(
+                            "Zugehöriges Rückgabepaket mit Messbericht auswählen",
+                        ))
+                        .add_filter("survey.candidates.json", &["json"])
+                        .pick_file()
+                })?;
+            Some((beleg, datei))
+        });
+        if let Some((beleg, datei)) = pfade {
             ui.data_mut(|d| d.remove::<Resultat<String>>(info));
-            if let Some(beleg)=rfd::FileDialog::new().add_filter("survey.receipt.json",&["json"]).pick_file() {
-                let nebenan=beleg.with_file_name(protokoll::DATEI);
-                let datei=paket.map(PathBuf::from).or_else(||nebenan.is_file().then_some(nebenan))
-                    .or_else(||rfd::FileDialog::new().set_title("Zugehöriges Rückgabepaket mit Messbericht auswählen")
-                    .add_filter("survey.candidates.json",&["json"]).pick_file());
-                if let Some(datei)=datei {
-                    match protokoll::ort().and_then(|root|self.beleg_lesen(p,&root,datei,beleg)) {
-                        Ok(x)=>auswahl=Some(Arc::new(x)),
-                        Err(e)=>ui.data_mut(|d| d.insert_temp(info,Resultat::<String>::Err(e)))
-                    }
-                }
+            match protokoll::ort().and_then(|root| self.beleg_lesen(p, &root, datei, beleg)) {
+                Ok(x) => auswahl = Some(Arc::new(x)),
+                Err(e) => ui.data_mut(|d| d.insert_temp(info, Resultat::<String>::Err(e))),
             }
         }
         if let Some(x) = auswahl.clone() {
             ui.group(|ui| {
-                ui.strong("PLAN-Rückmeldung prüfen");
-                ui.label(format!(
-                    "{} · {} → {}",
-                    x.ausgabe.op(),
-                    x.beleg.revision_id,
-                    x.beleg.current_revision_id
-                ));
-                ui.label(format!(
-                    "{} · {}",
-                    x.paketpfad.display(),
-                    x.belegpfad.display()
-                ));
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(crate::design::bold("PLAN-Rückmeldung prüfen", 15.));
+                    ui.label(format!(
+                        "{} → {}",
+                        x.beleg.revision_id, x.beleg.current_revision_id
+                    ));
+                });
+                ui.collapsing(crate::sprache::t("Paket und Beleg anzeigen"), |ui| {
+                    ui.label(crate::sprache::satz!("Auftrag · {}", x.ausgabe.op()));
+                    ui.label(x.paketpfad.display().to_string());
+                    ui.label(x.belegpfad.display().to_string());
+                });
                 if x.beleg.passt(p) {
-                    ui.label("Die Meldung passt zum geöffneten Modellstand.");
+                    ui.label(crate::sprache::t(
+                        "Die Meldung passt zum geöffneten Modellstand.",
+                    ));
                 } else {
                     ui.colored_label(
                         crate::design::WARNUNG,
-                        "Anderer aktueller PLAN-Stand. Nur historische Meldung.",
+                        crate::sprache::t("Anderer aktueller PLAN-Stand. Nur historische Meldung."),
                     );
                 }
+                if !x.beleg.passt(p) {
+                    ui.label(crate::sprache::satz!("Geöffnet · {}", p.bezug.revision));
+                }
                 x.beleg.objektliste(ui, &x.ausgabe);
-                ui.label("Nur im Fachentwurf vermerken. Keine Modelländerung oder Freigabe.");
+                ui.label(crate::sprache::t(
+                    "Nur im Fachentwurf vermerken. Keine Modelländerung oder Freigabe.",
+                ));
                 ui.horizontal_wrapped(|ui| {
                     if ui
                         .button(if x.beleg.passt(p) {
-                            "Beleg zuordnen"
+                            crate::sprache::t("Beleg zuordnen")
                         } else {
-                            "Als historischen Beleg ablegen"
+                            crate::sprache::t("Als historischen Beleg ablegen")
                         })
                         .clicked()
                     {
@@ -352,7 +426,7 @@ impl Survey {
                         ui.data_mut(|d| d.insert_temp(info, ergebnis));
                         auswahl = None;
                     }
-                    if ui.button("Abbrechen").clicked() {
+                    if ui.button(crate::sprache::t("Abbrechen")).clicked() {
                         auswahl = None;
                     }
                 });
@@ -361,10 +435,10 @@ impl Survey {
         if let Some(res) = ui.data_mut(|d| d.get_temp::<Resultat<String>>(info)) {
             match res {
                 Ok(t) => {
-                    ui.label(t);
+                    ui.label(crate::sprache::meldung(t));
                 }
                 Err(e) => {
-                    ui.colored_label(crate::design::WARNUNG, e);
+                    ui.colored_label(crate::design::WARNUNG, crate::sprache::meldung(e));
                 }
             }
         }
@@ -380,11 +454,29 @@ impl Survey {
 impl Beleg {
     fn objektliste(&self, ui: &mut Ui, a: &Ausgabe) {
         let states: BTreeMap<_, _> = self.objects.iter().map(|o| (o.id.as_str(), o)).collect();
+        let waende: std::collections::BTreeSet<_> =
+            a.waende.iter().map(|w| w.id.as_str()).collect();
         for id in ziele(a).keys() {
-            if let Some(o) = states.get(id) {
-                ui.label(format!("{id} → {} · {}", o.token, o.state.text()));
+            let art = if waende.contains(id) {
+                "Wand"
             } else {
-                ui.label(format!("{id} · nur exportiert, ohne Importnachweis"));
+                "Öffnung"
+            };
+            if let Some(o) = states.get(id) {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(crate::design::bold(art, 13.));
+                    ui.label(format!("{id} → {}", o.token));
+                    let farbe = match o.state {
+                        Status::Changed | Status::Missing => crate::design::WARNUNG,
+                        Status::Undone => crate::design::SUB,
+                        Status::Applied => crate::design::INK,
+                    };
+                    ui.colored_label(farbe, crate::sprache::t(o.state.text()));
+                });
+            } else {
+                ui.label(crate::sprache::satz!(
+                    "{id} · nur exportiert, ohne Importnachweis"
+                ));
             }
         }
     }
@@ -419,16 +511,27 @@ mod tests {
         let a = Ausgabe::aus_paket(&v, id).unwrap();
         assert_eq!(a.bezug, p.bezug);
         let vorschau = protokoll::vorbereiten(&loc, &a, &[]).unwrap();
-        protokoll::schreiben(
-            &loc,
-            &export,
-            id,
-            &v,
-            &vorschau,
-            "Synthetische Schnittstellenprüfung".into(),
-            || current(&p),
-        )
-        .unwrap();
+        // Der mobile Rundlauf liefert auch den originalen synthetischen
+        // Messbericht. Das ältere PLAN-Beispiel enthält nur das Kandidatenpaket.
+        let text = dir.join("Messbericht.txt");
+        let body = if text.exists() {
+            let complete = fs::read_to_string(&text).unwrap();
+            assert!(complete.contains("900 ± 1 mm") && complete.contains("902 ± 1 mm"));
+            complete
+                .split_once("\nPLAN-Entwurf · ")
+                .unwrap()
+                .0
+                .to_owned()
+        } else {
+            "Synthetische Schnittstellenprüfung".into()
+        };
+        protokoll::schreiben(&loc, &export, id, &v, &vorschau, body, || current(&p)).unwrap();
+        if text.exists() {
+            assert_eq!(
+                fs::read(text).unwrap(),
+                fs::read(export.join("Messbericht.txt")).unwrap()
+            );
+        }
         let paket = export.join(protokoll::DATEI);
         let mut s = Survey::default();
         for (n, pfad, state) in [
@@ -438,9 +541,22 @@ mod tests {
         ] {
             let model = open(n);
             let f = dir.join(pfad).join("survey.receipt.json");
-            let x = s
-                .beleg_lesen(&model, &loc, paket.clone(), f.clone())
+            let ctx = Context::default();
+            assert!(Survey::beleg_ablegen(&ctx, &model, &[f.clone(), f.clone()]).is_err());
+            assert!(Survey::beleg_ablegen(&ctx, &model, std::slice::from_ref(&paket)).is_err());
+            let bilder = [f.clone(), paket.clone(), export.join("Messbericht.txt")];
+            Survey::beleg_ablegen(&ctx, &model, &bilder).unwrap();
+            assert!(Survey::beleg_ablegen(&ctx, &model, &bilder).is_err());
+            let key = verlauf::sitzung(&model)
+                .with("verlauf")
+                .with("beleg")
+                .with("ablegen");
+            let (beleg, datei) = ctx
+                .data_mut(|d| d.remove_temp::<(PathBuf, PathBuf)>(key))
                 .unwrap();
+            assert_eq!(beleg, f);
+            assert_eq!(datei, paket);
+            let x = s.beleg_lesen(&model, &loc, datei, beleg).unwrap();
             assert!(x.beleg.passt(&model));
             assert!(!x.beleg.passt(&p));
             assert_eq!(
@@ -469,6 +585,24 @@ mod tests {
         }
         let copy: Survey = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
         assert_eq!(copy.empfang, s.empfang);
+        if dir.join("Fehlt").exists() {
+            let fehlt = Plan::oeffnen(&dir.join("Fehlt/Stand.kplan"), &false.into()).unwrap();
+            let x = s
+                .beleg_lesen(
+                    &fehlt,
+                    &loc,
+                    paket.clone(),
+                    dir.join("Fehlt/survey.receipt.json"),
+                )
+                .unwrap();
+            assert!(x.beleg.passt(&fehlt));
+            assert!(x
+                .beleg
+                .objects
+                .iter()
+                .any(|o| o.id == "F" && o.token == "item/2" && o.state == Status::Missing));
+            s.beleg_merken(&fehlt, &loc, &x).unwrap();
+        }
         let h = Survey::default();
         let pfad = dir.join("survey.receipt.json");
         let past = h

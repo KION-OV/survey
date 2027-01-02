@@ -52,6 +52,8 @@ impl Objekt {
     }
     pub fn passt(&self, q: &str) -> bool {
         q.is_empty()
+            || crate::sprache::t(&self.art).to_lowercase().contains(q)
+            || crate::sprache::t(self.gruppe()).to_lowercase().contains(q)
             || format!(
                 "{} {} {} {}",
                 self.art,
@@ -71,7 +73,7 @@ impl Objekt {
         {
             self.id.clone()
         } else {
-            format!("{} {}", self.art, self.id)
+            format!("{} {}", crate::sprache::t(&self.art), self.id)
         }
     }
     fn gruppe(&self) -> &str {
@@ -306,7 +308,10 @@ impl App {
     }
     pub(super) fn markierung_pruefen(&mut self) {
         if self.platz.agent.vorschau(self.modell()).is_some() {
-            self.melden("Zuerst den Vorschlag übernehmen oder verwerfen.", true);
+            self.melden(
+                crate::sprache::t("Zuerst den Vorschlag übernehmen oder verwerfen."),
+                true,
+            );
             return;
         }
         self.weg(Seite::Pruefung);
@@ -621,8 +626,16 @@ impl App {
     fn bauminhalt(&mut self, ui: &mut Ui, zeilen: &[Objekt], mobil: bool) {
         baumstil(ui);
         ui.horizontal(|ui| {
-            ui.selectable_value(&mut self.platz.nav.funktionen, false, "Modell");
-            ui.selectable_value(&mut self.platz.nav.funktionen, true, "Funktionen");
+            ui.selectable_value(
+                &mut self.platz.nav.funktionen,
+                false,
+                crate::sprache::t("Modell"),
+            );
+            ui.selectable_value(
+                &mut self.platz.nav.funktionen,
+                true,
+                crate::sprache::t("Funktionen"),
+            );
         });
         if ui
             .add(
@@ -630,7 +643,7 @@ impl App {
                     .truncate()
                     .sense(Sense::click()),
             )
-            .on_hover_text(format!("{} · Projektstand", self.plan.name))
+            .on_hover_text(crate::sprache::satz!("{} · Projektstand", self.plan.name))
             .clicked()
         {
             self.platz.nav.mobilbaum = false;
@@ -642,7 +655,7 @@ impl App {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if ui
                     .small_button("×")
-                    .on_hover_text("Projektbaum schließen")
+                    .on_hover_text(crate::sprache::t("Projektbaum schließen"))
                     .clicked()
                 {
                     if mobil {
@@ -654,9 +667,9 @@ impl App {
                 if ui
                     .add_enabled(
                         !self.platz.nav.zurueck.is_empty(),
-                        Button::new("Zurück").small(),
+                        Button::new(crate::sprache::t("Zurück")).small(),
                     )
-                    .on_hover_text("Vorherige Auswahl · Alt+←")
+                    .on_hover_text(crate::sprache::t("Vorherige Auswahl · Alt+←"))
                     .clicked()
                 {
                     self.vorheriges_objekt();
@@ -674,14 +687,16 @@ impl App {
             let frei = ui.available_width() - if nav.text.is_empty() { 0. } else { 26. };
             let antwort = ui.add(
                 TextEdit::singleline(&mut nav.text)
-                    .hint_text(RichText::new("Geschoss oder Bauteil").color(ON_DARK))
+                    .hint_text(
+                        RichText::new(crate::sprache::t("Geschoss oder Bauteil")).color(ON_DARK),
+                    )
                     .desired_width((frei - 8.).max(60.))
                     .text_color(WHITE),
             );
             if !nav.text.is_empty()
                 && ui
                     .small_button("×")
-                    .on_hover_text("Filter leeren")
+                    .on_hover_text(crate::sprache::t("Filter leeren"))
                     .clicked()
             {
                 nav.text.clear();
@@ -744,11 +759,16 @@ impl App {
                         name
                     } else if meter {
                         z.map_or_else(
-                            || format!("{name} · Höhe offen"),
-                            |h| format!("{name} · {} m", format!("{h:+.3}").replace('.', ",")),
+                            || crate::sprache::satz!("{name} · Höhe offen"),
+                            |h| {
+                                format!(
+                                    "{name} · {} m",
+                                    format!("{h:+.3}").replace('.', crate::sprache::dezimal())
+                                )
+                            },
                         )
                     } else {
-                        format!("{name} · relativ")
+                        crate::sprache::satz!("{name} · relativ")
                     };
                     let r = baumzeile(ui, &label, 0., geschoss == k, Some(offen));
                     if sprung && geschoss == k && aktiv.is_none() {
@@ -768,13 +788,27 @@ impl App {
                         continue;
                     }
                     let Some(gruppen) = baum.get(&k) else {
-                        ui.label(RichText::new("Keine Bauteile").size(12.).color(QUIET));
+                        ui.label(
+                            RichText::new(crate::sprache::t("Keine Bauteile"))
+                                .size(12.)
+                                .color(QUIET),
+                        );
                         continue;
                     };
                     for (&art, gruppe) in gruppen {
                         let key = (k, art.to_owned());
                         let auf = nav.offen.contains(&key) || !q.is_empty();
-                        let titel = format!("{}  ·  {}", gruppe[0].gruppe(), gruppe.len());
+                        let titel = format!(
+                            "{}  ·  {}",
+                            if gruppe[0].art == "Fenster"
+                                && crate::sprache::aktiv() != crate::sprache::Sprache::De
+                            {
+                                crate::sprache::t("Fenster (Gruppe)")
+                            } else {
+                                crate::sprache::t(gruppe[0].gruppe())
+                            },
+                            gruppe.len()
+                        );
                         let r = baumzeile(ui, &titel, 12., false, Some(auf));
                         if r.clicked() {
                             if auf {
@@ -804,9 +838,11 @@ impl App {
                 }
                 if leer {
                     ui.label(
-                        RichText::new("Kein Treffer. Geschoss oder Kennung prüfen.")
-                            .size(13.)
-                            .color(ON_DARK),
+                        RichText::new(crate::sprache::t(
+                            "Kein Treffer. Geschoss oder Kennung prüfen.",
+                        ))
+                        .size(13.)
+                        .color(ON_DARK),
                     );
                 }
             });

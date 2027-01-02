@@ -100,7 +100,7 @@ enum SchrittPlan {
     Quelle,
 }
 fn zahl(v: Option<f64>) -> String {
-    v.map(|z| format!("{z:.3} m").replace('.', ","))
+    v.map(|z| format!("{z:.3} m").replace('.', crate::sprache::dezimal()))
         .unwrap_or_else(|| "offen".into())
 }
 fn waehlen(ui: &mut Ui, a: &mut Auswahl, eintrag: &Eintrag, m: &Modell) {
@@ -129,12 +129,12 @@ fn kandidat(ui: &mut Ui, a: &mut Auswahl, e: &Eintrag, m: &Modell) {
     let platte = e.art == "Decke";
     ui.add_space(6.);
     ui.label(bold(format!("{} · {} · {}", e.art, e.id, e.level), 15.));
-    ui.label(txt(format!(
+    ui.label(txt(crate::sprache::satz!(
         "X {x:.3} · Y {y:.3} · Z {z:.3} m · Richtung {theta:.2}° · {l:.3} × {h:.3} m · Dicke {}",
         zahl((t > 0.).then_some(t))
     )));
     ui.label(txt(&e.quelle));
-    ui.add(Label::new(txt(format!("Stand {}", e.stand))).truncate())
+    ui.add(Label::new(txt(crate::sprache::satz!("Stand {}", e.stand))).truncate())
         .on_hover_text(&e.stand);
     if !e.hinweis.is_empty() {
         ui.label(txt(&e.hinweis).color(WARNUNG));
@@ -142,7 +142,7 @@ fn kandidat(ui: &mut Ui, a: &mut Auswahl, e: &Eintrag, m: &Modell) {
     let vorher = (a.geschoss.clone(), a.staffel.clone(), a.ziel.clone());
     ui.horizontal_wrapped(|ui| {
         ComboBox::from_id_salt("zu_geschoss")
-            .selected_text(format!("Geschoss · {}", a.geschoss))
+            .selected_text(crate::sprache::satz!("Geschoss · {}", a.geschoss))
             .show_ui(ui, |ui| {
                 for e in &m.ebenen {
                     ui.selectable_value(
@@ -155,12 +155,16 @@ fn kandidat(ui: &mut Ui, a: &mut Auswahl, e: &Eintrag, m: &Modell) {
         if !m.staffeln.is_empty() {
             ComboBox::from_id_salt("stufe")
                 .selected_text(if a.staffel.is_empty() {
-                    "Hauptteil"
+                    crate::sprache::t("Hauptteil")
                 } else {
                     &a.staffel
                 })
                 .show_ui(ui, |ui| {
-                    ui.selectable_value(&mut a.staffel, String::new(), "Hauptteil");
+                    ui.selectable_value(
+                        &mut a.staffel,
+                        String::new(),
+                        crate::sprache::t("Hauptteil"),
+                    );
                     for v in &m.staffeln {
                         ui.selectable_value(
                             &mut a.staffel,
@@ -171,16 +175,16 @@ fn kandidat(ui: &mut Ui, a: &mut Auswahl, e: &Eintrag, m: &Modell) {
                 });
         }
         if let Some(link) = &e.zuordnung {
-            ui.label(format!("Zuordnung · {}", link.wand));
+            ui.label(crate::sprache::satz!("Zuordnung · {}", link.wand));
         } else if !platte {
             ComboBox::from_id_salt("zielwand")
                 .selected_text(if a.ziel.is_empty() {
-                    "Neue Wand"
+                    crate::sprache::t("Neue Wand")
                 } else {
                     a.ziel.as_str()
                 })
                 .show_ui(ui, |ui| {
-                    ui.selectable_value(&mut a.ziel, String::new(), "Neue Wand");
+                    ui.selectable_value(&mut a.ziel, String::new(), crate::sprache::t("Neue Wand"));
                     for w in m
                         .waende
                         .iter()
@@ -212,7 +216,7 @@ fn kandidat(ui: &mut Ui, a: &mut Auswahl, e: &Eintrag, m: &Modell) {
     if platte {
         ui.checkbox(
             &mut a.platte_oben,
-            "Gemessen wurde die Oberkante der Platte",
+            crate::sprache::t("Gemessen wurde die Oberkante der Platte"),
         );
         ui.label(txt(
             "Bei gemessener Unterkante ist die separate Plattendicke erforderlich.",
@@ -221,7 +225,7 @@ fn kandidat(ui: &mut Ui, a: &mut Auswahl, e: &Eintrag, m: &Modell) {
         if let Some(e) = m.ebenen.iter().find(|e| e.name == a.geschoss) {
             if let Some(ziel) = e.z.map(|v| v + m.dz(&a.staffel)) {
                 ui.label(
-                    txt(format!(
+                    txt(crate::sprache::satz!(
                         "Wandfuß im Modell {ziel:.3} m · Abweichung {:+.2} mm",
                         (z - ziel) * 1000.
                     ))
@@ -232,14 +236,19 @@ fn kandidat(ui: &mut Ui, a: &mut Auswahl, e: &Eintrag, m: &Modell) {
         let wand = m.waende.iter().find(|w| w.id == a.ziel);
         if wand.is_some() {
             ui.horizontal_wrapped(|ui| {
-                ui.checkbox(&mut a.achse, "Achse übernehmen");
-                ui.checkbox(&mut a.masse, "Höhe und belegte Dicke übernehmen");
+                ui.checkbox(&mut a.achse, crate::sprache::t("Achse übernehmen"));
+                ui.checkbox(
+                    &mut a.masse,
+                    crate::sprache::t("Höhe und belegte Dicke übernehmen"),
+                );
             });
         }
         if t == 0. && (a.ziel.is_empty() || a.achse) {
             ui.checkbox(
                 &mut a.sichtlinie,
-                "Nur die gemessene Vorderkante zeichnen. Die Wandachse ist noch offen.",
+                crate::sprache::t(
+                    "Nur die gemessene Vorderkante zeichnen. Die Wandachse ist noch offen.",
+                ),
             );
         }
         if !e.loecher.is_empty() {
@@ -277,19 +286,25 @@ fn kandidat(ui: &mut Ui, a: &mut Auswahl, e: &Eintrag, m: &Modell) {
                                 if let (Some(w), Some(slot)) = (wand, a.oeffnungen.get_mut(id)) {
                                     ComboBox::from_id_salt("ziel")
                                         .selected_text(if slot.is_empty() {
-                                            "Neu"
+                                            crate::sprache::t("Neu")
                                         } else {
                                             slot.as_str()
                                         })
                                         .show_ui(ui, |ui| {
-                                            ui.selectable_value(slot, String::new(), "Neu");
+                                            ui.selectable_value(
+                                                slot,
+                                                String::new(),
+                                                crate::sprache::t("Neu"),
+                                            );
                                             for o in &w.oeffnungen {
                                                 ui.selectable_value(
                                                     slot,
                                                     o.id.clone(),
-                                                    format!(
+                                                    crate::sprache::satz!(
                                                         "{} · {} ab {:.3} m",
-                                                        o.id, o.art, o.ab
+                                                        o.id,
+                                                        o.art,
+                                                        o.ab
                                                     ),
                                                 );
                                             }
@@ -304,17 +319,21 @@ fn kandidat(ui: &mut Ui, a: &mut Auswahl, e: &Eintrag, m: &Modell) {
     ui.add(
         TextEdit::singleline(&mut a.bezug)
             .desired_width(f32::INFINITY)
-            .hint_text("Beleg für die Lage im Modell, z. B. Kennung des Passpunktprotokolls")
+            .hint_text(crate::sprache::t(
+                "Beleg für die Lage im Modell, z. B. Kennung des Passpunktprotokolls",
+            ))
             .char_limit(1024),
     );
     ui.checkbox(
         &mut a.bestaetigt,
-        "Gleiches XYZ-System und Geschoss geprüft. Ich darf diese Daten für das Aufmaß verwenden.",
+        crate::sprache::t("Gleiches XYZ-System und Geschoss geprüft. Ich darf diese Daten für das Aufmaß verwenden."),
     );
     if e.zuordnung.is_some() {
         ui.checkbox(
             &mut a.geaendert_bestaetigt,
-            "Im Modell bearbeitete Werte nach dem Vergleich ausdrücklich ersetzen",
+            crate::sprache::t(
+                "Im Modell bearbeitete Werte nach dem Vergleich ausdrücklich ersetzen",
+            ),
         );
     }
 }
@@ -330,8 +349,11 @@ impl Platz {
         let mut aktion = SchrittPlan::Nichts;
         let liste = s.zeichnungsquellen(m);
         if liste.is_empty() {
-            ui.label("Noch keine Messfläche im räumlichen Aufmaß. Aufnahmen einpassen oder einen Umriss und unabhängige Kontrollpunkte von Hand eingeben.");
-            if ui.add(aktionstaste("Zum räumlichen Aufmaß")).clicked() {
+            ui.label(crate::sprache::t("Noch keine Messfläche im räumlichen Aufmaß. Aufnahmen einpassen oder einen Umriss und unabhängige Kontrollpunkte von Hand eingeben."));
+            if ui
+                .add(aktionstaste(crate::sprache::t("Zum räumlichen Aufmaß")))
+                .clicked()
+            {
                 aktion = SchrittPlan::Messlauf(None);
             }
         } else {
@@ -369,7 +391,7 @@ impl Platz {
                             }
                         }
                     });
-                if ui.button("Im Messlauf prüfen").clicked() {
+                if ui.button(crate::sprache::t("Im Messlauf prüfen")).clicked() {
                     aktion = SchrittPlan::Messlauf(
                         (!self.auswahl.objekt.is_empty()).then(|| self.auswahl.objekt.clone()),
                     );
@@ -380,7 +402,7 @@ impl Platz {
                 if alt != self.auswahl {
                     self.aktualisieren();
                 }
-                if primary(ui, "Übernahme vorbereiten").clicked() {
+                if primary(ui, crate::sprache::t("Übernahme vorbereiten")).clicked() {
                     self.aktualisieren();
                     match s.in_zeichnung(m, &self.auswahl) {
                         Ok(stand) => {
@@ -391,14 +413,14 @@ impl Platz {
                 }
                 if let Some((basis, v)) = &self.bild {
                     ui.separator();
-                    ui.label(title(&format!("Vorschau · {}", v.ziel), 18.));
+                    ui.label(title(&crate::sprache::satz!("Vorschau · {}", v.ziel), 18.));
                     for t in &v.protokoll {
-                        ui.label(t);
+                        ui.label(crate::sprache::meldung(t));
                     }
                     for t in &v.hinweise {
                         ui.label(txt(t).color(WARNUNG));
                     }
-                    if primary(ui, "Ins Aufmaß übernehmen").clicked() {
+                    if primary(ui, crate::sprache::t("Ins Aufmaß übernehmen")).clicked() {
                         if *basis != messbuch::digest(&(m, s, &self.auswahl)) {
                             self.fehler = "Ausgangsstand geändert. Vorschau erneut prüfen.".into();
                         } else {
@@ -441,10 +463,10 @@ impl Platz {
                             ui.label(txt("Zurückgenommen"));
                             return;
                         }
-                        if ui.button("Im Modell").clicked() {
+                        if ui.button(crate::sprache::t("Im Modell")).clicked() {
                             aktion = SchrittPlan::ImModell(l.wand.clone(), l.platte);
                         }
-                        if ui.button("Rücknahme …").clicked() {
+                        if ui.button(crate::sprache::t("Rücknahme …")).clicked() {
                             self.ruecknahme = Some((ix, messbuch::digest(m)));
                         }
                     });
@@ -468,7 +490,7 @@ impl Platz {
                                     }
                                 }
                             }
-                            if ui.small_button("Abbrechen").clicked() {
+                            if ui.small_button(crate::sprache::t("Abbrechen")).clicked() {
                                 self.ruecknahme = None;
                             }
                         }
@@ -483,10 +505,16 @@ impl Platz {
         ui.label(bold(format!("{} · {}", p.name, p.bezug.revision), 16.));
         ui.label(txt(s.auftragsstatus(p)));
         ui.horizontal_wrapped(|ui| {
-            if ui.button("Auftrag und Messlauf").clicked() {
+            if ui
+                .button(crate::sprache::t("Auftrag und Messlauf"))
+                .clicked()
+            {
                 aktion = SchrittPlan::Messlauf(None);
             }
-            if ui.button("Eigenes Aufmaß laden …").clicked() {
+            if ui
+                .button(crate::sprache::t("Eigenes Aufmaß laden …"))
+                .clicked()
+            {
                 aktion = SchrittPlan::Quelle;
             }
         });
@@ -506,12 +534,12 @@ impl Platz {
             ui.add(
                 TextEdit::singleline(&mut self.filter)
                     .desired_width(150.)
-                    .hint_text("Wand oder Etage"),
+                    .hint_text(crate::sprache::t("Wand oder Etage")),
             );
             ComboBox::from_id_salt("quelle_wand")
                 .width(220.)
                 .selected_text(if q.wand.is_empty() {
-                    "Wand auswählen"
+                    crate::sprache::t("Wand auswählen")
                 } else {
                     &q.wand
                 })
@@ -560,17 +588,17 @@ impl Platz {
         }
         if !offen.is_empty() {
             ui.label(
-                txt(format!(
+                txt(crate::sprache::satz!(
                     "{} Maßgruppen vor der Bestandsänderung im eigenen Aufmaß prüfen.",
                     offen.len()
                 ))
                 .color(WARNUNG),
             );
             for t in &offen {
-                ui.label(t);
+                ui.label(crate::sprache::meldung(t));
             }
         }
-        ui.label(format!(
+        ui.label(crate::sprache::satz!(
             "Wand {} · {} · Fuß {} · Höhe {} · Dicke {}",
             w.id,
             q.m.ebenen[w.ebene].name,
@@ -585,15 +613,23 @@ impl Platz {
             q.lagebeleg.clone(),
         );
         ui.horizontal_wrapped(|ui| {
-            ui.selectable_value(&mut q.einpassen, false, "Gemeinsamer Bezug");
-            ui.selectable_value(&mut q.einpassen, true, "Über Passpunkte einpassen");
+            ui.selectable_value(
+                &mut q.einpassen,
+                false,
+                crate::sprache::t("Gemeinsamer Bezug"),
+            );
+            ui.selectable_value(
+                &mut q.einpassen,
+                true,
+                crate::sprache::t("Über Passpunkte einpassen"),
+            );
         });
         if q.einpassen {
             q.punkte.zeigen(ui, links, &q.m);
             if let Ok(e) = q.punkte.lesen(false) {
                 match e.rechnen(["m", "m"]) {
                     Ok(pass) => {
-                        ui.label(txt(format!("Drehung {:.3}° · XYZ-Versatz ({:.3}, {:.3}, {:.3}) m · Kontrolle {:.2} mm",pass.winkel.to_degrees(),pass.versatz[0],pass.versatz[1],pass.versatz[2],1000.*pass.max_kontrolle)).color(if pass.eingehalten(e.grenze_m){GUT}else{RED}));
+                        ui.label(txt(crate::sprache::satz!("Drehung {:.3}° · XYZ-Versatz ({:.3}, {:.3}, {:.3}) m · Kontrolle {:.2} mm",pass.winkel.to_degrees(),pass.versatz[0],pass.versatz[1],pass.versatz[2],1000.*pass.max_kontrolle)).color(if pass.eingehalten(e.grenze_m){GUT}else{RED}));
                         q.geschoss = e.geschosse[0].clone();
                     }
                     Err(e) => {
@@ -604,7 +640,7 @@ impl Platz {
         } else {
             ComboBox::from_id_salt("zielgeschoss")
                 .selected_text(if q.geschoss.is_empty() {
-                    "PLAN-Geschoss wählen"
+                    crate::sprache::t("PLAN-Geschoss wählen")
                 } else {
                     &q.geschoss
                 })
@@ -616,7 +652,7 @@ impl Platz {
             if let Some(e) = p.ebene(&q.geschoss) {
                 if let Some((soll, ist)) = e.z.zip(q.m.wandfuss(w)) {
                     ui.label(
-                        txt(format!(
+                        txt(crate::sprache::satz!(
                             "OK Fußboden {soll:.3} m · Abweichung {:+.2} mm",
                             1000. * (ist - soll)
                         ))
@@ -631,7 +667,9 @@ impl Platz {
         }
         ui.add(
             TextEdit::singleline(&mut q.lagebeleg)
-                .hint_text("Beleg für Achsrichtung, Höhenbezug und Projektzuordnung")
+                .hint_text(crate::sprache::t(
+                    "Beleg für Achsrichtung, Höhenbezug und Projektzuordnung",
+                ))
                 .desired_width(f32::INFINITY)
                 .char_limit(1024),
         );
@@ -650,7 +688,7 @@ impl Platz {
         if ui
             .checkbox(
                 &mut q.bestaetigt,
-                "Projekt, Koordinaten und Nutzungsrecht für das Aufmaß geprüft",
+                crate::sprache::t("Projekt, Koordinaten und Nutzungsrecht für das Aufmaß geprüft"),
             )
             .changed()
         {
@@ -659,7 +697,7 @@ impl Platz {
         if ui
             .add_enabled(
                 offen.is_empty(),
-                Button::new("Bestandsänderung vorbereiten"),
+                Button::new(crate::sprache::t("Bestandsänderung vorbereiten")),
             )
             .clicked()
         {
@@ -677,10 +715,10 @@ impl Platz {
             ui.separator();
             let [x, y, z, theta, l, h, t] = v.lage;
             ui.label(title(&format!("{} · {}", v.status, v.id), 18.));
-            ui.label(format!("Vorderkante ({x:.3}, {y:.3}, {z:.3}) m · Richtung {theta:.2}° · Länge {l:.3} m · Höhe {h:.3} m · Dicke {t:.3} m"));
+            ui.label(crate::sprache::satz!("Vorderkante ({x:.3}, {y:.3}, {z:.3}) m · Richtung {theta:.2}° · Länge {l:.3} m · Höhe {h:.3} m · Dicke {t:.3} m"));
             ui.label(&v.nachweis);
             for (art, [ab, br, breite, hoehe]) in &v.oeffnungen {
-                ui.label(format!(
+                ui.label(crate::sprache::satz!(
                     "{art} · Station {ab:.3} m · Brüstung {br:.3} m · {breite:.3} × {hoehe:.3} m"
                 ));
             }
@@ -688,7 +726,7 @@ impl Platz {
                 ui.label(txt(t).color(WARNUNG));
             }
             ui.label(txt("Diese Übernahme legt einen lokalen Kandidaten an. Vor der Rückgabe Zielwand, Öffnungen und Richtung im Messlauf ausdrücklich bestimmen."));
-            if primary(ui, "Im Messlauf weiterprüfen").clicked() {
+            if primary(ui, crate::sprache::t("Im Messlauf weiterprüfen")).clicked() {
                 if *basis != messbuch::digest(&(s, &p.bezug)) {
                     self.fehler =
                         "PLAN-Stand oder Messlauf geändert. Bitte die Vorschau neu berechnen."
@@ -738,14 +776,14 @@ impl App {
         let Some(m) = &self.stand.modell else { return };
         if platte {
             let Some(k) = m.flaechen.iter().find(|f| f.name == ziel).map(|p| p.ebene) else {
-                self.melden("Platte nicht mehr im Modell.", true);
+                self.melden(crate::sprache::t("Platte nicht mehr im Modell."), true);
                 return;
             };
             self.platz.blatt.ebene(k);
             self.platz.blatt.ansicht(Sicht::Raum);
         } else {
             let Some(k) = m.waende.iter().position(|w| w.id == ziel) else {
-                self.melden("Wand nicht mehr im Modell.", true);
+                self.melden(crate::sprache::t("Wand nicht mehr im Modell."), true);
                 return;
             };
             self.bauteil_zeigen(k, None, true);
@@ -780,7 +818,10 @@ impl App {
                 txt("Vor der Übergabe die Eingabe im Messbuch eintragen oder verwerfen.")
                     .color(WARNUNG),
             );
-            if ui.button("Offene Messung anzeigen").clicked() {
+            if ui
+                .button(crate::sprache::t("Offene Messung anzeigen"))
+                .clicked()
+            {
                 self.weg(Seite::Pruefung);
             }
             return;
@@ -795,7 +836,7 @@ impl App {
                 txt("Vor der Übergabe den Vorschlag im Agenten übernehmen oder verwerfen.")
                     .color(WARNUNG),
             );
-            if ui.button("Vorschlag ansehen").clicked() {
+            if ui.button(crate::sprache::t("Vorschlag ansehen")).clicked() {
                 self.weg(Seite::Modell);
                 self.platz.panel = Panel::Agent;
             }
@@ -805,7 +846,7 @@ impl App {
             ui.horizontal_wrapped(|ui| {
                 ui.label(bold("Prüfstand", 14.));
                 ui.label(txt(messbuch::kurz(self.stand.modell.as_ref().unwrap())));
-                if ui.button("Maße prüfen").clicked() {
+                if ui.button(crate::sprache::t("Maße prüfen")).clicked() {
                     self.weg(Seite::Pruefung);
                 }
             });
@@ -831,9 +872,9 @@ impl App {
                 ui.label(title("Änderung am Bestand vorbereiten",17.));
                 ui.label(txt("Öffne den aktuellen PLAN-Stand schreibgeschützt. Du kannst bestätigte Messreihen des gespeicherten Aufmaßes zuordnen und als Entwurf für den gewählten Auftrag vorbereiten."));
                 if self.offen()||self.dateiname.is_none(){
-                    if ui.button("Zuerst Aufmaß speichern …").clicked(){self.nach_eingabe(Aktion::Sichern, c);}
+                    if ui.button(crate::sprache::t("Zuerst Aufmaß speichern …")).clicked(){self.nach_eingabe(Aktion::Sichern, c);}
                 }
-                if ui.add_enabled(!self.offen()&&self.dateiname.is_some(),Button::new("PLAN-Stand auswählen …")).on_disabled_hover_text("Zuerst das Aufmaß speichern.").clicked(){
+                if ui.add_enabled(!self.offen()&&self.dateiname.is_some(),Button::new(crate::sprache::t("PLAN-Stand auswählen …"))).on_disabled_hover_text(crate::sprache::t("Zuerst das Aufmaß speichern.")).clicked(){
                     if let Some(p)=rfd::FileDialog::new().add_filter("KIONOV.plan",&["kplan"]).pick_file(){
                         let w=self.stand.modell.as_ref().and_then(|m|self.platz.blatt.objekt(m)).map(|w|w.id.clone()).unwrap_or_default();
                         let quelle=self.dateiname.clone();
@@ -845,10 +886,13 @@ impl App {
         } else if self.plan.bezug.beispiel || self.plan.path.is_none() {
             ui.label(txt("Für eigene Messungen ein Aufmaß anlegen. Für den Bestand die aktuelle PLAN-Datei öffnen."));
             ui.horizontal_wrapped(|ui| {
-                if ui.add(aktionstaste("Projekt öffnen …")).clicked() {
+                if ui
+                    .add(aktionstaste(crate::sprache::t("Projekt öffnen …")))
+                    .clicked()
+                {
                     self.anfordern(Aktion::Oeffnen(Datei::Plan), c);
                 }
-                if ui.button("Neues Aufmaß").clicked() {
+                if ui.button(crate::sprache::t("Neues Aufmaß")).clicked() {
                     self.anfordern(Aktion::Neu, c);
                 }
             });
@@ -882,7 +926,7 @@ impl App {
                 self.merke(alt, &format!("Messlauf übernehmen · {id}"));
                 self.transfer = Default::default();
                 self.ziel_anzeigen(&id, p);
-                self.melden("Messobjekt als Zeichnung übernommen. Herkunft und Kontrollen im Messbuch prüfen.",false);
+                self.melden(crate::sprache::t("Messobjekt als Zeichnung übernommen. Herkunft und Kontrollen im Messbuch prüfen."),false);
             }
             SchrittPlan::Zurueck(m) => {
                 let alt = self.stand.clone();
@@ -891,7 +935,10 @@ impl App {
                 self.merke(alt, "Übernahme aus Messlauf zurücknehmen");
                 self.transfer = Default::default();
                 self.platz.blatt.wahl(None, None);
-                self.melden("Übernahme zurückgenommen. Messlauf beibehalten.", false);
+                self.melden(
+                    crate::sprache::t("Übernahme zurückgenommen. Messlauf beibehalten."),
+                    false,
+                );
             }
             SchrittPlan::Kandidat(s, id) => {
                 let alt = self.stand.clone();
@@ -900,11 +947,11 @@ impl App {
                 self.merke(alt, &format!("Zeichnung für PLAN · {id}"));
                 self.transfer.aktualisieren();
                 self.messlauf_oeffnen(Some(id));
-                self.melden("Messwand zugeordnet. Zielwand, Achse und Öffnungen prüfen. Es wurde nichts an PLAN übergeben.",false);
+                self.melden(crate::sprache::t("Messwand zugeordnet. Zielwand, Achse und Öffnungen prüfen. Es wurde nichts an PLAN übergeben."),false);
             }
             SchrittPlan::Quelle => {
                 if let Some(p) = rfd::FileDialog::new()
-                    .add_filter("Eigenes SURVEY-Aufmaß", &["json"])
+                    .add_filter(crate::sprache::t("Eigenes SURVEY-Aufmaß"), &["json"])
                     .pick_file()
                 {
                     self.aufmass_zuordnen(p, String::new());

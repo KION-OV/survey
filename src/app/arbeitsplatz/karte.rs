@@ -88,19 +88,19 @@ impl Karte {
             if let (Some(x), Some(y)) = (adresse["ost"].as_f64(), adresse["nord"].as_f64()) {
                 ui.label(txt(format!("ETRS89 / UTM 32N · E {x:.2} · N {y:.2}")));
             }
-            if ui.button("Schließen").clicked() {
+            if ui.button(crate::sprache::t("Schließen")).clicked() {
                 self.offen = false;
             }
         });
         if let Some(h) = ort["hoehen"]["gelände_am_adresspunkt"].as_f64() {
             ui.horizontal_wrapped(|ui| {
-                ui.label(txt(format!(
+                ui.label(txt(crate::sprache::satz!(
                     "Gelände am Adresspunkt {h:.2} m · Raster {} m",
                     ort["hoehen"]["auflösung_m"]
                 )));
                 if ort["hoehen"]["datensatz"] == "0.5m" {
                     ui.hyperlink_to(
-                        "Befliegung November 2013",
+                        crate::sprache::t("Befliegung November 2013"),
                         "https://natur-raum.provinz.bz.it/de/solar-tirol",
                     );
                 }
@@ -131,14 +131,14 @@ impl Karte {
             ComboBox::from_id_salt("kartenwahl")
                 .width(187.)
                 .selected_text(if current.is_empty() {
-                    "Umriss auswählen".into()
+                    crate::sprache::t("Umriss auswählen").into()
                 } else {
                     current.to_owned()
                 })
                 .show_ui(ui, |ui| {
                     for (i, p) in obj.iter().enumerate() {
                         if let Some(id) = p["id"].as_str() {
-                            if anbau(id){ui.label(txt(format!("{} · Anbau · {id}",i+1)).color(TEAL));continue;}
+                            if anbau(id){ui.label(txt(crate::sprache::satz!("{} · Anbau · {id}",i+1)).color(TEAL));continue;}
                             if ui
                                 .selectable_label(
                                     current == id,
@@ -153,9 +153,9 @@ impl Karte {
                         }
                     }
                 });
-            if ui.checkbox(&mut self.raster, "Oberflächenhöhen").changed() { self.dach=false; }
+            if ui.checkbox(&mut self.raster, crate::sprache::t("Oberflächenhöhen")).changed() { self.dach=false; }
             if m.lage.is_some() && self.entwurf==m.lage && m.einheit=="m" && self.teil.is_none(){
-                if ui.checkbox(&mut self.dach, "Dachvergleich").on_hover_text("Oberfläche aus dem amtlichen Raster mit den Dachflächen des Modells vergleichen").changed(){
+                if ui.checkbox(&mut self.dach, crate::sprache::t("Dachvergleich")).on_hover_text(crate::sprache::t("Oberfläche aus dem amtlichen Raster mit den Dachflächen des Modells vergleichen")).changed(){
                     self.raster=false;
                 }
             }else{
@@ -176,12 +176,12 @@ impl Karte {
                     }
                 }
             }
-            if ui.button("Einpassen").clicked() {
+            if ui.button(crate::sprache::t("Einpassen")).clicked() {
                 self.umfeld = false;
                 self.zoom = 1.;
                 self.pan = Vec2::ZERO;
             }
-            if ui.button("Umfeld").clicked() {
+            if ui.button(crate::sprache::t("Umfeld")).clicked() {
                 self.umfeld = true;
                 self.zoom = 1.;
                 self.pan = Vec2::ZERO;
@@ -204,8 +204,8 @@ impl Karte {
             .and_then(|l| obj.iter().find(|p| p["id"].as_str() == Some(&l.id)));
         if let Some(aktiv) = aktiv {
             ui.horizontal_wrapped(|ui|{
-                ui.label(txt(hoehen(aktiv))).on_hover_text("Oberfläche über Gelände im Gebäudeumriss. Bewuchs kann die Werte beeinflussen. Keine Messung der einzelnen Geschosse.");
-                if edit && m.lage.is_some() && self.entwurf==m.lage && m.einheit=="m"&& self.teil.is_none() && ui.button("Teil einpassen …").clicked(){self.teil=Some(Default::default());}
+                ui.label(txt(hoehen(aktiv))).on_hover_text(crate::sprache::t("Oberfläche über Gelände im Gebäudeumriss. Bewuchs kann die Werte beeinflussen. Keine Messung der einzelnen Geschosse."));
+                if edit && m.lage.is_some() && self.entwurf==m.lage && m.einheit=="m"&& self.teil.is_none() && ui.button(crate::sprache::t("Teil einpassen …")).clicked(){self.teil=Some(Default::default());}
             });
         }
         let mut pruefung = None;
@@ -218,16 +218,16 @@ impl Karte {
                 match dachvergleich::berechnen(m, l) {
                     Ok(d) => {
                         ui.horizontal_wrapped(|ui|{
-                            ui.label(bold(if d.fest{"Dach mit Höhenbezug"}else{"Dachform · absolute Höhe offen"},13.).color(TEAL)).on_hover_text(d.bezug);
-                            ui.label(txt(format!("{} von {} Punkten · RMS {:.2} m · Median absolut {:.2} m · max. {:.2} m",d.anzahl,d.proben.len(),d.rms_m,d.median_abs_m,d.max_abs_m)));
+                            ui.label(bold(if d.fest{crate::sprache::t("Dach mit Höhenbezug")}else{crate::sprache::t("Dachform · absolute Höhe offen")},13.).color(TEAL)).on_hover_text(d.bezug);
+                            ui.label(txt(crate::sprache::satz!("{} von {} Punkten · RMS {:.2} m · Median absolut {:.2} m · max. {:.2} m",d.anzahl,d.proben.len(),d.rms_m,d.median_abs_m,d.max_abs_m)));
                         });
                         ui.label(txt(if d.fest{
-                            format!("Z-Versatz aus Bezugspunkt {:+.2} m. Raster minus Dach. Baumkronen, Aufbauten und Datenstand prüfen.",d.versatz_m)
+                            crate::sprache::satz!("Z-Versatz aus Bezugspunkt {:+.2} m. Raster minus Dach. Baumkronen, Aufbauten und Datenstand prüfen.",d.versatz_m)
                         }else{
-                            format!("Für den Formvergleich ist der Medianversatz {:+.2} m abgezogen. Keine Höhenmessung. Punkt für Einzelwerte berühren.",d.versatz_m)
+                            crate::sprache::satz!("Für den Formvergleich ist der Medianversatz {:+.2} m abgezogen. Keine Höhenmessung. Punkt für Einzelwerte berühren.",d.versatz_m)
                         }));
                         if d.umrisse.len() > 1 {
-                            ui.collapsing("Vergleich je Umriss", |ui| {
+                            ui.collapsing(crate::sprache::t("Vergleich je Umriss"), |ui| {
                                 for u in &d.umrisse {
                                     let name = m
                                         .staffeln
@@ -235,14 +235,15 @@ impl Karte {
                                         .find(|s| s.gebaeude == u.id)
                                         .map_or("Hauptumriss", |s| s.name.as_str());
                                     ui.label(bold(
-                                        format!(
+                                        crate::sprache::satz!(
                                             "{name} · {} von {} Punkten",
-                                            u.anzahl, u.vorhanden
+                                            u.anzahl,
+                                            u.vorhanden
                                         ),
                                         13.,
                                     ));
                                     if let (Some(r), Some(h)) = (u.rms_m, u.max_abs_m) {
-                                        ui.label(txt(format!(
+                                        ui.label(txt(crate::sprache::satz!(
                                             "Gemeinsamer Bezug · RMS {r:.3} m · max. {h:.3} m"
                                         )));
                                     } else {
@@ -255,12 +256,12 @@ impl Karte {
                             });
                         }
                         if !d.flaechen.is_empty() {
-                            ui.collapsing("Neigung der einzelnen Dachflächen",|ui|{
+                            ui.collapsing(crate::sprache::t("Neigung der einzelnen Dachflächen"),|ui|{
                                 ui.label(txt("Robuste Ebenenanpassung an die Oberflächenzellen. Rund ein Fünftel bleibt zur Kontrolle außen vor. Keine automatische Maßänderung."));
                                 for f in &d.flaechen{
-                                    ui.label(bold(format!("{} · {} Zellen, davon {} zur Kontrolle", f.name,f.rasterzellen,f.kontrolle),12.5));
+                                    ui.label(bold(crate::sprache::satz!("{} · {} Zellen, davon {} zur Kontrolle", f.name,f.rasterzellen,f.kontrolle),12.5));
                                     if let Some(n)=&f.neigung {
-                                        ui.label(txt(format!("Modell {:.1} % · Raster {:.1} % · lokaler Höhenrest {:+.2} m · 90 % der Kontrollabweichungen zur Rasterebene bis {:.2} m",n.modell_prozent,n.raster_prozent,n.versatz_nach_bezug_m,n.p90_kontrolle_m)));
+                                        ui.label(txt(crate::sprache::satz!("Modell {:.1} % · Raster {:.1} % · lokaler Höhenrest {:+.2} m · 90 % der Kontrollabweichungen zur Rasterebene bis {:.2} m",n.modell_prozent,n.raster_prozent,n.versatz_nach_bezug_m,n.p90_kontrolle_m)));
                                     }else{ui.label(txt("Fläche zu schmal oder zu wenige verteilte Rasterzellen für eine Neigung."));}
                                 }
                             });
@@ -272,19 +273,19 @@ impl Karte {
                     }
                 }
                 if edit {
-                    ui.collapsing("Höhenbezug des Modells",|ui|{
+                    ui.collapsing(crate::sprache::t("Höhenbezug des Modells"),|ui|{
                         ui.label(txt("Gib die Koten desselben Punktes in Metern ein. Die zweite muss zum Höhenbezug des Rasters passen. Modell und Karte bleiben unverändert."));
                         Grid::new("hoehenabgleich").num_columns(2).show(ui,|ui|{
                             feld(ui,"Modell-Z",&mut self.z_modell);
                             feld(ui,"Z im Rasterbezug",&mut self.z_raster);
                         });
-                        ui.add(TextEdit::singleline(&mut self.beleg).hint_text("Bezugspunkt, Messbeleg und Höhensystem"));
+                        ui.add(TextEdit::singleline(&mut self.beleg).hint_text(crate::sprache::t("Bezugspunkt, Messbeleg und Höhensystem")));
                         let vorgabe=self.z_modell.zip(self.z_raster).map(|(modell_z,raster_z)| Hoehenbezug{modell_z,raster_z,beleg:self.beleg.trim().into()});
                         ui.horizontal_wrapped(|ui|{
-                            if ui.add_enabled(vorgabe.is_some()&& !self.beleg.trim().is_empty() && l.hoehenbezug!=vorgabe,Button::new("Bezug übernehmen")).clicked(){
+                            if ui.add_enabled(vorgabe.is_some()&& !self.beleg.trim().is_empty() && l.hoehenbezug!=vorgabe,Button::new(crate::sprache::t("Bezug übernehmen"))).clicked(){
                                 neu=Some(Lage{hoehenbezug:vorgabe,..l.clone()});
                             }
-                            if l.hoehenbezug.is_some() && ui.button("Höhenbezug lösen").clicked(){
+                            if l.hoehenbezug.is_some() && ui.button(crate::sprache::t("Höhenbezug lösen")).clicked(){
                                 neu=Some(Lage{hoehenbezug:None,..l.clone()});
                             }
                         });
@@ -463,7 +464,7 @@ impl Karte {
                     let rest = wert
                         .differenz
                         .map_or("Keine Deckung".into(), |z| format!("Rest {z:+.2} m"));
-                    response.clone().on_hover_text(format!("Modell X {:.2} · Y {:.2} · Dach Z {z}\nOberfläche {:.2} m · Gelände {:.2} m · {} Rasterzellen\n{rest}",wert.lokal[0],wert.lokal[1],wert.dom,wert.dgm,wert.zellen));
+                    response.clone().on_hover_text(crate::sprache::satz!("Modell X {:.2} · Y {:.2} · Dach Z {z}\nOberfläche {:.2} m · Gelände {:.2} m · {} Rasterzellen\n{rest}",wert.lokal[0],wert.lokal[1],wert.dom,wert.dgm,wert.zellen));
                 }
             }
         }
@@ -522,7 +523,7 @@ impl Karte {
             if self.osm && !osm.is_empty() {
                 ui.label(txt("OSM · generalisiert").color(violett));
             }
-            ui.label(txt(format!("Modell · {}", m.ebenen[k].name)).color(WARNUNG));
+            ui.label(txt(crate::sprache::satz!("Modell · {}", m.ebenen[k].name)).color(WARNUNG));
             if self.dach {
                 ui.label(txt("+ Raster höher").color(Color32::from_rgb(183, 76, 15)));
                 ui.label(txt("− Raster tiefer").color(Color32::from_rgb(0, 104, 161)));
@@ -560,7 +561,7 @@ impl Karte {
                 }
             });
             if let Some((rms, max, n)) = l.vergleich(m, k) {
-                ui.label(txt(format!(
+                ui.label(txt(crate::sprache::satz!(
                     "{n} Umrissecken zur nächsten Kartenkante · RMS {rms:.2} m · max. {max:.2} m"
                 )));
             }
@@ -568,28 +569,28 @@ impl Karte {
                 ui.add(
                     TextEdit::singleline(&mut l.grund)
                         .desired_width(230.)
-                        .hint_text("Beleg der Zuordnung"),
+                        .hint_text(crate::sprache::t("Beleg der Zuordnung")),
                 );
                 if ui
                     .add_enabled(
                         edit && l.pruefen(m).is_ok(),
-                        Button::new("Zuordnung merken"),
+                        Button::new(crate::sprache::t("Zuordnung merken")),
                     )
-                    .on_hover_text(
+                    .on_hover_text(crate::sprache::t(
                         "Bewahrt die Einpassung als Ansicht. Am Modell ändern sich keine Maße.",
-                    )
+                    ))
                     .clicked()
                 {
                     neu = Some(l.clone());
                 }
-                if edit && m.lage.is_some() && ui.button("Lösen").clicked() {
+                if edit && m.lage.is_some() && ui.button(crate::sprache::t("Lösen")).clicked() {
                     entfernen = true;
                 }
             });
         }
         ui.horizontal_wrapped(|ui| {
             ui.hyperlink_to(
-                "Gemeindenverband und Land Südtirol",
+                crate::sprache::t("Gemeindenverband und Land Südtirol"),
                 "https://natur-raum.provinz.bz.it/de/geodienste-nutzen",
             );
             if !osm.is_empty() {
@@ -598,7 +599,7 @@ impl Karte {
                     ui.hyperlink_to("© OpenMapTiles", "https://www.openmaptiles.org/");
                 }
                 ui.hyperlink_to(
-                    "© OpenStreetMap-Mitwirkende",
+                    crate::sprache::t("© OpenStreetMap-Mitwirkende"),
                     "https://www.openstreetmap.org/copyright",
                 );
             }

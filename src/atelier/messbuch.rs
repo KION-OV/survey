@@ -206,20 +206,29 @@ impl Ziel {
         }
     }
     pub fn titel(&self) -> String {
+        self.titel_fuer(crate::sprache::Sprache::De)
+    }
+    pub fn anzeige(&self) -> String {
+        self.titel_fuer(crate::sprache::aktiv())
+    }
+    fn titel_fuer(&self, sprache: crate::sprache::Sprache) -> String {
         match self {
-            Self::Wand(id) => format!("{id} · Wandmaße"),
-            Self::Dicke(id) => format!("{id} · Dicke"),
-            Self::Lage(id) => format!("{id} · Vorderkante A–B"),
-            Self::Oeffnung(id, o) => format!("{o} · Öffnung in {id}"),
-            Self::Ebene(e) => format!("Geschoss · {e}"),
-            Self::Versatz(e) => format!("Gebäudeteil · {e}"),
-            Self::Dach(n) => format!("Dach {}", n.saturating_add(1)),
-            Self::Platte(n) => format!("Platte {}", n.saturating_add(1)),
-            Self::Treppe(n) => format!("Treppe {}", n.saturating_add(1)),
-            Self::Aufbau(e) => format!("Deckenaufbau · {e}"),
-            Self::Abschluss => "Abschlussplatte".into(),
-            Self::Teilgeschoss(n) => format!("Teilgeschoss {}", n.saturating_add(1)),
-            Self::Dachfenster(i, j) => format!(
+            Self::Wand(id) => crate::sprache::satz!(sprache, "{id} · Wandmaße"),
+            Self::Dicke(id) => crate::sprache::satz!(sprache, "{id} · Dicke"),
+            Self::Lage(id) => crate::sprache::satz!(sprache, "{id} · Vorderkante A–B"),
+            Self::Oeffnung(id, o) => crate::sprache::satz!(sprache, "{o} · Öffnung in {id}"),
+            Self::Ebene(e) => crate::sprache::satz!(sprache, "Geschoss · {e}"),
+            Self::Versatz(e) => crate::sprache::satz!(sprache, "Gebäudeteil · {e}"),
+            Self::Dach(n) => crate::sprache::satz!(sprache, "Dach {}", n.saturating_add(1)),
+            Self::Platte(n) => crate::sprache::satz!(sprache, "Platte {}", n.saturating_add(1)),
+            Self::Treppe(n) => crate::sprache::satz!(sprache, "Treppe {}", n.saturating_add(1)),
+            Self::Aufbau(e) => crate::sprache::satz!(sprache, "Deckenaufbau · {e}"),
+            Self::Abschluss => crate::sprache::durch("Abschlussplatte", sprache).into(),
+            Self::Teilgeschoss(n) => {
+                crate::sprache::satz!(sprache, "Teilgeschoss {}", n.saturating_add(1))
+            }
+            Self::Dachfenster(i, j) => crate::sprache::satz!(
+                sprache,
                 "Dach {} · Aussparung {}",
                 i.saturating_add(1),
                 j.saturating_add(1)
@@ -881,9 +890,9 @@ pub(crate) fn zahlen(m: &Modell) -> Bilanz {
 pub(crate) fn kurz(m: &Modell) -> String {
     let b = zahlen(m);
     if b.masse == 0 {
-        return "Keine prüfbaren Maße.".into();
+        return crate::sprache::t("Keine prüfbaren Maße.").into();
     }
-    format!("{} von {} Maßen geprüft · {} fehlen · {} ohne abgeschlossene Kontrolle · {} abweichend · {} geändert",b.geprueft,b.masse,b.fehlt,b.ohne_kontrolle,b.konflikt,b.veraendert)
+    crate::sprache::satz!("{} von {} Maßen geprüft · {} fehlen · {} ohne abgeschlossene Kontrolle · {} abweichend · {} geändert",b.geprueft,b.masse,b.fehlt,b.ohne_kontrolle,b.konflikt,b.veraendert)
 }
 pub(crate) fn bericht(m: &Modell) -> Value {
     let index = Index::neu(m);

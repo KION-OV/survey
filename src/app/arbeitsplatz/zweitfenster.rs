@@ -22,11 +22,15 @@ impl App {
         }
         let f = &mut self.ordnung.frei[fenster as usize];
         if ui
-            .small_button(if *f { "Andocken" } else { "Zweitfenster" })
-            .on_hover_text(if *f {
-                "Zurück ins Hauptfenster · Strg+Enter"
+            .small_button(if *f {
+                crate::sprache::t("Andocken")
             } else {
-                "Als eigenes Fenster öffnen"
+                crate::sprache::t("Zweitfenster")
+            })
+            .on_hover_text(if *f {
+                crate::sprache::t("Zurück ins Hauptfenster · Strg+Enter")
+            } else {
+                crate::sprache::t("Als eigenes Fenster öffnen")
             })
             .clicked()
         {

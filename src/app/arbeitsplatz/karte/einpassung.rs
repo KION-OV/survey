@@ -105,7 +105,7 @@ impl Werkzeug {
                     self.start = None;
                 }
             }
-            if ui.button("Zurück").clicked() {
+            if ui.button(crate::sprache::t("Zurück")).clicked() {
                 if self.modus == 0 {
                     eingabe.bereich.pop();
                 } else if self.start.take().is_none() {
@@ -113,21 +113,23 @@ impl Werkzeug {
                 }
                 self.fehler.clear();
             }
-            if ui.button("Abbrechen").clicked() {
+            if ui.button(crate::sprache::t("Abbrechen")).clicked() {
                 ende = true;
             }
         });
         ui.label(txt(if self.modus == 0 {
-            "Um den zu drehenden Bereich klicken. Er gilt für alle Geschosse."
+            crate::sprache::t("Um den zu drehenden Bereich klicken. Er gilt für alle Geschosse.")
         } else if self.start.is_none() {
-            "Eine Modellecke im Bereich anklicken."
+            crate::sprache::t("Eine Modellecke im Bereich anklicken.")
         } else {
-            "Die passende amtliche Ecke anklicken."
+            crate::sprache::t("Die passende amtliche Ecke anklicken.")
         }));
         ui.add(
             TextEdit::singleline(&mut eingabe.begruendung)
                 .desired_width(ui.available_width())
-                .hint_text("Beleg und Unsicherheiten des Kartenabgleichs"),
+                .hint_text(crate::sprache::t(
+                    "Beleg und Unsicherheiten des Kartenabgleichs",
+                )),
         );
         if !self.fehler.is_empty() {
             ui.label(txt(&self.fehler).color(RED));
@@ -148,13 +150,13 @@ impl Werkzeug {
                 }
                 let n = v.einpassungen.last().unwrap();
                 let (vor, nach, kontrolle) = n.werte();
-                ui.label(txt(format!(
+                ui.label(txt(crate::sprache::satz!(
                     "Grün · Vorschau {:+.2}° · Passpunkte {vor:.2} m → {nach:.2} m · Kontrolle {}",
                     n.drehung,
                     kontrolle.map_or("offen".into(), |x| format!("{x:.2} m"))
                 )));
                 if ui
-                    .button(format!(
+                    .button(crate::sprache::satz!(
                         "{} Wände und {} Anschlüsse anpassen",
                         n.waende.len(),
                         n.anschluesse.len()

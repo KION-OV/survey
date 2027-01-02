@@ -1,8 +1,9 @@
 //! Messbelege bleiben am ursprünglichen Flächenbezug. Die Anzeige verändert keinen Entwurf.
 use super::*;
 use crate::design::{SUB, TEAL, WARNUNG};
+use crate::sprache::{satz, t};
 
-const RAND: [&str; 4] = ["Linke Laibung", "Rechte Laibung", "Unterkante", "Oberkante"];
+pub(super) const RAND: [&str; 4] = ["Linke Laibung", "Rechte Laibung", "Unterkante", "Oberkante"];
 
 fn liste(v: &Value) -> &[Value] {
     v.as_array().map(Vec::as_slice).unwrap_or_default()
@@ -10,32 +11,32 @@ fn liste(v: &Value) -> &[Value] {
 
 fn meter(v: &Value) -> String {
     v.as_f64()
-        .map_or_else(|| "offen".into(), |x| format!("{x:.3} m"))
+        .map_or_else(|| t("offen").into(), |x| format!("{x:.3} m"))
 }
 
 fn mm(v: &Value) -> String {
     v.as_f64()
-        .map_or_else(|| "offen".into(), |x| format!("{:.1} mm", x * 1000.))
+        .map_or_else(|| t("offen").into(), |x| format!("{:.1} mm", x * 1000.))
 }
 
 fn gruppe(v: &Value) -> String {
     v.as_u64()
         .and_then(|n| n.checked_add(1))
-        .map_or_else(|| "Gruppe offen".into(), |n| format!("Gruppe {n}"))
+        .map_or_else(|| t("Gruppe offen").into(), |n| satz!("Gruppe {n}"))
 }
 
 fn bezug(q: &Value) -> String {
     let mut name = gruppe(q.get("jointGroup").unwrap_or(&q["group"]));
     if let Some(lauf) = q["run"].as_str() {
         if lauf == "new" {
-            name.push_str(" · Nachaufnahme");
+            name.push_str(t(" · Nachaufnahme"));
         } else {
-            name.push_str(&format!(
+            name.push_str(&satz!(
                 " · Lauf {}",
                 lauf.chars().take(10).collect::<String>()
             ));
         }
-        name.push_str(&format!(
+        name.push_str(&satz!(
             " · ursprünglich {}",
             gruppe(q.get("sourceGroup").unwrap_or(&q["group"]))
         ));
@@ -120,16 +121,16 @@ fn ansichten(ui: &mut Ui, liste_der_bilder: &Value) {
     for bild in liste(liste_der_bilder) {
         let mut zeile = match (bild["file"].as_str(), bild["view"].as_str()) {
             (Some(datei), _) => datei.to_owned(),
-            (_, Some(name)) => format!("Ansicht {name}"),
+            (_, Some(name)) => satz!("Ansicht {name}"),
             _ => continue,
         };
         if let Some(s) = bild["seconds"].as_f64() {
             zeile.push_str(&format!(" · {s:.3} s"));
         } else if let Some(pts) = bild["pts"].as_i64() {
-            zeile.push_str(&format!(" · Zeitstempel {pts}"));
+            zeile.push_str(&satz!(" · Zeitstempel {pts}"));
         }
         if let Some(n) = bild["observations"].as_u64() {
-            zeile.push_str(&format!(" · Bildpunkte {n}"));
+            zeile.push_str(&satz!(" · Bildpunkte {n}"));
         }
         ui.colored_label(SUB, zeile);
     }
@@ -152,17 +153,21 @@ fn randbeleg(ui: &mut Ui, rand: &Value, nr: usize) {
     } else {
         WARNUNG
     };
+    let zustand = t(zustand);
     let titel = format!(
         "{} · {} · {zustand}",
-        RAND[seite],
+        t(RAND[seite]),
         meter(&rand["positionM"])
     );
     CollapsingHeader::new(RichText::new(titel).color(farbe))
         .id_salt(("messrand", nr))
         .show(ui, |ui| {
-            ui.label(format!("Suchradius {}", mm(&rand["uncertaintyM"])));
+            ui.label(crate::sprache::satz!(
+                "Suchradius {}",
+                mm(&rand["uncertaintyM"])
+            ));
             if rand["spreadM"].is_number() || rand["depthSpreadM"].is_number() {
-                ui.label(format!(
+                ui.label(crate::sprache::satz!(
                     "Unterschied der Quellen · Lage {} · Tiefe {}",
                     mm(&rand["spreadM"]),
                     mm(&rand["depthSpreadM"])
@@ -175,19 +180,21 @@ fn randbeleg(ui: &mut Ui, rand: &Value, nr: usize) {
                     meter(&messung["positionM"])
                 ));
                 if let Some(n) = messung["bins"].as_u64() {
-                    ui.label(format!(
+                    ui.label(crate::sprache::satz!(
                         "{n} von 10 Streifen · Streuung {} · Abtastabstand {}",
                         mm(&messung["scatterM"]),
                         mm(&messung["samplingM"])
                     ));
                 }
-                ui.label(format!(
+                ui.label(crate::sprache::satz!(
                     "Versatz zur Fläche {} · größte Messlaufabweichung {}",
                     mm(&messung["offsetM"]),
                     mm(&messung["residualM"])
                 ));
                 if let Some(winkel) = messung["minAngleDeg"].as_f64() {
-                    ui.label(format!("Kleinste belegte Parallaxe {winkel:.2}°"));
+                    ui.label(crate::sprache::satz!(
+                        "Kleinste belegte Parallaxe {winkel:.2}°"
+                    ));
                 }
                 let punkte = liste(&messung["indices"])
                     .iter()
@@ -199,9 +206,12 @@ fn randbeleg(ui: &mut Ui, rand: &Value, nr: usize) {
                     })
                     .collect::<Vec<_>>();
                 if !punkte.is_empty() {
-                    ui.label(format!("Streifen → Originalpunkt · {}", punkte.join(", ")));
+                    ui.label(crate::sprache::satz!(
+                        "Streifen → Originalpunkt · {}",
+                        punkte.join(", ")
+                    ));
                 } else if let Some(punkt) = messung["index"].as_u64() {
-                    ui.label(format!("Originalpunkt {punkt}"));
+                    ui.label(crate::sprache::satz!("Originalpunkt {punkt}"));
                 }
                 ansichten(ui, &messung["views"]);
             }
@@ -212,17 +222,54 @@ fn randbeleg(ui: &mut Ui, rand: &Value, nr: usize) {
 /// Messauftrag wird getrennt am aktuellen, gegebenenfalls gewendeten Bauteil angelegt.
 pub(super) fn befund(ui: &mut Ui, obs: &Value) {
     if let Some(hint) = super::raum::hint(obs) {
-        ui.strong(hint);
+        ui.strong(t(hint));
+    }
+    for (i, kontur) in liste(&obs["imageContours"]).iter().enumerate() {
+        let gruppe = gruppe(&kontur["group"]);
+        ui.push_id(("bildkontur",i),|ui|{
+            CollapsingHeader::new(satz!("Bildkontur · {gruppe}")).id_salt("projektion").show(ui,|ui|{
+                ui.label(t("Geraden aus verschiedenen Blickrichtungen auf die Messfläche projiziert. Auch ein Rahmen oder ein Anstrich kann diese Kontur ergeben."));
+                if let [l,b,w,h]=liste(&kontur["rect"]){
+                    ui.label(satz!("Suchbereich · Station {} · Höhe {} · {} × {}",meter(l),meter(b),meter(w),meter(h)));
+                }
+                for kante in liste(&kontur["sides"]){
+                    let Some(n)=randnummer(&kante["side"]) else{continue};
+                    let bilder=liste(&kante["views"]);
+                    let titel=satz!("{} · {} Bilder · Streuung {}",t(RAND[n]),bilder.len(),mm(&kante["spreadM"]));
+                    CollapsingHeader::new(titel).id_salt(("kante",n)).show(ui,|ui|{
+                        if let Some(winkel)=kante["angleDeg"].as_f64(){
+                            ui.label(satz!("Blickwinkel bis {winkel:.1}° · {} von 12 Streifen",liste(&kante["bins"]).len()));
+                        }
+                        if kante["offsetM"].is_number(){
+                            ui.label(satz!("Versatz zum gemessenen Rand {}",mm(&kante["offsetM"])));
+                        }
+                        for (j,b) in bilder.iter().enumerate(){
+                            ui.push_id(j,|ui|{
+                                ui.horizontal_wrapped(|ui|{
+                                    let name=b["file"].as_str().or_else(||b["view"].as_str()).unwrap_or("–");
+                                    ui.label(name);
+                                    if let Some(sec)=b["seconds"].as_f64(){ui.monospace(format!("{sec:.3} s"));}
+                                    ui.label(meter(&b["positionM"]));
+                                    if ui.small_button(t("Kante im Original")).clicked(){
+                                        bildhinweis::kontur(ui,kontur,n,b);
+                                    }
+                                });
+                            });
+                        }
+                    });
+                }
+            });
+        });
     }
     let auftrag = &obs["retake"];
     if let Some(grund) = auftrag["reason"].as_str() {
-        ui.colored_label(WARNUNG, grund);
+        ui.colored_label(WARNUNG, crate::sprache::meldung(grund));
     }
     if let Some(aktion) = auftrag["action"].as_str() {
-        ui.label(aktion);
+        ui.label(crate::sprache::meldung(aktion));
     }
     if let [u, v] = liste(&auftrag["aimM"]) {
-        ui.label(format!(
+        ui.label(crate::sprache::satz!(
             "Suchziel im Messlauf · Station {} · Höhe {}",
             meter(u),
             meter(v)
@@ -235,20 +282,25 @@ pub(super) fn befund(ui: &mut Ui, obs: &Value) {
         _ => None,
     };
     if let Some(mass) = nachmessen {
+        let mass = t(mass);
         ui.colored_label(
             WARNUNG,
-            format!("{mass} nachmessen. Abstand und Brüstung am Suchbereich prüfen."),
+            crate::sprache::satz!("{mass} nachmessen. Abstand und Brüstung am Suchbereich prüfen."),
         );
     }
     if !liste(&obs["rims"]).is_empty() {
-        ui.colored_label(SUB, "Station ab Wandanfang, Höhe ab Wandfuß. Der Suchradius beschreibt die Unsicherheit der Kante. Die Maßkontrolle bleibt separat.");
+        ui.colored_label(SUB, crate::sprache::t("Station ab Wandanfang, Höhe ab Wandfuß. Der Suchradius beschreibt die Unsicherheit der Kante. Die Maßkontrolle bleibt separat."));
         for (k, rand) in liste(&obs["rims"]).iter().take(4).enumerate() {
             randbeleg(ui, rand, k);
         }
     } else {
         for (k, wert) in liste(&obs["support"]).iter().take(4).enumerate() {
             if let Some(v) = wert.as_f64() {
-                ui.label(format!("{} · {:.0} % Randabdeckung", RAND[k], 100. * v));
+                ui.label(crate::sprache::satz!(
+                    "{} · {:.0} % Randabdeckung",
+                    t(RAND[k]),
+                    100. * v
+                ));
             }
         }
     }
@@ -258,22 +310,23 @@ pub(super) fn befund(ui: &mut Ui, obs: &Value) {
         } else {
             "Höhe"
         };
-        let mut zeile = format!(
+        let lage = t(lage);
+        let mut zeile = satz!(
             "Weitere Kante · {lage} {} · Versatz {} · {}",
             meter(&kante["positionM"]),
             mm(&kante["offsetM"]),
             gruppe(&kante["group"])
         );
         if let Some(n) = kante["index"].as_u64() {
-            zeile.push_str(&format!(" · Originalpunkt {n}"));
+            zeile.push_str(&satz!(" · Originalpunkt {n}"));
         }
         ui.label(zeile);
     }
     for rand in liste(&obs["displacedRims"]) {
         if let Some(nr) = randnummer(&rand["side"]) {
-            ui.label(format!(
+            ui.label(crate::sprache::satz!(
                 "{} · versetzte Fläche {} · {}",
-                RAND[nr],
+                t(RAND[nr]),
                 mm(&rand["offsetM"]),
                 gruppe(&rand["group"])
             ));
@@ -285,7 +338,8 @@ pub(super) fn befund(ui: &mut Ui, obs: &Value) {
             ("depthIndex", "auf anderer Tiefe"),
         ] {
             if let Some(punkt) = fund[feld].as_u64() {
-                ui.label(format!(
+                let typ = t(typ);
+                ui.label(crate::sprache::satz!(
                     "{} · Originalpunkt {punkt} {typ} im Suchbereich",
                     gruppe(&fund["group"])
                 ));
@@ -297,14 +351,17 @@ pub(super) fn befund(ui: &mut Ui, obs: &Value) {
         if let Some(n) = bild["contrary"].as_u64().filter(|n| *n > 0) {
             ui.colored_label(
                 WARNUNG,
-                format!("{g} · {n} Bildpunkte in der Wandebene innerhalb der Öffnung"),
+                crate::sprache::satz!(
+                    "{g} · {n} Bildpunkte in der Wandebene innerhalb der Öffnung"
+                ),
             );
             ansichten(ui, &bild["insideViews"]);
         }
         for (key, ort) in [("foreground", "vor"), ("through", "hinter")] {
+            let ort = t(ort);
             let sicht = &bild["sight"][key];
             if let Some(n) = sicht["points"].as_u64() {
-                ui.label(format!(
+                ui.label(crate::sprache::satz!(
                     "{g} · {n} Punkte {ort} der Wandebene aus Kamerasicht"
                 ));
                 ansichten(ui, &sicht["views"]);
@@ -333,30 +390,32 @@ fn quelle(ui: &mut Ui, q: &Value) {
     if let Some(n) = q["points"].as_u64().or_else(|| q["count"].as_u64()) {
         let mut zeile = format!("Flächenpunkte {n}");
         if let Some(m) = q["context"].as_u64() {
-            zeile.push_str(&format!(" · weitere Tiefenpunkte {m}"));
+            zeile.push_str(&satz!(" · weitere Tiefenpunkte {m}"));
         }
         ui.label(zeile);
     }
     if let Some(n) = q["index"].as_u64().or_else(|| q["indices"][0].as_u64()) {
-        ui.label(format!(
+        ui.label(crate::sprache::satz!(
             "Originalpunkt {n} · Medianversatz der Gruppe {}",
             mm(&q["offsetM"])
         ));
     }
     if q["residual95M"].is_number() {
-        ui.label(format!(
+        ui.label(crate::sprache::satz!(
             "95 % der Flächenpunkte innerhalb {} · größte Messlaufabweichung {}",
             mm(&q["residual95M"]),
             mm(&q["residualM"])
         ));
     }
     if let Some(winkel) = q["medianAngleDeg"].as_f64() {
-        ui.label(format!("Parallaxe im Median {winkel:.2}°"));
+        ui.label(crate::sprache::satz!("Parallaxe im Median {winkel:.2}°"));
     }
     for ebene in liste(&q["planes"]) {
         if let Some(n) = ebene["fileIndex"].as_u64() {
             let datei = ebene["file"].as_str().unwrap_or("Lokale Ebene");
-            ui.label(format!("{datei} · Punkt {n} in der Quelldatei"));
+            ui.label(crate::sprache::satz!(
+                "{datei} · Punkt {n} in der Quelldatei"
+            ));
         }
     }
 }
@@ -365,7 +424,7 @@ fn quelle(ui: &mut Ui, q: &Value) {
 pub(super) fn flaeche(ui: &mut Ui, d: &Detection) {
     let q = &d.quality;
     if let Some(kennung) = q["manual"]["reference"].as_str() {
-        ui.label(format!(
+        ui.label(crate::sprache::satz!(
             "Feldaufmaß · {kennung} · unabhängige Kontrolle prüfen"
         ));
         return;
@@ -380,12 +439,12 @@ pub(super) fn flaeche(ui: &mut Ui, d: &Detection) {
     let offen = liste(&q["unresolved"]);
     let kanten = liste(&q["edges"]);
     let mut titel = match quellen.len() {
-        0 => "Messbelege fehlen".to_string(),
-        1 => "Messbelege · eine Gruppe".to_string(),
-        n => format!("Messbelege · {n} Gruppen"),
+        0 => crate::sprache::t("Messbelege fehlen").to_string(),
+        1 => crate::sprache::t("Messbelege · eine Gruppe").to_string(),
+        n => crate::sprache::satz!("Messbelege · {n} Gruppen"),
     };
     if d.kind == "Wand" {
-        titel.push_str(&format!(
+        titel.push_str(&crate::sprache::satz!(
             " · Vorschläge {} · Sichtlücken {}",
             d.holes.len(),
             offen.len()
@@ -401,38 +460,58 @@ pub(super) fn flaeche(ui: &mut Ui, d: &Detection) {
         .id_salt(("flaechenbeleg", d.geom.map(f64::to_bits)))
         .show(ui, |ui| {
             if d.geom[6] <= 0. {
-                ui.label("Die Messfläche allein belegt keine Dicke. Gegenfläche oder separates Feldmaß prüfen.");
+                ui.label(crate::sprache::t("Die Messfläche allein belegt keine Dicke. Gegenfläche oder separates Feldmaß prüfen."));
             }
             if let Some(auftrag) = fusion["retake"].as_str() {
-                ui.colored_label(WARNUNG, auftrag);
+                ui.colored_label(WARNUNG,crate::sprache::meldung(auftrag));
             } else if q["sparse"] == true {
-                ui.colored_label(WARNUNG, "Fläche nur teilweise erfasst. Weitere Standpunkte ergänzen.");
+                ui.colored_label(WARNUNG, crate::sprache::t("Fläche nur teilweise erfasst. Weitere Standpunkte ergänzen."));
             }
             if q["x"]["weak"] == true || q["z"]["weak"] == true {
-                ui.colored_label(WARNUNG, "Der Umriss ist uneinheitlich belegt. Abschlüsse nachmessen.");
+                ui.colored_label(WARNUNG, crate::sprache::t("Der Umriss ist uneinheitlich belegt. Abschlüsse nachmessen."));
+            }
+            for rand in liste(&q["sharedRims"]) {
+                let seite=match (rand["axis"].as_u64(),rand["end"].as_u64()) {
+                    (Some(0),Some(0))=>"Richtung A",
+                    (Some(0),Some(1))=>"Richtung B",
+                    (Some(1),Some(0))=>"Unterer Rand",
+                    (Some(1),Some(1))=>"Oberer Rand",
+                    _=>continue,
+                };
+                let seite=crate::sprache::t(seite);
+                let anzahl=&rand["count"];
+                let streifen=&rand["bands"];
+                let weg=mm(&rand["extensionM"]);
+                ui.colored_label(WARNUNG,crate::sprache::satz!("Gemeinsamer Rand {seite} · {anzahl} Punkte in {streifen} von 10 Streifen · {weg} zusätzlich beobachtet. Anschluss vor Ort prüfen."));
+                if let Some(row)=liste(&rand["indices"]).first(){
+                    if let (Some(gruppe),Some(index))=(row[0].as_u64(),row[1].as_u64()){
+                        ui.small(crate::sprache::satz!("Gemeinsamer Rand · Belegpunkt in Gruppe {} · Zeile {}",gruppe.saturating_add(1),index));
+                    }
+                }
             }
             for (name, ende) in ["Wandfuß", "Wandabschluss"].into_iter().zip(liste(&q["verticalEnds"])) {
+                let name=crate::sprache::t(name);
                 if let Some(n) = ende["bins"].as_u64().filter(|n| *n < 6) {
-                    ui.colored_label(WARNUNG, format!("{name} nur in {n} von 10 Streifen erfasst. Höhe unabhängig messen."));
+                    ui.colored_label(WARNUNG, crate::sprache::satz!("{name} nur in {n} von 10 Streifen erfasst. Höhe unabhängig messen."));
                 }
             }
             if !liste(&q["alternatives"]).is_empty() {
                 let andere = liste(&q["alternatives"]).iter().filter_map(Value::as_u64)
                     .filter_map(|v| v.checked_add(1)).map(|n| n.to_string())
                     .collect::<Vec<_>>().join(", ");
-                ui.colored_label(WARNUNG, format!("Überlagerung mit folgenden Flächen im Messlauf prüfen · {andere}"));
+                ui.colored_label(WARNUNG, crate::sprache::satz!("Überlagerung mit folgenden Flächen im Messlauf prüfen · {andere}"));
             }
             if fusion["toleranceM"].is_number() {
-                ui.label(format!("Ebenentoleranz {} · Tiefenvergleich beidseits bis {}",
+                ui.label(crate::sprache::satz!("Ebenentoleranz {} · Tiefenvergleich beidseits bis {}",
                     mm(&fusion["toleranceM"]), mm(&fusion["depthWindowM"])));
             } else {
-                ui.colored_label(SUB, "Einzelne Randunsicherheiten fehlen. Für den Quellenvergleich erneut einpassen.");
+                ui.colored_label(SUB, crate::sprache::t("Einzelne Randunsicherheiten fehlen. Für den Quellenvergleich erneut einpassen."));
             }
             for (art, eintraege) in [("Sichtlücke", offen), ("Öffnungsvorschlag", kanten)] {
                 for (i, obs) in eintraege.iter().enumerate() {
-                    let mut name = format!("{art} {}", i + 1);
+                    let mut name = format!("{} {}", crate::sprache::t(art),i + 1);
                     if let [x, z, _, _] = liste(&obs["rect"]) {
-                        name.push_str(&format!(" · Station {} · Höhe {}", meter(x), meter(z)));
+                        name.push_str(&crate::sprache::satz!(" · Station {} · Höhe {}", meter(x), meter(z)));
                     }
                     CollapsingHeader::new(name).id_salt((art, i)).show(ui, |ui| befund(ui, obs));
                 }

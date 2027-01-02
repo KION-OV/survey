@@ -99,13 +99,13 @@ impl Ablesung {
                         self.aktiv = i;
                     }
                 }
-                if ui.small_button("Neu setzen").clicked() {
+                if ui.small_button(crate::sprache::t("Neu setzen")).clicked() {
                     self.punkte = [None; 2];
                     self.aktiv = 0;
                     self.fehler.clear();
                 }
             }
-            if ui.button("Beenden").clicked() {
+            if ui.button(crate::sprache::t("Beenden")).clicked() {
                 schliessen = true;
             }
         });
@@ -132,18 +132,29 @@ impl Ablesung {
                     || "Modellmaß offen".into(),
                     |v| format!("zum Modell {:+.1} mm", (ab.wert - v) * 1000.),
                 );
-                ui.label(bold(format!("{:.3} m", ab.wert).replace('.', ","), 15.).color(TEAL));
-                ui.label(txt(format!(
+                ui.label(
+                    bold(
+                        format!("{:.3} m", ab.wert).replace('.', crate::sprache::dezimal()),
+                        15.,
+                    )
+                    .color(TEAL),
+                );
+                ui.label(txt(crate::sprache::satz!(
                     "{delta} · Querversatz {:.1} mm",
                     1000. * ab.quer
                 )
-                .replace('.', ",")));
+                .replace('.', crate::sprache::dezimal())));
             }
         });
         ui.horizontal_wrapped(|ui| {
             if ui
-                .add_enabled(ablesung.is_some(), aktionstaste("Im Messbuch vergleichen"))
-                .on_disabled_hover_text("Zuerst zwei Punkte in Maßrichtung markieren.")
+                .add_enabled(
+                    ablesung.is_some(),
+                    aktionstaste(crate::sprache::t("Im Messbuch vergleichen")),
+                )
+                .on_disabled_hover_text(crate::sprache::t(
+                    "Zuerst zwei Punkte in Maßrichtung markieren.",
+                ))
                 .clicked()
             {
                 if let Some(ab) = ablesung {
@@ -157,8 +168,8 @@ impl Ablesung {
                 }
             }
             if ui
-                .button("Zum Messbuch")
-                .on_hover_text("Die aktuelle Ablesung nicht eintragen")
+                .button(crate::sprache::t("Zum Messbuch"))
+                .on_hover_text(crate::sprache::t("Die aktuelle Ablesung nicht eintragen"))
                 .clicked()
             {
                 *weiter = Some(ziel);
