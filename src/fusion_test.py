@@ -29,6 +29,48 @@ class Fusion(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.worker["cache"]=lambda:Path(temp.name)
 
+    def test_fixed_camera(self):
+        spec=dict(source="Prüffeld K",imagePx=[4000,3000],sensorMm=[8,6],
+                  focalMm=10.,principalMm=[4.,3.],correctionMm=[.002,-.000002])
+        fixed=self.worker["fixed_calibration"](spec)
+        self.assertEqual(fixed["parameters"],[2500.,2500.,1000.,750.])
+        self.assertTrue(np.allclose(fixed["correction"],[.2,-.02,.5]))
+        camera=dict(camera="PINHOLE",parameters=fixed["parameters"],
+                    rawCorrection=fixed["correction"],center=[0.,0.,0.],
+                    worldToCamera=np.eye(3,4).tolist())
+        cal=self.worker["calibration"](camera)
+        xy=np.array([[1000.,750.],[0.,0.],[1904.,1331.],[100.,750.]])
+        rays,ok=self.worker["unproject"](xy,cal)
+        self.assertTrue(ok.all())
+        self.assertAlmostEqual(rays[-1,0],-.36*(1.+.2*.36**2-.02*.36**4),12)
+        restored=self.worker["camera_pixels"](rays[:,:2],cal[2],cal[3])
+        self.assertTrue(np.allclose(restored,xy,atol=1.e-9,rtol=0.))
+        with self.assertRaises(ValueError):
+            self.worker["camera_pixels"](np.array([[.9,0.]]),cal[2],cal[3])
+        files=[]
+        group=dict(sameLens=True,metric=False,knownCamera=spec,cameras={})
+        for i in ("foto-a","foto-b","foto-c"):
+            group["cameras"][i]=dict(camera,sha=i,view=i)
+            files.append(dict(sha=i,observations=[dict(view=i,scale=.5,sourceSize=[4000,3000],
+                                                        viewSize=[2000,1500])]))
+        check=self.worker["check_fixed_group"]
+        check(group,files)
+        for changes in (dict(source=""),dict(principalMm=[9.,3.]),dict(focalMm=0.),
+                        dict(correctionMm=[-.1,.002]),dict(unused=1),dict(correctionMm=[])):
+            with self.assertRaises(ValueError):
+                self.worker["fixed_calibration"](dict(spec,**changes))
+        with self.assertRaises(ValueError):
+            check(dict(cameras=group["cameras"]),files)
+        with self.assertRaises(ValueError):
+            check(dict(group,knownCamera=dict(spec,focalMm=10.1)),files)
+        with self.assertRaises(ValueError):
+            check(group,files[1:]+[files[1]])
+        files[-1]["observations"][0]["sourceSize"]=[3999,3000]
+        with self.assertRaises(ValueError):
+            check(group,files)
+        with self.assertRaises(ValueError):
+            self.worker["ingest"](dict(paths=[],knownCamera=spec,sameLens=False))
+
     def run_job(self,job):
         before=json.dumps(job,allow_nan=False)
         result=self.worker["spatial"](job)

@@ -155,6 +155,10 @@ def main():
         choices=["Scan", "Fotos", "Video", "Gemischt"],
         help="Nur diesen Weg prüfen. Ohne Auswahl laufen alle vier.",
     )
+    parser.add_argument(
+        "--mit-protokoll", action="store_true",
+        help="Die bekannte Kamera des künstlichen Messfeldes für alle Bilder fest vorgeben.",
+    )
     args = parser.parse_args()
     if not __debug__:
         raise RuntimeError("Die Messprobe benötigt aktive Prüfbedingungen.")
@@ -197,7 +201,21 @@ def main():
                 continue
             t = time.time()
             print("BEGINN", name, flush=True)
-            cap = space["ingest"](dict(paths=list(map(str, paths)), unit="m"))
+            process = dict(paths=list(map(str, paths)), unit="m")
+            if args.mit_protokoll and name != "Scan":
+                process.update(
+                    sameLens=True,
+                    knownCamera=dict(
+                        source="Synthetische Messfeldkamera",
+                        imagePx=[W, H], sensorMm=[W / 100, H / 100],
+                        focalMm=float(K[0, 0]) / 100, principalMm=[W / 200, H / 200],
+                        correctionMm=[0.0, 0.0],
+                    ),
+                )
+            cap = space["ingest"](process)
+            for group in cap["groups"]:
+                if not group["metric"]:
+                    assert group.get("knownCamera") == process.get("knownCamera")
             assert len(cap["groups"]) == (2 if name == "Gemischt" else 1)
             assert sum(g["metric"] for g in cap["groups"]) == int(name in ("Scan", "Gemischt"))
             refs = []

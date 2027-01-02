@@ -14,8 +14,30 @@ cpu = pc.Device.cpu
 extract = pc.FeatureExtractionOptions()
 extract.num_threads = 2
 shared=(len(sys.argv)>2 and sys.argv[2]=="shared")
-pc.extract_features(db, images, device=cpu, extraction_options=extract,
+known=(root/"camera.json").is_file()
+reader=pc.ImageReaderOptions()
+if known:
+    calibration=json.loads((root/"camera.json").read_text(encoding="utf-8"))
+    intrinsic=np.asarray(calibration["parameters"])
+    reader.camera_model="PINHOLE"
+    reader.camera_params=",".join(str(x) for x in intrinsic)
+pc.extract_features(db,images,device=cpu,extraction_options=extract,reader_options=reader,
                     camera_mode=pc.CameraMode.SINGLE if shared else pc.CameraMode.AUTO)
+if known:
+    # Correct each raw feature exactly once, in this job's private database.
+    # Descriptors and raw pixel witnesses keep their original indices.
+    a,b,_=calibration["correction"]
+    database=pc.Database.open(db)
+    try:
+        for image in database.read_all_images():
+            keys=database.read_keypoints(image.image_id)
+            np.save(root/f"original-{image.image_id}.npy",keys[:,:2])
+            xy=keys[:,:2]-intrinsic[2:]
+            r2=np.sum((xy/intrinsic[:2])**2,axis=1,keepdims=True)
+            keys[:,:2]+=xy*r2*(a+r2*b)
+            database.update_keypoints(image.image_id,keys)
+    finally:
+        database.close()
 match = pc.FeatureMatchingOptions()
 match.num_threads = 2
 if len(list(images.glob("*.jpg")))>60:
@@ -25,6 +47,12 @@ else:
 options = pc.IncrementalPipelineOptions()
 options.num_threads = 2
 options.min_model_size = 3
+if known:
+    options.ba_refine_focal_length=False
+    options.ba_refine_extra_params=False
+    options.ba_refine_principal_point=False
+    options.mapper.abs_pose_refine_focal_length=False
+    options.mapper.abs_pose_refine_extra_params=False
 models = pc.incremental_mapping(db, images, out, options=options)
 # Bei zu wenig Parallaxe dürfen bereits gelesene Scans getrennt geprüft werden.
 # Eine leere Liste liefert dem Aufrufer ausdrücklich keine Bildgeometrie.
@@ -99,7 +127,7 @@ for k, model in sorted(models.items()):
                 rejected += 1
                 if valid[e.image_id][0] <= error:
                     continue
-            valid[e.image_id] = (error, pixel)
+            valid[e.image_id] = (error, pixel, e.point2D_idx)
         if len(valid)<2:
             continue
         centers=np.array([poses[view][3] for view in valid])
@@ -116,11 +144,23 @@ for k, model in sorted(models.items()):
         row = len(points)
         points.append(pt.xyz)
         for view in sorted(valid):
-            tracks.append((row, view, *valid[view][1]))
+            if known:
+                tracks.append((row, view, valid[view][2], 0))
+            else:
+                tracks.append((row, view, *valid[view][1]))
     if len(points)<12:
         continue
     np.save(root/f"{k}.npy", np.array(points))
-    np.save(root/f"{k}-tracks.npy", np.array(tracks))
+    tracks=np.asarray(tracks,dtype=np.float64)
+    if known:
+        # Keep the exact original witness pixel. Corrected points are only
+        # used for matching, bundle adjustment and the residual above.
+        order=np.argsort(tracks[:,1],kind="stable")
+        for rows in np.split(order,np.flatnonzero(np.diff(tracks[order,1]))+1):
+            view=int(tracks[rows[0],1])
+            raw=np.load(root/f"original-{view}.npy",allow_pickle=False)
+            tracks[rows,2:4]=raw[tracks[rows,2].astype(int)]
+    np.save(root/f"{k}-tracks.npy", tracks)
     summary.append(dict(index=k, cameras=cameras, errorPx=model.compute_mean_reprojection_error(),weakParallax=weak,rejectedObservations=rejected,medianAngle=float(np.median(angles))))
 (root/"unreliable.json").write_text(json.dumps(sorted(unreliable)))
 (root/"summary.json").write_text(json.dumps(summary, allow_nan=False))

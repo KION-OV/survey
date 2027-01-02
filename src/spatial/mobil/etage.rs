@@ -183,6 +183,7 @@ fn raum_aktiv(s: &Survey, r: &Inhalt) -> bool {
         && s.follow.is_empty()
         && !s.planes
         && !s.same_lens
+        && s.kamera.is_none()
         && s.window == [0., 0.]
         && s.unit == r.eingabe.einheit
         && !s.capture.files.is_empty()
@@ -365,6 +366,7 @@ impl Survey {
         s.window = [0., 0.];
         s.planes = false;
         s.same_lens = false;
+        s.kamera = None;
         s.level = eingabe.ebene;
         s.unit = eingabe.einheit;
         s.crop = false;

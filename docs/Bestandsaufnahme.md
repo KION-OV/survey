@@ -24,6 +24,14 @@ Bei mehr als 350.000 Punkten wählt SURVEY Originalzeilen über die Station vert
 
 Bei komplexen Scans ist die Flächenauswahl nach der Einpassung zunächst leer. Eine Fläche im Bild oder in der Liste markieren, den zugehörigen Haken setzen und nur die geprüfte Auswahl als Entwurf übernehmen. Die übrigen Flächen bleiben für den nächsten Durchgang verfügbar. **Wandflächen ohne kleine Abschnitte** erleichtert die Vorauswahl. Auch Schränke oder Raumteiler können große senkrechte Flächen ergeben. Ungeprüfte kleine Teilflächen schließen keine Raumkontur. Überschneidet sich ein Vorschlag mit einer bereits übernommenen Seite, das betreffende Bauteil gezielt nachmessen. Wanddicke, Raumzuordnung und jede Öffnung separat belegen.
 
+## Eine dokumentierte Kamera verwenden
+
+Bei identischer Optik, Auflösung und Ausrichtung zuerst die gemeinsame Kalibrierung wählen. Liegt für **genau diese Einstellung** ein Kalibrierprotokoll vor, **Kalibrierprotokoll verwenden und Kamerawerte festhalten** aktivieren. Den Beleg benennen, die Originalgröße nach Ausrichtung in Pixeln und die aktive Bildfläche in Millimetern eintragen. Dazu kommen die Kammerkonstante c und der Bildhauptpunkt in Millimetern. Das Koordinatensystem beginnt oben links, X wächst nach rechts und Y nach unten.
+
+Für die radiale Korrektur gilt `r_ideal = r_gemessen + K₁ r_gemessen³ + K₂ r_gemessen⁵` mit Radien in Millimetern um den Hauptpunkt. Beide Koeffizienten müssen ausdrücklich aus dem Protokoll hervorgehen. Ein fehlender Wert bleibt offen. Andere Bezugssysteme, Verzeichnung in Gegenrichtung, tangentiale Anteile, beschnittene oder bereits entzerrte Bilder verlangen eine dazu passende Kalibrierung. Bei wechselndem Zoom oder stabilisierten Videos mit variablem Ausschnitt keine festen Kamerawerte verwenden.
+
+SURVEY hält die inneren Kamerawerte beim Abgleich fest. Für die spätere Kontrolle zeigt es jede Marke an ihrer ursprünglichen Stelle im Bild. Unpassende Bildabmessungen und mehrdeutige Korrekturen stoppen die Berechnung. Die Eingabe wird bei einer neuen Dateiauswahl zurückgesetzt. Der Messbericht nennt das verwendete Protokoll und seine Werte. Die unabhängigen Kontrollmaße bleiben erforderlich.
+
 ## Eine Ecke in mehreren Originalbildern bestimmen
 
 Wenn in der Punktwolke keine Stützstelle genau auf der gewünschten Ecke liegt, im Bildverband **Punkt in mehreren Bildern markieren** wählen. An der ersten Stelle die Marke setzen. Mit der rechten Maustaste heranzoomen, den Ausschnitt bei Bedarf ziehen und den Punkt durch einen weiteren Klick korrigieren. Über **Nächstes Bild** oder die Bildliste mindestens zwei weitere seitlich versetzte Ansichten öffnen. Bei einem Video zeigen Zeit und PTS die genaue Stelle. Eine verdeckte Ansicht auslassen. Für jede Marke bleiben die Bildkoordinaten, die Prüfsumme des Originals und gegebenenfalls der Zeitbezug erhalten.

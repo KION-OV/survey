@@ -207,6 +207,7 @@ Aktiv · {} zeigen	Attivo · Mostra {}	Active · Show {}
 Aktive Aufnahmen lokal auswerten. Bisherige Punktzuordnungen und Einpassung werden ersetzt.	Analizza le riprese attive in locale. Le associazioni e l’allineamento attuali saranno sostituiti.	Analyse active captures locally. Existing point assignments and fit will be replaced.
 Aktive Öffnung wählen	Seleziona apertura attiva	Select active opening
 Aktiver Auftrag geändert. Erneut verknüpfen.	Incarico attivo modificato. Ricollegalo.	Active task changed. Link it again.
+Aktives Bildformat in mm	Area attiva in mm	Active image size in mm
 Aktives Geschoss	Piano attivo	Active storey
 Aktuelle Zeichnung und Maßbelege stimmen überein.	Disegno attuale e riscontri delle misure coincidono.	Current drawing matches measurement evidence.
 Aktuellen Blick merken	Salva vista corrente	Save current view
@@ -640,6 +641,7 @@ Beweglichen Sonnenschutz über umbau.sonnenschutz mit Beleg kennzeichnen. Besteh
 Beweglicher Sonnenschutz	Schermatura solare mobile	Movable shading
 Bezeichnung	Nome	Name
 Bezeichnung des Bezugsteils über umbau.hauptteil mit Begründung ändern.	Modifica il nome della parte di riferimento con umbau.hauptteil e specifica il motivo.	Use umbau.hauptteil to rename the reference section and give a reason.
+Bezeichnung des Kalibrierprotokolls	Nome del certificato di calibrazione	Calibration report name
 Bezug	Riferimento	Reference
 Bezug Nr. {} geladen. Die Zuordnung für diese Sitzung prüfen.	Riferimento n. {} caricato. Verifica l’associazione per questa sessione.	Reference no. {} loaded. Check the assignment for this session.
 Bezug Nr. {} stammt aus einem anderen Bearbeitungsstand. Geschosse, Einheiten, Punkte und Belege erneut prüfen.	Il riferimento n. {} proviene da un’altra revisione. Ricontrolla piani, unità, punti e riscontri.	Reference no. {} is from another revision. Check floors, units, points and evidence again.
@@ -724,6 +726,7 @@ Bilder je Video	Fotogrammi per video	Frames per video
 Bilder und Originalbezüge stimmen nicht überein.	Le immagini non corrispondono ai riferimenti originali.	Images and original references do not match.
 Bildfaktor	Fattore immagine	Image factor
 Bildfolge	Sequenza immagini	Image sequence
+Bildhauptpunkt x₀ und y₀ in mm	Punto principale x₀ e y₀ in mm	Principal point x₀ and y₀ in mm
 Bildkante fehlt.	Bordo dell’immagine mancante.	Image edge missing.
 Bildkante gehört zu einer anderen Aufnahme.	Il bordo appartiene a un’altra ripresa.	This edge belongs to another capture.
 Bildkante im Original nachgewiesen. Bauteil und Maße vor Ort prüfen.	Bordo ritrovato nell’originale. Verifica elemento e misure sul posto.	Edge located in the original. Check the component and dimensions on site.
@@ -768,6 +771,7 @@ Bildnummern, durch Komma getrennt	Numeri immagini separati da virgole	Image numb
 Bildpaar ohne vollständige Gegenprüfung.	Coppia di immagini senza verifica incrociata completa.	Image pair lacks a complete cross-check.
 Bildprüfung und Begehung	Verifica immagini e sopralluogo	Image review and walkthrough
 Bildpunkt	Punto immagine	Image point
+Bildpunkt außerhalb des Kalibrierbereichs.	Il punto immagine è fuori dal campo di calibrazione.	The image point is outside the calibration range.
 Bildpunkt liegt hinter der Kamera. Markierungen prüfen.	Il punto si trova dietro la fotocamera. Controlla i segni sulle immagini.	The point is behind the camera. Check the image marks.
 Bildpunkt nicht eindeutig. Markierungen prüfen.	Il punto è ambiguo. Controlla i segni sulle immagini.	The point is ambiguous. Check the image marks.
 Bildpunkt oder Modellkoordinate ungültig.	Punto immagine o coordinata del modello non validi.	Invalid image point or model coordinate.
@@ -1311,6 +1315,7 @@ Die passende amtliche Ecke anklicken.	Clicca l’angolo corrispondente nella map
 Die sichere Verbindung zur Paketquelle ist fehlgeschlagen. Zertifikate prüfen.	Connessione sicura alla fonte dei pacchetti non riuscita. Verifica i certificati.	Secure connection to the package source failed. Check certificates.
 Die ursprüngliche Wand fehlt.	Manca la parete originale.	Original wall missing.
 Die ursprünglichen Höhen und Dachzuordnungen gelten wieder.	Si applicano di nuovo le altezze e le associazioni al tetto originali.	Original heights and roof links apply again.
+Die vorgegebene Kalibrierung wurde verändert.	La calibrazione impostata è stata modificata.	The specified calibration has changed.
 Die vorgeschlagene Dicke ist kein bestätigtes Aufmaß.	Lo spessore proposto è ancora da verificare sul posto.	The proposed thickness is unconfirmed.
 Die vorherige Öffnung samt Darstellung wiederherstellen. Getrennte Änderungen an anderen Details bleiben erhalten.	Ripristina l’apertura precedente con la visualizzazione originale. Le modifiche indipendenti ad altri dettagli restano invariate.	Restore the previous opening and display. Separate changes to other details are kept.
 Die zwei Anschlusswände angeben.	Indica le due pareti collegate.	Specify both connecting walls.
@@ -1696,6 +1701,7 @@ Fensterprüfung	Verifica finestre	Window check
 Fensterzuordnung verändert. Die Punkte erneut prüfen.	Associazione della finestra cambiata. Ricontrolla i punti.	Window match changed. Check the points again.
 Fernhorizont fehlt	Orizzonte lontano mancante	Distant horizon missing
 Fertigungsmaß	Misura di produzione	Fabrication dimension
+Feste Kalibrierung · {}	Calibrazione fissa · {}	Fixed calibration · {}
 Festpunkt	Punto fisso	Fixed point
 Filter leeren	Azzera filtri	Clear filters
 Filter zurücksetzen	Azzera filtri	Reset filters
@@ -1783,6 +1789,7 @@ Für PLAN ein Modell mit Maßstabsbezug in Metern wählen.	Scegli per PLAN un mo
 Für PLAN jede Öffnung als Tür oder Fenster bestimmen.	Per PLAN specifica se ogni apertura è una porta o una finestra.	For PLAN, classify each opening as a door or window.
 Für PLAN zurückgestellt. Am Bauteil wieder einbeziehen.	Rinviato per PLAN. Includilo di nuovo dalle proprietà dell’elemento.	Deferred for PLAN. Include again on the element.
 Für Sonnenstand und Umgebung --schatten auswählen.	Per posizione del sole e contesto seleziona --schatten.	Select --schatten for sun position and surroundings.
+Für alle ausgewählten Bilder und Videobilder muss dasselbe Protokoll gelten. Originalgröße nach Ausrichtung. Ursprung oben links, Y nach unten.	Tutte le foto e i fotogrammi selezionati devono avere la stessa calibrazione. Usare le dimensioni originali dopo la rotazione. Origine in alto a sinistra, Y verso il basso.	Use the same calibration report for all selected photos and frames. Enter the original size after rotation. The origin is at the top left and Y points down.
 Für das Direktvideo genau ein ganzes MP4- oder WebM-Original mit Ton wählen. Bildnummern und Zeitgrenzen entfernen.	Per il video diretto scegli un solo originale MP4 o WebM completo con audio. Rimuovi i numeri delle immagini e i limiti di tempo.	For direct video, choose one complete MP4 or WebM original with audio. Remove image numbers and time limits.
 Für das Gesamtmodell sind es zu viele Flächen. Ein Geschoss oder „Baukörper“ wählen.	Troppe superfici per il modello completo. Scegli un piano o «Volumi».	Too many surfaces for the full model. Choose a storey or “Building solids”.
 Für das Kameradetail zwei Aufmaße mit --gegen angeben.	Per il dettaglio della fotocamera specifica due rilievi con --gegen.	For camera detail, specify two surveys using --gegen.
@@ -2300,6 +2307,9 @@ KIONOV.survey und KIONOV.plan	KIONOV.survey e KIONOV.plan	KIONOV.survey and KION
 KIONOV.survey · BIM-10 · Soll-Ist-Vergleich · keine Freigabe\nProjekt {} · {} · {}\n{} · {} · Aufmaß {} · Messlauf {}\nAchse A ({:.4}, {:.4}) → B ({:.4}, {:.4}) · Länge {:.4} m · Messung ab {}\nIst minus Soll · Position entlang der PLAN-Achse\n	KIONOV.survey · BIM-10 · Confronto previsto e rilevato · nessuna approvazione\nProgetto {} · {} · {}\n{} · {} · rilievo {} · sessione {}\nAsse A ({:.4}, {:.4}) → B ({:.4}, {:.4}) · lunghezza {:.4} m · misura da {}\nRilevato meno previsto · posizione lungo l’asse PLAN\n	KIONOV.survey · BIM-10 · Expected and measured values · no approval\nProject {} · {} · {}\n{} · {} · survey {} · run {}\nAxis A ({:.4}, {:.4}) → B ({:.4}, {:.4}) · length {:.4} m · measured from {}\nMeasured minus expected · position along the PLAN axis\n
 KIONOV.survey · Beleg	KIONOV.survey · riscontro	KIONOV.survey · evidence
 KIONOV.survey · Messbericht · Entwurf\n{} · {} · {}\n{}\nDifferenzen = eingepasster Punkt − Ziel bzw. Entwurf − Kontrollmaß\n	KIONOV.survey · Rapporto di misura · Bozza\n{} · {} · {}\n{}\nDifferenze = punto allineato − obiettivo oppure bozza − misura di controllo\n	KIONOV.survey · Measurement report · Draft\n{} · {} · {}\n{}\nDifferences = fitted point − target or draft − check measurement\n
+Kalibrierprotokoll verwenden und Kamerawerte festhalten	Usa il certificato di calibrazione e blocca i parametri della fotocamera	Use a calibration report and lock the camera parameters
+Kalibrierprotokoll, Bildformat und radiale Korrektur prüfen.	Verificare il certificato di calibrazione, le dimensioni dell’immagine e la correzione radiale.	Check the calibration report, image format and radial correction.
+Kalibrierung nur für die gemeinsame Kamera wählen.	Scegliere la calibrazione solo se la fotocamera è la stessa.	Only use a fixed calibration when all views share the same camera.
 Kamera {:+.2} m zum Gelände · {}	Camera {:+.2} m rispetto al terreno · {}	Camera {:+.2} m relative to terrain · {}
 Kameraabstand {:.2} {unit}	Distanza tra camere {:.2} {unit}	Camera distance {:.2} {unit}
 Kamerakalibrierung fehlt oder ist unplausibel.	La calibrazione della fotocamera manca o non è plausibile.	Camera calibration is missing or unreliable.
@@ -2315,6 +2325,7 @@ Kameras vergrößern	Ingrandisci fotocamere	Enlarge cameras
 Kameras, Bildzeiten und Stationen	Fotocamere, tempi e stazioni	Cameras, timestamps and stations
 Kamerastandorte und 3D-Punkte	Posizioni fotocamere e punti 3D	Camera positions and 3D points
 Kamerastände berechnen und unabhängige Kontrollpunkte prüfen	Calcola le posizioni della fotocamera e verifica punti di controllo indipendenti	Calculate camera positions and verify independent check points
+Kammerkonstante c in mm	Distanza principale c in mm	Principal distance c in mm
 Kandidat	Proposta	Candidate
 Kante hier teilen	Dividi qui il lato	Split edge here
 Kante im Original	Bordo nell’originale	Show edge in original
@@ -2495,11 +2506,13 @@ Kopf aus Eingabe {:+.3} · Fuß oben {:+.3} {einheit}	Sommità inserita {:+.3} �
 Kopfhöhen fehlen	Mancano le quote in sommità	Top elevations missing
 Kopie speichern unter …	Salva copia con nome …	Save copy as …
 Kopieren	Copia	Copy
+Korrektur K₁ in mm⁻² und K₂ in mm⁻⁴	Correzione K₁ in mm⁻² e K₂ in mm⁻⁴	Correction K₁ in mm⁻² and K₂ in mm⁻⁴
 Korrektur der Einpassung noch offen.	Correzione dell’allineamento ancora in sospeso.	Alignment correction still pending.
 Korrektur der Stiegenhauszuordnung prüfen.	Verifica la correzione dell’associazione del vano scala.	Check stairwell match correction.
 Korrektur gesperrt oder unzulässig	Correzione bloccata o non valida	Correction locked or invalid
 Korrektur offen. Direktes Feldaufmaß oben bearbeiten und zur Kontrolle übernehmen.	Correzione in sospeso. Modifica sopra il rilievo manuale e invialo alla verifica.	Correction pending. Edit the field survey above and submit it for review.
 Korrektur offen. Punkte bearbeiten, neu einpassen und die passende Messfläche zuordnen. Bisherige Messwerte bleiben bis zum Vergleich erhalten.	Correzione in sospeso. Modifica i punti, ripeti l’allineamento e associa la superficie corretta. Le misure precedenti restano fino al confronto.	Correction pending. Edit the points, realign and link the appropriate surface. Previous measurements are kept until comparison.
+Korrektur vom gemessenen zum idealen Radius in mm. Beide Koeffizienten ausdrücklich eintragen. Nur für zentrierte, radial korrigierbare Objektive.	Correzione dal raggio misurato al raggio ideale in mm. Inserire entrambi i coefficienti. Solo per obiettivi centrati con correzione radiale.	Correction from the measured to the ideal radius in mm. Enter both coefficients. Use only for centred lenses with radial correction.
 Korrekturbezug lösen	Scollega riferimento correzione	Clear correction reference
 Korrekturen	Correzioni	Corrections
 Korrekturen beziehen sich auf die Nachher-Fassung.	Le correzioni si riferiscono alla versione successiva.	Corrections refer to the revised version.
@@ -3185,6 +3198,7 @@ Originale noch nicht angehängt · {}	Originali non ancora allegati · {}	Origin
 Originale vorbereiten	Prepara originali	Prepare originals
 Originale über „Ordner wählen“ zuordnen oder neben dem Projekt in den Ordner Belege legen.	Collega gli originali con «Scegli cartella» o inseriscili nella cartella Belege accanto al progetto.	Link originals using “Choose folder” or place them in the Belege folder next to the project.
 Originalfilm + Ton	Video originale + audio	Original video + audio
+Originalgröße in Pixeln	Dimensioni originali in pixel	Original size in pixels
 Originalpunkt {n} · Medianversatz der Gruppe {}	Punto originale {n} · Scostamento mediano del gruppo {}	Original point {n} · Median group offset {}
 Originalpunkt {punkt}	Punto originale {punkt}	Original point {punkt}
 Originalvideo an ChatGPT	Video originale a ChatGPT	Original video to ChatGPT
@@ -3284,6 +3298,7 @@ Pfad zu .survey.json oder .kplan	Percorso di .survey.json o .kplan	Path to .surv
 Pfad zu FFmpeg fehlt.	Percorso FFmpeg mancante.	FFmpeg path missing.
 Pfad zur Entwurfsdatei	Percorso della bozza	Draft file path
 Pfad zur Rückgabe (optional)	Percorso del pacchetto di ritorno (facoltativo)	Return package path (optional)
+Pixelmaße und Ausrichtung weichen vom Kalibrierprotokoll ab.	Le dimensioni in pixel e l’orientamento non corrispondono al certificato di calibrazione.	Pixel dimensions and orientation do not match the calibration report.
 Pixelwerte beziehen sich auf die je Durchgang gewählten Pass- und Kontrollpunkte. Verschiedene Punkte erlauben keinen direkten Genauigkeitsvergleich. Kein Maßnachweis.	I valori in pixel dipendono dai punti di appoggio e controllo scelti per ogni passaggio. Punti diversi impediscono il confronto diretto della precisione. Le misure restano da documentare.	Pixel values refer to the alignment and check points selected for each pass. Accuracy cannot be compared directly across different points. Dimensions remain unverified.
 Plan	Pianta	Plan
 Planangabe	Dato da progetto	Plan value
@@ -4309,6 +4324,7 @@ Widersprüche	Incongruenze	Conflicts
 Widersprüche geprüft · als Entwurf behalten	Conflitti verificati · Mantieni come bozza	Conflicts reviewed · Keep as draft
 Widersprüchliche Belege für denselben Stand oder abweichende Objektzuordnung. Bisherige Daten bleiben erhalten.	Ricevute in conflitto per la stessa revisione o associazioni diverse. Dati precedenti conservati.	Conflicting receipts for the same revision or different object matches. Existing data retained.
 Widersprüchliche Beleggrößen oder Prüfsummen.	Dimensioni o valori di controllo dei riscontri discordanti.	Conflicting evidence sizes or checksums.
+Widersprüchliche Kamera oder Brennweite in den Bilddaten.	I dati delle immagini indicano fotocamere o lunghezze focali diverse.	The image metadata indicates different cameras or focal lengths.
 Widersprüchliche Lage	Posizioni discordanti	Conflicting positions
 Widersprüchliche Tiefe	Profondità discordanti	Conflicting depths
 Widersprüchliche Wand für {token}.	Parete in conflitto per {token}.	Conflicting wall for {token}.

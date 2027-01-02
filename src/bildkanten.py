@@ -133,6 +133,95 @@ def locate_references(refs,distances,group,files,points):
     return np.array(raw),diagnostics
 
 
+def fixed_calibration(spec):
+    """Photogrammetric radial correction from sensor coordinates to ideal rays.
+
+    mm measurements use the top left of the oriented image. Only the keypoint
+    positions are rectified. Source images, observations and marked edges stay
+    in the original distorted pixel system.
+    """
+    problem="Kalibrierprotokoll, Bildformat und radiale Korrektur prüfen."
+    require(isinstance(spec,dict) and set(spec)=={"source","sensorMm","focalMm",
+            "imagePx","principalMm","correctionMm"} and isinstance(spec["source"],str)
+            and spec["source"]==spec["source"].strip() and 0<len(spec["source"])<=100 and spec["source"].isprintable(),problem)
+    size=spec["imagePx"]
+    require(isinstance(size,list) and len(size)==2 and all(type(i) is int and 16<=i<=100000 for i in size),problem)
+    for k in ("sensorMm","principalMm","correctionMm"):
+        require(isinstance(spec[k],list) and len(spec[k])==2 and all(type(v) in (float,int) and math.isfinite(v) for v in spec[k]),problem)
+    f=spec["focalMm"]
+    require(type(f) in (int,float) and math.isfinite(f) and 0.<f<=10000,problem)
+    w,h=spec["sensorMm"]
+    x,y=spec["principalMm"]
+    require(.01<=w<=1000 and .01<=h<=1000 and 0<x<w and 0<y<h,problem)
+    # This is the scale used to generate the COLMAP input in ingest().
+    scale=min(1.,2000/max(size))
+    sx,sy=size[0]*scale/w,size[1]*scale/h
+    a,b=spec["correctionMm"]
+    r=math.hypot(max(x,w-x),max(y,h-y))/f
+    correction=[a*f**2,b*f**4,r]
+    require(valid_radius(correction),problem)
+    return dict(parameters=[f*sx,f*sy,x*sx,y*sy],correction=correction)
+
+
+def check_fixed_group(group,files):
+    problem="Die vorgegebene Kalibrierung wurde verändert."
+    cameras=group.get("cameras",{})
+    if "knownCamera" not in group:
+        require(not any("rawCorrection" in c for c in cameras.values()),problem)
+        return
+    spec=group["knownCamera"]
+    fixed=fixed_calibration(spec)
+    require(group.get("metric") is False and group.get("sameLens") is True
+            and len(cameras)>=3,problem)
+    views={}
+    scale=min(1.,2000/max(spec["imagePx"]))
+    size=[round(d*scale) for d in spec["imagePx"]]
+    for f in files:
+        for obs in f.get("observations",[]):
+            view=obs.get("view")
+            if view is not None:
+                require(view not in views and obs.get("sourceSize")==spec["imagePx"]
+                        and obs.get("viewSize")==size and abs(obs.get("scale",0)-scale)<1.e-10
+                        and f.get("sha"),problem)
+                views[view]=f["sha"]
+    for c in cameras.values():
+        require(c.get("camera")=="PINHOLE" and c.get("sha") and
+                views.pop(c.get("view"),None)==c["sha"],problem)
+        for actual,expected in (("parameters","parameters"),("rawCorrection","correction")):
+            values=c.get(actual,[])
+            require(np.shape(values)==np.shape(fixed[expected]) and
+                    np.allclose(values,fixed[expected],rtol=1.e-9,atol=1.e-9),problem)
+
+
+def valid_radius(correction):
+    if len(correction)!=3 or not np.isfinite(correction).all():
+        return False
+    a,b,r=map(float,correction)
+    if not 0<r<20:
+        return False
+    # r -> r + a*r³ + b*r⁵ must be one-to-one all the way to the corner.
+    critical=[0.,r*r]
+    if b>0:
+        critical.append(min(r*r,max(0.,-.3*a/b)))
+    slopes=[1.+x*(3*a+5*b*x) for x in critical]
+    return np.isfinite(slopes).all() and min(slopes)>1.e-6
+
+
+def radial_inverse(ideal,coeffs):
+    a,b,last=coeffs
+    high=np.full_like(ideal,last)
+    low=np.zeros_like(ideal)
+    def forward(x):
+        return x*(1.+x*x*(a+b*x*x))
+    require(np.all(ideal<=forward(last)+1.e-8),"Bildpunkt außerhalb des Kalibrierbereichs.")
+    for _ in range(52):
+        mid=(low+high)*.5
+        use=forward(mid)<ideal
+        low=np.where(use,mid,low)
+        high=np.where(use,high,mid)
+    return (low+high)*.5
+
+
 def calibration(camera):
     kind=camera.get("camera")
     counts={"SIMPLE_RADIAL":4,"SIMPLE_PINHOLE":3,"PINHOLE":4,"RADIAL":5}
@@ -157,16 +246,31 @@ def calibration(camera):
     if (not np.allclose(rot@rot.T,np.eye(3),atol=1.e-6) or np.linalg.det(rot)<0 or
             np.linalg.norm(rot@center+pose[:,3])>1.e-5):
         return None
-    return rot,center,np.array([[fx,0.,x],[0.,fy,y],[0.,0.,1.]]),np.array([k,k2,0.,0.,0.])
+    coeffs=np.array([k,k2,0.,0.,0.])
+    if "rawCorrection" in camera:
+        if kind!="PINHOLE" or not valid_radius(camera["rawCorrection"]):
+            return None
+        coeffs=np.asarray(camera["rawCorrection"],dtype=float)
+    return rot,center,np.array([[fx,0.,x],[0.,fy,y],[0.,0.,1.]]),coeffs
 
 
 def camera_pixels(uv,intrinsic,coeffs):
+    if len(coeffs)==3:
+        ideal=np.linalg.norm(uv,axis=-1,keepdims=True)
+        radius=radial_inverse(ideal,coeffs)
+        return (uv*(radius/np.maximum(ideal,1.e-14)))*intrinsic.diagonal()[:2]+intrinsic[:2,2]
     r2=np.sum(uv**2,axis=-1,keepdims=True)
     return (uv*(1+r2*(coeffs[0]+coeffs[1]*r2)))*intrinsic.diagonal()[:2]+intrinsic[:2,2]
 
 
 def unproject(xy,cal):
     rot,_,intrinsic,coeffs=cal
+    if len(coeffs)==3:
+        uv=(xy-intrinsic[:2,2])/intrinsic.diagonal()[:2]
+        r2=np.sum(uv**2,axis=1,keepdims=True)
+        ok=r2[:,0]<=coeffs[2]**2+1.e-10
+        rays=uv*(1+r2*(coeffs[0]+coeffs[1]*r2))
+        return np.column_stack([rays,np.ones(len(rays))])@rot,ok
     uv=cv.undistortPoints(xy,intrinsic,coeffs).reshape(-1,2)
     ok=np.linalg.norm(camera_pixels(uv,intrinsic,coeffs)-xy,axis=1)<.25
     # In a folded radial model a single pixel has several possible rays.

@@ -566,6 +566,9 @@ pub(super) fn text_mit_belegen(s: &Survey, p: &Plan, depot: &mobil::Mobil) -> St
                     );
                 }
                 for (g, r) in run.registration.iter().enumerate() {
+                    if let Some(text) = run.groups.get(g).and_then(super::kamera::protokoll) {
+                        let _ = writeln!(out, "{text}");
+                    }
                     let _ = writeln!(
                         out,
                         "Gruppe {}\n{}",

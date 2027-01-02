@@ -79,7 +79,14 @@ fn projektion(k: &Value, p: Punkt) -> Resultat<([f64; 2], Punkt)> {
     }
     let (x, y) = (x / z, y / z);
     let r2 = x * x + y * y;
-    let d = 1. + r2 * (k1 + k2 * r2);
+    let d = if let Some(v) = k.get("rawCorrection") {
+        if k["camera"] != "PINHOLE" {
+            return Err(KAMERA.into());
+        }
+        super::kamera::rueckprojektion(v, r2.sqrt())?
+    } else {
+        1. + r2 * (k1 + k2 * r2)
+    };
     let uv = [fx * x * d + cx, fy * y * d + cy];
     if !uv.iter().all(|v| v.is_finite()) || 1. + 3. * k1 * r2 + 5. * k2 * r2 * r2 <= 0. {
         return Err(KAMERA.into());

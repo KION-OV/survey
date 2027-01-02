@@ -90,6 +90,10 @@ def links_by_view(cameras, tracks):
 
 def ingest(job):
     files, groups, views, last = [], [], {}, None
+    spec=job.get("knownCamera")
+    fixed=fixed_calibration(spec) if spec is not None else None
+    if fixed:
+        require(job.get("sameLens") is True,"Kalibrierung nur für die gemeinsame Kamera wählen.")
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         folder = root/"views"
@@ -137,6 +141,9 @@ def ingest(job):
                             continue
                     rec["observations"].append(meta)
                     h,w = im.shape
+                    if fixed:
+                        require([w,h]==spec["imagePx"],"Pixelmaße und Ausrichtung weichen vom Kalibrierprotokoll ab.")
+                        meta["sourceSize"]=[w,h]
                     scale = min(1.,2000/max(h,w))
                     im = cv.resize(im,None,fx=scale,fy=scale,interpolation=cv.INTER_AREA)
                     meta["scale"] = scale
@@ -175,6 +182,11 @@ def ingest(job):
             if shared:
                 sizes={tuple(o["viewSize"]) for r in files for o in r.get("observations",[]) if o.get("view")}
                 require(len(sizes)==1,"Gemeinsame Kamera verlangt gleiche Bildgröße und Ausrichtung.")
+            if fixed:
+                cameras={o["camera"] for f in files for o in f.get("observations",[]) if o.get("camera")}
+                focal={o["focalMm"] for f in files for o in f.get("observations",[]) if o.get("focalMm")}
+                require(len(cameras)<=1 and len(focal)<=1,"Widersprüchliche Kamera oder Brennweite in den Bilddaten.")
+                (root/"camera.json").write_text(json.dumps(fixed,allow_nan=False),encoding="utf-8")
             task=subprocess.run([exe,"-B","-I","-c",SFM,str(root),"shared" if shared else "auto"],stdout=subprocess.DEVNULL,
                                 stderr=subprocess.PIPE,timeout=3600)
             require(task.returncode==0,task.stderr.decode(errors="replace")[-700:] or "Bildabgleich fehlgeschlagen")
@@ -182,11 +194,17 @@ def ingest(job):
             for model in json.loads((root/"summary.json").read_text()):
                 if shared:
                     model["sameLens"]=True
+                if fixed:
+                    model["knownCamera"]=spec
                 k=model["index"]
                 points=np.load(root/f"{k}.npy")
                 tracks=np.load(root/f"{k}-tracks.npy")
                 links_by_view(model["cameras"],tracks)
                 for c in model["cameras"].values():
+                    if fixed:
+                        require(c["camera"]=="PINHOLE" and np.allclose(c["parameters"],fixed["parameters"],rtol=1.e-9,atol=1.e-9),
+                                "Die vorgegebene Kalibrierung wurde verändert.")
+                        c["rawCorrection"]=fixed["correction"]
                     c["sha"]=views[c["view"]]
                     pixels=np.frombuffer((folder/c["view"]).read_bytes(),dtype=np.uint8)
                     lines=frame_edges(cv.imdecode(pixels,cv.IMREAD_GRAYSCALE))
@@ -576,6 +594,8 @@ def register(job):
     require(0<job["limit"] and .001<=job["resolution"]<=.15,"Grenzwerte prüfen")
     distances=job.get("distances",[])
     stations=job["groups"]
+    for group in stations:
+        check_fixed_group(group,job.get("files",[]))
     require(stations and all(0<=r["group"]<len(stations) for r in job["refs"]+distances),
             "Messpunkt oder Strecke ohne gültige Station")
     identifiers={}
@@ -1905,6 +1925,7 @@ def joint(job):
         metadata=capture_metadata(block.get("files",[]))
         count=0
         for n,(g,r) in enumerate(zip(block["groups"],block["registration"])):
+            check_fixed_group(g,block.get("files",[]))
             matrix=np.asarray(r["matrix"],dtype=float)
             require(matrix.shape==(4,4) and np.isfinite(matrix).all() and
                     np.isfinite(r["maximum"]) and 0<=r["maximum"]<=r.get("limitM",np.inf),

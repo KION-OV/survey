@@ -12,6 +12,7 @@ mod auftrag;
 mod bestand;
 mod empfang;
 mod feld;
+mod kamera;
 mod messung;
 mod mobil;
 pub(crate) use mobil::Panel as Aufnahme;
@@ -202,6 +203,8 @@ pub struct Survey {
     planes: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     same_lens: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    kamera: Option<kamera::Eingabe>,
     paths: Vec<PathBuf>,
     capture: Capture,
     refs: Vec<RefPoint>,
@@ -524,6 +527,7 @@ impl Run {
         let mut roles = BTreeMap::new();
         for (r, group) in self.registration.iter().zip(&self.groups) {
             messung::verify(r, self.limit)?;
+            kamera::pruefen(group, &self.files)?;
             bildpunkt::pruefen(r, group, &self.files)?;
             let errors = r["errors"].as_array().ok_or("Restfehler fehlen")?;
             let mut ids = BTreeSet::new();
@@ -1716,6 +1720,17 @@ impl Survey {
         let data = res["value"].clone();
         match res["action"].as_str() {
             Some("capture") => {
+                let vorgabe = self
+                    .kamera
+                    .as_ref()
+                    .map(kamera::Eingabe::lesen)
+                    .transpose()?;
+                for group in data["groups"].as_array().into_iter().flatten() {
+                    kamera::pruefen(group, data["files"].as_array().map_or(&[], Vec::as_slice))?;
+                    if group["metric"] == false && group.get("knownCamera") != vorgabe.as_ref() {
+                        return Err("Die vorgegebene Kalibrierung wurde verändert.".into());
+                    }
+                }
                 let mut capture: Capture =
                     serde_json::from_value(data).map_err(|e| e.to_string())?;
                 self.mobil.attach(&mut capture.files, &self.paths)?;
@@ -1979,8 +1994,10 @@ impl Survey {
         let unit = self.unit.clone();
         let use_planes = self.planes;
         let old_lens = self.same_lens;
+        let vorher = self.kamera.clone();
         if self.paths != paths || !(active[0] || active[1]) {
             self.same_lens = false;
+            self.kamera = None;
         }
         let previous_window = self.window;
         if active[1] {
@@ -2019,9 +2036,13 @@ impl Survey {
             ui.checkbox(&mut self.same_lens,crate::sprache::t("Alle Bilder mit derselben Kamera, Brennweite und Bildgröße gemeinsam kalibrieren"));
             if self.same_lens {
                 ui.small(crate::sprache::t("Nur bei unverändertem Zoom, Bildausschnitt und gleicher Ausrichtung verwenden."));
+                kamera::eingabe(ui, &mut self.kamera);
+            } else {
+                self.kamera = None;
             }
         }
         if old_lens != self.same_lens
+            || vorher != self.kamera
             || previous_window != self.window
             || use_planes != self.planes
             || origin != self.origin
@@ -2064,7 +2085,10 @@ impl Survey {
             });
         }
         if ui
-            .button(crate::sprache::t("Räumlich rekonstruieren"))
+            .add_enabled(
+                !self.kamera.as_ref().is_some_and(|k| k.lesen().is_err()),
+                Button::new(crate::sprache::t("Räumlich rekonstruieren")),
+            )
             .clicked()
         {
             launch = Some(json!({"action":"capture"}));
@@ -2383,7 +2407,14 @@ impl Survey {
             let mut ok = true;
             if job["action"] == "capture" {
                 ok = self.consent && !self.origin.trim().is_empty() && !paths.is_empty();
-                job = json!({"action":"capture","paths":paths,"unit":self.unit,"planes":self.planes,"sameLens":self.same_lens,"window":self.window});
+                let known = match self.kamera.as_ref().map(kamera::Eingabe::lesen).transpose() {
+                    Ok(k) => k,
+                    Err(e) => {
+                        report(Err(e));
+                        return;
+                    }
+                };
+                job = json!({"action":"capture","paths":paths,"unit":self.unit,"planes":self.planes,"sameLens":self.same_lens,"knownCamera":known,"window":self.window});
             } else if job["action"] == "fit" {
                 ok = self.consent
                     && !self.capture.groups.is_empty()
