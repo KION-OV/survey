@@ -524,7 +524,9 @@ impl Part {
                 }
                 g.measured = Some(info);
             }
-            Art::Anlage => return Err("Geräte als vollständig sichtbaren Umriss erfassen.".into()),
+            Art::Anlage | Art::Heizkörper => {
+                return Err("Geräte als vollständig sichtbaren Umriss erfassen.".into())
+            }
         }
         Ok(())
     }

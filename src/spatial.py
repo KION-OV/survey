@@ -1212,7 +1212,7 @@ def components_ifc(job):
     from ifcopenshell.util import element,placement,unit
     import uuid
     types={"Decke":"IfcSlab","Dach":"IfcRoof","Treppe":"IfcStair",
-           "Anlage":"IfcBuildingElementProxy","Leitung":"IfcPipeSegment",
+           "Anlage":"IfcBuildingElementProxy","Heizkörper":"IfcSpaceHeater","Leitung":"IfcPipeSegment",
            "Fassade":"IfcBuildingElementProxy"}
     model=ifc.file(schema="IFC4")
     def create(kind,name):
@@ -1235,6 +1235,7 @@ def components_ifc(job):
         require(kind in types and name and name not in ids and level,"Bauteilkennung oder Geschoss prüfen")
         if level not in storeys: storeys[level]=child(building,"IfcBuildingStorey",level)
         obj=create(types[kind],name)
+        if kind=="Heizkörper":obj.PredefinedType="RADIATOR"
         obj.ObjectType="SURVEY "+kind
         obj.Tag=name
         api.run("spatial.assign_container",model,products=[obj],relating_structure=storeys[level])
@@ -1262,6 +1263,8 @@ def components_ifc(job):
         obj=back.by_guid(guid)
         kind,coords,faces,level,data=expected[name]
         require(obj.is_a()==kind and obj.Tag==name and element.get_container(obj).Name==level,"IFC-Zuordnung abweichend")
+        if kind=="IfcSpaceHeater":
+            require(obj.PredefinedType=="RADIATOR","IFC-Zuordnung des Heizkörpers fehlt.")
         actual=element.get_psets(obj,psets_only=True)["KIONOV_Survey"]
         require(all(actual.get(k)==v for k,v in data.items()),"IFC-Bezug oder Unsicherheit abweichend")
         rep,=obj.Representation.Representations

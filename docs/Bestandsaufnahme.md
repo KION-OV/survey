@@ -61,7 +61,8 @@ Im räumlichen Aufmaß unter **Decken, Dächer, Treppen und sichtbare Anlagen** 
 | Decke | Rechteckige Unterseite, gemessene Spannweite und Dicke |
 | Dach | Eine ebene rechteckige Dachfläche mit horizontaler Traufe und gemessenem Anstieg Richtung B |
 | Treppe | Gerader Lauf mit gleichmäßigen Steigungen, Austritt am oberen Podest und unabhängig bestätigter Anzahl |
-| Anlage | Sichtbarer rechteckiger Geräteumriss mit nachgewiesener Tiefe und Höhe |
+| Gerät | Sichtbarer rechteckiger Geräteumriss mit nachgewiesener Tiefe und Höhe. Das gespeicherte Typkürzel bleibt `Anlage` |
+| Heizkörper | A und B an der vorderen Unterkante, sichtbare Höhe und Tiefe jeweils mit unabhängiger Kontrolle |
 
 Die 3D-Ansicht zeigt berechenbare Vorschläge. Eine Auswahl für die separate Datei verlangt die Prüfung der sichtbaren Grenzen. Fachliche Änderungen öffnen die Entscheidung erneut. Die Datei ist keine PLAN-Importbestätigung.
 
@@ -84,7 +85,9 @@ Lage und unabhängige Kontrolle zuerst in Metern eingeben. Die Detailreihen verw
 - **Fassade** nimmt sichtbare Laibungen mit Station, Unterkante, Breite, Höhe und vorzeichenbehaftetem Versatz auf. Für seitlich versetzte Fassadenflächen je Abschnitt eine eigene Achse messen.
 - **Leitung** erfasst einen geraden, sichtbaren, runden Abschnitt zwischen zwei gemessenen Achsenenden. Die sichtbare Länge wird gegen den Abstand der Endpunkte geprüft. Der Abschnitt hat offene Enden. Verdeckungen und Bögen unterbrechen die Erfassung.
 
-Bei Detailreihen, Fassaden und Leitungen steht in `survey.components.json` die Version `kionov.survey-components/2`. `proposal.profiles` enthält die geordneten Mess- und Kontrollwerte in mm. `geometry.faces` und `geometry.triangles` bilden zusammen die Geometrie in m. `geometry.measured` enthält je nach Typ Konturen, Nettofläche der Grundfläche oder Dachhaut ohne Aufbauten, First- und Traufkanten, Einzelstufen oder sichtbare Achsen. Ältere Vorschläge behalten Version 1. Keine der beiden Versionen gilt als PLAN-Importbeleg.
+Bei Detailreihen, Fassaden, Heizkörpern und Leitungen steht in `survey.components.json` die Version `kionov.survey-components/2`. `proposal.profiles` enthält die geordneten Mess- und Kontrollwerte in mm. `geometry.faces` und `geometry.triangles` bilden zusammen die Geometrie in m. `geometry.measured` enthält je nach Typ Konturen, Nettofläche der Grundfläche oder Dachhaut ohne Aufbauten, First- und Traufkanten, Einzelstufen oder sichtbare Achsen. Ältere Vorschläge behalten Version 1. Keine der beiden Versionen gilt als PLAN-Importbeleg.
+
+Bei einem Heizkörper ist `proposal.kind` gleich `Heizkörper`. Die IFC4-Ausgabe verwendet `IfcSpaceHeater` mit `RADIATOR`. Ein allgemein erfasstes Gerät bleibt ein `IfcBuildingElementProxy`. Der Wechsel der Zuordnung behält Kennung und Messwerte und verlangt eine erneute Auswahl. Das Modell beschreibt den gemessenen Umriss. Heizleistung und verdeckte Anschlüsse werden nicht abgeleitet.
 
 ### Geneigte Messflächen
 

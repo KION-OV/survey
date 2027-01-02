@@ -14,6 +14,7 @@ pub(super) enum Art {
     Dach,
     Treppe,
     Anlage,
+    Heizkörper,
     Leitung,
     Fassade,
 }
@@ -23,7 +24,8 @@ impl Art {
             Self::Decke => "Decke",
             Self::Dach => "Dach",
             Self::Treppe => "Treppe",
-            Self::Anlage => "Anlage",
+            Self::Anlage => "Gerät",
+            Self::Heizkörper => "Heizkörper",
             Self::Fassade => "Fassade",
             Self::Leitung => "Leitung",
         })
@@ -33,7 +35,7 @@ impl Art {
             Self::Decke => ("Spannweite quer", "Dicke"),
             Self::Dach => ("Breite längs Traufe", "Anstieg bis First"),
             Self::Treppe => ("Laufbreite", "Geschosshöhe"),
-            Self::Anlage => ("Sichtbare Tiefe", "Sichtbare Höhe"),
+            Self::Anlage | Self::Heizkörper => ("Sichtbare Tiefe", "Sichtbare Höhe"),
             Self::Fassade => ("Maximale Laibungstiefe", "Fassadenhöhe"),
             Self::Leitung => ("Außendurchmesser", "Sichtbare Achslänge"),
         }
@@ -231,7 +233,7 @@ impl Part {
         let mut faces = vec![];
         let mut step_m = None;
         match self.kind {
-            Art::Decke | Art::Anlage => {
+            Art::Decke | Art::Anlage | Art::Heizkörper => {
                 let base = face(0., l, 0., 0.);
                 let top = face(0., l, h, h);
                 faces.extend([base, top]);
@@ -310,7 +312,15 @@ impl Part {
         if self.kind == Art::Leitung {
             ui.label(crate::sprache::t("Die Achse beginnt an A. Bei senkrechten Abschnitten haben A und B dieselben X- und Y-Koordinaten."));
         }
-        if self.kind == Art::Anlage {
+        if matches!(self.kind, Art::Anlage | Art::Heizkörper) {
+            ui.horizontal_wrapped(|ui| {
+                for art in [Art::Anlage, Art::Heizkörper] {
+                    ui.selectable_value(&mut self.kind, art, art.anzeige());
+                }
+            });
+            if self.kind == Art::Heizkörper {
+                ui.label(crate::sprache::t("A und B liegen an der vorderen Unterkante des Heizkörpers. Sichtbare Tiefe und Höhe getrennt kontrollieren. Anschlüsse nur als eigene sichtbare Abschnitte erfassen."));
+            }
             ui.colored_label(
                 crate::design::WARNUNG,
                 crate::sprache::t(
@@ -320,7 +330,7 @@ impl Part {
         }
         for (title, v) in [("Lage", &mut self.axis), ("Kontrolle", &mut self.holdout)] {
             ui.push_id(title, |ui| {
-                ui.label(title);
+                ui.label(crate::sprache::t(title));
                 ui.horizontal_wrapped(|ui| {
                     for (k, label) in ["A X", "A Y", "A Z", "B X", "B Y"].iter().enumerate() {
                         messung::optional(ui, label, &mut v[k]);
@@ -335,7 +345,7 @@ impl Part {
                 .selected_text(
                     self.reference
                         .as_ref()
-                        .map_or("Feldaufmaß", |r| r.0.as_str()),
+                        .map_or(crate::sprache::t("Feldaufmaß"), |r| r.0.as_str()),
                 )
                 .show_ui(ui, |ui| {
                     ui.selectable_value(&mut self.reference, None, crate::sprache::t("Feldaufmaß"));
@@ -348,7 +358,7 @@ impl Part {
                                 false,
                                 crate::sprache::satz!(
                                     "{} · {} · Lage aus Messfläche",
-                                    i.kind,
+                                    crate::sprache::t(&i.kind),
                                     i.id
                                 ),
                             )
@@ -464,12 +474,19 @@ impl Survey {
         let mut geometry = BTreeSet::new();
         for b in self.parts.iter().filter(|b| b.decision.is_some()) {
             let shape = self.part_shape(b, p)?;
-            extended |= shape.measured.is_some()
-                && (!b.profiles.is_empty() || matches!(b.kind, Art::Fassade | Art::Leitung));
+            // Ein als Heizkörper bestimmtes Gerät bleibt derselbe Umriss.
+            let klasse = if b.kind == Art::Heizkörper {
+                Art::Anlage
+            } else {
+                b.kind
+            };
+            extended |= b.kind == Art::Heizkörper
+                || shape.measured.is_some()
+                    && (!b.profiles.is_empty() || matches!(b.kind, Art::Fassade | Art::Leitung));
             if b.id.trim().is_empty()
                 || b.decision.as_ref() != Some(&b.fingerprint())
                 || !ids.insert(&b.id)
-                || !geometry.insert(sha(&(&b.kind, &shape.faces, &shape.triangles)))
+                || !geometry.insert(sha(&(&klasse, &shape.faces, &shape.triangles)))
             {
                 return Err(format!("{} · geänderte oder doppelte Auswahl.", b.id));
             }
@@ -503,6 +520,7 @@ impl Survey {
                     Art::Dach,
                     Art::Treppe,
                     Art::Anlage,
+                    Art::Heizkörper,
                     Art::Leitung,
                     Art::Fassade,
                 ] {
@@ -663,7 +681,7 @@ impl Survey {
 
 impl Survey {
     pub(super) fn part_advice(&mut self, p: &Plan, kind: &str, num: usize) -> Resultat<String> {
-        let art=match kind{"slab"=>Art::Decke,"roof"=>Art::Dach,"stair"=>Art::Treppe,"plant"=>Art::Anlage,"pipe"=>Art::Leitung,"facade"=>Art::Fassade,_=>return Err("Meinst du eine Decke, eine Dachfläche, eine Fassade, einen Treppenlauf, ein sichtbares Gerät oder eine sichtbare Leitung?".into())};
+        let art=match kind{"slab"=>Art::Decke,"roof"=>Art::Dach,"stair"=>Art::Treppe,"plant"=>Art::Anlage,"radiator"=>Art::Heizkörper,"pipe"=>Art::Leitung,"facade"=>Art::Fassade,_=>return Err("Meinst du eine Decke, eine Dachfläche, eine Fassade, einen Treppenlauf, einen Heizkörper, ein sichtbares Gerät oder eine sichtbare Leitung?".into())};
         let indices = self
             .parts
             .iter()
@@ -749,6 +767,19 @@ fn gemessene_oberflaechen_und_stufen() {
         exported.push(json!({"proposal":b,"geometry":b.shape(&m).unwrap()}));
     };
     add(&p);
+    let mut heater = p.clone();
+    heater.kind = Art::Heizkörper;
+    heater.axis = [2., 3., 0.17, 3.2, 3.].map(Some);
+    heater.holdout = heater.axis;
+    heater.width = pair(105.);
+    heater.height = pair(600.);
+    let shape = heater.shape(&m).unwrap();
+    assert_eq!(shape.faces.len(), 6);
+    assert!((shape.faces[1][2][2] - 0.77).abs() < 1e-10);
+    assert!((shape.faces[1][2][1] - 3.105).abs() < 1e-10);
+    add(&heater);
+    heater.width.control.mm = None;
+    assert!(heater.shape(&m).is_err());
     p.kind = Art::Decke;
     p.profiles = vec![
         series(
@@ -817,7 +848,7 @@ fn gemessene_oberflaechen_und_stufen() {
     assert_eq!(g.faces.len(), 7);
     assert!(g.step_m.is_none());
     assert_eq!(g.measured.unwrap()["steps"][1]["landing"], true);
-    assert_eq!(exported.len(), 6);
+    assert_eq!(exported.len(), 7);
     ifc::probe(exported);
     p.holdout[0] = Some(1.01);
     assert!(p.shape(&m).is_err());

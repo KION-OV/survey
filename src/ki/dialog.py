@@ -9,7 +9,7 @@ TOOLS=dict(Geschossauswertung="storey",Nachmessauftrag="request",Schrägfläche=
            Fotoaufnahmeposition="resurvey",Prüfen="inspect",Auswählen="select",Maßänderung="correct",
            Wandwenden="turn",Fixieren="lock",Entsperren="unlock",Rekonstruieren="reconstruct",
            Einpassen="register",Modellieren="model",Rücknahme="undo",Rückfrage="ask")
-TARGETS=dict(Geschoss="level",Leitung="pipe",Fassade="facade",Decke="slab",Dach="roof",Treppe="stair",Anlage="plant",Auswahl="selection",Wand="wall",Fenster="window",Tür="door",Öffnung="opening",
+TARGETS=dict(Geschoss="level",Leitung="pipe",Fassade="facade",Decke="slab",Dach="roof",Treppe="stair",Heizkörper="radiator",Anlage="plant",Auswahl="selection",Wand="wall",Fenster="window",Tür="door",Öffnung="opening",
              Sichtlücke="gap",Wandfuß="foot",Wandabschluss="top",Dicke="depth")
 FIELDS=("none","X","Y","Z","Winkel","Breite","Höhe","Dicke","Links","Brüstung")
 UNITS=("none","m","cm","mm","deg")
@@ -300,7 +300,7 @@ def assistant(job):
            "Ein Platzhalter [Fenster] bezeichnet ein vom Anwender eindeutig benanntes Fenster. Kennungen sind keine Ordnungszahlen. "
            "Verstehe das Anliegen auch auf Italienisch und Englisch. "
            "Ein vorhandenes PLAN-Fenster zuordnen heißt Bestandszuordnung. In beiden Fällen ist das Objekt Fenster. "
-           "Für vorhandene Decken, Dächer, Treppen, Fassaden, sichtbare Anlagen oder sichtbare Leitungen nutze Bauteilprüfung. Keine verdeckten Verläufe ergänzen. "
+           "Für vorhandene Decken, Dächer, Treppen, Fassaden, sichtbare Heizkörper, Geräte oder Leitungen nutze Bauteilprüfung. Keine verdeckten Verläufe ergänzen. "
            "Keine Freigabe und keine Veröffentlichung. "
            "Das Objekt ist das konkret genannte Bauteil im Satz. Die Auswahl ist nur der Kontext. "
            "Nummer aus dem zugehörigen Zahlwort als Ziffer übernehmen. Ohne Zahlwort 0. Berücksichtige Rückfragen und Korrekturen. "

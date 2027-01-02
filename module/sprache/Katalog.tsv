@@ -98,6 +98,7 @@
 95 % der Punkte innerhalb {:.1} mm · {} Quellen	95% dei punti entro {:.1} mm · {} fonti	95% of points within {:.1} mm · {} sources
 A ist die untere linke Ecke. B liegt in Laufrichtung bzw. am First im Grundriss. Breite links der Achse in PLAN XYZ. Alle Koordinaten in m.	A è il vertice in basso a sinistra. B è nel verso di salita o sul colmo in pianta. Larghezza a sinistra dell’asse in PLAN XYZ. Coordinate in m.	A is the lower left corner. B is in the direction of travel or at the ridge in plan. Width extends left of the axis in PLAN XYZ. All coordinates in m.
 A und B bezeichnen Anfang und Ende entlang der Wand. Die Probe bezieht sich auf das beste gemeinsame Paar im Durchgang.	A e B indicano inizio e fine lungo la parete. La prova riguarda la migliore coppia comune del passaggio.	A and B mark the start and end along the wall. The test uses the best common pair in this pass.
+A und B liegen an der vorderen Unterkante des Heizkörpers. Sichtbare Tiefe und Höhe getrennt kontrollieren. Anschlüsse nur als eigene sichtbare Abschnitte erfassen.	A e B si trovano sul bordo inferiore anteriore del radiatore. Verifica separatamente profondità e altezza visibili. Rileva i raccordi come tratti separati solo se visibili.	A and B mark the radiator's lower front edge. Check the visible depth and height separately. Record visible connections as separate segments.
 A und B sind die sichtbaren Achsenenden. Pro geradem Abschnitt Durchmesser, Länge und vorzeichenbehafteten Höhenunterschied messen. Waagerecht bedeutet 0 mm. Verdeckungen unterbrechen die Aufnahme.	A e B sono gli estremi visibili dell’asse. Per ogni tratto rettilineo misura diametro, lunghezza e dislivello con segno. Per un tratto orizzontale indica 0 mm. Interrompi il rilievo in caso di ostacoli.	A and B are the visible axis endpoints. Measure diameter, length and signed height difference for each straight section. Horizontal means 0 mm. Stop at any obstruction.
 A und B tauschen	Scambia A e B	Swap A and B
 A → B · Gelb direkt · Blau am Haus {:.0} %	A → B · Giallo diretto · Blu sull’edificio {:.0} %	A → B · Yellow direct · Blue on building {:.0}%
@@ -1932,6 +1933,7 @@ Geprüfte Zuordnung übernehmen	Applica abbinamento verificato	Apply reviewed ma
 Gerade Bildkanten und gemessene Ränder weichen voneinander ab.	Le linee nell’immagine non coincidono con i bordi misurati.	Straight image edges differ from the measured boundaries.
 Geraden aus verschiedenen Blickrichtungen auf die Messfläche projiziert. Auch ein Rahmen oder ein Anstrich kann diese Kontur ergeben.	Linee proiettate da più punti di vista sulla superficie misurata. Il contorno potrebbe essere un telaio o una zona dipinta.	Lines from different viewpoints projected onto the measured surface. A frame or painted area could also explain the outline.
 Gerader Lauf. Oberes Podest ist der letzte Austritt.	Rampa rettilinea. Il pianerottolo superiore è lo sbarco finale.	Straight flight. The upper landing is the last step out.
+Gerät	Apparecchio	Equipment
 Geräte als vollständig sichtbaren Umriss erfassen.	Rileva gli apparecchi con il contorno interamente visibile.	Capture equipment with the full outline visible.
 Geräusch	Rumore	Noise
 Gesamtbreite	Larghezza totale	Total width
@@ -2086,6 +2088,7 @@ Hausnummer nicht eindeutig. {}	Numero civico ambiguo. {}	Ambiguous house number.
 Hausnummer offen	Numero civico da definire	House number pending
 Hausnummer · UTM 32N · Drehung {:.3}° · Meridiankonvergenz ca. {gamma:.3}°	Numero civico · UTM 32N · rotazione {:.3}° · convergenza dei meridiani circa {gamma:.3}°	House number · UTM 32N · rotation {:.3}° · grid convergence about {gamma:.3}°
 Hausnummer, Karten und Höhen · {}	Numero civico, mappe e quote · {}	House number, maps and elevations · {}
+Heizkörper	Radiatore	Radiator
 Herkunft	Provenienza	Origin
 Herkunft der Bildmarken nicht mehr nachweisbar.	Origine dei riferimenti immagine non più verificabile.	Image mark provenance can no longer be verified.
 Herkunft offen	Provenienza da definire	Origin pending
@@ -2156,6 +2159,7 @@ IFC und Manifest wieder einlesen	Rileggi IFC e manifesto	Read IFC and manifest a
 IFC und Quellen speichern	Salva IFC e fonti	Save IFC and sources
 IFC-Kennungen fehlen.	Mancano gli ID IFC.	IFC IDs missing.
 IFC-Objekte und Quellen stimmen nicht überein.	Oggetti IFC e fonti non corrispondono.	IFC objects and sources do not match.
+IFC-Zuordnung des Heizkörpers fehlt.	Manca la classificazione IFC del radiatore.	The radiator’s IFC classification is missing.
 IFC4 mit Messvorschlägen speichern …	Salva IFC4 con le proposte di rilievo …	Save IFC4 with survey proposals …
 IFC4 schreiben und lesen	Scrittura e lettura IFC4	IFC4 writing and reading
 Ich finde {} passende Stellen. Welche meinst du, vom Wandanfang aus gezählt?	Trovo {} posizioni compatibili. Quale intendi, contando dall’inizio della parete?	I found {} matching locations. Which one do you mean, counting from the start of the wall?
@@ -2684,6 +2688,7 @@ Mehrfachkante mit {} · Bestehende Wand als Ziel wählen.	Bordo duplicato con {}
 Mein Aufmaß	Il mio rilievo	My survey
 Meinst du die Wand, ein Fenster oder eine Sichtlücke an der Wand?	Intendi la parete, una finestra o una zona non visibile della parete?	Do you mean the wall, a window or a blind spot on the wall?
 Meinst du eine Decke, eine Dachfläche, eine Fassade, einen Treppenlauf, ein sichtbares Gerät oder eine sichtbare Leitung?	Intendi un solaio, una falda, una facciata, una rampa di scale, un apparecchio visibile o una tubazione a vista?	Do you mean a slab, roof surface, façade, flight of stairs, visible equipment or a visible pipe?
+Meinst du eine Decke, eine Dachfläche, eine Fassade, einen Treppenlauf, einen Heizkörper, ein sichtbares Gerät oder eine sichtbare Leitung?	Intendi un solaio, una falda, una facciata, una rampa di scale, un radiatore, un apparecchio visibile o una tubazione a vista?	Do you mean a slab, roof plane, facade, flight of stairs, radiator, visible equipment or visible pipe?
 Menü nur für dieses Fenster geändert.	Menu modificato solo per questa finestra.	Menu changed for this window only.
 Messauftrag anlegen	Crea incarico di rilievo	Create measurement request
 Messauftrag für die Nachaufnahme	Incarico di rilievo integrativo	Follow-up survey request

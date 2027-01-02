@@ -14,6 +14,7 @@ def main():
     for frage, objekt, ziel in [
         ("Die dritte Leitung ist sichtbar. Wie ist sie belegt?", "Leitung", "pipe"),
         ("Check the third roof.", "Dach", "roof"),
+        ("Verifica il terzo radiatore.", "Heizkörper", "radiator"),
         ("Cosa manca sulla terza facciata?", "Fassade", "facade"),
     ]:
         v = probe(frage, "Bauteilprüfung", objekt)
