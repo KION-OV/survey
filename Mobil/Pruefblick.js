@@ -168,7 +168,9 @@ function liveGoal(){
   let goal
   if(tasks.length===1){
     const t=tasks[0]
-    goal=t.objectId+' · '+(reading(t,'M')?
+    const id=[...t.objectId]
+    const short=id.length<=25?t.objectId:id.slice(0,12).join('')+'…'+id.slice(-8).join('')+' · '+t.taskId.slice(0,8)
+    goal=short+' · '+(viewpoint(t)?viewpoint(t)+' · ':'')+(reading(t,'M')?
       de('Höhe unabhängig kontrollieren','Verifica indipendente dell’altezza','Check height independently'):
       de('Brüstung und Fertigboden zusammen zeigen','Inquadra davanzale e pavimento finito','Include the sill and finished floor'))
   }else if(tasks.length>1){

@@ -89,7 +89,7 @@ function dimension(u,task=null){
   const required='required maxlength="100"'
   dialog(c?de('Maß ändern','Modifica misura',"Edit measurement"):de('Maß erfassen','Aggiungi misura',"Measure"),`<input type="hidden" name="id" value="${c?.id||''}"><input type="hidden" name="area" value="${area}">
     ${minor('pin',names(area))}${task?
-      `<input type="hidden" name="task" value="${task.taskId}"><input type="hidden" name="reading" value="${task.k}">${pair(taskName(task),task.k==='M'?de('Messung','Misura',"Measurement"):de('Unabhängige Kontrolle','Verifica indipendente',"Independent check"))}${note(taskHelp())}`:
+      `<input type="hidden" name="task" value="${task.taskId}"><input type="hidden" name="reading" value="${task.k}">${pair(taskName(task),task.k==='M'?de('Messung','Misura',"Measurement"):de('Unabhängige Kontrolle','Verifica indipendente',"Independent check"))}${note(taskHelp(task))}`:
       `${menu('role',de('Zweck','Scopo',"Purpose"),Object.entries(purposes()),c?.role||'control')}
     ${field('a',de('Punkt A','Punto A',"Point A"),c?.a,required)}${field('b',de('Punkt B','Punto B',"Point B"),c?.b,required)}`}
     <div class="fields">${field('mm',de('Länge in mm','Lunghezza in mm',"Length in mm"),c?.mm,'inputmode="decimal" maxlength="24" required')}

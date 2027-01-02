@@ -57,7 +57,18 @@ def main():
                  "Ricostruisci i locali del [Geschoss].", "Show all missing checks across the [Geschoss]."]:
         v = probe(text, "Geschossauswertung", "Geschoss")
         assert v["tool"] == "storey" and v["args"]["target"] == "level"
-    assert probe("Die Brüstung ist verdeckt.", "Nachmessauftrag")["tool"] == "request"
+    offener = probe("Die Brüstung am linken Fenster ist verdeckt.", "Nachmessauftrag", Standpunkt="Ohne", Wortlaut="")
+    assert offener["tool"] == "request" and "viewpoint" not in offener["args"]
+    for text, pos, wortlaut, wunsch in [
+        ("Die Brüstung bei F120 ist verdeckt. Fotografiere es von links.", "Links", "von links", "left"),
+        ("Take another photo from the right.", "Rechts", "from the right", "right"),
+        ("Riprendi la finestra da entrambi i lati.", "Beide", "da entrambi i lati", "both"),
+    ]:
+        antwort = probe(text, "Nachmessauftrag", Standpunkt=pos, Wortlaut=wortlaut)
+        assert antwort["args"] == dict(ordinal=0, target="window", viewpoint=wunsch)
+    for pos in ("Links", "Unklar"):
+        assert probe("Verdeckt. Bitte eine neue Aufnahme.", "Nachmessauftrag",
+                     Standpunkt=pos, Wortlaut="von links")["tool"] == "ask"
     assert probe("Die neue Messung ist da.", "Brüstungsnachmessung")["tool"] == "sill"
     assert probe("Verwende die erste Dachschräge.", "Schrägfläche", "Dach")["tool"] == "incline"
     print("Dialogprobe · Ziel, Einheit, Rückfrage, Nachmessauftrag und Dach geprüft")

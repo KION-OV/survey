@@ -6,7 +6,7 @@
 
 [Projekt und Film auf Deutsch](https://kionov.com/survey/) · [Italiano](https://kionov.com/it/survey/) · [English](https://kionov.com/en/survey/) · [English introduction](.github/README.md)
 
-Die [erste veröffentlichte Version 0.2.0](https://github.com/KION-OV/survey/releases/tag/v0.2.0) hat deutsche Bedienelemente. Diese Anleitung beschreibt den Quellstand auf `main`. Unter **Datei → Sprache** oder mit `--sprache de`, `--sprache it` und `--sprache en` wählst du Deutsch, Italienisch oder Englisch. Bezeichnungen aus deinem Projekt und die Kennungen der Belege bleiben erhalten.
+Die [Version 0.2.0](https://github.com/KION-OV/survey/releases/tag/v0.2.0) hat deutsche Bedienelemente. Diese Anleitung beschreibt den Quellstand auf `main`. Unter **Datei → Sprache** oder mit `--sprache de`, `--sprache it` und `--sprache en` wählst du Deutsch, Italienisch oder Englisch. Bezeichnungen aus deinem Projekt und die Kennungen der Belege bleiben erhalten.
 
 Öffne **Mobil/Aufmass.html** aus dem entpackten Paket im Browser. Nimm einen Raum mit dem Telefon auf und sichere die Belege als verschlüsselte `.kaufnahme`. Du kannst die Datei in SURVEY am Rechner als [mobiles Aufmaß](docs/Bestandsaufnahme.md) öffnen. [Übernahme und Importbeleg in PLAN](docs/Planrueckgabe.md) sind eigene Schritte.
 

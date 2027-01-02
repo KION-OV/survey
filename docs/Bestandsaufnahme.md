@@ -72,6 +72,8 @@ Lies die neue `.kaufnahme` ein und öffne am selben PLAN-Fenster **Zur Prüfung 
 4. Nur die Brüstung übernehmen. Lichte Höhe, Station, Wand und benachbarte Öffnungen bleiben erhalten. Die übrigen Kontrollmaße, die Randbelege und die Auswahl anschließend bestätigen. Beim Wenden der Wand wandert die linke Laibung an die Station Wandlänge minus alte Station minus Öffnungsbreite.
 5. Die PLAN-Teilmenge und den Vergleich prüfen. [Entwurf, Messbericht und späteren Importbeleg](Planrueckgabe.md) getrennt behandeln.
 
+Beim Speichern des Auftrags kannst du **Von links**, **Von rechts** oder **Von beiden Seiten** wählen. Gemeint ist die Position der Person vor dem Fenster. Der KI-Agent kann den ausdrücklich gewünschten Standpunkt in derselben Vorschau vorlegen, etwa bei „Die Brüstung an F120 ist verdeckt. Bitte noch einmal von links fotografieren.“ Vor dem Speichern kannst du ihn ändern oder weglassen. Die Lage des Fensters an der Wand und die Kontrollmaße bleiben davon unabhängig.
+
 In einer eigenen Zeichnung das Fenster direkt im **Messbuch** auswählen. Unter **Brüstung vor Ort nachmessen** erscheint der aktive Aufnahmeort. Nach dem Rückweg **Nur Brüstung mit beiden Belegen vorschlagen** wählen, die Prüfgrenze für diese Messung eintragen und in der Vorschau das Häkchen bei „Setzen“ prüfen. Eine Übernahme ändert nur die ausgewählten Modellwerte. Die beiden originalen Beobachtungen bleiben an die Brüstungszeile gebunden. Wird eine davon später entfernt oder geändert, verliert die Zeile ihren geprüften Status. Eine eigene neue Messung beginnt über **Brüstung neu von Hand erfassen**. Die bisherige Reihe bleibt im Verlauf.
 
 ## Ein Geschoss in Abschnitten bearbeiten

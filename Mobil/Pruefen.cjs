@@ -100,6 +100,14 @@ async function snap(tag,w=390,h=844){
   const res=await p.evaluate(()=>{
     const live=document.querySelector('.live'),top=document.querySelector('#workspace').getBoundingClientRect().top
     if(live&&live.getBoundingClientRect().top<top-1)throw Error('Live-Auftrag außerhalb des sichtbaren Bereichs')
+    if(live&&innerHeight<=500){
+      const video=document.querySelector('#camera').getBoundingClientRect()
+      const goal=live.querySelector('.live-goal')?.getBoundingClientRect()
+      const hint=live.querySelector('#liveHint').getBoundingClientRect()
+      const mark=live.querySelector('.reticle').getBoundingClientRect()
+      if(goal?.bottom>video.top+1||hint.top<video.bottom-1||Math.abs(mark.top+mark.height/2-video.top-video.height/2)>1)
+        throw Error('Hinweis verdeckt das Livebild oder Fadenkreuz liegt neben der Bildmitte')
+    }
     const elements=['body','#workspace','.directions','header','footer','dialog[open]','.dbody','.actions']
     return {weite:innerWidth,hoehe:innerHeight,ueberlauf:elements.flatMap(k=>[...document.querySelectorAll(k)].filter(e=>e.clientWidth&&e.scrollWidth-e.clientWidth>2).map(e=>k+':'+(e.scrollWidth-e.clientWidth))),
       fehler:[...document.querySelectorAll('button:not([hidden]),input,select')].filter(e=>e.clientWidth&&e.scrollWidth-e.clientWidth>3&&!e.closest('input[type=file]')).map(e=>e.dataset.do||e.name||e.textContent.slice(0,12))}
@@ -270,6 +278,18 @@ async function suite(){
   log('Nachmessliste · Projekt unverändert, drei Sprachen, falscher Stand, falscher Ort und Dublette geprüft')
   await loadTask({...job,sourceRevision:base.revision-1})
   assert.equal(await p.locator('[data-do=main-reading]').count(),0)
+  for(const test of [
+    {...job,viewpoint:'left'},
+    {...job,schemaVersion:'kionov.survey-retake/3',viewpoint:'unknown'},
+    {...job,schemaVersion:'kionov.survey-retake/3',viewpoint:'both',locator:null},
+    {...job,schemaVersion:'kionov.survey-retake/3',viewpoint:'both',height:900}
+  ]){
+    await loadTask(test)
+    assert.equal(await p.locator('dialog[open]').count(),0)
+  }
+  await loadTask({...job,schemaVersion:'kionov.survey-retake/3',viewpoint:'right'})
+  assert.match(await p.locator('dialog[open]').innerText(),/Von rechts/)
+  await tap('close')
   await loadTask({...job,schemaVersion:'kionov.survey-retake/2',locator:{wallId:'W12',count:2,fromStart:3}})
   assert.equal(await p.locator('[data-do=main-reading]').count(),0)
   await loadTask(job);await submit()
@@ -410,7 +430,12 @@ async function planrunde(){
   const picker=p.waitForEvent('filechooser')
   await tap('load-task');await (await picker).setFiles(ticket)
   await settle();await submit()
+  if(job.viewpoint==='left'){
+    assert.match(await p.locator('.retake').innerText(),/Von links/)
+    assert.equal(job.locator.wallId,'item/1')
+  }
   await tap('main-reading',job.taskId)
+  if(job.viewpoint==='left')assert.match(await p.locator('dialog[open]').innerText(),/Von links/)
   const bild=base.captures.find(c=>c.area===job.areaId).id
   await form({mm:'900',sigma:'1',evidence:'Laser Fenster P2 · Reihe A',image:bild});await submit()
   await p.reload();await p.locator('.face').first().waitFor()
@@ -427,7 +452,7 @@ async function planrunde(){
   assert.deepEqual(now.captures,base.captures)
   assert.deepEqual(now.controls.slice(0,base.controls.length),base.controls)
   assert.equal(now.controls.length,base.controls.length+2)
-  if(job.schemaVersion==='kionov.survey-retake/2'){
+  if(job.locator){
     assert.deepEqual(job.locator,{wallId:'item/1',count:2,fromStart:1})
     assert.match(await p.locator('.retake .location-strip').innerText(),/item\/1/)
   }
@@ -443,18 +468,23 @@ async function planrunde(){
 async function camera(){
   await start(true);await create()
   const base=(await evidence()).projects[0]
-  const job={schemaVersion:'kionov.survey-retake/2',projectId:base.id,areaId:base.areas[0].id,sourceRevision:base.revision,taskId:'ab'.repeat(16),objectId:'F120',property:'sill',locator:{wallId:'W12',count:3,fromStart:2}}
+  const job={schemaVersion:'kionov.survey-retake/3',viewpoint:'left',projectId:base.id,areaId:base.areas[0].id,sourceRevision:base.revision,taskId:'ab'.repeat(16),objectId:'F120',property:'sill',locator:{wallId:'W12',count:3,fromStart:2}}
   const picker=p.waitForEvent('filechooser')
   await tap('load-task')
   await (await picker).setFiles({name:'survey.retake.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(job))})
   await settle();await submit()
+  await p.reload();await p.locator('.retake').waitFor()
+  assert.match(await p.locator('.retake').textContent(),/Von links/)
   await tap('camera')
   await p.locator('#camera').waitFor()
   await p.waitForFunction(()=>document.querySelector('video')?.readyState>=2)
   await p.waitForFunction(()=>document.querySelector('#liveHint')?.textContent.length>10)
-  assert.match(await p.locator('.live-goal').textContent(),/F120.*Fertigboden/)
+  assert.match(await p.locator('.live-goal').textContent(),/F120.*Von links.*Fertigboden/)
   await snap('Live',390,844)
+  await snap('Live-klein',667,375)
   await snap('Live-breit',844,390)
+  const controls=await p.locator('.capture [data-do=system]').boundingBox()
+  assert(controls.y+controls.height<=365,'Systemkamera im Querformat nicht vollständig sichtbar')
   if(edge){
     await p.setViewportSize({width:375,height:667});await settle()
     await p.evaluate(()=>document.body.dataset.cover='on')
@@ -468,6 +498,7 @@ async function camera(){
   await tap('shoot');await settle()
   assert.equal((await evidence()).projects[0].captures[0].source,'camera')
   await tap('record');await p.locator('[data-do=stop]').waitFor()
+  await snap('Aufzeichnung-breit',844,390)
   await p.waitForTimeout(2250);await tap('stop')
   await p.locator('[data-do=record]').waitFor();await settle()
   let s=await evidence()

@@ -316,6 +316,20 @@ def assistant(job):
             return dict(tool="ask",args=dict(question="Welche einzelne Stelle soll ich zuerst bearbeiten, vom Wandanfang aus gezählt?"))
         if explicit:
             args["ordinal"]=explicit[0]
+    if tool=="request":
+        side=infer(job,"Ist ausdrücklich ein Standpunkt für eine neue Fensteraufnahme gewünscht? "
+                   "Betrachte den Blick von vorn zum Fenster. Links, Rechts oder Beide bezeichnen, von wo fotografiert werden soll. "
+                   "Die Position des Fensters oder der Verdeckung, die Wandrichtung und die Lage des Messpunkts sind kein Standpunkt. "
+                   "Ohne ausdrücklichen Aufnahmewunsch Ohne wählen und Wortlaut leer lassen. "
+                   "Sonst als Wortlaut die genaue Passage aus der aktuellen Eingabe unverändert übernehmen. "
+                   "Bei unklaren Alternativen Unklar wählen. Auch Italienisch und Englisch verstehen.",
+                   dict(Standpunkt=options(["Ohne","Links","Rechts","Beide","Unklar"]),Wortlaut=dict(type="string")))
+        choice=side["Standpunkt"]
+        quote=side["Wortlaut"].strip() if isinstance(side["Wortlaut"],str) else ""
+        if choice=="Unklar" or choice!="Ohne" and (len(quote)<2 or quote not in job["prompt"]):
+            return dict(tool="ask",args=dict(question="Von welcher Seite soll das Fenster fotografiert werden?"))
+        if choice!="Ohne":
+            args["viewpoint"]={"Links":"left","Rechts":"right","Beide":"both"}[choice]
     if tool=="ask":
         reply=infer(job,"Stelle genau eine kurze, konkrete Rückfrage zum unklaren Aufmaßauftrag. Keine Maße erfinden. Antworte in der Sprache des Anliegens. Verwende weder Eigennamen noch Signatur.",
                     dict(question=dict(type="string")))

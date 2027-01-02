@@ -113,7 +113,7 @@ function capture(){
     ${stream?'':fieldView()}
     <div class="columns">
       <div>
-        ${stream?`<div class="live"><video autoplay muted playsinline id="camera"></video><b id="elapsed" ${session?'':'hidden'}>0:00</b><div class="reticle"></div>${liveGoal()}<span id="liveHint" aria-live="polite"></span>${session?'':icb('camera','close',de('Kamera aus','Chiudi fotocamera',"Turn off camera"))}</div>`:mapView()}
+        ${stream?`<div class="live${session?' recording':''}"><div class="finder"><video autoplay muted playsinline id="camera"></video><b id="elapsed" ${session?'':'hidden'}>0:00</b><div class="reticle"></div>${session?'':icb('camera','close',de('Kamera aus','Chiudi fotocamera',"Turn off camera"))}</div>${liveGoal()}<span id="liveHint" aria-live="polite"></span></div>`:mapView()}
         ${dirButtons()}
         ${session?btn('stop','stop',de('Video beenden','Ferma video',"Stop recording"),'solid wide danger'):stream?
           `<div class="actions">${btn('shoot','camera',de('Foto','Foto',"Photo"),'solid large')}${btn('record','video',de('Video','Video',"Video"),'outline large')}</div>

@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-A9huN4S2Q5u2b42siB62lzgeU0/+wxJUt+wcykqBQ9M='; style-src 'unsafe-inline'; font-src data:; img-src blob: data:; media-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-eMkZoZiVaLUnZpf1F4B1BrFXg/aGIJ6YO61nucxYCNY='; style-src 'unsafe-inline'; font-src data:; img-src blob: data:; media-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#101b2c">
 <title>KIONOV.survey · Aufmaß</title>
@@ -295,7 +295,8 @@ dialog form{display:flex;flex-direction:column;max-height:calc(100dvh - var(--to
 .live.obstructed .reticle{border:2px solid #ffc071;box-shadow:0 0 0 4px #0b1c2e88}
 .live.obstructed #liveHint{color:#ffdcac}
 .live-goal{position:absolute;inset:10px 60px auto 10px;width:fit-content;max-width:calc(100% - 70px);pointer-events:none;background:#0b1c2ee8;color:white;border-radius:6px;padding:7px 9px;font-size:13px;font-weight:600;line-height:1.35;overflow-wrap:anywhere}
-.live #elapsed:not([hidden])~.live-goal{left:105px;right:10px;max-width:calc(100% - 115px)}
+.live .finder{position:relative}
+.live.recording .live-goal{left:105px;right:10px;max-width:calc(100% - 115px)}
 @media (max-height:520px){.live-goal{font-size:12px;top:5px;padding:5px 7px}.live.obstructed .reticle{width:24px;height:24px}}
 @media (max-height:520px){#liveHint{font-size:12px;padding:6px 8px;bottom:5px}}
 
@@ -320,7 +321,15 @@ dialog form{display:flex;flex-direction:column;max-height:calc(100dvh - var(--to
 .field-notes li b,.field-notes li span{display:block}
 .field-notes li button{margin-top:4px}
 .field-paging{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
-.field-range{font-size:.875rem;font-variant-numeric:tabular-nums;color:#38546a;margin-right:auto}</style>
+.field-range{font-size:.875rem;font-variant-numeric:tabular-nums;color:#38546a;margin-right:auto}
+@media(max-height:500px){
+ .capture .live{display:flex;flex-direction:column}
+ .capture .live:not(.recording){grid-row:1/6}
+ .capture .live video{height:clamp(124px,calc(100dvh - 226px),220px)}
+ .capture .live .live-goal,.capture .live #liveHint{position:static;width:100%;max-width:none;padding:6px 10px;border-radius:0;font-size:12px;line-height:1.35}
+ .capture .live .live-goal{order:-1}
+ .capture .live #liveHint{display:block;min-height:45px}
+}</style>
 </head>
 <body>
 <div class="k-app" id="board">
@@ -579,7 +588,7 @@ async function openDb(){
   await loadList()
   const savedPrefs=await all('prefs')
   fieldLists=savedPrefs.filter(t=>t?.schemaVersion==='kionov.survey-fieldlist/1')
-  assignments=savedPrefs.filter(t=>['kionov.survey-retake/1','kionov.survey-retake/2'].includes(t?.schemaVersion))
+  assignments=savedPrefs.filter(t=>['kionov.survey-retake/1','kionov.survey-retake/2','kionov.survey-retake/3'].includes(t?.schemaVersion))
   const pref=await read('prefs','last')
   if(pref){language=['de','it','en'].includes(pref.lang)?pref.lang:'de';slim=!!pref.slim}
   const p=library.find(p=>p.id===pref?.id)
@@ -1346,7 +1355,9 @@ function liveGoal(){
   let goal
   if(tasks.length===1){
     const t=tasks[0]
-    goal=t.objectId+' · '+(reading(t,'M')?
+    const id=[...t.objectId]
+    const short=id.length<=25?t.objectId:id.slice(0,12).join('')+'…'+id.slice(-8).join('')+' · '+t.taskId.slice(0,8)
+    goal=short+' · '+(viewpoint(t)?viewpoint(t)+' · ':'')+(reading(t,'M')?
       de('Höhe unabhängig kontrollieren','Verifica indipendente dell’altezza','Check height independently'):
       de('Brüstung und Fertigboden zusammen zeigen','Inquadra davanzale e pavimento finito','Include the sill and finished floor'))
   }else if(tasks.length>1){
@@ -1409,13 +1420,20 @@ function validTask(t,p,opening=false){
     &&!/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/.test(v)
   if(!p||!t||typeof t!=='object'||Array.isArray(t))return false
   const keys=Object.keys(t).sort().join(' ')
-  if(t.schemaVersion==='kionov.survey-retake/2'){
+  const view=t.schemaVersion==='kionov.survey-retake/3'
+  if(view){
+    if(!['left','right','both'].includes(t.viewpoint))return false
+    const want='areaId '+('locator' in t?'locator ':'')+'objectId projectId property schemaVersion sourceRevision taskId viewpoint'
+    if(keys!==want)return false
+  }else if(t.schemaVersion==='kionov.survey-retake/2'){
     if(keys!=='areaId locator objectId projectId property schemaVersion sourceRevision taskId')return false
+  }else if(t.schemaVersion!=='kionov.survey-retake/1'||keys!=='areaId objectId projectId property schemaVersion sourceRevision taskId')return false
+  if('locator' in t){
     const l=t.locator
     if(!l||typeof l!=='object'||Object.keys(l).sort().join(' ')!=='count fromStart wallId'||!id(l.wallId)
       ||!Number.isSafeInteger(l.count)||!Number.isSafeInteger(l.fromStart)
       ||l.count<1||l.count>64||l.fromStart<1||l.fromStart>l.count)return false
-  }else if(t.schemaVersion!=='kionov.survey-retake/1'||keys!=='areaId objectId projectId property schemaVersion sourceRevision taskId')return false
+  }
   return t.property==='sill'&&hex(t.taskId)&&hex(t.areaId)&&hex(t.projectId)&&id(t.objectId)
     &&t.projectId===p.id&&p.areas.some(a=>a.id===t.areaId)&&Number.isSafeInteger(t.sourceRevision)
     &&t.sourceRevision>0&&t.sourceRevision<=p.revision&&(!opening||p.revision===t.sourceRevision)
@@ -1426,13 +1444,21 @@ function localTask(s){
   return t
 }
 const taskName=t=>t.objectId+' · '+de('Brüstung','Davanzale',"Sill height")+' · '+t.taskId.slice(0,8)
-function taskHelp(){
-  return de('Ab Fertigfußboden bis zur Unterkante der Öffnung messen. Eine zweite, unabhängige Messung mit eigenem Beleg erfassen.','Misura dal pavimento finito al bordo inferiore del vano. Ripeti la misura in modo indipendente con un riscontro distinto.',"Measure from the finished floor to the bottom of the opening. Take an independent check measurement with separate evidence.")
+function viewpoint(t){
+  if(t?.schemaVersion!=='kionov.survey-retake/3')return ''
+  return t.viewpoint==='left'?de('Von links','Da sinistra','From the left'):
+    t.viewpoint==='right'?de('Von rechts','Da destra','From the right'):
+    t.viewpoint==='both'?de('Von links und rechts','Da entrambi i lati','From both sides'):''
+}
+function taskHelp(t){
+  const pos=viewpoint(t)
+  const hint=pos?pos+' · '+de('Auf das Fenster blicken und Brüstung mit Fertigboden fotografieren. ','Guarda verso la finestra e fotografa insieme il davanzale e il pavimento finito. ','Face the window and photograph the sill and finished floor together. '):''
+  return hint+de('Ab Fertigfußboden bis zur Unterkante der Öffnung messen. Eine zweite, unabhängige Messung mit eigenem Beleg erfassen.','Misura dal pavimento finito al bordo inferiore del vano. Ripeti la misura in modo indipendente con un riscontro distinto.',"Measure from the finished floor to the bottom of the opening. Take an independent check measurement with separate evidence.")
 }
 // Keine Geometrie aus der Reihenfolge ableiten. A und B sind die Wandenden
 // des Entwurfs. Bei langen Reihen gibt die Beschriftung beide Zählrichtungen an.
 function locator(t){
-  if(t.schemaVersion!=='kionov.survey-retake/2')return ''
+  if(!t.locator)return ''
   const {wallId,fromStart:n,count}=t.locator, b=count+1-n
   const title=de('Wand','Parete','Wall')+' '+wallId+' · '+de('Fenster','Finestra','Window')+' '+n+' / '+count
   const label=de(n+'. ab A · '+b+'. ab B',n+'ª da A · '+b+'ª da B','From A: '+n+' · From B: '+b)
@@ -1458,7 +1484,7 @@ function taskView(){
     const a=reading(t,'M'),b=reading(t,'K')
     const button=k=>btn(k==='M'?'main-reading':'check-reading','rule',k==='M'?de('Messung','Misura',"Measurement"):de('Kontrolle','Verifica',"Check"),'outline',opt('id',t.taskId))
     const result=a&&b?note(de('Differenz','Differenza',"Difference")+' '+fmt(Math.abs(a.mm-b.mm))+' mm · '+de('In SURVEY prüfen','Verifica in SURVEY',"Review in SURVEY")):''
-    return '<div class="retake"><b>'+esc(taskName(t))+'</b>'+locator(t)+(a&&!b?note(de('Kontrolle fehlt. Miss dieselbe Höhe unabhängig mit einem zweiten Beleg.','Manca la verifica. Misura di nuovo la stessa altezza con un riscontro indipendente.','Check missing. Measure the same height again with independent evidence.')):a&&b?'':note(taskHelp()))+
+    return '<div class="retake"><b>'+esc(taskName(t))+'</b>'+locator(t)+(a&&!b?note(de('Kontrolle fehlt. Miss dieselbe Höhe unabhängig mit einem zweiten Beleg.','Manca la verifica. Misura di nuovo la stessa altezza con un riscontro indipendente.','Check missing. Measure the same height again with independent evidence.')):a&&b?'':note(taskHelp(t)))+
       (a?pair(de('Messung','Misura','Measurement'),readingLabel(a)):'')+(b?pair(de('Kontrolle','Verifica','Check'),readingLabel(b)):'')+
       '<div class="actions">'+button('M')+(a?button('K'):'')+'</div>'+result+
       btn('hide-task','close',de('Auftrag ausblenden','Nascondi incarico',"Hide request"),'plain',opt('id',t.taskId))+'</div>'
@@ -1482,7 +1508,7 @@ function proposal(file){
     if(current!==project||file.size>8192||!validTask(q,project,true))throw Error(de('Anderes Projekt, anderer Stand oder ungültiger Nachmessauftrag.','Progetto o revisione diversi, oppure incarico non valido.',"Different project or revision, or invalid measurement request."))
     if(assignments.some(t=>t.taskId===q.taskId&&t.projectId===q.projectId&&t.areaId===q.areaId))throw Error(de('Dieser Auftrag ist bereits geöffnet.','Incarico già aperto.',"This request is already open."))
     incoming=q
-    dialog(de('Nachmessauftrag prüfen','Controlla incarico',"Review measurement request"),minor('pin',names(q.areaId))+pair(de('Fenster','Finestra',"Window"),q.objectId)+pair(de('Stand','Revisione',"Revision"),q.sourceRevision)+locator(q)+note(taskHelp()),'accept-task',de('Am Ort anzeigen','Mostra nel luogo',"Show at location"))
+    dialog(de('Nachmessauftrag prüfen','Controlla incarico',"Review measurement request"),minor('pin',names(q.areaId))+pair(de('Fenster','Finestra',"Window"),q.objectId)+pair(de('Stand','Revisione',"Revision"),q.sourceRevision)+locator(q)+note(taskHelp(q)),'accept-task',de('Am Ort anzeigen','Mostra nel luogo',"Show at location"))
   })
 }
 async function acceptTask(){
@@ -1754,7 +1780,7 @@ function capture(){
     ${stream?'':fieldView()}
     <div class="columns">
       <div>
-        ${stream?`<div class="live"><video autoplay muted playsinline id="camera"></video><b id="elapsed" ${session?'':'hidden'}>0:00</b><div class="reticle"></div>${liveGoal()}<span id="liveHint" aria-live="polite"></span>${session?'':icb('camera','close',de('Kamera aus','Chiudi fotocamera',"Turn off camera"))}</div>`:mapView()}
+        ${stream?`<div class="live${session?' recording':''}"><div class="finder"><video autoplay muted playsinline id="camera"></video><b id="elapsed" ${session?'':'hidden'}>0:00</b><div class="reticle"></div>${session?'':icb('camera','close',de('Kamera aus','Chiudi fotocamera',"Turn off camera"))}</div>${liveGoal()}<span id="liveHint" aria-live="polite"></span></div>`:mapView()}
         ${dirButtons()}
         ${session?btn('stop','stop',de('Video beenden','Ferma video',"Stop recording"),'solid wide danger'):stream?
           `<div class="actions">${btn('shoot','camera',de('Foto','Foto',"Photo"),'solid large')}${btn('record','video',de('Video','Video',"Video"),'outline large')}</div>
@@ -1988,7 +2014,7 @@ function dimension(u,task=null){
   const required='required maxlength="100"'
   dialog(c?de('Maß ändern','Modifica misura',"Edit measurement"):de('Maß erfassen','Aggiungi misura',"Measure"),`<input type="hidden" name="id" value="${c?.id||''}"><input type="hidden" name="area" value="${area}">
     ${minor('pin',names(area))}${task?
-      `<input type="hidden" name="task" value="${task.taskId}"><input type="hidden" name="reading" value="${task.k}">${pair(taskName(task),task.k==='M'?de('Messung','Misura',"Measurement"):de('Unabhängige Kontrolle','Verifica indipendente',"Independent check"))}${note(taskHelp())}`:
+      `<input type="hidden" name="task" value="${task.taskId}"><input type="hidden" name="reading" value="${task.k}">${pair(taskName(task),task.k==='M'?de('Messung','Misura',"Measurement"):de('Unabhängige Kontrolle','Verifica indipendente',"Independent check"))}${note(taskHelp(task))}`:
       `${menu('role',de('Zweck','Scopo',"Purpose"),Object.entries(purposes()),c?.role||'control')}
     ${field('a',de('Punkt A','Punto A',"Point A"),c?.a,required)}${field('b',de('Punkt B','Punto B',"Point B"),c?.b,required)}`}
     <div class="fields">${field('mm',de('Länge in mm','Lunghezza in mm',"Length in mm"),c?.mm,'inputmode="decimal" maxlength="24" required')}

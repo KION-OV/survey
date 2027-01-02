@@ -13,6 +13,8 @@ pub(crate) struct Auftrag {
     quelle: Option<(PathBuf, crate::plan::Bezug)>,
     #[serde(skip_serializing_if = "Option::is_none")]
     locator: Option<Position>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    viewpoint: Option<Standpunkt>,
     schema_version: &'static str,
     project_id: String,
     area_id: String,
@@ -20,6 +22,34 @@ pub(crate) struct Auftrag {
     task_id: String,
     object_id: String,
     property: &'static str,
+}
+
+/// Vorschlag relativ zum Blick auf die Öffnung. Bleibt getrennt von
+/// Wandrichtung, Messkoordinaten, Belegen und der Auftragskennung.
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, Serialize)]
+enum Standpunkt {
+    #[serde(rename = "left")]
+    Links,
+    #[serde(rename = "right")]
+    Rechts,
+    #[serde(rename = "both")]
+    Beide,
+}
+impl Standpunkt {
+    fn kurz(self) -> &'static str {
+        match self {
+            Self::Links => "Von links",
+            Self::Rechts => "Von rechts",
+            Self::Beide => "Von beiden Seiten",
+        }
+    }
+    fn text(self) -> &'static str {
+        match self{
+            Self::Links=>"Das Fenster von links fotografieren. Brüstung und Fertigfußboden zusammen zeigen.",
+            Self::Rechts=>"Das Fenster von rechts fotografieren. Brüstung und Fertigfußboden zusammen zeigen.",
+            Self::Beide=>"Das Fenster von links und von rechts fotografieren. Brüstung und Fertigfußboden zusammen zeigen.",
+        }
+    }
 }
 
 pub(super) fn sprung(p: &Plan, wand: &Item, id: &str) -> Id {
@@ -73,6 +103,7 @@ impl Auftrag {
             .to_owned();
         Ok(Self {
             quelle: None,
+            viewpoint: None,
             locator: None,
             schema_version: "kionov.survey-retake/1",
             project_id,
@@ -126,10 +157,32 @@ impl Auftrag {
         Self {
             schema_version: "kionov.survey-retake/1",
             locator: None,
+            viewpoint: None,
             ..self.clone()
         }
     }
 
+    fn mit_standpunkt(mut self, ort: Option<Standpunkt>) -> Self {
+        self.viewpoint = ort;
+        self.schema_version = if ort.is_some() {
+            "kionov.survey-retake/3"
+        } else if self.locator.is_some() {
+            "kionov.survey-retake/2"
+        } else {
+            "kionov.survey-retake/1"
+        };
+        self
+    }
+    pub(super) fn vorschlag(&mut self, code: &str) -> Resultat<&'static str> {
+        let p = match code {
+            "left" => Standpunkt::Links,
+            "right" => Standpunkt::Rechts,
+            "both" => Standpunkt::Beide,
+            _ => return Err("Von welcher Seite soll das Fenster fotografiert werden?".into()),
+        };
+        *self = self.clone().mit_standpunkt(Some(p));
+        Ok(p.text())
+    }
     fn endpoints(&self, control: bool) -> [String; 2] {
         let observation = if control { "K" } else { "M" };
         ["A", "B"].map(|p| format!("{PREFIX}{}/{observation}/{p}", self.task_id))
@@ -167,7 +220,12 @@ impl Auftrag {
         }
     }
     pub(crate) fn save(&self, ui: &mut Ui) {
-        let key = ui.id().with(("retake", &self.task_id));
+        let key = ui.id().with((
+            "retake",
+            &self.task_id,
+            self.source_revision,
+            self.viewpoint,
+        ));
         ui.label(crate::sprache::satz!(
             "{} · Mobil R{} · {}",
             self.object_id,
@@ -194,11 +252,38 @@ impl Auftrag {
                 ui.data_mut(|d| d.insert_temp(key.with("folge"), mit_folge));
             }
         }
+        let ort = key.with("blick");
+        let mut blick = ui
+            .data(|d| d.get_temp::<Option<Standpunkt>>(ort))
+            .unwrap_or(self.viewpoint);
+        let text =
+            |x: Option<Standpunkt>| crate::sprache::t(x.map_or("Keine Vorgabe", Standpunkt::kurz));
+        ui.label(crate::sprache::t("Standpunkt beim Blick auf das Fenster"));
+        ComboBox::from_id_salt(ort)
+            .selected_text(text(blick))
+            .show_ui(ui, |ui| {
+                for w in [
+                    None,
+                    Some(Standpunkt::Links),
+                    Some(Standpunkt::Rechts),
+                    Some(Standpunkt::Beide),
+                ] {
+                    ui.selectable_value(&mut blick, w, text(w));
+                }
+            });
+        ui.data_mut(|d| d.insert_temp(ort, blick));
+        if let Some(a) = blick {
+            ui.label(crate::sprache::t(a.text()));
+            ui.small(crate::sprache::t(
+                "Aufnahmehinweis für Mobil ab 0.3. Wandrichtung und Maße bleiben gleich.",
+            ));
+        }
         if ui.button(crate::sprache::t("Nachmessauftrag fürs Telefon speichern …"))
             .on_hover_text(crate::sprache::t("Lokale JSON-Datei mit Auftrags-, Orts- und Bauteilkennung. Ohne Fotos, Maße oder Passphrase. Vertraulich übertragen.")).clicked(){
             let status=rfd::FileDialog::new().pick_folder().ok_or_else(||"Abgebrochen.".to_string()).and_then(|dir|{
                 let path=dir.join("survey.retake.json");
-                if mit_folge {self.schreiben(&path)?;} else {self.ohne_folge().schreiben(&path)?;}
+                let job=if mit_folge {self.clone()}else{self.ohne_folge()};
+                job.mit_standpunkt(blick).schreiben(&path)?;
                 Ok("Auf dem Telefon im selben Aufnahmeprojekt „Nachmessauftrag öffnen“ wählen.".to_string())
             }).unwrap_or_else(|e|e);
             ui.data_mut(|d|d.insert_temp(key,status))

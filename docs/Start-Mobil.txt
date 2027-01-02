@@ -26,6 +26,11 @@ selben Aufnahmestand. Prüfe Ort und Fenster, miss die Brüstung über dem
 fertigen Fußboden und erfasse eine unabhängige Kontrolle. Übertrage die
 neue .kaufnahme wieder an SURVEY und prüfe dort beide Belege.
 
+Bei einem Kamerahinweis gilt links oder rechts aus deiner Sicht vor
+dem Fenster. Zeige Brüstung und Boden im selben Bild. Die Aufnahme
+ersetzt die Messung nicht. Für den Rundgang kannst du zusätzlich die
+Nachmessliste survey.fieldlist.json desselben Geschosses öffnen.
+
 Anleitung und Quelltext
 https://github.com/KION-OV/survey/blob/main/Mobil/Lesen.md
 https://github.com/KION-OV/survey/releases

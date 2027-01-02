@@ -222,6 +222,27 @@ pub(super) fn vorbereiten(
     modell: Zeichnung<'_>,
     referenz: Option<&Referenz>,
 ) -> Resultat<Preview> {
+    let mut entwurf = zuordnen(f, p, scope, v, last, selection, modell, referenz)?;
+    if v["tool"] == "request" {
+        if let (Some(ticket), Some(code)) = (&mut entwurf.ticket, v["args"]["viewpoint"].as_str()) {
+            let text = ticket.vorschlag(code)?;
+            entwurf.label.push('\n');
+            entwurf.label.push_str(crate::sprache::t(text));
+        }
+    }
+    Ok(entwurf)
+}
+
+fn zuordnen(
+    f: &Fach,
+    p: &Plan,
+    scope: &[usize],
+    v: &Value,
+    last: Option<&str>,
+    selection: Option<&str>,
+    modell: Zeichnung<'_>,
+    referenz: Option<&Referenz>,
+) -> Resultat<Preview> {
     let tool = v["tool"].as_str().unwrap_or("");
     if tool == "storey"
         || matches!(referenz, Some(Referenz::Geschoss(_)))
@@ -362,6 +383,7 @@ pub(in crate::spatial) fn fensterprobe(s: &Survey) {
     assert!(prepare(&v).is_err());
     v["args"]["ordinal"] = json!(0);
     v["tool"] = json!("request");
+    v["args"]["viewpoint"] = json!("left");
     let ticket = vorbereiten(
         &f,
         &plan,
@@ -374,6 +396,10 @@ pub(in crate::spatial) fn fensterprobe(s: &Survey) {
     )
     .unwrap();
     assert!(ticket.ticket.is_some() && matches!(ticket.action, Action::Book(_, false)));
+    let datei = serde_json::to_value(ticket.ticket.as_ref().unwrap()).unwrap();
+    assert_eq!(datei["viewpoint"], "left");
+    assert_eq!(datei["schemaVersion"], "kionov.survey-retake/3");
+    assert_eq!(datei["objectId"], "F121");
     assert!(vorbereiten(&f, &plan, &[], &v, None, None, Some((&m, None)), None).is_err());
     for prompt in ["F120 und F121", "Wie steht es um F1201?", "F999"] {
         assert!(benannt(&mut prompt.to_owned(), s, Some(&m)).is_err());

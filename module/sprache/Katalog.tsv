@@ -352,6 +352,7 @@ Aufnahmeauswahl geändert. Übernahme erneut starten.	Selezione delle riprese ca
 Aufnahmebereich	Area di rilievo	Survey area
 Aufnahmebereich einklappen	Comprimi area di acquisizione	Collapse capture area
 Aufnahmegeschoss auswählen.	Seleziona il piano da rilevare.	Select the survey storey.
+Aufnahmehinweis für Mobil ab 0.3. Wandrichtung und Maße bleiben gleich.	Indicazione per la ripresa da Mobil 0.3. Il verso della parete e le misure restano invariati.	Capture guidance for Mobil 0.3 or later. Wall direction and measurements stay unchanged.
 Aufnahmen	Acquisizioni	Captures
 Aufnahmen auswählen	Seleziona acquisizioni	Select captures
 Aufnahmen bleiben lokal. Entwürfe enthalten Dateipfade und Messdaten.	Le acquisizioni restano in locale. Le bozze contengono percorsi dei file e misure.	Captures stay on this device. Drafts contain file paths and measurements.
@@ -974,6 +975,9 @@ Das Fachwerkzeug läuft. Ergebnis im Aufmaß abwarten.	Lo strumento di rilievo �
 Das Feld weicht vom letzten Fensterbefund ab.	Il campo differisce dall’ultima osservazione della finestra.	The panel differs from the last window observation.
 Das Fenster ist bereits anders zugeordnet. Zuordnung zuerst manuell klären.	Finestra già associata diversamente. Chiarisci prima l’associazione manualmente.	Window already assigned elsewhere. Resolve the match manually first.
 Das Fenster oder sein Bezug hat sich geändert. Neu nachmessen.	Finestra o riferimento cambiati. Ripeti la misura.	Window or reference changed. Remeasure.
+Das Fenster von links fotografieren. Brüstung und Fertigfußboden zusammen zeigen.	Fotografa la finestra da sinistra. Inquadra insieme il davanzale e il pavimento finito.	Photograph the window from the left. Include the sill and finished floor in the same picture.
+Das Fenster von links und von rechts fotografieren. Brüstung und Fertigfußboden zusammen zeigen.	Fotografa la finestra da sinistra e da destra. Inquadra insieme il davanzale e il pavimento finito.	Photograph the window from the left and the right. Include the sill and finished floor in each picture.
+Das Fenster von rechts fotografieren. Brüstung und Fertigfußboden zusammen zeigen.	Fotografa la finestra da destra. Inquadra insieme il davanzale e il pavimento finito.	Photograph the window from the right. Include the sill and finished floor in the same picture.
 Das Fenster überschreitet den verfügbaren Wandabschluss.	La finestra supera il limite disponibile della parete.	The window exceeds the available wall boundary.
 Das GLB-Format erwartet Meter. Eine belegte Referenzstrecke fehlt.	Il formato GLB richiede metri. Manca una distanza di riferimento documentata.	GLB requires metres. A documented reference distance is missing.
 Das Kontrollmaß liegt im gewählten Bereich. Anschlüsse trotzdem vor Ort abgleichen.	La misura di controllo rientra nell’intervallo scelto. Verifica comunque i raccordi sul posto.	The check measurement is within the chosen range. Still verify the joints on site.
@@ -2399,6 +2403,7 @@ Keine Messstationen eingegeben.\n	Nessuna stazione di misura inserita.\n	No meas
 Keine Modelle gemeldet. Modellkennung direkt eingeben.	Nessun modello segnalato. Inserisci direttamente l’identificativo.	No models reported. Enter the model ID directly.
 Keine Plattenkorrektur für diese Wand.	Nessuna correzione della soletta per questa parete.	No slab correction for this wall.
 Keine Treffer. Suche ändern.	Nessun risultato. Cambia ricerca.	No results. Try another search.
+Keine Vorgabe	Nessuna preferenza	No preference
 Keine Wände vorhanden.	Nessuna parete presente.	No walls present.
 Keine aktive Korrektur dieses Entwurfs.	Nessuna correzione attiva in questa bozza.	No active correction for this draft.
 Keine aktuelle Zuordnung	Nessun abbinamento attuale	No current mapping
@@ -3725,6 +3730,7 @@ Standort und Nordrichtung	Posizione e orientamento nord	Location and north direc
 Standort und benötigte Blickrichtung	Posizione e direzione di ripresa necessaria	Location and required viewing direction
 Standort verwenden	Usa posizione	Use location
 Standorte	Posizioni	Locations
+Standpunkt beim Blick auf das Fenster	Posizione di ripresa guardando la finestra	Camera position when facing the window
 Start	Avvio	Start
 Start X und Y	X e Y iniziali	Start X and Y
 Startpunkt wählen oder X und Y tippen · Tab für Höhe	Scegli il punto iniziale o digita X e Y · Tab per l’altezza	Choose start point or type X and Y · Tab for height
@@ -4099,9 +4105,13 @@ Vom fertigen Fußboden bis zur Unterkante der Öffnung messen.	Misura dal pavime
 Vom letzten Fensterbefund abweichend	Diverso dall’ultima osservazione della finestra	Differs from latest window observation
 Von	Da	From
 Von #	Da #	From #
+Von beiden Seiten	Da entrambi i lati	From both sides
 Von der Unterkante bis zum Sturz auf derselben Seite messen.	Misura dal bordo inferiore all’architrave sullo stesso lato.	Measure from the bottom edge to the lintel on the same side.
 Von der gemessenen Unterkante zur Oberkante fehlt die Dicke.	Manca lo spessore fra il bordo inferiore rilevato e quello superiore.	Thickness from measured bottom to top edge missing.
+Von links	Da sinistra	From the left
+Von rechts	Da destra	From the right
 Von unten nach oben. Zwei Punkte gerade, drei mit L-Podest, vier mit U-Podest.	Dal basso verso l’alto. Due punti per una scala rettilinea, tre con pianerottolo a L, quattro a U.	From bottom to top. Two points for straight stairs, three for an L landing, four for a U landing.
+Von welcher Seite soll das Fenster fotografiert werden?	Da quale lato vuoi fotografare la finestra?	Which side should the window be photographed from?
 Von wo aus kann ich die verdeckte Stelle an {} aufnehmen, um {id} zu prüfen? Welche Kanten müssen sichtbar sein?	Da dove posso riprendere la parte nascosta di {} per verificare {id}? Quali bordi devono essere visibili?	Where can I capture the hidden part of {} to check {id}? Which edges need to be visible?
 Vor Ort eingeben	Inserisci sul posto	Enter on site
 Vor Ort gemessen	Misurato sul posto	Measured on site

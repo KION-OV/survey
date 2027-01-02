@@ -85,11 +85,19 @@ fn fenster_von_plan_ueber_mobil_zur_vorschau() {
     let (ticket, wall) = auftrag::Auftrag::planfenster(&s.mobil, &p, "item/2").unwrap();
     assert_eq!(wall.token, "item/1");
     assert!(ticket.pair(&s.mobil).unwrap().is_none());
+    let v2 = serde_json::to_value(&ticket).unwrap();
+    assert_eq!(v2["schemaVersion"], "kionov.survey-retake/2");
+    let mut ticket = ticket;
+    assert!(ticket.vorschlag("arbitrary").is_err());
+    ticket.vorschlag("left").unwrap();
     let path = root.join("survey.retake.json");
     ticket.schreiben(&path).unwrap();
     assert!(ticket.schreiben(&path).is_err());
     let json: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
-    assert_eq!(json["schemaVersion"], "kionov.survey-retake/2");
+    assert_eq!(json["schemaVersion"], "kionov.survey-retake/3");
+    assert_eq!(json["viewpoint"], "left");
+    assert_eq!(json["taskId"], v2["taskId"]);
+    assert_eq!(json["locator"], v2["locator"]);
     assert_eq!(
         json["locator"],
         json!({"wallId":"item/1","fromStart":1,"count":2})

@@ -14,13 +14,20 @@ function validTask(t,p,opening=false){
     &&!/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/.test(v)
   if(!p||!t||typeof t!=='object'||Array.isArray(t))return false
   const keys=Object.keys(t).sort().join(' ')
-  if(t.schemaVersion==='kionov.survey-retake/2'){
+  const view=t.schemaVersion==='kionov.survey-retake/3'
+  if(view){
+    if(!['left','right','both'].includes(t.viewpoint))return false
+    const want='areaId '+('locator' in t?'locator ':'')+'objectId projectId property schemaVersion sourceRevision taskId viewpoint'
+    if(keys!==want)return false
+  }else if(t.schemaVersion==='kionov.survey-retake/2'){
     if(keys!=='areaId locator objectId projectId property schemaVersion sourceRevision taskId')return false
+  }else if(t.schemaVersion!=='kionov.survey-retake/1'||keys!=='areaId objectId projectId property schemaVersion sourceRevision taskId')return false
+  if('locator' in t){
     const l=t.locator
     if(!l||typeof l!=='object'||Object.keys(l).sort().join(' ')!=='count fromStart wallId'||!id(l.wallId)
       ||!Number.isSafeInteger(l.count)||!Number.isSafeInteger(l.fromStart)
       ||l.count<1||l.count>64||l.fromStart<1||l.fromStart>l.count)return false
-  }else if(t.schemaVersion!=='kionov.survey-retake/1'||keys!=='areaId objectId projectId property schemaVersion sourceRevision taskId')return false
+  }
   return t.property==='sill'&&hex(t.taskId)&&hex(t.areaId)&&hex(t.projectId)&&id(t.objectId)
     &&t.projectId===p.id&&p.areas.some(a=>a.id===t.areaId)&&Number.isSafeInteger(t.sourceRevision)
     &&t.sourceRevision>0&&t.sourceRevision<=p.revision&&(!opening||p.revision===t.sourceRevision)
@@ -31,13 +38,21 @@ function localTask(s){
   return t
 }
 const taskName=t=>t.objectId+' · '+de('Brüstung','Davanzale',"Sill height")+' · '+t.taskId.slice(0,8)
-function taskHelp(){
-  return de('Ab Fertigfußboden bis zur Unterkante der Öffnung messen. Eine zweite, unabhängige Messung mit eigenem Beleg erfassen.','Misura dal pavimento finito al bordo inferiore del vano. Ripeti la misura in modo indipendente con un riscontro distinto.',"Measure from the finished floor to the bottom of the opening. Take an independent check measurement with separate evidence.")
+function viewpoint(t){
+  if(t?.schemaVersion!=='kionov.survey-retake/3')return ''
+  return t.viewpoint==='left'?de('Von links','Da sinistra','From the left'):
+    t.viewpoint==='right'?de('Von rechts','Da destra','From the right'):
+    t.viewpoint==='both'?de('Von links und rechts','Da entrambi i lati','From both sides'):''
+}
+function taskHelp(t){
+  const pos=viewpoint(t)
+  const hint=pos?pos+' · '+de('Auf das Fenster blicken und Brüstung mit Fertigboden fotografieren. ','Guarda verso la finestra e fotografa insieme il davanzale e il pavimento finito. ','Face the window and photograph the sill and finished floor together. '):''
+  return hint+de('Ab Fertigfußboden bis zur Unterkante der Öffnung messen. Eine zweite, unabhängige Messung mit eigenem Beleg erfassen.','Misura dal pavimento finito al bordo inferiore del vano. Ripeti la misura in modo indipendente con un riscontro distinto.',"Measure from the finished floor to the bottom of the opening. Take an independent check measurement with separate evidence.")
 }
 // Keine Geometrie aus der Reihenfolge ableiten. A und B sind die Wandenden
 // des Entwurfs. Bei langen Reihen gibt die Beschriftung beide Zählrichtungen an.
 function locator(t){
-  if(t.schemaVersion!=='kionov.survey-retake/2')return ''
+  if(!t.locator)return ''
   const {wallId,fromStart:n,count}=t.locator, b=count+1-n
   const title=de('Wand','Parete','Wall')+' '+wallId+' · '+de('Fenster','Finestra','Window')+' '+n+' / '+count
   const label=de(n+'. ab A · '+b+'. ab B',n+'ª da A · '+b+'ª da B','From A: '+n+' · From B: '+b)
@@ -63,7 +78,7 @@ function taskView(){
     const a=reading(t,'M'),b=reading(t,'K')
     const button=k=>btn(k==='M'?'main-reading':'check-reading','rule',k==='M'?de('Messung','Misura',"Measurement"):de('Kontrolle','Verifica',"Check"),'outline',opt('id',t.taskId))
     const result=a&&b?note(de('Differenz','Differenza',"Difference")+' '+fmt(Math.abs(a.mm-b.mm))+' mm · '+de('In SURVEY prüfen','Verifica in SURVEY',"Review in SURVEY")):''
-    return '<div class="retake"><b>'+esc(taskName(t))+'</b>'+locator(t)+(a&&!b?note(de('Kontrolle fehlt. Miss dieselbe Höhe unabhängig mit einem zweiten Beleg.','Manca la verifica. Misura di nuovo la stessa altezza con un riscontro indipendente.','Check missing. Measure the same height again with independent evidence.')):a&&b?'':note(taskHelp()))+
+    return '<div class="retake"><b>'+esc(taskName(t))+'</b>'+locator(t)+(a&&!b?note(de('Kontrolle fehlt. Miss dieselbe Höhe unabhängig mit einem zweiten Beleg.','Manca la verifica. Misura di nuovo la stessa altezza con un riscontro indipendente.','Check missing. Measure the same height again with independent evidence.')):a&&b?'':note(taskHelp(t)))+
       (a?pair(de('Messung','Misura','Measurement'),readingLabel(a)):'')+(b?pair(de('Kontrolle','Verifica','Check'),readingLabel(b)):'')+
       '<div class="actions">'+button('M')+(a?button('K'):'')+'</div>'+result+
       btn('hide-task','close',de('Auftrag ausblenden','Nascondi incarico',"Hide request"),'plain',opt('id',t.taskId))+'</div>'
@@ -87,7 +102,7 @@ function proposal(file){
     if(current!==project||file.size>8192||!validTask(q,project,true))throw Error(de('Anderes Projekt, anderer Stand oder ungültiger Nachmessauftrag.','Progetto o revisione diversi, oppure incarico non valido.',"Different project or revision, or invalid measurement request."))
     if(assignments.some(t=>t.taskId===q.taskId&&t.projectId===q.projectId&&t.areaId===q.areaId))throw Error(de('Dieser Auftrag ist bereits geöffnet.','Incarico già aperto.',"This request is already open."))
     incoming=q
-    dialog(de('Nachmessauftrag prüfen','Controlla incarico',"Review measurement request"),minor('pin',names(q.areaId))+pair(de('Fenster','Finestra',"Window"),q.objectId)+pair(de('Stand','Revisione',"Revision"),q.sourceRevision)+locator(q)+note(taskHelp()),'accept-task',de('Am Ort anzeigen','Mostra nel luogo',"Show at location"))
+    dialog(de('Nachmessauftrag prüfen','Controlla incarico',"Review measurement request"),minor('pin',names(q.areaId))+pair(de('Fenster','Finestra',"Window"),q.objectId)+pair(de('Stand','Revisione',"Revision"),q.sourceRevision)+locator(q)+note(taskHelp(q)),'accept-task',de('Am Ort anzeigen','Mostra nel luogo',"Show at location"))
   })
 }
 async function acceptTask(){
