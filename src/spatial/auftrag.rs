@@ -34,7 +34,7 @@ struct Position {
     count: usize,
 }
 
-fn kennung(object: &str) -> bool {
+pub(super) fn kennung(object: &str) -> bool {
     !(object.trim() != object
         || object.is_empty()
         || object.chars().count() > 100

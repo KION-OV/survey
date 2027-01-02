@@ -8,9 +8,9 @@ use crate::{
 
 pub(super) struct Hinweis<'a> {
     datei: &'a str,
-    sekunden: Option<f64>,
-    grund: &'a str,
-    quelle: usize,
+    pub(super) sekunden: Option<f64>,
+    pub(super) grund: &'a str,
+    pub(super) quelle: usize,
     bild: Option<usize>,
 }
 impl Hinweis<'_> {

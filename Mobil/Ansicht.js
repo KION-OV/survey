@@ -110,6 +110,7 @@ function capture(){
   return `<section class="pane capture">
     <div class="heading"><button class="place" data-do="places">${svg('pin',22)}<span><small>${esc(badges.join(' · '))}</small><b>${esc(a.name)}</b></span>${svg('arrow',18)}</button>${icb('add-area','plus',de('Ort anlegen','Nuovo luogo',"Add location"))}</div>
     ${lost()}
+    ${stream?'':fieldView()}
     <div class="columns">
       <div>
         ${stream?`<div class="live"><video autoplay muted playsinline id="camera"></video><b id="elapsed" ${session?'':'hidden'}>0:00</b><div class="reticle"></div>${liveGoal()}<span id="liveHint" aria-live="polite"></span>${session?'':icb('camera','close',de('Kamera aus','Chiudi fotocamera',"Turn off camera"))}</div>`:mapView()}

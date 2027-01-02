@@ -253,3 +253,14 @@ dialog form{display:flex;flex-direction:column;max-height:calc(100dvh - var(--to
 .retake .pair{margin-block:4px}
 .retake .actions{flex-wrap:wrap}
 .retake .actions button{min-width:110px}
+
+.field-notes{margin:.5rem 0 1rem;padding:12px;border:1px solid var(--line,#bbccd2);border-left:4px solid #006a7b;border-radius:8px;overflow-wrap:anywhere;background:#fff}
+.field-places{display:flex;flex-wrap:wrap;gap:6px;max-height:10rem;overflow:auto;margin-top:8px}
+.field-places button,.field-notes button{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.field-notes ol{padding:0 6px 0 30px;margin:6px 0}
+.field-notes li{line-height:1.45;padding:8px 0;border-bottom:1px solid #d5e0e5}
+.field-notes li::marker{font-weight:600;color:#00596c}
+.field-notes li b,.field-notes li span{display:block}
+.field-notes li button{margin-top:4px}
+.field-paging{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+.field-range{font-size:.875rem;font-variant-numeric:tabular-nums;color:#38546a;margin-right:auto}

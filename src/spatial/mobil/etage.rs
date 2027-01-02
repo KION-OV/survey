@@ -1,5 +1,6 @@
 //! Ein messbarer Abschnitt pro mobilem Ort. Aus der Hierarchie folgen weder
 //! Abstände noch Kameralagen. Der Raumwechsel behält die eigenen Passpunkte.
+mod liste;
 use super::*;
 use crate::{
     aufnahme::Kind,
@@ -149,14 +150,19 @@ impl Ort {
         let mut status = if n == 0 {
             t("Keine räumliche Lösung. Bildhinweise prüfen und neu aufnehmen.").into()
         } else if let Some(f) = belegt {
-            let luecken = f
-                .items
+            let angelegt = self.elemente(s).collect::<Vec<_>>();
+            let luecken = angelegt
                 .iter()
-                .flat_map(|i| i.quality["unresolved"].as_array().into_iter().flatten())
-                .count();
+                .map(|(i, _)| i.proof.unresolved.len())
+                .sum::<usize>()
+                + f.items
+                    .iter()
+                    .flat_map(|i| i.quality["unresolved"].as_array().into_iter().flatten())
+                    .count();
             satz!(
-                "{} Flächen · {} offene Kantenbereiche · Zuordnung prüfen",
+                "{} Vorschläge · {} Bauteile · {} offene Kantenbereiche",
                 f.items.len(),
+                angelegt.len(),
                 luecken
             )
         } else if fit.is_some_and(|f| !f.registration.is_empty()) {
@@ -412,7 +418,16 @@ impl Survey {
                 k.eingabe.ebene = r.0.eingabe.ebene.clone();
                 k.eingabe.einheit = r.0.eingabe.einheit.clone();
             }
-            let bericht = k.hinweis(self, p);
+            let mut bericht = k.hinweis(self, p);
+            if let Some(study) = self.mobil.active() {
+                let schritte = k.liste(self, p, &study.data);
+                if let Some(h) = schritte.first() {
+                    bericht.push_str(" · ");
+                    bericht.push_str(&satz!("{} Hinweise", schritte.len()));
+                    bericht.push_str(" · ");
+                    bericht.push_str(&h.text(&study.data));
+                }
+            }
             ausgabe.push(format!("{} · {}", k.name, bericht));
         }
         ausgabe
@@ -529,6 +544,10 @@ impl Panel {
             let mut offen=Vec::new();
             let bereit=orte.iter().filter(|o|o.stand(s).is_some_and(|r|!r.aufnahme.groups.is_empty())).count();
             ui.strong(satz!("{} Orte · {bereit} mit Punktgruppen",orte.len()));
+            CollapsingHeader::new(t("Nachmessliste für dieses Geschoss")).id_salt("nachmessliste").open(open.then_some(true)).show(ui,|ui|{
+                let zeilen=orte.iter().map(|o|(o.clone(),o.liste(s,p,&study.data))).collect::<Vec<_>>();
+                liste::zeige(ui,study,&g.id,&zeilen,erlaubt);
+            });
             ScrollArea::vertical().id_salt("rauminventar").max_height(280.).show(ui,|ui|{
                 ui.set_width(ui.available_width());
                 for o in orte{
@@ -735,6 +754,56 @@ fn geschoss_raeume_einzeln_fortsetzen() {
     assert!(!a[0].offen(&f.survey) && a[1].offen(&f.survey));
     let alt = f.survey.etagen[&a[0].eingabe.id()].clone();
     assert_eq!(alt.0.aufnahme.groups.len(), 1);
+    // Ein bereits übernommener Entwurf bleibt im richtigen Raum auffindbar,
+    // auch wenn keine Flächen mehr in der laufenden Auswahl liegen.
+    let mut mit_wand = f.survey.clone();
+    let lauf = Run {
+        files: alt.0.aufnahme.files.clone(),
+        level: ebene.to_owned(),
+        ..Default::default()
+    };
+    let kennung = sha(&lauf);
+    mit_wand.runs.insert(kennung.clone(), lauf);
+    mit_wand.items.push(Item {
+        run: kennung,
+        kind: "Wand".into(),
+        id: "W12".into(),
+        level: ebene.to_owned(),
+        geom: [0., 0., 0., 0., 4., 2.8, 0.2],
+        proof: review::Proof {
+            tolerance: 0.005,
+            ..Default::default()
+        },
+        holes: vec![Hole {
+            id: "F120".into(),
+            kind: "Fenster".into(),
+            rect: [1., 0.9, 1.3, 1.2],
+            ..Default::default()
+        }],
+        ..Default::default()
+    });
+    let schritte = |s: &Survey, n: usize| a[n].liste(s, &plan, &study.data);
+    let offen = |s: &Survey, n: usize| {
+        schritte(s, n).iter().any(|e| {
+            let v = serde_json::to_value(e).unwrap();
+            v["code"] == "sill" && v["target"] == "F120"
+        })
+    };
+    assert!(offen(&mit_wand, 0) && !offen(&mit_wand, 1));
+    let bytes = liste::daten(&study, &id(1), &[(a[0].clone(), schritte(&mit_wand, 0))]).unwrap();
+    let txt = std::str::from_utf8(&bytes).unwrap();
+    assert!(txt.contains("F120") && !txt.contains("0.9") && !txt.contains(".xyz"));
+    let fenster = mit_wand
+        .items
+        .last_mut()
+        .unwrap()
+        .holes
+        .first_mut()
+        .unwrap();
+    fenster.control.measured[1] = Some(0.902);
+    assert!(!offen(&mit_wand, 0));
+    mit_wand.items.last_mut().unwrap().holes[0].control.measured[1] = Some(0.92);
+    assert!(offen(&mit_wand, 0));
     pause.store(false, Ordering::Relaxed);
     let rest = a
         .iter()
@@ -786,4 +855,30 @@ fn geschoss_raeume_einzeln_fortsetzen() {
     f.survey.mobil.library = f.survey.mobil.library.with(study).unwrap().0;
     assert!(dialog::ort::geschoss_mehrdeutig(&f.survey));
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[cfg(test)]
+pub(super) fn listenprobe(s: &Survey, p: &Plan, path: &std::path::Path) {
+    let study = s.mobil.active().unwrap();
+    let g = geschoss(study, &s.mobil.room).unwrap();
+    let orte = s.mobil.orte(&p.ebenen[0], "m");
+    let liste = orte
+        .into_iter()
+        .map(|o| {
+            let v = o.liste(s, p, &study.data);
+            (o, v)
+        })
+        .collect::<Vec<_>>();
+    let b = liste::daten(study, &g.id, &liste).unwrap();
+    protokoll::neu(path, &b).unwrap();
+    assert_eq!(std::fs::read(path).unwrap(), b);
+    assert!(protokoll::neu(path, &b).is_err());
+    let json: Value = serde_json::from_slice(&b).unwrap();
+    assert_eq!(json["areas"][0]["areaId"], s.mobil.room);
+    assert!(json["areas"][0]["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|e| e["code"] == "side"));
+    assert!(liste::daten(study, "falsch", &liste).is_err());
 }

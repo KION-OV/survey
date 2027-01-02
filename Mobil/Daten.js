@@ -93,7 +93,9 @@ async function openDb(){
   db.onversionchange=()=>db.close()
   await clearStages()
   await loadList()
-  assignments=(await all('prefs')).filter(t=>['kionov.survey-retake/1','kionov.survey-retake/2'].includes(t?.schemaVersion))
+  const savedPrefs=await all('prefs')
+  fieldLists=savedPrefs.filter(t=>t?.schemaVersion==='kionov.survey-fieldlist/1')
+  assignments=savedPrefs.filter(t=>['kionov.survey-retake/1','kionov.survey-retake/2'].includes(t?.schemaVersion))
   const pref=await read('prefs','last')
   if(pref){language=['de','it','en'].includes(pref.lang)?pref.lang:'de';slim=!!pref.slim}
   const p=library.find(p=>p.id===pref?.id)
@@ -107,6 +109,7 @@ async function loadList(){
 }
 const back=[],forward=[]
 function setActive(p,loc,dir){
+  openField='';fieldPage=0
   back.length=forward.length=0;analysis=null;confirmation=null;sharedCopy=null
   check(p);current=p;selected=findArea(loc,p)?loc:p.areas[0].id;direction=Object.hasOwn(dirs(),dir)?dir:'n'
   query='';selectedItem=''

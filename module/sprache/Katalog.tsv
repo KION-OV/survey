@@ -221,6 +221,7 @@ Alle Detailwerte in mm. Belege und Lageunsicherheit oben gelten für beide volls
 Alle Fenster zeigen	Mostra tutte le finestre	Show all windows
 Alle Messwerte eintragen, auch Null.	Inserisci tutti i valori misurati, compreso lo zero.	Enter every measured value, including zero.
 Alle Originale anhängen	Allega tutti gli originali	Attach all originals
+Alle Orte	Tutti i luoghi	All locations
 Alle Punktabweichungen innerhalb der angegebenen Grenze.	Tutti gli scostamenti dei punti rientrano nel limite indicato.	All point discrepancies are within the specified limit.
 Alle Spalten anzeigen	Mostra tutte le colonne	Show all columns
 Alle Stationen und Bilder zeigen dieselben Wandgrenzen und Achsen	Tutte le stazioni e immagini mostrano gli stessi bordi e assi delle pareti	All stations and images show the same wall boundaries and axes
@@ -326,6 +327,7 @@ Audio im WAV-Format. Du wählst die Tonspur je Videoauftrag.	Audio in formato WA
 Auf das Ende der Wand zeigen oder die Länge eingeben.	Indica la fine della parete o inserisci la lunghezza.	Point to the wall end or enter length.
 Auf dem Original einen Eckpunkt anklicken, dann X und Y der Zeichenebene eingeben. Kontrollpunkte werden nur geprüft.	Clicca un vertice sull’originale, poi inserisci X e Y sul piano di disegno. I punti di controllo servono solo alla verifica.	Click a corner on the original, then enter X and Y in the drawing plane. Check points are reserved for verification.
 Auf dem Telefon im selben Aufnahmeprojekt „Nachmessauftrag öffnen“ wählen.	Sul telefono scegli «Apri incarico di misura» nello stesso progetto di rilievo.	On the phone, choose “Open remeasurement request” in the same capture project.
+Auf dem Telefon im selben Aufnahmestand die Nachmessliste öffnen.	Sul telefono apri l’elenco nella stessa revisione del rilievo.	Open the checklist in the same survey revision on the phone.
 Auf die Trägerwand zeigen.	Indica la parete di supporto.	Point to the host wall.
 Auf diesem Rechner · ohne Projektdateien und ohne KI-Agenten	Su questo computer · Senza file di progetto e senza Agent	On this computer · No project files or Agent
 Aufbau entfernen	Rimuovi stratigrafia	Remove build-up
@@ -2129,6 +2131,7 @@ Hinweis	Nota	Note
 Hinweis schließen	Chiudi nota	Dismiss note
 Hinweise	Note	Notes
 Hinweise bis {} von {}	Segnalazioni fino a {} di {}	Warnings through {} of {}
+Hinweise zur Ortsbegehung. Kein Prüfergebnis. Die Datei enthält Kennungen und Bildzeiten. Vertraulich übertragen.	Indicazioni per il sopralluogo, senza esito di verifica. La lista contiene codici e tempi delle immagini. Trasmettila in modo riservato.	Site visit notes only. No verification result. The list includes IDs and frame times. Transfer privately.
 Historie der Plattenkorrektur ist unvollständig.	Cronologia delle correzioni della soletta incompleta.	Slab correction history incomplete.
 Holz	Legno	Wood
 Holzgeländer	Parapetto in legno	Wooden railing
@@ -2400,6 +2403,7 @@ Keine geänderte Wand oder Öffnung für den Vergleich.	Nessuna parete o apertur
 Keine gültigen Dachpunkte für diesen Umriss.	Nessun punto del tetto valido per questo contorno.	No valid roof points for this outline.
 Keine lesbaren Einzelbilder im gewählten Zeitabschnitt.	Nessun fotogramma leggibile nell’intervallo scelto.	No readable frames in the selected interval.
 Keine nummerierten Originale in diesem Lauf.	Nessun originale numerato in questa elaborazione.	No numbered originals in this run.
+Keine offenen Hinweise für die Auswahl.	Nessuna indicazione aperta per la selezione.	No outstanding notes for the selection.
 Keine passende Messreihe.	Nessuna serie di misure corrispondente.	No matching measurement series.
 Keine passende Python- oder Paketversion verfügbar. Plattform und Paketbestand prüfen.	Nessuna versione compatibile di Python o dei pacchetti. Verifica piattaforma e disponibilità.	No compatible Python or package version available. Check platform and available packages.
 Keine passende SURVEY-Rückgabe mit Entwurfsrechten.	Nessuna consegna SURVEY corrispondente con diritti di bozza.	No matching SURVEY handoff with draft permissions.
@@ -2946,6 +2950,9 @@ Nachbarn nur als Schatten zeigen	Mostra solo le ombre degli edifici vicini	Show 
 Nachbaröffnung würde überdeckt.	L’apertura adiacente verrebbe coperta.	The neighbouring opening would be covered.
 Nachher	Dopo	After
 Nachmessauftrag fürs Telefon speichern …	Salva richiesta di nuova misura per il telefono …	Save remeasurement task for phone …
+Nachmessliste für dieses Geschoss	Elenco delle misure da ripetere sul piano	Site checklist for this storey
+Nachmessliste für {} Orte speichern …	Salva elenco per {} luoghi …	Save site checklist for {} locations …
+Nachmessliste zu groß. In kleineren Abschnitten speichern.	Elenco troppo grande. Salva in sezioni più piccole.	List too large. Save it in smaller sections.
 Nachmessung offen	Misura da ripetere	Remeasurement pending
 Nachprüfen	Ricontrolla	Recheck
 Nachprüfung · {}	Nuova verifica · {}	Recheck · {}
@@ -3182,6 +3189,7 @@ Originalpunkt {n} · Medianversatz der Gruppe {}	Punto originale {n} · Scostame
 Originalpunkt {punkt}	Punto originale {punkt}	Original point {punkt}
 Originalvideo an ChatGPT	Video originale a ChatGPT	Original video to ChatGPT
 Ort fehlt.	Manca il luogo.	Location missing.
+Orte, Kennungen und Bildbezüge der Nachmessliste prüfen.	Verifica luoghi, codici e immagini dell’elenco dei rilievi.	Check the survey list’s locations, IDs and image references.
 Orthogonal	Ortogonale	Orthogonal
 Ortsauswahl als Messlauf vorbereiten	Prepara le acquisizioni del luogo selezionato per il rilievo	Prepare selected location as a survey run
 Ortsbezug fehlt.	Manca il riferimento geografico.	Location reference missing.
@@ -4788,6 +4796,7 @@ zurückgestellt	rinviato	deferred
 {} Flächen · {} Darstellungsdetails	{} superfici · {} dettagli grafici	{} surfaces · {} display details
 {} Flächen · {} offene Kantenbereiche · Zuordnung prüfen	{} superfici · {} bordi da chiarire · Verifica l’associazione	{} surfaces · {} unresolved edges · Check the assignment
 {} Gebäudeumrisse	{} contorni di edifici	{} building outlines
+{} Hinweise	{} indicazioni	{} notes
 {} Hinweise zu Herkunft und Prüfung	{} note sull’origine e sulle verifiche	{} notes on origin and checks
 {} Höhen offen	{} altezze da verificare	{} heights pending
 {} IFC-Elemente gegen Entwurf, Quellen und Wandbezüge geprüft.	Verificati {} elementi IFC rispetto a bozza, fonti e riferimenti delle pareti.	{} IFC elements checked against draft, sources and wall references.
@@ -4811,6 +4820,7 @@ zurückgestellt	rinviato	deferred
 {} Steigungen · Modellbreite {:.2} {} · {}	{} alzate · Larghezza nel modello {:.2} {} · {}	{} risers · Model width {:.2} {} · {}
 {} Treffer	{} risultati	{} matches
 {} Treffer · Bauteil aus der Liste wählen	{} risultati · Scegli un elemento dall’elenco	{} matches · Select an element from the list
+{} Vorschläge · {} Bauteile · {} offene Kantenbereiche	{} proposte · {} elementi · {} tratti di bordo da verificare	{} proposals · {} components · {} open edge sections
 {} Wandhöhen, {} Dicken und {} Öffnungsmaße fehlen.	Mancano {} altezze di parete, {} spessori e {} misure di aperture.	Missing wall heights, thicknesses and opening dimensions · {} / {} / {}
 {} Wände	{} pareti	{} walls
 {} Wände einzeln zugeordnet	{} pareti associate singolarmente	{} walls linked individually
@@ -5102,6 +5112,7 @@ zurückgestellt	rinviato	deferred
 {} · {} Bilder · {} Überlagerungen · {} Modellansichten	{} · {} immagini · {} sovrapposizioni · {} viste del modello	{} · {} images · {} overlays · {} model views
 {} · {} Dateien	{} · {} file	{} · {} files
 {} · {} Dreiecke · {} offene Höhen	{} · {} triangoli · {} altezze da definire	{} · {} triangles · {} heights unknown
+{} · {} Hinweise	{} · {} indicazioni	{} · {} notes
 {} · {} Kartengebäude · {} · {}	{} · {} edifici sulla mappa · {} · {}	{} · {} map buildings · {} · {}
 {} · {} Objektmeldungen zur Revision {}. Keine Freigabe.	{} · {} stati degli oggetti per la revisione {}. Nessuna approvazione.	{} · {} object records for revision {}. No approval.
 {} · {} Punkte	{} · {} punti	{} · {} points

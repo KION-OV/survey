@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-fyiDK4uXbkw7Q1ER8BdDRH2JzuXc+zB6gaeUc8HZDr0='; style-src 'unsafe-inline'; font-src data:; img-src blob: data:; media-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-KPtDLZnAbyH9UrjEDz8AmfF1a2g8D4fnWWMbTuRF2mU='; style-src 'unsafe-inline'; font-src data:; img-src blob: data:; media-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#101b2c">
 <title>KIONOV.survey · Aufmaß</title>
@@ -309,7 +309,18 @@ dialog form{display:flex;flex-direction:column;max-height:calc(100dvh - var(--to
 .location-strip span{display:block;text-align:center;color:#435d73}
 .retake .pair{margin-block:4px}
 .retake .actions{flex-wrap:wrap}
-.retake .actions button{min-width:110px}</style>
+.retake .actions button{min-width:110px}
+
+.field-notes{margin:.5rem 0 1rem;padding:12px;border:1px solid var(--line,#bbccd2);border-left:4px solid #006a7b;border-radius:8px;overflow-wrap:anywhere;background:#fff}
+.field-places{display:flex;flex-wrap:wrap;gap:6px;max-height:10rem;overflow:auto;margin-top:8px}
+.field-places button,.field-notes button{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.field-notes ol{padding:0 6px 0 30px;margin:6px 0}
+.field-notes li{line-height:1.45;padding:8px 0;border-bottom:1px solid #d5e0e5}
+.field-notes li::marker{font-weight:600;color:#00596c}
+.field-notes li b,.field-notes li span{display:block}
+.field-notes li button{margin-top:4px}
+.field-paging{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+.field-range{font-size:.875rem;font-variant-numeric:tabular-nums;color:#38546a;margin-right:auto}</style>
 </head>
 <body>
 <div class="k-app" id="board">
@@ -430,6 +441,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.</pre></template>
 <noscript>Für die lokale Erfassung JavaScript in diesem Browser zulassen.</noscript>
 <script>(()=>{
 'use strict';
+const fieldTexts={"empty":["Raum mit Wandanschlüssen und Ecken aufnehmen.","Rileva il locale con raccordi delle pareti e angoli.","Capture the room, including wall junctions and corners."],"side":["Diese Seite aus versetzten Positionen aufnehmen.","Riprendi questo lato da posizioni diverse.","Capture this side from different positions."],"turn":["Den Übergang zur nächsten Seite mit beiden Wänden aufnehmen.","Riprendi il raccordo con il lato successivo includendo entrambe le pareti.","Include both walls when capturing the corner towards the next side."],"blur":["Bild ist unscharf. Kamera ruhig halten und erneut aufnehmen.","Immagine sfocata. Tieni ferma la fotocamera e ripeti la ripresa.","Blurred image. Hold the camera steady and retake it."],"join":["Bildanschluss fehlt. Seitlich versetzt mit gemeinsamem Bezug aufnehmen.","Manca il raccordo tra immagini. Spostati di lato mantenendo un riferimento comune.","No image match. Move sideways and include a shared landmark."],"orientation":["Orientierung prüfen und einen festen Bezugspunkt mit aufnehmen.","Verifica l’orientamento e includi un punto fisso.","Check orientation and include a fixed reference point."],"separate":["Eine unabhängige Kontrollstrecke messen und den Beleg zuordnen.","Misura una distanza di controllo indipendente e associa il riscontro.","Measure an independent check distance and link its evidence."],"control":["Passpunkte und eine getrennte Kontrolle im Projektbezug bestimmen.","Rileva i punti di appoggio e un controllo separato nel riferimento del progetto.","Determine control points and a separate check point in project coordinates."],"failed":["Einpassung oder Kontrolle auffällig. Punkt vor Ort identifizieren und unabhängig nachmessen.","Allineamento o controllo da verificare. Identifica il punto sul posto e ripeti la misura in modo indipendente.","Check alignment or residuals. Identify the point on site and remeasure it independently."],"refresh":["Quellen und Zuordnung im Messlauf erneut prüfen.","Ricontrolla le fonti e le associazioni nella sessione di rilievo.","Recheck the sources and assignments in the survey."],"depth":["Dicke an Laibung oder Gegenfläche messen und unabhängig kontrollieren.","Misura lo spessore sulla spalletta o sulla faccia opposta e verificalo separatamente.","Measure the thickness at a reveal or opposite face and check it independently."],"size":["Ausdehnung und Randpunkte messen und einen unabhängigen Maßbeleg ergänzen.","Misura estensione e bordi e aggiungi un riscontro indipendente.","Measure extent and edge points and add independent measurements."],"corner":["Gemeinsame Kante von beiden Seiten aufnehmen und den Anschluss prüfen.","Riprendi il bordo comune da entrambi i lati e verifica il raccordo.","Capture the shared edge from both sides and check the junction."],"view":["Sichtlücke seitlich von beiden Seiten aufnehmen und die Ränder messen.","Riprendi la zona nascosta da entrambi i lati e misura i bordi.","Capture the hidden area from both sides and measure its edges."],"left":["Linke Laibung von schräg links aufnehmen und die Lage kontrollieren.","Riprendi la spalletta sinistra da sinistra e verificane la posizione.","Capture the left reveal from the left and check its position."],"right":["Rechte Laibung von schräg rechts aufnehmen und die Lage kontrollieren.","Riprendi la spalletta destra da destra e verificane la posizione.","Capture the right reveal from the right and check its position."],"lower":["Unterkante und Bodenbezug gemeinsam aufnehmen und messen.","Riprendi e misura insieme il bordo inferiore e il riferimento a pavimento.","Capture and measure the lower edge together with the floor reference."],"upper":["Oberkante seitlich aufnehmen und die lichte Höhe kontrollieren.","Riprendi il bordo superiore di lato e verifica l’altezza netta.","Capture the upper edge from the side and check the clear height."],"sill":["Brüstung von links mit Fertigfußboden aufnehmen. Höhe messen und getrennt kontrollieren.","Riprendi il davanzale da sinistra insieme al pavimento finito. Misura l’altezza e verificala separatamente.","Capture the sill and finished floor together from the left. Measure the height and verify it independently."],"opening":["Öffnung, Abstand zum Wandende, Breite und Höhe prüfen.","Verifica il vano, la distanza dall’estremità della parete, la larghezza e l’altezza.","Verify the opening, distance to wall end, width and height."],"review":["Neue Messung mit dem bisherigen Bauteil abgleichen.","Confronta il nuovo rilievo con l’elemento esistente.","Compare the new survey with the existing component."],"noModel":["Keine räumliche Lösung. Überdeckung und Blickrichtungen ergänzen.","Nessuna soluzione spaziale. Aumenta la sovrapposizione e varia le direzioni di ripresa.","No spatial solution. Add more overlap and viewing angles."],"select":["Erkannte Flächen im Messlauf sichten und einzeln zuordnen.","Controlla le superfici rilevate e associale singolarmente.","Inspect the detected surfaces and assign them individually."],"setup":["Quellen und Einheit wählen und die räumliche Auswertung starten.","Seleziona le fonti e l’unità e avvia l’elaborazione spaziale.","Select sources and units and run the spatial analysis."]};
 const iconPaths={
   menu:'M3 5h18M3 12h18M3 19h18',
   folder:'M3 6a2 2 0 0 1 2-2h5l3 3h7a1 1 0 0 1 1 1v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
@@ -565,7 +577,9 @@ async function openDb(){
   db.onversionchange=()=>db.close()
   await clearStages()
   await loadList()
-  assignments=(await all('prefs')).filter(t=>['kionov.survey-retake/1','kionov.survey-retake/2'].includes(t?.schemaVersion))
+  const savedPrefs=await all('prefs')
+  fieldLists=savedPrefs.filter(t=>t?.schemaVersion==='kionov.survey-fieldlist/1')
+  assignments=savedPrefs.filter(t=>['kionov.survey-retake/1','kionov.survey-retake/2'].includes(t?.schemaVersion))
   const pref=await read('prefs','last')
   if(pref){language=['de','it','en'].includes(pref.lang)?pref.lang:'de';slim=!!pref.slim}
   const p=library.find(p=>p.id===pref?.id)
@@ -579,6 +593,7 @@ async function loadList(){
 }
 const back=[],forward=[]
 function setActive(p,loc,dir){
+  openField='';fieldPage=0
   back.length=forward.length=0;analysis=null;confirmation=null;sharedCopy=null
   check(p);current=p;selected=findArea(loc,p)?loc:p.areas[0].id;direction=Object.hasOwn(dirs(),dir)?dir:'n'
   query='';selectedItem=''
@@ -1455,15 +1470,16 @@ function measurementName(c){
   return t?taskName(t):de('Nachmessung','Rilievo integrativo',"New measurement")+' · '+c.a.split('/')[1].slice(0,8)
 }
 function loadRequest(){
-  return btn('load-task','folder',de('Nachmessauftrag öffnen','Apri incarico di rilievo',"Open measurement request"),'outline wide')
+  return btn('load-task','folder',de('Nachmessauftrag oder Liste öffnen','Apri incarico o elenco','Open request or checklist'),'outline wide')
 }
 function proposal(file){
-  if(!current||!file||file.size<2||file.size>8192)throw Error(de('Auftrag fehlt oder ist zu groß.','Incarico mancante o troppo grande.',"Request missing or too large."))
+  if(!current||!file||file.size<2||file.size>524288)throw Error(de('Auftrag fehlt oder ist zu groß.','Incarico mancante o troppo grande.',"Request missing or too large."))
   const project=current
   return file.text().then(text=>{
     let q
     try{q=JSON.parse(text)}catch{}
-    if(current!==project||!validTask(q,project,true))throw Error(de('Anderes Projekt, anderer Stand oder ungültiger Nachmessauftrag.','Progetto o revisione diversi, oppure incarico non valido.',"Different project or revision, or invalid measurement request."))
+    if(q?.schemaVersion==='kionov.survey-fieldlist/1'&&current===project)return listPreview(q)
+    if(current!==project||file.size>8192||!validTask(q,project,true))throw Error(de('Anderes Projekt, anderer Stand oder ungültiger Nachmessauftrag.','Progetto o revisione diversi, oppure incarico non valido.',"Different project or revision, or invalid measurement request."))
     if(assignments.some(t=>t.taskId===q.taskId&&t.projectId===q.projectId&&t.areaId===q.areaId))throw Error(de('Dieser Auftrag ist bereits geöffnet.','Incarico già aperto.',"This request is already open."))
     incoming=q
     dialog(de('Nachmessauftrag prüfen','Controlla incarico',"Review measurement request"),minor('pin',names(q.areaId))+pair(de('Fenster','Finestra',"Window"),q.objectId)+pair(de('Stand','Revisione',"Revision"),q.sourceRevision)+locator(q)+note(taskHelp()),'accept-task',de('Am Ort anzeigen','Mostra nel luogo',"Show at location"))
@@ -1500,6 +1516,128 @@ function bindReading(c,token,k){
   const other=reading(t,k==='K'?'M':'K')
   if(k==='K'&&!other||other&&(normal(other.evidence)===normal(c.evidence)||c.image&&c.image===other.image))
     throw Error(de('Messung und Kontrolle brauchen getrennte Belege.','Misura e verifica richiedono riscontri distinti.',"Measurement and check require separate evidence."))
+}
+// Read-only site notes. No project edits, external actions or measurements.
+// Only controlled codes in the bundled text catalogue select an instruction.
+let fieldLists=[],incomingList=null,openField='',fieldPage=0
+const fieldKey=(project,level)=>['survey-list',project,level]
+const fieldTitle=()=>de('Nachmessliste','Elenco dei rilievi','Site checklist')
+const fieldBad=()=>de('Liste, Geschoss oder Aufnahmestand passen nicht zusammen.','Elenco, piano o revisione del rilievo non corrispondono.','Checklist, storey or survey revision do not match.')
+const olderList=(q,p)=>q.sourceRevision!==p.revision||q.sourceChanged!==p.changed
+function belongsTo(a,id,places){
+  for(let i=0;a&&i<=12;i++){
+    if(a.kind==='level')return a.id===id
+    a=places.get(a.parent)
+  }
+  return false
+}
+function validList(q,p,opening=false){
+  const hex=v=>typeof v==='string'&&/^[a-f0-9]{32}$/.test(v)
+  const plain=v=>v&&typeof v==='object'&&!Array.isArray(v)
+  const pos=v=>Number.isSafeInteger(v)&&v>0
+  if(!p||!plain(q)||q.schemaVersion!=='kionov.survey-fieldlist/1'
+    ||Object.keys(q).sort().join(' ')!=='areas levelId projectId schemaVersion sourceChanged sourceRevision'
+    ||!hex(q.projectId)||!hex(q.levelId)||q.projectId!==p.id||!pos(q.sourceRevision)||!pos(q.sourceChanged)
+    ||q.sourceRevision>p.revision||q.sourceRevision===p.revision&&q.sourceChanged!==p.changed
+    ||opening&&olderList(q,p)||!Array.isArray(q.areas)||!q.areas.length||q.areas.length>p.areas.length)return false
+  const places=new Map(p.areas.map(a=>[a.id,a]))
+  const pictures=new Map(p.captures.map(f=>[f.id,f]))
+  const used=new Set()
+  let n=0
+  for(const a of q.areas){
+    if(!plain(a)||Object.keys(a).sort().join(' ')!=='areaId steps'||!hex(a.areaId)||used.has(a.areaId)
+      ||!belongsTo(places.get(a.areaId),q.levelId,places)||!Array.isArray(a.steps)||!a.steps.length)return false
+    used.add(a.areaId)
+    for(const s of a.steps){
+      if(++n>4096||!plain(s)||typeof s.code!=='string'||!Object.hasOwn(fieldTexts,s.code)
+        ||Object.keys(s).some(k=>!['code','target','captureId','seconds','side'].includes(k)))return false
+      if('target' in s&&(typeof s.target!=='string'||!s.target||[...s.target].length>100||s.target.trim()!==s.target
+          ||/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/.test(s.target)))return false
+      if(['turn','side'].includes(s.code)){
+        if(typeof s.side!=='string'||!['n','e','s','w','up','down'].includes(s.side)
+          ||s.code==='turn'&&!sides.includes(s.side))return false
+      }else if('side' in s)return false
+      if(['orientation','blur','join'].includes(s.code)){
+        if(!hex(s.captureId)||pictures.get(s.captureId)?.area!==a.areaId)return false
+      }else if('captureId' in s)return false
+      if('seconds' in s&&(!s.captureId||!Number.isFinite(s.seconds)||s.seconds<0))return false
+    }
+  }
+  return true
+}
+function listName(q){
+  return fieldTitle()+' · '+names(q.levelId)+' · R'+q.sourceRevision
+}
+function listPreview(q){
+  if(!validList(q,current,true))throw Error(fieldBad())
+  if(fieldLists.some(f=>f.projectId===q.projectId&&f.levelId===q.levelId))throw Error(de('Für dieses Geschoss ist bereits eine Liste geöffnet. Zuerst die alte Liste schließen.','Per questo piano esiste già un elenco. Chiudilo prima di aprirne uno nuovo.','A checklist for this storey is already open. Close it before loading another.'))
+  incomingList=q
+  const summary=q.areas.map(a=>pair(names(a.areaId),a.steps.length)).join('')
+  dialog(fieldTitle(),minor('pin',names(q.levelId)+' · R'+q.sourceRevision)+summary+note(de('Nur Hinweise zur Begehung. Bitte Quelle und Orte prüfen. Die Liste ändert keine Maße.','Solo indicazioni per il sopralluogo. Verifica fonte e luoghi. L’elenco non modifica alcuna misura.','Site visit notes only. Check the source and locations. This list leaves measurements unchanged.')),'field-accept',de('Liste öffnen','Apri elenco','Open checklist'))
+}
+async function acceptList(){
+  const q=incomingList
+  if(!validList(q,current,true))throw Error(fieldBad())
+  const project=current
+  await tx(['projects','prefs'],(s,abort)=>{
+    const get=s('projects').get(q.projectId)
+    get.onsuccess=()=>{
+      if(!validList(q,get.result,true)){abort(Error(fieldBad()));return}
+      s('prefs').add(q,fieldKey(q.projectId,q.levelId))
+    }
+  })
+  incomingList=null
+  fieldLists.push(q)
+  if(current===project){
+    fieldPage=0;openField=q.levelId;tab='capture'
+    if(!q.areas.some(a=>a.areaId===selected))selected=q.areas[0].areaId
+    await prefs()
+  }
+}
+async function closeList(id){
+  const q=fieldLists.find(f=>f.projectId===current?.id&&f.levelId===id)
+  if(!q)throw Error(fieldBad())
+  await tx(['prefs'],(s,abort)=>{
+    const key=fieldKey(q.projectId,id)
+    const get=s('prefs').get(key)
+    get.onsuccess=()=>{
+      if(JSON.stringify(get.result)!==JSON.stringify(q)){abort(Error(fieldBad()));return}
+      s('prefs').delete(key)
+    }
+  })
+  fieldLists=fieldLists.filter(f=>f!==q)
+  openField='';fieldPage=0
+}
+function fieldLine(s,pics){
+  const parts=[]
+  if(s.target)parts.push(s.target)
+  if(s.side)parts.push(s.code==='turn'?corner(s.side,sides[(sides.indexOf(s.side)+1)%4]):dirs()[s.side])
+  if(s.captureId)parts.push(pics.get(s.captureId).name)
+  if('seconds' in s)parts.push(s.seconds.toFixed(3)+' s')
+  const label=parts.length?'<b>'+esc(parts.join(' · '))+'</b>':''
+  const show=s.side?btn('field-side','frames',dirs()[s.side],'plain',opt('id',s.side)):''
+  return '<li>'+label+'<span>'+esc(de(...fieldTexts[s.code]))+'</span>'+show+'</li>'
+}
+function fieldView(){
+  return fieldLists.filter(f=>f.projectId===current.id).map(q=>{
+    const ok=validList(q,current)
+    const title=ok?listName(q):fieldTitle()+' · R'+q.sourceRevision
+    const clear=btn('field-close','close',de('Liste schließen','Chiudi elenco','Close checklist'),'plain',opt('id',q.levelId))
+    if(!ok)return '<section class="field-notes">'+note(fieldBad())+clear+'</section>'
+    if(openField!==q.levelId)return btn('field-open','rule',title,'outline wide',opt('id',q.levelId))
+    const older=olderList(q,current)?note(de('Ältere Aufnahme. Die Liste ist ein früherer Stand. Den aktuellen Befund in SURVEY prüfen.','Rilievo precedente. L’elenco è riferito a una revisione precedente. Verifica lo stato attuale in SURVEY.','Earlier survey. This list is a snapshot. Check the current observations in SURVEY.')):''
+    const choose=q.areas.map(a=>btn('field-place','pin',names(a.areaId)+' · '+a.steps.length,a.areaId===selected?'solid':'outline',opt('id',a.areaId))).join('')
+    const lines=q.areas.find(a=>a.areaId===selected)?.steps||[]
+    const size=3, start=Math.min(fieldPage,Math.max(0,Math.floor((lines.length-1)/size)))*size
+    const range=lines.length>size?'<div class="field-range">'+(start+1)+'–'+Math.min(start+size,lines.length)+' / '+lines.length+'</div>':''
+    const pics=new Map(current.captures.map(f=>[f.id,f]))
+    const items=lines.slice(start,start+size).map(s=>fieldLine(s,pics)).join('')
+    const paging=range+(start?btn('field-prev','turn',de('Zurück','Indietro','Back'),'plain'):'')+
+      (start+size<lines.length?btn('field-next','arrow',de('Weitere Hinweise','Altre indicazioni','More notes'),'plain'):'')
+    return '<section class="field-notes"><b>'+esc(title)+'</b>'+older+'<div class="field-places">'+choose+'</div>'+
+      (items?'<ol start="'+(start+1)+'">'+items+'</ol>':'')+'<div class="field-paging">'+paging+'</div>'+
+      btn('field-hide','close',de('Einklappen','Comprimi','Collapse'),'plain')+clear+'</section>'
+  }).join('')
 }
 const navItems=()=>[
   ['projects','folder',de('Projekte','Progetti',"Projects")],
@@ -1613,6 +1751,7 @@ function capture(){
   return `<section class="pane capture">
     <div class="heading"><button class="place" data-do="places">${svg('pin',22)}<span><small>${esc(badges.join(' · '))}</small><b>${esc(a.name)}</b></span>${svg('arrow',18)}</button>${icb('add-area','plus',de('Ort anlegen','Nuovo luogo',"Add location"))}</div>
     ${lost()}
+    ${stream?'':fieldView()}
     <div class="columns">
       <div>
         ${stream?`<div class="live"><video autoplay muted playsinline id="camera"></video><b id="elapsed" ${session?'':'hidden'}>0:00</b><div class="reticle"></div>${liveGoal()}<span id="liveHint" aria-live="polite"></span>${session?'':icb('camera','close',de('Kamera aus','Chiudi fotocamera',"Turn off camera"))}</div>`:mapView()}
@@ -1910,7 +2049,11 @@ modal.addEventListener('submit',e=>{
   const data=new FormData(e.target),job=e.target.dataset.job,u=data.get('id')
   const s=k=>String(data.get(k)||'').trim(),opt=k=>s(k)==='-'?null:s(k)
   work(async()=>{
-    if(job==='accept-task'){
+    if(job==='field-accept'){
+      await acceptList()
+    }else if(job==='field-close'){
+      await closeList(u)
+    }else if(job==='accept-task'){
       await acceptTask()
     }else if(job==='create'){
       const p=newProject(s('name'))
@@ -1941,7 +2084,7 @@ modal.addEventListener('submit',e=>{
       await importProject(data)
     }else return
     return de('Auf dem Gerät gespeichert.','Salvato sul dispositivo.',"Saved on device.")
-  },true,job==='create'||job==='area'||job==='import')
+  },true,job==='create'||job==='area'||job==='import'||job==='field-accept')
 })
 function choose(selector){
   fileOwner=destination()
@@ -1994,6 +2137,19 @@ async function action(a,u){
     case 'undo':case 'redo':await work(()=>replay(a==='redo'));break
     case 'inspect': await work(inspectArea);break
     case 'load-task':choose('#taskPick');break
+    case 'field-close':
+      dialog(fieldTitle(),'<input type="hidden" name="id" value="'+esc(u)+'">'+note(de('Nur die Hinweisliste von diesem Gerät entfernen? Aufnahme und Messaufträge bleiben erhalten.','Vuoi rimuovere soltanto l’elenco da questo dispositivo? Rilievo e incarichi restano disponibili.','Remove this checklist from the device? The survey and measurement requests will stay available.')),'field-close',de('Liste schließen','Chiudi elenco','Close checklist'))
+      break
+    case 'field-side':
+      if(!Object.hasOwn(dirs(),u))throw Error(fieldBad())
+      direction=u;openField='';await prefs();render(true);break
+    case 'field-hide':openField='';render(true);break
+    case 'field-open':openField=u;fieldPage=0;render(true);break
+    case 'field-prev':fieldPage=Math.max(0,fieldPage-1);render(true);break
+    case 'field-next':fieldPage++;render(true);break
+    case 'field-place':
+      if(!findArea(u,current))throw Error(fieldBad())
+      selected=u;fieldPage=0;direction=Object.keys(dirs()).find(k=>!seen(u).has(k))||'n';await prefs();render(true);break
     case 'hide-task':collapsedTasks.add(localTask(u).taskId);render();break
     case 'show-task':collapsedTasks.delete(localTask(u).taskId);render();break
     case 'main-reading':newReading(localTask(u),'M');break
@@ -2026,7 +2182,7 @@ async function action(a,u){
       },true,true);break
     case 'places':places();break
     case 'place':
-      closeModal();selected=u;direction=Object.keys(dirs()).find(k=>!seen(u).has(k))||'n';await prefs();render(true);break
+      closeModal();selected=u;fieldPage=0;direction=Object.keys(dirs()).find(k=>!seen(u).has(k))||'n';await prefs();render(true);break
     case 'side':direction=u;await prefs();render();break
     case 'add-area':areaForm();break
     case 'rename-area':areaForm(u);break

@@ -99,9 +99,12 @@ fn fenster_von_plan_ueber_mobil_zur_vorschau() {
     assert_eq!(legacy["schemaVersion"], "kionov.survey-retake/1");
     assert_eq!(legacy["taskId"], json["taskId"]);
     assert_eq!(json["objectId"], "item/2");
+    let liste = root.join("survey.fieldlist.json");
+    etage::listenprobe(s, &p, &liste);
     let status = Command::new("node")
         .args(["Mobil/Pruefen.cjs", "--edge", "--planrunde"])
         .env("SURVEY_PLAN_TICKET", &path)
+        .env("SURVEY_LISTE", &liste)
         .env("SURVEY_TESTDIR", &root)
         .status()
         .unwrap();

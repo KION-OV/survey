@@ -1,0 +1,122 @@
+{
+  "empty": [
+    "Raum mit Wandanschlüssen und Ecken aufnehmen.",
+    "Rileva il locale con raccordi delle pareti e angoli.",
+    "Capture the room, including wall junctions and corners."
+  ],
+  "side": [
+    "Diese Seite aus versetzten Positionen aufnehmen.",
+    "Riprendi questo lato da posizioni diverse.",
+    "Capture this side from different positions."
+  ],
+  "turn": [
+    "Den Übergang zur nächsten Seite mit beiden Wänden aufnehmen.",
+    "Riprendi il raccordo con il lato successivo includendo entrambe le pareti.",
+    "Include both walls when capturing the corner towards the next side."
+  ],
+  "blur": [
+    "Bild ist unscharf. Kamera ruhig halten und erneut aufnehmen.",
+    "Immagine sfocata. Tieni ferma la fotocamera e ripeti la ripresa.",
+    "Blurred image. Hold the camera steady and retake it."
+  ],
+  "join": [
+    "Bildanschluss fehlt. Seitlich versetzt mit gemeinsamem Bezug aufnehmen.",
+    "Manca il raccordo tra immagini. Spostati di lato mantenendo un riferimento comune.",
+    "No image match. Move sideways and include a shared landmark."
+  ],
+  "orientation": [
+    "Orientierung prüfen und einen festen Bezugspunkt mit aufnehmen.",
+    "Verifica l’orientamento e includi un punto fisso.",
+    "Check orientation and include a fixed reference point."
+  ],
+  "separate": [
+    "Eine unabhängige Kontrollstrecke messen und den Beleg zuordnen.",
+    "Misura una distanza di controllo indipendente e associa il riscontro.",
+    "Measure an independent check distance and link its evidence."
+  ],
+  "control": [
+    "Passpunkte und eine getrennte Kontrolle im Projektbezug bestimmen.",
+    "Rileva i punti di appoggio e un controllo separato nel riferimento del progetto.",
+    "Determine control points and a separate check point in project coordinates."
+  ],
+  "failed": [
+    "Einpassung oder Kontrolle auffällig. Punkt vor Ort identifizieren und unabhängig nachmessen.",
+    "Allineamento o controllo da verificare. Identifica il punto sul posto e ripeti la misura in modo indipendente.",
+    "Check alignment or residuals. Identify the point on site and remeasure it independently."
+  ],
+  "refresh": [
+    "Quellen und Zuordnung im Messlauf erneut prüfen.",
+    "Ricontrolla le fonti e le associazioni nella sessione di rilievo.",
+    "Recheck the sources and assignments in the survey."
+  ],
+  "depth": [
+    "Dicke an Laibung oder Gegenfläche messen und unabhängig kontrollieren.",
+    "Misura lo spessore sulla spalletta o sulla faccia opposta e verificalo separatamente.",
+    "Measure the thickness at a reveal or opposite face and check it independently."
+  ],
+  "size": [
+    "Ausdehnung und Randpunkte messen und einen unabhängigen Maßbeleg ergänzen.",
+    "Misura estensione e bordi e aggiungi un riscontro indipendente.",
+    "Measure extent and edge points and add independent measurements."
+  ],
+  "corner": [
+    "Gemeinsame Kante von beiden Seiten aufnehmen und den Anschluss prüfen.",
+    "Riprendi il bordo comune da entrambi i lati e verifica il raccordo.",
+    "Capture the shared edge from both sides and check the junction."
+  ],
+  "view": [
+    "Sichtlücke seitlich von beiden Seiten aufnehmen und die Ränder messen.",
+    "Riprendi la zona nascosta da entrambi i lati e misura i bordi.",
+    "Capture the hidden area from both sides and measure its edges."
+  ],
+  "left": [
+    "Linke Laibung von schräg links aufnehmen und die Lage kontrollieren.",
+    "Riprendi la spalletta sinistra da sinistra e verificane la posizione.",
+    "Capture the left reveal from the left and check its position."
+  ],
+  "right": [
+    "Rechte Laibung von schräg rechts aufnehmen und die Lage kontrollieren.",
+    "Riprendi la spalletta destra da destra e verificane la posizione.",
+    "Capture the right reveal from the right and check its position."
+  ],
+  "lower": [
+    "Unterkante und Bodenbezug gemeinsam aufnehmen und messen.",
+    "Riprendi e misura insieme il bordo inferiore e il riferimento a pavimento.",
+    "Capture and measure the lower edge together with the floor reference."
+  ],
+  "upper": [
+    "Oberkante seitlich aufnehmen und die lichte Höhe kontrollieren.",
+    "Riprendi il bordo superiore di lato e verifica l’altezza netta.",
+    "Capture the upper edge from the side and check the clear height."
+  ],
+  "sill": [
+    "Brüstung von links mit Fertigfußboden aufnehmen. Höhe messen und getrennt kontrollieren.",
+    "Riprendi il davanzale da sinistra insieme al pavimento finito. Misura l’altezza e verificala separatamente.",
+    "Capture the sill and finished floor together from the left. Measure the height and verify it independently."
+  ],
+  "opening": [
+    "Öffnung, Abstand zum Wandende, Breite und Höhe prüfen.",
+    "Verifica il vano, la distanza dall’estremità della parete, la larghezza e l’altezza.",
+    "Verify the opening, distance to wall end, width and height."
+  ],
+  "review": [
+    "Neue Messung mit dem bisherigen Bauteil abgleichen.",
+    "Confronta il nuovo rilievo con l’elemento esistente.",
+    "Compare the new survey with the existing component."
+  ],
+  "noModel": [
+    "Keine räumliche Lösung. Überdeckung und Blickrichtungen ergänzen.",
+    "Nessuna soluzione spaziale. Aumenta la sovrapposizione e varia le direzioni di ripresa.",
+    "No spatial solution. Add more overlap and viewing angles."
+  ],
+  "select": [
+    "Erkannte Flächen im Messlauf sichten und einzeln zuordnen.",
+    "Controlla le superfici rilevate e associale singolarmente.",
+    "Inspect the detected surfaces and assign them individually."
+  ],
+  "setup": [
+    "Quellen und Einheit wählen und die räumliche Auswertung starten.",
+    "Seleziona le fonti e l’unità e avvia l’elaborazione spaziale.",
+    "Select sources and units and run the spatial analysis."
+  ]
+}

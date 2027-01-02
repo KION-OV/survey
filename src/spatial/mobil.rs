@@ -772,7 +772,7 @@ mod tests {
     }
 }
 
-fn room_map(ui: &mut Ui, capture: &Capture, fit: &Fit, project: &str, room: &str) {
+fn anschluesse(capture: &Capture, project: &str, room: &str) -> ([usize; 4], [u64; 4]) {
     let sides = ["n", "e", "s", "w"];
     let mut views = BTreeMap::new();
     for file in &capture.files {
@@ -812,6 +812,10 @@ fn room_map(ui: &mut Ui, capture: &Capture, fit: &Fit, project: &str, room: &str
             }
         }
     }
+    (registered, shared)
+}
+fn room_map(ui: &mut Ui, capture: &Capture, fit: &Fit, project: &str, room: &str) {
+    let (registered, shared) = anschluesse(capture, project, room);
     let (rect, _) =
         ui.allocate_exact_size(vec2(ui.available_width().min(360.), 188.), Sense::hover());
     let painter = ui.painter();

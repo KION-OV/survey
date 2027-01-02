@@ -68,6 +68,10 @@ SURVEY berechnet nacheinander neue oder geänderte Abschnitte. Fehlende Aufnahme
 
 Die Zuordnung zum selben Geschoss liefert keine gemeinsame Lage. Dafür braucht jeder Raum einen geometrischen Bezug. Eine geänderte Dateiauswahl, eine andere Einheit oder der Wechsel der Bezugsebene verlangt eine erneute Berechnung des betroffenen Abschnitts. Ein geändertes Kontrollmaß muss erneut zugeordnet werden. Andere Abschnitte und bereits übernommene Bauteile bleiben getrennt.
 
+Unter **Nachmessliste für dieses Geschoss** findest du die offenen Punkte aus den Aufnahmen und den bereits angelegten Bauteilen. Die Liste nennt bei Bedarf Bild und Videosekunde, fehlende Seiten, unklare Eckanschlüsse, Kontrollpunkte und die betroffene Öffnung. Ein Übergang wird zur Sichtprüfung vorgeschlagen, wenn benachbarte registrierte Seiten weniger als zwölf gemeinsame Bildpunkte haben. Das ist eine Orientierungshilfe. Ein Kontrollpunkt gehört außerhalb der Einpassung.
+
+Wähle die Orte aus und speichere `survey.fieldlist.json`. Kennungen und Zeitangaben sind vertraulich. Übertrage die Datei lokal und öffne sie im selben Aufnahmestand auf dem Telefon über **Nachmessauftrag oder Liste öffnen**. Ein mit `G` bezeichneter Eintrag gehört zur jeweiligen Punktgruppe. `#` bezeichnet die laufende Nummer in der aktuellen Vorschau. Die Liste hat keine Freigabewirkung. Für die Brüstung eines bestimmten Fensters bleibt dessen eigener [Nachmessauftrag](#verdeckte-fensterbrüstung) erforderlich.
+
 ## Weitere Bauteile
 
 Im räumlichen Aufmaß unter **Decken, Dächer, Treppen und sichtbare Anlagen** einen Vorschlag für jede belegte Teilfläche oder jedes sichtbare Gerät anlegen. Die Grundkante kann aus einer eingepassten Messfläche stammen. Kontrollkoordinaten separat eintragen. Das Formular verlangt Raum, Geschoss, sichtbare Grenzen, Quellen, Lageunsicherheit, Kontrollgrenze, Quermaß und Höhe mit eigenen Kontrollen. Ohne überprüfbare Angaben bleibt der Vorschlag offen. Verdeckte Anschlüsse, Leitungsverläufe und Schichten bleiben außerhalb der Messung.

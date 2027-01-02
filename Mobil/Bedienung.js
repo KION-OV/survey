@@ -150,7 +150,11 @@ modal.addEventListener('submit',e=>{
   const data=new FormData(e.target),job=e.target.dataset.job,u=data.get('id')
   const s=k=>String(data.get(k)||'').trim(),opt=k=>s(k)==='-'?null:s(k)
   work(async()=>{
-    if(job==='accept-task'){
+    if(job==='field-accept'){
+      await acceptList()
+    }else if(job==='field-close'){
+      await closeList(u)
+    }else if(job==='accept-task'){
       await acceptTask()
     }else if(job==='create'){
       const p=newProject(s('name'))
@@ -181,7 +185,7 @@ modal.addEventListener('submit',e=>{
       await importProject(data)
     }else return
     return de('Auf dem Gerät gespeichert.','Salvato sul dispositivo.',"Saved on device.")
-  },true,job==='create'||job==='area'||job==='import')
+  },true,job==='create'||job==='area'||job==='import'||job==='field-accept')
 })
 function choose(selector){
   fileOwner=destination()
@@ -234,6 +238,19 @@ async function action(a,u){
     case 'undo':case 'redo':await work(()=>replay(a==='redo'));break
     case 'inspect': await work(inspectArea);break
     case 'load-task':choose('#taskPick');break
+    case 'field-close':
+      dialog(fieldTitle(),'<input type="hidden" name="id" value="'+esc(u)+'">'+note(de('Nur die Hinweisliste von diesem Gerät entfernen? Aufnahme und Messaufträge bleiben erhalten.','Vuoi rimuovere soltanto l’elenco da questo dispositivo? Rilievo e incarichi restano disponibili.','Remove this checklist from the device? The survey and measurement requests will stay available.')),'field-close',de('Liste schließen','Chiudi elenco','Close checklist'))
+      break
+    case 'field-side':
+      if(!Object.hasOwn(dirs(),u))throw Error(fieldBad())
+      direction=u;openField='';await prefs();render(true);break
+    case 'field-hide':openField='';render(true);break
+    case 'field-open':openField=u;fieldPage=0;render(true);break
+    case 'field-prev':fieldPage=Math.max(0,fieldPage-1);render(true);break
+    case 'field-next':fieldPage++;render(true);break
+    case 'field-place':
+      if(!findArea(u,current))throw Error(fieldBad())
+      selected=u;fieldPage=0;direction=Object.keys(dirs()).find(k=>!seen(u).has(k))||'n';await prefs();render(true);break
     case 'hide-task':collapsedTasks.add(localTask(u).taskId);render();break
     case 'show-task':collapsedTasks.delete(localTask(u).taskId);render();break
     case 'main-reading':newReading(localTask(u),'M');break
@@ -266,7 +283,7 @@ async function action(a,u){
       },true,true);break
     case 'places':places();break
     case 'place':
-      closeModal();selected=u;direction=Object.keys(dirs()).find(k=>!seen(u).has(k))||'n';await prefs();render(true);break
+      closeModal();selected=u;fieldPage=0;direction=Object.keys(dirs()).find(k=>!seen(u).has(k))||'n';await prefs();render(true);break
     case 'side':direction=u;await prefs();render();break
     case 'add-area':areaForm();break
     case 'rename-area':areaForm(u);break

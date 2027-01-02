@@ -31,9 +31,15 @@ Solange die Kamera- oder Sensorfreigabe aussteht, kannst du **Abbrechen** wähle
 Für eine verdeckte Brüstung gehst du so vor.
 
 1. Öffne in SURVEY die aktuelle mobile Aufnahme und wähle den Ort. Wähle das Fenster im gespeicherten PLAN-Modell, im räumlichen Aufmaß oder im Messbuch deiner Zeichnung. Speichere unter **Brüstung vor Ort nachmessen** oder **Brüstung nachmessen** den Auftrag. Übertrage die kleine Datei `survey.retake.json` vertraulich zum Gerät. Hebe sie auf.
-2. Wähle im unveränderten Aufnahmeprojekt **Nachmessauftrag öffnen**. Vergleiche Fensterkennung, Ort, Stand und den kurzen Auftragscode mit SURVEY. Bei einer eindeutigen Fensterreihe zeigt das Schema die Position ab Wandanfang A und ab Wandende B. Die Reihenfolge folgt dem Modell. Vergleiche die Wandrichtung vor Ort. Bei unklarer Zuordnung kläre zuerst das Ziel am Rechner.
+2. Wähle im unveränderten Aufnahmeprojekt **Nachmessauftrag oder Liste öffnen**. Vergleiche Fensterkennung, Ort, Stand und den kurzen Auftragscode mit SURVEY. Bei einer eindeutigen Fensterreihe zeigt das Schema die Position ab Wandanfang A und ab Wandende B. Die Reihenfolge folgt dem Modell. Vergleiche die Wandrichtung vor Ort. Bei unklarer Zuordnung kläre zuerst das Ziel am Rechner.
 3. Miss ab Fertigfußboden bis zur Unterkante der Öffnung. Wiederhole die Messung unabhängig. Trage für beide Messungen die Unsicherheit und jeweils einen eigenen Beleg ein. Du kannst einen Auftrag einklappen und wieder öffnen. Die Auftragsanzeige liegt lokal im Browser.
 4. Übertrage die neue verschlüsselte `.kaufnahme` zurück. Die Differenz auf dem Telefon hilft dir, Abweichungen sofort nachzugehen. In SURVEY prüfst du beide Beobachtungen, die Toleranz und die [Zuordnung zum Fenster](../docs/Bestandsaufnahme.md#verdeckte-fensterbrüstung).
+
+## Eine Nachmessliste mitnehmen
+
+Wähle **Nachmessauftrag oder Liste öffnen** und öffne `survey.fieldlist.json` aus SURVEY. Prüfe Geschoss, Aufnahmestand und Ortsliste. Mit **Liste öffnen** speicherst du die Hinweise getrennt von deinen Messdaten. Tippe auf einen Ort, um dorthin zu wechseln. Bei einem Hinweis zu einer fehlenden Seite oder Ecke führt dich die Richtungstaste direkt zur Aufnahme. Weitere Hinweise erreichst du seitenweise. Die Liste verwendet die eingestellte Sprache des Assistenten, Kennungen und deine Dateinamen bleiben unverändert.
+
+Nach neuen Aufnahmen erinnert dich die Liste an den früheren Stand. Ob der Nachweis reicht, prüfst du in SURVEY am Rechner. Über **Liste schließen** entfernst du nur diese Hinweise vom Gerät. Die Liste gehört nicht zur verschlüsselten Sicherung. Ein gezielter Auftrag für ein einzelnes Fenster kann gleichzeitig geöffnet bleiben.
 
 ## Betrieb und Grenzen
 

@@ -219,6 +219,53 @@ async function suite(){
     await (await picker).setFiles({name:'survey.retake.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(value))})
     await settle()
   }
+  const level=base.areas.find(a=>a.kind==='level')
+  assert.equal(level.id,room.parent)
+  const list={schemaVersion:'kionov.survey-fieldlist/1',projectId:base.id,sourceRevision:base.revision,sourceChanged:base.changed,
+    levelId:level.id,areas:[{areaId:room.id,steps:[
+      {code:'sill',target:'F120'},{code:'blur',captureId:base.captures[1].id,seconds:0.92},
+      {code:'turn',side:'e'},{code:'depth',target:'W12 <b>Nord</b>'},
+      ...Array.from({length:10},(_,i)=>({code:'size',target:'W'+(20+i)}))
+    ]}]}
+  for(const changed of [{projectId:room.id},{sourceRevision:base.revision-1},{sourceChanged:base.changed-1},{levelId:outside.id},
+    {areas:[...list.areas,...list.areas]},{areas:[{areaId:outside.id,steps:[{code:'sill'}]}]},
+    {areas:[{areaId:room.id,steps:[{code:'join',captureId:outside.id}]}]},
+    {areas:[{areaId:room.id,steps:[{code:'unknown'}]}]},
+    {areas:[{areaId:room.id,steps:[{code:'sill',mm:900}]}]}]){
+    await loadTask({...list,...changed})
+    assert.equal(await p.locator('dialog[open]').count(),0)
+    assert.equal(await p.locator('.field-notes').count(),0)
+  }
+  await loadTask(list);await tap('close');assert.equal(await p.locator('.field-notes').count(),0)
+  await loadTask(list);await submit()
+  await p.locator('.field-notes').waitFor()
+  await p.locator('.field-notes').scrollIntoViewIfNeeded()
+  assert.match(await p.locator('.field-notes').innerText(),/F120[^]*Brüstung[^]*Unscharf.jpg · 0.920 s[^]*Ost \/ Süd/)
+  await tap('field-next')
+  assert.match(await p.locator('.field-notes').innerText(),/W12 <b>Nord<\/b>/)
+  await tap('field-prev')
+  await snap('Nachmessliste',320,640)
+  await tap('language');await p.locator('html[lang=it]').waitFor({state:'attached'})
+  assert.match(await p.locator('.field-notes').innerText(),/davanzale/)
+  await snap('Sopralluogo',375,667)
+  await tap('language');await p.locator('html[lang=en]').waitFor({state:'attached'})
+  assert.match(await p.locator('.field-notes').innerText(),/sill/)
+  await snap('Checklist',720,620)
+  for(let i=0;i<4;i++)await tap('field-next')
+  assert.match(await p.locator('.field-notes').innerText(),/W29/)
+  for(let i=0;i<4;i++)await tap('field-prev')
+  await tap('field-side','e')
+  await p.locator('.directions [aria-pressed=true][data-id=e]').waitFor()
+  await tap('language')
+  await p.reload();await p.locator('[data-do=field-open]').waitFor()
+  await tap('field-open');await tap('field-place',room.id)
+  await loadTask(list)
+  assert.equal(await p.locator('dialog[open]').count(),0)
+  assert.deepEqual((await evidence()).projects[0],base)
+  await tap('field-close');await submit()
+  assert.equal(await p.locator('[data-do=field-open],.field-notes').count(),0)
+  assert.deepEqual((await evidence()).projects[0],base)
+  log('Nachmessliste · Projekt unverändert, drei Sprachen, falscher Stand, falscher Ort und Dublette geprüft')
   await loadTask({...job,sourceRevision:base.revision-1})
   assert.equal(await p.locator('[data-do=main-reading]').count(),0)
   await loadTask({...job,schemaVersion:'kionov.survey-retake/2',locator:{wallId:'W12',count:2,fromStart:3}})
@@ -349,6 +396,15 @@ async function planrunde(){
   const base=(await evidence()).projects[0]
   assert.equal(base.revision,job.sourceRevision)
   assert.equal(base.id,job.projectId)
+  const notes=JSON.parse(fs.readFileSync(process.env.SURVEY_LISTE,'utf8'))
+  assert.equal(notes.sourceChanged,base.changed)
+  const openNotes=p.waitForEvent('filechooser')
+  await tap('load-task');await (await openNotes).setFiles(path.resolve(process.env.SURVEY_LISTE))
+  await settle();await submit()
+  await p.locator('.field-notes').waitFor()
+  assert.match(await p.locator('.field-notes').innerText(),/Diese Seite/)
+  assert.deepEqual((await evidence()).projects[0],base)
+  await tap('field-hide')
   const picker=p.waitForEvent('filechooser')
   await tap('load-task');await (await picker).setFiles(ticket)
   await settle();await submit()
@@ -360,6 +416,9 @@ async function planrunde(){
   await form({mm:'902',sigma:'1',evidence:'Band Fenster P2 · Reihe B',image:bild})
   assert.match(await submit(false),/getrennte Belege/)
   await form({image:'-'});await submit()
+  await tap('field-open')
+  assert.match(await p.locator('.field-notes').innerText(),/Ältere Aufnahme/)
+  await tap('field-hide')
   const now=(await evidence()).projects[0]
   assert.equal(now.controls.at(-2).image,bild)
   assert.equal(now.controls.at(-1).image,null)

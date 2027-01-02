@@ -75,15 +75,16 @@ function measurementName(c){
   return t?taskName(t):de('Nachmessung','Rilievo integrativo',"New measurement")+' · '+c.a.split('/')[1].slice(0,8)
 }
 function loadRequest(){
-  return btn('load-task','folder',de('Nachmessauftrag öffnen','Apri incarico di rilievo',"Open measurement request"),'outline wide')
+  return btn('load-task','folder',de('Nachmessauftrag oder Liste öffnen','Apri incarico o elenco','Open request or checklist'),'outline wide')
 }
 function proposal(file){
-  if(!current||!file||file.size<2||file.size>8192)throw Error(de('Auftrag fehlt oder ist zu groß.','Incarico mancante o troppo grande.',"Request missing or too large."))
+  if(!current||!file||file.size<2||file.size>524288)throw Error(de('Auftrag fehlt oder ist zu groß.','Incarico mancante o troppo grande.',"Request missing or too large."))
   const project=current
   return file.text().then(text=>{
     let q
     try{q=JSON.parse(text)}catch{}
-    if(current!==project||!validTask(q,project,true))throw Error(de('Anderes Projekt, anderer Stand oder ungültiger Nachmessauftrag.','Progetto o revisione diversi, oppure incarico non valido.',"Different project or revision, or invalid measurement request."))
+    if(q?.schemaVersion==='kionov.survey-fieldlist/1'&&current===project)return listPreview(q)
+    if(current!==project||file.size>8192||!validTask(q,project,true))throw Error(de('Anderes Projekt, anderer Stand oder ungültiger Nachmessauftrag.','Progetto o revisione diversi, oppure incarico non valido.',"Different project or revision, or invalid measurement request."))
     if(assignments.some(t=>t.taskId===q.taskId&&t.projectId===q.projectId&&t.areaId===q.areaId))throw Error(de('Dieser Auftrag ist bereits geöffnet.','Incarico già aperto.',"This request is already open."))
     incoming=q
     dialog(de('Nachmessauftrag prüfen','Controlla incarico',"Review measurement request"),minor('pin',names(q.areaId))+pair(de('Fenster','Finestra',"Window"),q.objectId)+pair(de('Stand','Revisione',"Revision"),q.sourceRevision)+locator(q)+note(taskHelp()),'accept-task',de('Am Ort anzeigen','Mostra nel luogo',"Show at location"))

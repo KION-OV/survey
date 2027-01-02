@@ -43,7 +43,7 @@ fn model(h: &Hole, width: f64) -> [f64; 4] {
     }
     a
 }
-fn residuals(h: &Hole, width: f64) -> [Option<f64>; 4] {
+pub(super) fn residuals(h: &Hole, width: f64) -> [Option<f64>; 4] {
     let a = model(h, width);
     std::array::from_fn(|k| h.control.measured[k].map(|m| a[k] - m))
 }
