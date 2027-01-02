@@ -96,6 +96,24 @@ Beim synthetischen Lauf vom 02.01.2027 mit [SURVEY main](https://github.com/KION
 
 Der gesonderte [Fensterfall](Planrueckgabe.md#prüfung-mit-gespeicherten-ständen-aus-plan) mit [PLAN main](https://github.com/KION-OV/KIONOV.plan/commit/ffb6326c78a1ed29768228820cd298f5431a3085) verwendete dessen Import- und Speicherbefehle in einer isolierten Testkopie. Aus WebKit kam die Erstaufnahme, aus Edge die Nachmessung. Für `item/2` wurden 900 mm übernommen und mit 902 mm kontrolliert. PLAN meldete die Übernahme, die spätere Änderung, das fehlende Fenster und die Rücknahme getrennt. Die 3D-Pakete beider Anwendungen stimmten für alle vier Vergleichsstände überein. Das prüft den Dateiaustausch und die Modellbefehle. Die vollständige Handbedienung auf echten Mobilgeräten mit einem vermessenen Gebäude steht aus.
 
+### Scanflächen im Vergleich zum Referenzmodell
+
+[ISPRS Indoor Modelling, Fälle 5 und 4](https://isprs.org/resources/datasets/benchmarks/IndoorModeling/dataset.aspx) enthält getrennte Punktwolken und IFC-Dateien. Die Stationsvorschau untersucht bei 25 mm Ebenentoleranz jeweils 350.000 Originalzeilen. Erst danach liest `Werkzeuge/Scanvergleich.py` das IFC im selben räumlichen Bezug ein. Beispiel für die Ausführung mit den lokalen Dateien und IfcOpenShell
+
+```text
+python -B Werkzeuge/Scanvergleich.py CaseStudy5_UoM.zip CaseStudy5_UoM_IFC.ifc --toleranz-mm 25
+python -B Werkzeuge/Scanvergleich.py CaseStudy4_UVigo.zip CaseStudy4_UVigo_IFC.ifc --toleranz-mm 25
+```
+
+Der Vergleich bildet für jeden geraden IFC-Wandkörper das kleinste umschließende Rechteck im Grundriss. Er zählt Abschnitte mit maximal 3° Richtungsabweichung, höchstens 100 mm Abstand zur näheren Wandseite in der Mitte des Abschnitts und einer Überdeckung von mindestens der halben IFC-Wandhöhe. Als Mindestlänge gilt der kleinere Wert aus 0,60 m und der halben Wandlänge. Überlappungen zählen entlang einer Wand nur einmal.
+
+| Fall | Originalpunkte | Senkrechte Flächen mit Treffer | IFC-Wände mindestens zur Hälfte abgedeckt | Abgedeckte Wandlänge | Sichtlücken |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Melbourne | 13.951.021 | 48 von 95 | 35 von 53 | 124,09 von 177,26 m (70,0 %) | 34 |
+| Vigo | 9.529.657 | 23 von 74 | 21 von 41 | 115,09 von 146,22 m (78,7 %) | 19 |
+
+Das ist ein eigener geometrischer Vergleich für die Vorschau. Die Werte hängen unter anderem von der Möblierung und den modellierten Wandabschnitten ab. Alle Sichtlücken blieben offen. Für die Freigabe fehlen eine Einpassung und unabhängige Kontrollmaße. Die Originaldaten bleiben außerhalb des Repositorys.
+
 ### Bedienoberfläche und Sprachen
 
 Mit `--sprache de`, `--sprache it` oder `--sprache en` startet ein einzelner Prozess in der gewünschten Sprache. Die Einstellung im Menü **Datei** gilt auch beim nächsten Start. Im [Sprachkatalog](../module/sprache/Katalog.tsv) steht pro Zeile zuerst der deutsche Wortlaut, dann folgen Italienisch und Englisch. Die Spalten sind durch Tabulatoren getrennt. Formatangaben müssen gleich bleiben. `sprache::satz!` übersetzt bei der Ausgabe, `sprache::meldung` behandelt die Anzeige bekannter lokaler Prüfmeldungen. Messwerte, Projekttexte und Belegkennungen bleiben in den gespeicherten Daten unverändert. Messbericht, Schnittstellenprotokolle, lokale Werkzeugdiagnosen und Antworten externer Dienste können in der Quellsprache vorliegen.

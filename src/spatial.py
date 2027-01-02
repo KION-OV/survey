@@ -737,7 +737,7 @@ def register(job):
         # Sparse triangulations can corroborate edges but must not punch holes in scans.
         if scans:
             use=available&np.isin(indices[:,0],scans)
-            candidates.extend(segment(points[use],indices[use],job["resolution"]))
+            candidates.extend(scan_surfaces(points[use],indices[use],job["resolution"]))
         if any(not g["metric"] for g in job["groups"]):
             use=available&np.isin(indices[:,0],[k for k,g in enumerate(job["groups"]) if not g["metric"]])
             image_planes=segment(points[use],indices[use],job["resolution"])
@@ -1316,7 +1316,7 @@ def components_ifc(job):
 
 
 def spatial(job):
-    return {"components_ifc":components_ifc,"joint":joint,"check_model":check_model,"capture":ingest,"fit":register,"observe":observe,"frame":frame_evidence,"ifc":export_model}[job["action"]](job)
+    return {"local_scan":local_station,"components_ifc":components_ifc,"joint":joint,"check_model":check_model,"capture":ingest,"fit":register,"observe":observe,"frame":frame_evidence,"ifc":export_model}[job["action"]](job)
 
 def supported_interval(values, cross, tolerance):
     """Estimate the envelope from repeated edge samples, retaining the raw extremes."""
@@ -1479,7 +1479,7 @@ def compare_rim(side,x,z,depth,rows,surface,seed,groups,step,eps):
                 break
     position=float(np.median([v["positionM"] for v in chosen])) if chosen else None
     uncertainty=None
-    if chosen and all(v["samplingM"] is not None for v in chosen):
+    if chosen and all(v["samplingM"] is not None and v["residualM"] is not None for v in chosen):
         # Empirical search radius, not a confidence interval. Uncertainty
         # shared by all stations never decreases with the number of views.
         uncertainty=max(abs(v["positionM"]-position)+v["deviation90M"]+

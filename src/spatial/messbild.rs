@@ -10,6 +10,7 @@ pub(crate) struct Messbilder {
     pub(super) bestand: Fenster<usize>,
     pub(super) dach: Fenster<usize>,
     pub(super) vorschau: Messbild,
+    pub(super) station: Messbild,
     pub(super) auswahl: Messbild,
 }
 
@@ -27,6 +28,43 @@ impl Messbild {
         punkte: &[[f64; 4]],
         teile: &[Item],
         auswahl: Option<usize>,
+    ) -> Option<usize> {
+        let name = if punkte.is_empty() {
+            "survey/messbauteile"
+        } else {
+            "survey/einpassung"
+        };
+        let bezug = &p.bezug;
+        let stand = modellblick::stand(
+            &bezug.projekt_id,
+            name,
+            &bezug.revision,
+            &(&bezug.digest, &p.raumkennung, teile, punkte),
+        );
+        self.bildschirm(ui, stand, punkte, teile, auswahl, false)
+    }
+
+    pub(super) fn lokal(
+        &mut self,
+        ui: &mut Ui,
+        quelle: &str,
+        key: &str,
+        punkte: &[[f64; 4]],
+        teile: &[Item],
+        auswahl: Option<usize>,
+    ) -> Option<usize> {
+        let stand = modellblick::stand(quelle, "survey/scan", key, &(teile, punkte));
+        self.bildschirm(ui, stand, punkte, teile, auswahl, true)
+    }
+
+    fn bildschirm(
+        &mut self,
+        ui: &mut Ui,
+        stand: Result<ansicht3d::Stand, String>,
+        punkte: &[[f64; 4]],
+        teile: &[Item],
+        auswahl: Option<usize>,
+        lokal: bool,
     ) -> Option<usize> {
         if punkte.is_empty() && teile.is_empty() {
             return None;
@@ -52,21 +90,21 @@ impl Messbild {
             canvas(ui, punkte, teile, auswahl.unwrap_or(usize::MAX));
             return None;
         }
-        let name = if punkte.is_empty() {
-            "survey/messbauteile"
-        } else {
-            "survey/einpassung"
-        };
-        let bezug = &p.bezug;
-        let stand = modellblick::stand(
-            &bezug.projekt_id,
-            name,
-            &bezug.revision,
-            &(&bezug.digest, &p.raumkennung, teile, punkte),
-        );
         match stand.and_then(|s| {
-            self.bild
-                .zeigen(ui, s, || inhalt(punkte, teile), auswahl, 360., |_| {})
+            self.bild.zeigen(
+                ui,
+                s,
+                || {
+                    if lokal {
+                        inhalt_mit_bezug(punkte, teile, true)
+                    } else {
+                        inhalt(punkte, teile)
+                    }
+                },
+                auswahl,
+                360.,
+                |_| {},
+            )
         }) {
             Ok(Wahl::Objekt(n)) => Some(n),
             Ok(_) => None,
@@ -79,13 +117,28 @@ impl Messbild {
 }
 
 pub(super) fn inhalt(punkte: &[[f64; 4]], teile: &[Item]) -> Result<Inhalt<usize>, String> {
+    inhalt_mit_bezug(punkte, teile, false)
+}
+fn inhalt_mit_bezug(
+    punkte: &[[f64; 4]],
+    teile: &[Item],
+    lokal: bool,
+) -> Result<Inhalt<usize>, String> {
     let mut bild = Inhalt::default();
-    let cad = Herkunft::PlanYAbwaerts;
+    let cad = if lokal {
+        Herkunft::ZOben
+    } else {
+        Herkunft::PlanYAbwaerts
+    };
     if !punkte.is_empty() {
         let mut wolke = objekt(
             "messpunkte".into(),
             "Messpunkte",
-            format!("{} eingepasste Punkte", punkte.len()),
+            if lokal {
+                crate::sprache::satz!("{} Scanpunkte ohne Einpassung", punkte.len())
+            } else {
+                crate::sprache::satz!("{} eingepasste Punkte", punkte.len())
+            },
         );
         wolke.punkte.extend(
             punkte
@@ -107,9 +160,17 @@ pub(super) fn inhalt(punkte: &[[f64; 4]], teile: &[Item]) -> Result<Inhalt<usize
             format!("bauteil/{}", i.id)
         };
         let name = if vorschau {
-            format!("{} · Messfläche {}", i.kind, n + 1)
+            crate::sprache::satz!(
+                "{} · Messfläche {}",
+                if i.source.kind.is_empty() {
+                    crate::sprache::t(&i.kind)
+                } else {
+                    super::station::bezeichnung(&i.source)
+                },
+                n + 1
+            )
         } else {
-            format!("{} · {}", i.kind, i.id)
+            format!("{} · {}", crate::sprache::t(&i.kind), i.id)
         };
         let [x, y, z, grad, w, h, t] = i.geom;
         let wand = i.kind == "Wand";
@@ -280,7 +341,9 @@ pub(super) fn inhalt(punkte: &[[f64; 4]], teile: &[Item]) -> Result<Inhalt<usize
                 "{name} · Kein Flächenrest. Öffnungen und Umriss prüfen."
             ));
         }
-        spiegeln(&mut o);
+        if !lokal {
+            spiegeln(&mut o);
+        }
         bild.teile.push((o, Some(n)));
     }
     if bild.teile.is_empty() {
@@ -312,6 +375,17 @@ fn gemessene_flaeche_und_oeffnung_ohne_fiktive_dicke() {
         }],
         ..Default::default()
     };
+    let lokal = inhalt_mit_bezug(&[[2., 10., 5., 1.]], std::slice::from_ref(&i), true).unwrap();
+    assert_eq!(lokal.teile[0].0.punkte[0].0, [10., 5., 1.]);
+    let wand = &lokal.teile.last().unwrap().0;
+    assert!(
+        !wand.dreiecke.is_empty()
+            && wand
+                .dreiecke
+                .iter()
+                .flat_map(|(p, _)| p)
+                .all(|v| v[1] == 5.)
+    );
     let bild = inhalt(&[], std::slice::from_ref(&i)).unwrap();
     let o = &bild.teile.last().unwrap().0;
     assert!(o.dreiecke.iter().flat_map(|(p, _)| p).all(|v| v[1] == -5.));

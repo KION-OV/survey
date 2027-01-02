@@ -20,7 +20,7 @@ class Fusion(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.worker={"__name__":"survey"}
-        for name in ("pilot.py","spatial.py","bildkanten.py"):
+        for name in ("pilot.py","spatial.py","bildkanten.py", "scan.py"):
             path=Path(__file__).with_name(name)
             exec(compile(path.read_text(encoding="utf-8"),str(path),"exec"),cls.worker)
 
@@ -71,6 +71,75 @@ class Fusion(unittest.TestCase):
     def joint(self,base,new,geom=None):
         return self.run_job(dict(action="joint",base="base",blocks=[base,new],
                                  geom=geom or self.geom,resolution=.012))
+
+    def test_connected_raw_station(self):
+        # The floor and ceiling continue through a full-height passage.
+        # Neither is evidence for a wall across the opening.
+        import copy
+        z=np.arange(0.,2.81,.06)
+        u=np.arange(0.,5.01,.06)
+        v=np.arange(0.,4.01,.06)
+        def panel(a,b,axis,k):
+            x,y=np.meshgrid(a,b)
+            rows=np.insert(np.column_stack([x.ravel(),y.ravel()]),axis,k,axis=1)
+            return rows
+        p=panel(u,z,1,0.)
+        points=np.vstack([p[(p[:,0]<=2.)|(p[:,0]>=3.)],panel(u,z,1,4.),
+                          panel(v,z,0,0.),panel(v,z,0,5.),panel(u,v,2,0.),panel(u,v,2,2.8)])
+        rng=np.random.default_rng(42)
+        model=points.copy()
+        points+=rng.normal(0,.002,points.shape)
+        path=self.worker["cache"]()/"unterbrochen.xyz"
+        np.savetxt(path,points)
+        capture=self.run_job(dict(action="capture",paths=[str(path)],unit="m"))
+        job=dict(action="local_scan",group=capture["groups"][0],file=capture["files"][0],
+                 paths=[str(path)],resolution=.018)
+        data=self.run_job(job)
+        self.assertFalse(data["passed"])
+        self.assertNotIn("registration",data)
+        self.assertEqual(data["frame"],"station")
+        self.assertEqual(data["size"],len(points))
+        self.assertIsNone(data["grid"])
+        walls=[d for d in data["items"] if d["kind"]=="Wand"]
+        self.assertGreaterEqual(len(walls),5)
+        front=[]
+        for d in walls:
+            self.assertTrue(d["quality"]["local"])
+            self.assertIsNone(d["quality"]["controlMaxM"])
+            self.assertFalse(d["holes"])
+            x,y,_,a,w,h,_=d["geom"]
+            if abs(y)<.1 and abs(a)<2:
+                self.assertFalse(x<2.1 and x+w>2.9)
+                front.append((x,w))
+        self.assertEqual(len(front),2)
+        # Compare the same workflow after fitting. These targets come from the
+        # exact design before adding independent deterministic scan noise.
+        refs=[]
+        for i,control in enumerate([[0.,0.,0.],[5.,0.,0.],[0.,4.,0.],[5.,4.,2.8]]):
+            key=int(np.argmin(np.linalg.norm(model-control,axis=1)))
+            refs.append(dict(label=f"F{i}",index=key,group=0,target=model[key].tolist(),check=i==3))
+        fit=dict(action="fit",groups=capture["groups"],files=capture["files"],refs=refs,
+                 limit=.016,resolution=.018)
+        registered=self.run_job(fit)
+        self.assertTrue(registered["passed"])
+        self.assertTrue(any("patch" in obj["quality"] for obj in registered["items"]))
+        self.assertFalse(any(d["kind"]=="Wand" and abs(d["geom"][1])<.1 and abs(d["geom"][3])<2
+                             and d["geom"][0]<2.1 and d["geom"][0]+d["geom"][4]>2.9
+                             for d in registered["items"]))
+        fit["refs"][-1]["target"][1]+=.15
+        blocked=self.run_job(fit)
+        self.assertFalse(blocked["passed"])
+        self.assertFalse(blocked["items"])
+        for k,x,y,z in data["preview"][:10]:
+            np.testing.assert_allclose(points[int(k)],[x,y,z])
+        idx,size=self.worker["local_rows"](points,.018,300)
+        self.assertEqual(len(set(idx)),300)
+        self.assertGreater(size,0.)
+        bad=copy.deepcopy(job)
+        bad["group"]["metric"]=False
+        with self.assertRaises(ValueError):self.run_job(bad)
+        path.write_text("changed")
+        with self.assertRaises(ValueError):self.run_job(job)
 
     def test_manual_images(self):
         import copy

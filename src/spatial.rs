@@ -6,6 +6,7 @@ pub(crate) mod dialog;
 mod fusion;
 mod messbild;
 mod raum;
+mod station;
 pub(crate) use messbild::Messbilder;
 mod auftrag;
 mod bestand;
@@ -89,6 +90,8 @@ struct Detection {
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Default)]
 struct Fit {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    auswahl: Option<BTreeSet<usize>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     slopes: Vec<bestand::Incline>,
     registration: Vec<Value>,
@@ -511,16 +514,10 @@ impl Item {
     }
 }
 impl Run {
-    fn verify(&self) -> Resultat<()> {
-        if let Some(f) = &self.field {
-            return f.verify(self);
-        }
+    fn passpunkte(&self) -> Resultat<()> {
         if self.registration.is_empty()
             || self.groups.len() != self.registration.len()
             || self.limit <= 0.
-            || self.files.is_empty()
-            || !self.consent
-            || self.witness.trim().is_empty()
         {
             return Err("Messlauf unvollständig".into());
         }
@@ -533,7 +530,10 @@ impl Run {
             let mut fit = 0;
             let mut control = 0;
             for e in errors {
-                if e["index"].as_u64().is_some_and(|i| !ids.insert(i))
+                if !e["check"].is_boolean()
+                    || e["index"].as_u64().is_some_and(|i| {
+                        !ids.insert(i) || group["size"].as_u64().is_some_and(|n| i >= n)
+                    })
                     || e["residual"]
                         .as_f64()
                         .is_none_or(|v| v < 0. || v > self.limit)
@@ -560,6 +560,22 @@ impl Run {
                 return Err("Unabhängige Kontrolle fehlt".into());
             }
         }
+        Ok(())
+    }
+    fn verify(&self) -> Resultat<()> {
+        if let Some(f) = &self.field {
+            return f.verify(self);
+        }
+        if self.registration.is_empty()
+            || self.groups.len() != self.registration.len()
+            || self.limit <= 0.
+            || self.files.is_empty()
+            || !self.consent
+            || self.witness.trim().is_empty()
+        {
+            return Err("Messlauf unvollständig".into());
+        }
+        self.passpunkte()?;
         let mut seen = BTreeSet::new();
         for path in &self.paths {
             let mut f = std::fs::File::open(path).map_err(|e| e.to_string())?;
@@ -637,6 +653,8 @@ impl Survey {
                 .check_lines(&self.fit.registration, self.limit)
                 .is_ok()
             && self.fit.passed
+            && !self.fit.registration.is_empty()
+            && self.fit.registration.len() == self.capture.groups.len()
             && self.items.iter().filter(|i| i.correcting).all(|i| {
                 i.id == self.follow
                     && i.pending.is_empty()
@@ -658,6 +676,7 @@ impl Survey {
                     })
                 }))
             && !self.fit.items.is_empty()
+            && self.auswahl_bereit()
             && !self.witness.trim().is_empty()
             && !self.area.trim().is_empty()
             && !self.level.is_empty()
@@ -672,10 +691,24 @@ impl Survey {
         {
             return "Die Nachmessung gehört zu einem anderen mobilen Ort. Ort oder Bauteil neu wählen.".into();
         }
+        if self.follow.is_empty()
+            && self.fit.passed
+            && self.fit.auswahl.as_ref().is_some_and(|s| s.is_empty())
+            && !self.fit.items.is_empty()
+        {
+            return "Im Modell oder in der Liste die gewünschten Flächen für den Entwurf auswählen.".into();
+        }
         if self.ready() {
             return format!(
                 "{} Flächen erkannt. Lücken sind ungeprüft. Geschützte Kanten bleiben erhalten.",
-                self.fit.items.len()
+                if self.follow.is_empty() {
+                    self.fit
+                        .auswahl
+                        .as_ref()
+                        .map_or(self.fit.items.len(), BTreeSet::len)
+                } else {
+                    1
+                }
             );
         }
         if !self.fit.registration.is_empty() && !self.fit.passed {
@@ -707,7 +740,16 @@ impl Survey {
         if !self.ready() {
             return;
         }
-        self.commit_run(self.fit_run());
+        let lauf = self.fit_run();
+        if lauf.passpunkte().is_err() {
+            self.fit.passed = false;
+            return;
+        }
+        if self.follow.is_empty() && self.fit.auswahl.is_some() {
+            self.teil_laden(lauf);
+        } else {
+            self.commit_run(lauf);
+        }
     }
     fn fit_run(&self) -> Run {
         let mut groups = Vec::new();
@@ -764,7 +806,12 @@ impl Survey {
         self.proposal = Value::Null;
         for source in &self.fit.items {
             let old = self.items.iter().position(|i| {
-                if source.quality.get("manual").is_some() {
+                if source.quality.get("manual").is_some()
+                    || run
+                        .registration
+                        .first()
+                        .is_some_and(|r| r["selectedSurfaces"].is_array())
+                {
                     return false;
                 }
                 let a = i.source.geom;
@@ -1169,9 +1216,9 @@ fn canvas(ui: &mut Ui, cloud: &[[f64; 4]], items: &[Item], selected: usize) -> O
             yaw = 0.;
             pitch = 0.;
         }
-        ui.add(Slider::new(&mut yaw, -180.0..=180.).text("Drehung"));
-        ui.add(Slider::new(&mut pitch, -90.0..=90.).text("Neigung"));
-        ui.add(Slider::new(&mut zoom, 0.5..=10.).text("Zoom"));
+        ui.add(Slider::new(&mut yaw, -180.0..=180.).text(crate::sprache::t("Drehung")));
+        ui.add(Slider::new(&mut pitch, -90.0..=90.).text(crate::sprache::t("Neigung")));
+        ui.add(Slider::new(&mut zoom, 0.5..=10.).text(crate::sprache::t("Zoom")));
     });
     camera = [yaw, pitch, zoom];
     ui.data_mut(|d| d.insert_temp(key, camera));
@@ -1685,6 +1732,20 @@ impl Survey {
             }
             Some("fit") => {
                 self.fit = serde_json::from_value(data).map_err(|e| e.to_string())?;
+                if self.fit.passed {
+                    if let Err(e) = self.fit_run().passpunkte() {
+                        self.fit.passed = false;
+                        return Err(e);
+                    }
+                }
+                if self
+                    .fit
+                    .items
+                    .iter()
+                    .any(|d| d.quality["patch"].is_object())
+                {
+                    self.fit.auswahl = Some(BTreeSet::new());
+                }
                 if let Err(e) = self
                     .mobil
                     .check_lines(&self.fit.registration, self.limit)
@@ -1712,7 +1773,7 @@ impl Survey {
                 self.single(serde_json::from_value(data).map_err(|e| e.to_string())?)?;
                 Ok("Gemeinsame Auswertung am Bauteil prüfen.".into())
             }
-            Some("frame" | "observe") => Ok(String::new()),
+            Some("frame" | "observe" | "local_scan") => Ok(String::new()),
             _ => Err("Unbekanntes Ergebnis".into()),
         }
     }
@@ -1745,7 +1806,15 @@ impl Survey {
                 report(res.and_then(|mut v| {
                     let ansicht = matches!(v["action"].as_str(), Some("observe" | "frame"))
                         .then(|| v["value"].take());
+                    let scan = (v["action"] == "local_scan").then(|| v["value"].take());
+                    let neu = matches!(v["action"].as_str(), Some("capture" | "fit" | "joint"));
                     let status = self.receive(v)?;
+                    if neu {
+                        station::ausblenden(ui);
+                    }
+                    if let Some(data) = scan {
+                        station::oeffnen(ui, root, self, data)?;
+                    }
                     if let Some(daten) = ansicht {
                         bildhinweis::oeffnen(ui, root, daten)?;
                     }
@@ -1975,6 +2044,7 @@ impl Survey {
             crate::sprache::t("Einwilligung zur lokalen Verarbeitung dieser Quellen liegt vor"),
         );
         if !self.consent {
+            station::ausblenden(ui);
             self.capture = Default::default();
             self.fit = Default::default();
             self.refs.clear();
@@ -2106,6 +2176,9 @@ impl Survey {
                 crate::sprache::t("Ebenentoleranz in m"),
                 &mut self.resolution,
             );
+            if let Some(job) = station::zeigen(ui, root, self, g, bilder) {
+                launch = Some(job);
+            }
             field(
                 ui,
                 crate::sprache::t("Prüfperson, Datum, Messart"),
@@ -2198,27 +2271,7 @@ impl Survey {
                     .fit
                     .items
                     .iter()
-                    .map(|d| Item {
-                        kind: d.kind.clone(),
-                        geom: d.geom,
-                        source: d.clone(),
-                        proof: review::Proof {
-                            unresolved: d.quality["unresolved"]
-                                .as_array()
-                                .cloned()
-                                .unwrap_or_default(),
-                            ..Default::default()
-                        },
-                        holes: d
-                            .holes
-                            .iter()
-                            .map(|rect| Hole {
-                                rect: *rect,
-                                ..Default::default()
-                            })
-                            .collect(),
-                        ..Default::default()
-                    })
+                    .map(Detection::als_vorschau)
                     .collect::<Vec<_>>();
                 if let Some(z) = p.ebene(&self.level).and_then(|e| e.z) {
                     ui.collapsing(
@@ -2284,7 +2337,7 @@ impl Survey {
                             format!(
                                 "{} {} · {:.3} × {:.3} m",
                                 n + 1,
-                                d.kind,
+                                station::bezeichnung(d),
                                 d.geom[4],
                                 d.geom[5]
                             ),
@@ -2298,7 +2351,7 @@ impl Survey {
                                 ui.label(format!(
                                     "{} {} · {:.3} × {:.3} m",
                                     n + 1,
-                                    d.kind,
+                                    station::bezeichnung(d),
                                     d.geom[4],
                                     d.geom[5]
                                 ));
@@ -2310,7 +2363,8 @@ impl Survey {
                 if let Some(result) = self.slope_ui(ui, p, bilder, &preview) {
                     report(result);
                 }
-                ui.label(self.advice());
+                self.auswahl_ui(ui, root);
+                ui.label(crate::sprache::meldung(self.advice()));
                 if self.ready()
                     && ui
                         .button(if self.follow.is_empty() {
@@ -2321,6 +2375,7 @@ impl Survey {
                         .clicked()
                 {
                     self.apply();
+                    ui.data_mut(|d| d.remove::<usize>(root.with("inspect")));
                 }
             }
         }
@@ -2837,6 +2892,55 @@ mod tests {
         assert_eq!(scan["groups"][0]["size"], 400);
         assert_eq!(scan["groups"][0]["key"], scan["groups"][1]["key"]);
         assert_eq!(scan["groups"][1]["sample"][1], json!([1., 0.04, 0., 0.]));
+        let lokal = worker(json!({"action":"local_scan","file":scan["files"][0],"group":scan["groups"][0],"paths":clouds,"resolution":0.02})).unwrap();
+        assert_eq!(lokal["used"], 400);
+        let mut station = Survey {
+            consent: true,
+            paths: clouds.to_vec(),
+            resolution: 0.02,
+            capture: serde_json::from_value(scan.clone()).unwrap(),
+            ..Default::default()
+        };
+        let vorher = sha(&station);
+        let ctx = Context::default();
+        let mut bilder = Messbilder::default();
+        let _ = ctx.run(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(720., 620.))),
+                ..Default::default()
+            },
+            |c| {
+                CentralPanel::default().show(c, |ui| {
+                    let id = Id::new("lokale Probe");
+                    ui.data_mut(|d| d.insert_temp(id.with("group"), 0usize));
+                    station.consent = false;
+                    assert!(station::oeffnen(ui, id, &station, lokal.clone()).is_err());
+                    station.consent = true;
+                    for (key, value) in [
+                        ("passed", json!(true)),
+                        ("key", json!("andere")),
+                        ("frame", json!("plan")),
+                        ("source", scan["files"][1]["sha"].clone()),
+                    ] {
+                        let mut falsch = lokal.clone();
+                        falsch[key] = value;
+                        assert!(station::oeffnen(ui, id, &station, falsch).is_err());
+                    }
+                    station::oeffnen(ui, id, &station, lokal.clone()).unwrap();
+                    assert!(station::zeigen(
+                        ui,
+                        id,
+                        &station,
+                        &station.capture.groups[0],
+                        &mut bilder
+                    )
+                    .is_none());
+                    station::ausblenden(ui);
+                });
+            },
+        );
+        assert!(!station.ready());
+        assert_eq!(sha(&station), vorher);
         crate::atelier::agentenlauf::heif_pruefen(&root.join("c.heic"));
         photos.push(root.join("c.heic"));
         photos.push(root.join("tour.mp4"));

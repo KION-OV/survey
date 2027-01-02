@@ -65,7 +65,9 @@ pub(crate) fn worker(job: Value) -> Answer {
             concat!(
                 include_str!("spatial.py"),
                 "\n",
-                include_str!("bildkanten.py")
+                include_str!("bildkanten.py"),
+                "\n",
+                include_str!("scan.py")
             ),
             include_str!("sfm.py"),
             job

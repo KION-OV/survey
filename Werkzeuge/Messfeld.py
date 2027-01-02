@@ -14,7 +14,7 @@ import av
 
 source = Path(__file__).resolve().parents[1] / "src"
 space = {"__name__": "probe", "SFM": (source / "sfm.py").read_text("utf8")}
-for src in ("pilot.py", "spatial.py", "bildkanten.py"):
+for src in ("pilot.py", "spatial.py", "bildkanten.py", "scan.py"):
     exec(compile((source / src).read_text("utf8"), str(source / src), "exec"), space)
 cv.setNumThreads(1)
 W, H = 1000, 760

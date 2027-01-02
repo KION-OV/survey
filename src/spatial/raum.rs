@@ -41,10 +41,14 @@ struct Study {
     loops: Vec<Loop>,
     conflict: bool,
 }
+fn klein_und_offen(i: &Item) -> bool {
+    !i.checked && i.source.quality["patch"]["limited"] == true
+}
+
 fn study(items: &[&Item], tol: f64) -> Study {
     let mut walls = vec![];
     for (n, &i) in items.iter().enumerate() {
-        if i.kind != "Wand" || i.old_base.is_some() {
+        if i.kind != "Wand" || i.old_base.is_some() || klein_und_offen(i) {
             continue;
         }
         let [x, y, z, angle, w, h, _] = i.geom;
@@ -308,7 +312,7 @@ pub(super) fn zeige(
     let eps = resolution.min(limit).clamp(0., 0.15);
     let mut target = None;
     ui.push_id(("raumkontur",index.is_some()),|ui|{
-        let key=ui.id().with(sha(&(eps,items.iter().map(|i|(&i.kind,i.geom,i.old_base.is_some(),i.correcting,!i.pending.is_empty())).collect::<Vec<_>>())));
+        let key=ui.id().with(sha(&(eps,items.iter().map(|i|(&i.kind,i.geom,i.old_base.is_some(),i.correcting,!i.pending.is_empty(),klein_und_offen(i))).collect::<Vec<_>>())));
         let data=ui.data_mut(|d| d.get_temp::<Arc<Study>>(key)).unwrap_or_else(||{
             let s=Arc::new(study(items,eps));ui.data_mut(|d|d.insert_temp(key,s.clone()));s
         });
@@ -322,6 +326,9 @@ pub(super) fn zeige(
                 return
             }
             ui.label(crate::sprache::satz!("Gemessene Vorderseiten · höchstens {:.1} mm Verlängerung bis zum Eckpunkt. Entwurfsfläche ohne Abzug für Bauteile.",eps*1000.));
+            if items.iter().any(|i|i.kind=="Wand" && klein_und_offen(i)){
+                ui.small(crate::sprache::t("Ungeprüfte kleine Teilflächen schließen keine Raumkontur."));
+            }
             if let Some(n)=draw(ui,&data,items,index){target=Some(n)}
             if issues>0{
                 ui.label(crate::sprache::t("Kreis am freien Ende · Ecke von beiden Seiten mit Übergang zur nächsten Wand aufnehmen."));
@@ -402,6 +409,9 @@ fn offene_ecke_ist_kein_raum() {
     let check = |rows: &[Item]| study(&rows.iter().collect::<Vec<_>>(), 0.01);
     assert!(check(&list).loops.is_empty());
     list[3].geom[4] = 2.995;
+    list[3].source.quality = json!({"patch":{"limited":true}});
+    assert!(check(&list).loops.is_empty());
+    list[3].checked = true;
     let room = check(&list);
     assert_eq!(room.loops.len(), 1);
     let r = &room.loops[0];

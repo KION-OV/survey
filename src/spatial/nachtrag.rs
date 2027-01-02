@@ -105,6 +105,7 @@ impl Form {
 impl Survey {
     pub(super) fn single(&mut self, d: Detection) -> Resultat<()> {
         let old = std::mem::replace(&mut self.fit.items, vec![d.clone()]);
+        let merken = self.fit.auswahl.take();
         let face = self.follow_face;
         self.follow_face = 0;
         let before = self.runs.len();
@@ -126,6 +127,7 @@ impl Survey {
             Err("Einpassung, Messprotokoll, Bereich, Typ und Geschoss prüfen.".into())
         };
         self.fit.items = old;
+        self.fit.auswahl = merken;
         self.follow_face = face;
         result
     }

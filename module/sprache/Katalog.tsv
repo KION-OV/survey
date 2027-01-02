@@ -425,6 +425,7 @@ Auswahl ausgeblendet	Selezione nascosta	Selection hidden
 Auswahl der Bildlupe durch {kennung}	Selezione della lente da {kennung}	Magnifier selection by {kennung}
 Auswahl für die Nachprüfung verwenden	Usa la selezione per una nuova verifica	Use selection for recheck
 Auswahl geprüft. Die CAD- und Bindungsprüfung erfolgt in PLAN.	Selezione verificata. PLAN controllerà la geometria CAD e i collegamenti.	Selection checked. PLAN will check CAD geometry and links.
+Auswahl leeren	Azzera selezione	Clear selection
 Auswahl prüfen und anhängen	Verifica e allega selezione	Review and attach selection
 Auswahl zur Prüfung angefordert.	Selezione richiesta per la verifica.	Selection requested for review.
 Auswahl · {} von {} Maßen geprüft	Selezione · {} misure verificate su {}	Selection · {} of {} dimensions checked
@@ -1469,6 +1470,7 @@ Eine Grundrissaufnahme des gewählten Geschosses verwenden.	Usa un’immagine de
 Eine Kartenkontur als bearbeitbaren Anbau vorschlagen. Lage und Fußbodenhöhen bleiben Annahmen bis zur Maßkontrolle.	Proponi un contorno cartografico come ampliamento modificabile. Posizione e quote dei pavimenti restano ipotesi fino al controllo delle misure.	Propose a map outline as an editable extension. Position and floor levels remain assumptions until checked.
 Eine Korrektur für diesen Vorschlag eingeben	Inserisci una correzione per questa proposta	Enter a correction to this proposal
 Eine Maßkorrektur speichert den Bezug mit.	La correzione di una misura salva anche il riferimento.	A dimension correction also saves its reference.
+Eine Messfläche überlagert einen vorhandenen Entwurf. Das Bauteil auswählen und gezielt nachmessen.	Una superficie si sovrappone a un elemento già rilevato. Seleziona l’elemento per ripetere la misura.	A surface overlaps an existing draft. Select the corresponding element for remeasurement.
 Eine Modellecke im Bereich anklicken.	Clicca un angolo del modello nell’area.	Click a model corner in the area.
 Eine Objektzeile ist unvollständig oder zu groß.	Una riga di oggetto è incompleta o troppo grande.	An object row is incomplete or too large.
 Eine Platte des Anbaus hat keine Außenwände.	Una soletta dell’ampliamento è priva di pareti esterne.	An extension slab has no exterior walls.
@@ -1559,6 +1561,7 @@ Einzelne Belege ließen sich nicht bestätigen. Maßgeblich sind die geprüften 
 Einzelne Felder getrennt bearbeiten. Zum Aufheben der Teilung die späteren Feldänderungen zuerst zurücknehmen.	Modifica i singoli campi separatamente. Prima di rimuovere la divisione annulla le modifiche successive ai campi.	Edit individual panels separately. Undo later panel changes before removing the division.
 Einzelne Maße separat belegen	Documenta singole misure	Document individual dimensions
 Einzelne Randunsicherheiten fehlen. Für den Quellenvergleich erneut einpassen.	Mancano alcune incertezze sui bordi. Ripeti l’allineamento per confrontare le fonti.	Some edge uncertainties are missing. Realign to compare sources.
+Einzelne Scan-Station und Ebenentoleranz von 1 bis 150 mm wählen.	Scegli una singola stazione di scansione e una tolleranza del piano compresa tra 1 e 150 mm.	Select a single scan station and a plane tolerance between 1 and 150 mm.
 Einzelne Wandansicht	Vista singola parete	Single wall view
 Einzelne auswählen	Seleziona singoli elementi	Select individually
 Einzelner Zeitpunkt und stündliche Werte als JSON	Istante singolo e valori orari in JSON	Single instant and hourly values as JSON
@@ -1708,7 +1711,9 @@ Fläche aus Feldmaßen ergänzen	Aggiungi superficie da misure in sito	Add surfa
 Fläche nur teilweise erfasst. Weitere Standpunkte ergänzen.	Superficie rilevata solo in parte. Aggiungi altri punti di ripresa.	Surface only partly captured. Add more viewpoints.
 Fläche zu schmal oder zu wenige verteilte Rasterzellen für eine Neigung.	Superficie troppo stretta o celle insufficienti per determinare la pendenza.	Surface too narrow or too few distributed grid cells for a slope.
 Fläche {} · Ecke {}	Superficie {} · angolo {}	Surface {} · corner {}
+Fläche {} · {:.3} × {:.3} m · Streuung P95 {:.1} mm	Superficie {} · {:.3} × {:.3} m · dispersione P95 {:.1} mm	Surface {} · {:.3} × {:.3} m · P95 spread {:.1} mm
 Flächen	Superfici	Surfaces
+Flächen einzeln auswählen	Seleziona le superfici singolarmente	Select individual surfaces
 Flächen und Messbelege	Superfici e riscontri	Surfaces and measurement records
 Flächenkontrolle nach der Teilung fehlgeschlagen.	Verifica delle superfici non riuscita dopo la divisione.	Area check failed after split.
 Flächenname	Nome superficie	Surface name
@@ -1811,6 +1816,7 @@ Für die Neuberechnung den letzten Bildabgleich und seine Originalnummern auswä
 Für die Offline-Einrichtung zuerst ein lokales uv auswählen.	Per la configurazione offline scegli prima una copia locale di uv.	For offline setup, choose a local copy of uv first.
 Für die Rückgabe einen aktuellen PLAN-Auftrag verknüpfen.	Associa un incarico PLAN attuale per la restituzione.	Link a current PLAN request for the return.
 Für die Teilung zuerst Unterkante und Höhe eintragen.	Prima di dividere, indica bordo inferiore e altezza.	Enter the bottom level and height before splitting.
+Für die Vorschau die Ebenentoleranz in Metern angeben. Z muss nach oben zeigen.	Indica la tolleranza del piano in metri. L’asse Z deve puntare verso l’alto.	Enter the plane tolerance in metres. Z must point upwards.
 Für die Wanddicken nur einen Vergleichsfall wählen.	Per gli spessori delle pareti scegli un solo caso di confronto.	Select a single comparison case for wall thicknesses.
 Für die Wiedergabe ffplay im Suchpfad bereitstellen. {e}	Per la riproduzione aggiungi ffplay al percorso di ricerca. {e}	Add ffplay to your search path for playback. {e}
 Für die Zuordnung im Grundriss zuerst Wände oder Türen im Modell anlegen.	Per l’associazione in pianta crea prima pareti o porte nel modello.	Create walls or doors in the model before assigning them on the floor plan.
@@ -2208,6 +2214,7 @@ Im Modell ansehen	Vedi nel modello	View in model
 Im Modell bearbeitete Werte nach dem Vergleich ausdrücklich ersetzen	Sostituisci esplicitamente i valori modificati nel modello dopo il confronto	Explicitly replace edited model values after comparison
 Im Modell nachverfolgen	Segui nel modello	Trace in model
 Im Modell nicht auffindbar	Non trovato nel modello	Missing from model
+Im Modell oder in der Liste die gewünschten Flächen für den Entwurf auswählen.	Seleziona le superfici da inserire nella bozza dal modello o dall’elenco.	Choose the surfaces for the draft in the model or the list.
 Im Modell weiterbearbeitet. Geänderte Felder vor der Aktualisierung prüfen.	Modifiche successive nel modello. Controlla i campi modificati prima di aggiornare.	Edited further in the model. Review changed fields before updating.
 Im Modell zuerst ein Bauteil anlegen oder aus einer Aufnahme übernehmen.	Prima crea un elemento nel modello o importalo da un rilievo.	First create a model element or import one from a capture.
 Im Modell öffnen Strg+Alt+T die Tabelle und Strg+Alt+D das Detail. Wähle eine Zeile oder einen Eintrag im Projektbaum. Doppelklick öffnet das zugehörige Messbuch oder die Eigenschaften.	Nel modello Ctrl+Alt+T apre la tabella e Ctrl+Alt+D il dettaglio. Scegli una riga o una voce nell’albero del progetto. Un doppio clic apre il libretto delle misure o le proprietà.	In the model, Ctrl+Alt+T opens the table and Ctrl+Alt+D opens the detail. Select a row or project tree entry. Double-click to open the corresponding field book or properties.
@@ -2427,6 +2434,7 @@ Kennungen und Revisionen des Modellvergleichs prüfen.	Verifica gli identificati
 Kennwort mit mindestens zwölf Zeichen eingeben.	Inserisci una password di almeno dodici caratteri.	Enter a password of at least twelve characters.
 Kennwort oder Aufnahmeprojekt ungültig. Es wurde nichts übernommen.	Password o file non valido. Nessun dato importato.	Invalid password or survey file. Nothing was imported.
 Klassische Bauteilzeichnung	Disegno classico a elementi	Classic element drawing
+Kleine Teilflächen können zu Möbeln gehören. Sichtbare Seite, Raum und Abmessungen vor der Auswahl prüfen.	Piccole superfici possono appartenere ai mobili. Prima della selezione controlla faccia visibile, locale e dimensioni.	Small patches may belong to furniture. Check the visible face, room and dimensions before selecting.
 Kleinste belegte Parallaxe {winkel:.2}°	Parallasse minima documentata {winkel:.2}°	Smallest documented parallax {winkel:.2}°
 Klicken setzt die Marke. Rechtsklick vergrößert den Bildausschnitt. Zum Verschieben ziehen.	Fai clic per segnare il punto. Clic destro per ingrandire. Trascina per spostare la vista.	Click to place a mark. Right-click to zoom in. Drag to pan.
 Konflikt	Conflitto	Conflict
@@ -2594,6 +2602,7 @@ Lokale Prüfung	Verifica locale	Local check
 Lokale Prüfungen bleiben verfügbar.	Le verifiche locali restano disponibili.	Local checks are still available.
 Lokale Regel · Modellhinweis	Regola locale · nota sul modello	Local rule · model note
 Lokale Regel · Prüfvorschlag	Regola locale · verifica proposta	Local rule · suggested check
+Lokale Scanvorschau · Lage und Kontrollmaße offen. Übernahme gesperrt.	Anteprima locale · Posizione e misure di controllo da verificare. Importazione bloccata.	Local preview · Position and check measurements pending. Import blocked.
 Lokale Wand fehlt.	Parete locale mancante.	Local wall missing.
 Lokale Werkzeuge unabhängig von der KI prüfen, einrichten oder wiederherstellen	Verifica, configura o ripristina gli strumenti locali indipendentemente dall’IA	Check, set up or restore local tools independently of AI
 Lokale Zuordnung · {} Zeitmarken zu {} Einzelbildern	Associazione locale · {} istanti per {} fotogrammi	Local mapping · {} timestamps to {} frames
@@ -2648,6 +2657,7 @@ Manuelles Dach · {}	Tetto manuale · {}	Manual roof · {}
 Manuelles Feldaufmaß · {} · unabhängige Kontrolle erforderlich	Rilievo manuale in sito · {} · Serve un controllo indipendente	Manual field survey · {} · Independent check required
 Marke entfernen	Rimuovi segno	Remove mark
 Marken + neue Kontrolle	Marcatori + nuova verifica	Markers + new check
+Markierte Fläche {}	Superficie evidenziata {}	Highlighted surface {}
 Markise	Tenda da sole	Awning
 Matrix und Rohwerte	Matrice e dati grezzi	Matrix and raw data
 Maximale Laibungstiefe	Profondità massima dell’imbotte	Maximum reveal depth
@@ -3040,6 +3050,7 @@ Nur die Ansichten werden ausgerichtet. Die Zahlen bleiben die Koten der jeweilig
 Nur die Brüstung im Messbuch vorlegen. Prüfgrenze kontrollieren und Änderung dort bestätigen.	Proponi solo il davanzale nel libretto. Controlla la tolleranza e conferma lì la modifica.	Propose only the sill in the field book. Check the tolerance and confirm the change there.
 Nur die Höhen sind bekannt	Sono note solo le quote	Only elevations are known
 Nur die ersten 1024 Anschlüsse sichtbar.	Sono visibili solo i primi 1024 raccordi.	Only the first 1024 joints are visible.
+Nur die gemessene Seite ist sichtbar. Passpunkte und unabhängige Kontrollpunkte getrennt bestimmen.	È visibile solo la faccia rilevata. Determina separatamente i punti di appoggio e di controllo indipendenti.	Only the observed face is visible. Determine alignment points and independent check points separately.
 Nur die gemessene Vorderkante zeichnen. Die Wandachse ist noch offen.	Disegna solo il bordo anteriore rilevato. L’asse della parete è ancora da definire.	Draw only the measured front edge. The wall axis is still open.
 Nur die gewählten Maße wurden lokal zurückgesetzt. Belege blieben erhalten. Lage, Maße und Auswahl neu prüfen.	Sono state ripristinate localmente solo le misure selezionate. Riscontri conservati. Ricontrolla posizione, misure e selezione.	Only the selected dimensions were reset locally. Evidence preserved. Recheck position, dimensions and selection.
 Nur die markierte Messfläche wird als Vergleich vorgeschlagen. Andere Bauteile bleiben erhalten.	Solo la superficie selezionata è proposta per il confronto. Gli altri elementi restano invariati.	Only the marked surface is proposed for comparison. Other elements are preserved.
@@ -3564,6 +3575,7 @@ SURVEY_AI_API_KEY fehlt. Variable setzen und SURVEY neu starten.	Manca SURVEY_AI
 Sattel X	Due falde X	Gable X
 Sattel Y	Due falde Y	Gable Y
 Scan	Scansione	Scan
+Scan und Quelle passen nicht zusammen.	La scansione non corrisponde alla sorgente.	The scan does not match the source.
 Scanbreite {:.3} m	Larghezza scansione {:.3} m	Scan width {:.3} m
 Scanmaß verändert.	Misura di scansione modificata.	Scan dimension changed.
 Scanpositionen registrieren und Überlappungen prüfen.	Registra le posizioni di scansione e verifica le sovrapposizioni.	Register scan positions and check overlaps.
@@ -3604,6 +3616,7 @@ Senden	Invia	Send
 Senden an {}	Invia a {}	Send to {}
 Senden überträgt das vollständige Original mit Ton an OpenAI Video Understanding. Eine MP4- oder WebM-Datei auswählen.	Invia trasferisce l’intero originale con audio a OpenAI Video Understanding. Seleziona un file MP4 o WebM.	Send transfers the complete original with audio to OpenAI Video Understanding. Select an MP4 or WebM file.
 Sendet eine kurze Textprobe ohne Projektdaten.	Invia un breve testo di prova senza dati del progetto.	Sends a short text sample without project data.
+Senkrechte Teilfläche	Porzione verticale	Vertical patch
 Sept.	Set.	Sept.
 Setzen	Imposta	Set
 Sichern	Salva	Save
@@ -3686,11 +3699,14 @@ Station ab Wandanfang, Höhe ab Wandfuß. Der Suchradius beschreibt die Unsicher
 Station aus unabhängigem Kontrollpunkt	Stazione da punto di controllo indipendente	Station from independent check point
 Station entfernen	Rimuovi stazione	Remove station
 Station und Höhe bei Steigung {} prüfen.	Verifica progressiva e quota dell’alzata {}.	Check station and elevation at riser {}.
+Station vor dem Einpassen ansehen	Vedi la stazione prima dell’allineamento	Preview station before alignment
 Station {:.4} · links {:.4} · Brüstung {:.4} · {:.4} × {:.4} m	Progressiva {:.4} · sinistra {:.4} · davanzale {:.4} · {:.4} × {:.4} m	Station {:.4} · left {:.4} · sill {:.4} · {:.4} × {:.4} m
 Station {}	Stazione {}	Station {}
+Station {} · {} von {} Originalpunkten · {} Flächen · {} geneigte Bereiche	Stazione {} · {} di {} punti originali · {} superfici · {} zone inclinate	Station {} · {} of {} original points · {} surfaces · {} sloped regions
 Station · m	Stazione · m	Station · m
 Steigungen	Alzate	Risers
 Stein	Pietra	Stone
+Stichprobe mit räumlicher Ergänzung · Raster {:.1} mm. Die Einpassung verwendet die Originale.	Campione con copertura spaziale aggiuntiva · griglia {:.1} mm. L’allineamento usa i punti originali.	Sample with additional spatial coverage · grid {:.1} mm. Alignment uses the original points.
 Stiegenhaus offen	Vano scala da verificare	Stairwell pending
 Stiegenhaus zuordnen	Abbina vano scala	Match stairwell
 Stiegenhaus {} · Bauteil, Indizien, Gegenprobe oder Beleg prüfen.	Vano scala {} · Verifica elemento, indizi, controprova o riscontro.	Stairwell {} · Check component, clues, cross-check or evidence.
@@ -3910,6 +3926,8 @@ Unbrauchbarer Rand nach der Profilteilung.	Bordo inutilizzabile dopo la division
 Unerwartete Größe der KI-Einstellungen.	Dimensione inattesa delle impostazioni IA.	Unexpected AI settings size.
 Unerwartete Serverangaben in der KI-Einstellung.	Dati del server inattesi nella configurazione IA.	Unexpected server details in AI settings.
 Unerwartete weitere Eingabe.	Input aggiuntivo inatteso.	Unexpected additional input.
+Ungeprüfte kleine Teilflächen schließen keine Raumkontur.	Le piccole superfici non verificate non chiudono il contorno del locale.	Unverified small surfaces cannot close a room outline.
+Ungeprüfte Öffnung in der lokalen Vorschau.	Apertura non verificata nell’anteprima locale.	Unverified opening in the local preview.
 Ungesicherte Angaben im Modellabgleich	Dati non salvati nel confronto modelli	Unsaved model comparison data
 Ungesicherte Änderungen	Modifiche non salvate	Unsaved changes
 Ungültige Angaben im Aufnahmeprojekt.	Dati non validi nel progetto di rilievo.	Invalid survey project data.
@@ -4120,6 +4138,8 @@ Vorzeichen beachten · B minus A.	Verifica il segno · B meno A.	Check sign · B
 W-07 vor einer Übernahme nachmessen.	Misura di nuovo W-07 prima della conferma.	Remeasure W-07 before applying.
 WAND	PARETE	WALL
 WANDANSICHT · A NACH B	PROSPETTO · DA A A B	WALL ELEVATION · A TO B
+Waagerechte Fläche	Superficie orizzontale	Horizontal surface
+Waagerechte Teilfläche	Porzione orizzontale	Horizontal patch
 Walm	Padiglione	Hipped
 Wand	Parete	Wall
 Wand aus der Zeichnung wählen.	Scegli una parete nel disegno.	Select a wall in the drawing.
@@ -4180,6 +4200,8 @@ Wanddicke offen. Nur die Achsfläche wirft Schatten.	Spessore parete da verifica
 Wanddicke prüfen	Verifica lo spessore della parete	Check wall thickness
 Wanddicken	Spessori pareti	Wall thicknesses
 Wandebene · lokal	Piano parete · locale	Wall plane · local
+Wandfläche	Superficie della parete	Wall surface
+Wandflächen ohne kleine Abschnitte	Pareti senza i tratti più piccoli	Wall surfaces excluding small patches
 Wandflächen und Öffnungen als bearbeitbare Bauteile vorschlagen.	Proponi superfici di parete e aperture come elementi modificabili.	Suggest wall surfaces and openings as editable elements.
 Wandfuß	Piede parete	Wall base
 Wandfuß im Modell {ziel:.3} m · Abweichung {:+.2} mm	Base parete nel modello {ziel:.3} m · Scostamento {:+.2} mm	Wall base in model {ziel:.3} m · Deviation {:+.2} mm
@@ -4781,6 +4803,7 @@ zurückgestellt	rinviato	deferred
 {} Quellen vorbereitet. Einwilligung prüfen und Kontrollpunkte zuordnen.	{} fonti preparate. Verifica il consenso e assegna i punti di controllo.	{} sources prepared. Check consent and assign check points.
 {} Quellen · {} Gruppen · {}	{} fonti · {} gruppi · {}	{} sources · {} groups · {}
 {} Rasterzellen · {:.0} % Abdeckung	{} celle · {:.0} % copertura	{} grid cells · {:.0}% coverage
+{} Scanpunkte ohne Einpassung	{} punti della scansione senza allineamento	{} scan points before alignment
 {} Sichtlücken	{} zone non visibili	{} blind spots
 {} Sichtlücken bleiben im Messlauf.	{} zone non visibili restano nel rilievo.	{} blind spots remain in the survey run.
 {} Sichtlücken nicht als Öffnung übernommen. Nachaufnahme am Messobjekt prüfen.	{} zone non visibili escluse dalle aperture. Controlla la nuova ripresa sull’oggetto rilevato.	{} blind spots excluded from openings. Check the retake on the measured object.
@@ -4804,7 +4827,7 @@ zurückgestellt	rinviato	deferred
 {} aus {} entfernen?	Rimuovere {} da {}?	Remove {} from {}?
 {} außerhalb der Kontrollgrenze.	{} fuori dal limite di controllo.	{} outside the check limit.
 {} bis zur Klärung ausblenden. Welche andere Öffnung zeigt dasselbe Bildmotiv?	Nascondi {} in attesa di chiarimenti. Quale altra apertura mostra lo stesso soggetto?	Hide {} pending clarification. Which other opening shows the same feature?
-{} eingepasste Punkte	{} punti allineati	{} fitted points
+{} eingepasste Punkte	{} punti allineati	{} aligned points
 {} fehlend · {} ohne abgeschlossene Kontrolle	{} mancanti · {} senza controllo concluso	{} missing · {} awaiting checks
 {} fehlt oder wurde geändert. Über Original den Belegordner neu zuordnen.	{} manca o è cambiato. Ricollega la cartella dei riscontri da Originale.	{} is missing or has changed. Use Original to relink the evidence folder.
 {} gehört zu einer früheren Revision und bleibt bis zur neuen Einpassung ausgeblendet.	{} appartiene a una revisione precedente e rimane nascosto fino al nuovo allineamento.	{} belongs to an earlier revision and stays hidden until fitted again.
@@ -4849,6 +4872,7 @@ zurückgestellt	rinviato	deferred
 {} und {} · {grund}	{} e {} · {grund}	{} and {} · {grund}
 {} unklare Sichtbefunde · Brüstung und Abschlüsse bei fehlendem Nachweis nachmessen.	{} osservazioni incerte · Se mancano riscontri, misura di nuovo il davanzale e i bordi.	{} unclear findings · Remeasure the sill and edges where evidence is missing.
 {} von 4 Passpunkten. Mindestens vier über das Blatt verteilte Punkte angeben.	{} di 4 punti di appoggio. Indica almeno quattro punti distribuiti sul foglio.	{} of 4 tie points. Provide at least four points spread across the sheet.
+{} von {anzahl} Flächen für den Entwurf ausgewählt	Superfici selezionate per la bozza · {} di {anzahl}	{} of {anzahl} surfaces selected for the draft
 {} von {}	{} di {}	{} of {}
 {} von {} Bauteilen aus dieser Richtung sichtbar	{} di {} elementi visibili da questa direzione	{} of {} components visible from this direction
 {} von {} Maßen geprüft	{} misure verificate su {}	{} of {} dimensions checked
@@ -4978,7 +5002,7 @@ zurückgestellt	rinviato	deferred
 {} · Leere oder doppelte Objektkennung.	{} · Identificativo oggetto vuoto o duplicato.	{} · Empty or duplicate object ID.
 {} · Lichte Höhe für PLAN 0,50 bis 100 m.	{} · Altezza netta per PLAN da 0,50 a 100 m.	{} · Clear height for PLAN from 0.50 to 100 m.
 {} · Mehrfachkante mit ausgewählter Fläche prüfen.	{} · Verifica il bordo multiplo con la superficie scelta.	{} · Check multiple edge against selected surface.
-{} · Messfläche {}	{} · superficie rilevata {}	{} · measured surface {}
+{} · Messfläche {}	{} · Superficie misurata {}	{} · Measured surface {}
 {} · Mobil R{} · {}	{} · Mobile R{} · {}	{} · Mobile R{} · {}
 {} · Mobilmaß geändert oder entfernt. Neu zuordnen.	{} · Misura mobile modificata o rimossa. Ripeti l’associazione.	{} · Mobile measurement changed or removed. Match again.
 {} · Modell, Werkzeuge, Internet und Verlauf	{} · Modello, strumenti, Internet e cronologia	{} · Model, tools, Internet and history

@@ -16,6 +16,14 @@ Unter **Ohne Bildgeometrie** sind ausgelassene Aufnahmen und Videobilder aufgeli
 
 Eine geänderte mobile Aufnahme unter derselben Projektkennung als höhere Revision einlesen. Geänderte Kontrollen oder entfernte und umgehängte Medien sperren abhängige Nachweise. Eine zusätzliche Aufnahme überschreibt keine frühere Entscheidung. Für die Nachmessung das Bauteil auswählen und **Nächste Aufnahme diesem Bauteil zuordnen** verwenden. Im Messvergleich nur die betroffene Öffnung auswählen. Strg+Z und Strg+Y für den lokalen Verlauf verwenden. Mit Strg+S den Fachentwurf sichern. Er ist an den geöffneten Quellstand gebunden.
 
+## Eine Scanstation sichten und Flächen auswählen
+
+Im Messlauf die Station wählen, die Ebenentoleranz in Metern eingeben und **Station vor dem Einpassen ansehen** öffnen. Die Z-Achse des Scans muss nach oben zeigen. Die Vorschau arbeitet in den ursprünglichen Stationskoordinaten. In der 3D-Ansicht eine Fläche auswählen, ihre Abmessungen und die Streuung der Punkte prüfen. P95 bezeichnet den Abstand zur Ebene, den 95 % der zugeordneten Messpunkte einhalten. Er sagt nichts über die Lage im Gebäude aus. Rote Kreuze markieren offene Sichtbereiche.
+
+Bei mehr als 350.000 Punkten wählt SURVEY Originalzeilen über die Station verteilt aus und ergänzt sie mit Punkten aus dünn besetzten Bereichen. Im Bild werden höchstens 3.500 Punkte gleichzeitig gezeigt. Die Stationsvorschau bleibt vorläufig und wird beim Einpassen geschlossen. Messpunkte, Koordinaten und unabhängige Kontrollen für die Einpassung werden weiterhin am Original bestimmt.
+
+Bei komplexen Scans ist die Flächenauswahl nach der Einpassung zunächst leer. Eine Fläche im Bild oder in der Liste markieren, den zugehörigen Haken setzen und nur die geprüfte Auswahl als Entwurf übernehmen. Die übrigen Flächen bleiben für den nächsten Durchgang verfügbar. **Wandflächen ohne kleine Abschnitte** erleichtert die Vorauswahl. Auch Schränke oder Raumteiler können große senkrechte Flächen ergeben. Ungeprüfte kleine Teilflächen schließen keine Raumkontur. Überschneidet sich ein Vorschlag mit einer bereits übernommenen Seite, das betreffende Bauteil gezielt nachmessen. Wanddicke, Raumzuordnung und jede Öffnung separat belegen.
+
 ## Eine Ecke in mehreren Originalbildern bestimmen
 
 Wenn in der Punktwolke keine Stützstelle genau auf der gewünschten Ecke liegt, im Bildverband **Punkt in mehreren Bildern markieren** wählen. An der ersten Stelle die Marke setzen. Mit der rechten Maustaste heranzoomen, den Ausschnitt bei Bedarf ziehen und den Punkt durch einen weiteren Klick korrigieren. Über **Nächstes Bild** oder die Bildliste mindestens zwei weitere seitlich versetzte Ansichten öffnen. Bei einem Video zeigen Zeit und PTS die genaue Stelle. Eine verdeckte Ansicht auslassen. Für jede Marke bleiben die Bildkoordinaten, die Prüfsumme des Originals und gegebenenfalls der Zeitbezug erhalten.
