@@ -56,6 +56,18 @@ jobs:
           sudo apt-get install -y --no-install-recommends xvfb xauth libegl1 libgl1-mesa-dri mesa-vulkan-drivers libxkbcommon-x11-0 libxcursor1 libxi6 libxrandr2 libwayland-client0 desktop-file-utils
           desktop-file-validate Werkzeuge/com.kionov.survey.desktop
 
+      - name: Mobiles Aufmaß mit WebKit prüfen
+        if: runner.os == 'macOS'
+        timeout-minutes: 8
+        working-directory: Mobil
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          ./node_modules/.bin/playwright install webkit
+          export SURVEY_TESTDIR="$RUNNER_TEMP/WebKit-probe"
+          node Pruefen.cjs --webkit --ohne-kamera
+          test -s "$SURVEY_TESTDIR/WebKit/Probe.kaufnahme"
+          echo "SURVEY_MOBIL_PROBE=$SURVEY_TESTDIR/WebKit/Probe.kaufnahme" >> "$GITHUB_ENV"
+
       - name: Rust und Arbeitsordner
         run: |
           rustup toolchain install stable --profile minimal --component rustfmt,rust-docs
@@ -86,6 +98,11 @@ jobs:
           else
             ditto -x -k dist/Desktop/*.zip "$RUNNER_TEMP/Rundgang"
             codesign --verify --strict "$RUNNER_TEMP/Rundgang/Vorschau/KIONOV.survey.app"
+            pkgutil --expand-full dist/Desktop/*.pkg "$RUNNER_TEMP/Installiert"
+            app="$(find "$RUNNER_TEMP/Installiert" -path '*/KIONOV.survey.app' -type d -print)"
+            test -n "$app"
+            codesign --verify --strict "$app"
+            cmp "$app/Contents/MacOS/kionov-survey" "$RUNNER_TEMP/Rundgang/Vorschau/KIONOV.survey.app/Contents/MacOS/kionov-survey"
             echo "PAKET=$RUNNER_TEMP/Rundgang/Vorschau" >> "$GITHUB_ENV"
           fi
 
@@ -108,7 +125,10 @@ jobs:
           echo "SURVEY_PYTHON=$basis/tools312/bin/python" >> "$GITHUB_ENV"
 
       - name: Synthetisches Aufmaß, Rücknahme und Übergabe prüfen
-        run: cargo test --release --locked -- --test-threads=1
+        run: |
+          cargo test --release --locked -- --test-threads=1
+          cargo test --release --locked geschoss_raeume_einzeln_fortsetzen -- --ignored --test-threads=1
+          "$SURVEY_PYTHON" -B src/fusion_test.py
 
       - name: Entpacktes Programm und Ausgaben prüfen
         run: |
@@ -149,7 +169,21 @@ jobs:
       - name: Offline-Datei aus dem Quellstand prüfen
         run: |
           node Mobil/Bauen.cjs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           git diff --exit-code --stat -- Mobil/Aufmass.html
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -B Werkzeuge/Dialogprobe.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Push-Location Mobil
+          npm.cmd ci --ignore-scripts --no-audit --no-fund
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $env:SURVEY_TESTDIR = "$env:RUNNER_TEMP\Mobiltest"
+          node Pruefen.cjs --edge
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Pop-Location
+          $probe = "$env:RUNNER_TEMP\Mobiltest\Edge\Probe.kaufnahme"
+          if (!(Test-Path -LiteralPath $probe -PathType Leaf)) { throw "Mobile Nachmessung fehlt" }
+          "SURVEY_MOBIL_PROBE=$probe" >> $env:GITHUB_ENV
 
       - name: Anwendung mit dem eingecheckten Cargo.lock bauen
         run: |
@@ -169,7 +203,7 @@ jobs:
 
       - name: Desktop- und Mobilpaket erstellen und separat öffnen
         run: |
-          python Werkzeuge/Windows-Paket.py dist/Desktop
+          python Werkzeuge/Windows-Paket.py dist/Desktop --msi
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python Werkzeuge/mobilpaket.py dist/Desktop
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -187,7 +221,9 @@ jobs:
           print("Atelierhaus", data["waende"], "Wände,", data["oeffnungen"], "Öffnungen")
           '@ | python -
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          Get-ChildItem dist/Desktop/*.zip | ForEach-Object { "$((Get-FileHash $_.FullName).Hash.ToLowerInvariant())  $($_.Name)" } | Set-Content -Encoding ascii dist/Desktop/SHA256SUMS
+          python -B Werkzeuge/Windows-Probe.py dist/Desktop "$env:RUNNER_TEMP\Rundgang"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Get-ChildItem dist/Desktop -File | Where-Object Extension -In '.zip','.msi' | ForEach-Object { "$((Get-FileHash $_.FullName).Hash.ToLowerInvariant())  $($_.Name)" } | Set-Content -Encoding ascii dist/Desktop/SHA256SUMS
 
       - name: Geprüfte Dateien getrennt vom Release bereitstellen
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

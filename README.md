@@ -1,10 +1,12 @@
 # KIONOV.survey
 
-**Vom Aufmaß zum bearbeitbaren Bestandsmodell** · Version 0.2.0
+**Vom Aufmaß zum bearbeitbaren Bestandsmodell** · Entwicklungsstand 0.3.0
 
 [Pakete und SHA-256-Prüfsummen](https://github.com/KION-OV/survey/releases) · [Windows x64](docs/Start-Windows.txt) · [Ubuntu 24.04 x86-64](docs/Start-Linux.txt) · [macOS-Vorschau für Apple Silicon](docs/Start-macOS.txt) · [Mobiles Aufmaß](Mobil/Lesen.md)
 
 [Projekt und Film auf Deutsch](https://kionov.com/survey/) · [Italiano](https://kionov.com/it/survey/) · [English](https://kionov.com/en/survey/) · [English introduction](.github/README.md)
+
+Die [erste veröffentlichte Version 0.2.0](https://github.com/KION-OV/survey/releases/tag/v0.2.0) hat deutsche Bedienelemente. Diese Anleitung beschreibt den Quellstand auf `main`. Unter **Datei → Sprache** oder mit `--sprache de`, `--sprache it` und `--sprache en` wählst du Deutsch, Italienisch oder Englisch. Bezeichnungen aus deinem Projekt und die Kennungen der Belege bleiben erhalten.
 
 Öffne **Mobil/Aufmass.html** aus dem entpackten Paket im Browser. Nimm einen Raum mit dem Telefon auf und sichere die Belege als verschlüsselte `.kaufnahme`. Du kannst die Datei in SURVEY am Rechner als [mobiles Aufmaß](docs/Bestandsaufnahme.md) öffnen. [Übernahme und Importbeleg in PLAN](docs/Planrueckgabe.md) sind eigene Schritte.
 
@@ -31,6 +33,8 @@ Das Atelierhaus ist synthetisch. Für ein reales Projekt nutze **Datei → Neues
 2. Beginne mit einem eigenen Aufmaß. Prüfe [Aufnahmen und Laserscans gemeinsam](docs/Fusion.md) oder [gleiche zwei vorhandene Aufmaße ab](docs/Modellabgleich.md). Der [KI-Agent](docs/Agentenpruefung.md) zeigt Änderungen vor der Übernahme.
 3. [Korrigiere Bauteile im Modell](docs/Geometrie.md). Erfasse im [Messbuch](docs/Messbuch.md) die Messung, die unabhängige Kontrolle und die jeweilige Unsicherheit. [Vergleiche Bildmaße](docs/Messbuch.md#ein-bildmaß-mit-dem-aufmaß-vergleichen) mit den Befunden aus dem Messlauf.
 4. Wähle unter **Übergabe** ein neues Projekt oder eine [Änderung im vorhandenen PLAN-Stand](docs/Planrueckgabe.md). Die Quelldatei bleibt schreibgeschützt.
+
+Wenn eine Brüstung verdeckt ist, öffne die Eigenschaften des vorhandenen PLAN-Fensters und wähle **Brüstung vor Ort nachmessen**. Der [Nachmessauftrag](docs/Bestandsaufnahme.md#verdeckte-fensterbrüstung) führt dich am Telefon zum ausgewählten Raum und Fenster. Nach dem Rückweg kannst du beide Messungen am selben Fenster vergleichen. Für [Decken, Dächer, Treppen, sichtbare Anlagen und Fassaden](docs/Bestandsaufnahme.md#weitere-bauteile) gibt es getrennte Entwürfe mit Maßkontrolle und IFC4-Ausgabe.
 
 Unter **Fachansichten → Fenster prüfen** siehst du die Bildbefunde direkt an den Öffnungen. [Verdeckte Wandabschnitte](docs/Atelier.md#verdeckte-wandabschnitte) lassen sich mit Blickrichtung für die Nachaufnahme markieren. Mit der **Bildlupe** kann der Agent Ausschnitte der ausgewählten Originale gezielt nachprüfen. Im Bildvergleich öffnest du dieselben Ausschnitte am Original. In den Eigenschaften kannst du [Fenster und Balkontüren mit unterschiedlichen Brüstungen](docs/Atelier.md#brüstungen-und-teilfelder) bearbeiten. Die [Balkontiefe](docs/Atelier.md#ausladung-der-balkone) lässt sich zusammen mit dem zugehörigen Geländer korrigieren. Die [Schattenstudie](docs/Atelier.md#sonne-und-schatten) verbindet das Aufmaß mit Gelände, Nachbarn und dem Berghorizont. Sie zeigt für jede beurteilbare Öffnung, welcher Anteil im Modell direkte Sonne erhält. Mit einem Prüfstrahl kannst du im Modell bis zum Hindernis zurückverfolgen, woher der Schatten kommt. Die Gegenprobe ohne angenommene Wanddicken zeigt, wie die Darstellungstiefe bei fehlendem Wandmaß die besonnte Fläche beeinflusst.
 
@@ -67,7 +71,7 @@ Nach der Einrichtung öffnet sich **Projekt starten**. Hier kannst du zeichnen, 
 - **Bereiche** öffnet die Arbeitsbereiche und die Einstellungen für die Fenster. **Strg+Alt+1** bis **Strg+Alt+4** stehen für Modell, Aufnahmen, Messbuch und Übergabe. Auf kleinen Bildschirmen erreichst du hier auch den Projektbaum. **Alt+←** springt im Modell zur vorherigen Auswahl.
 - Mit **Zweitfenster** löst du Detail oder Tabelle vom Modell. **Strg+Eingabe** dockt das jeweilige Fenster wieder an. **Bereiche → Anordnung merken** speichert die Aufteilung auf diesem Rechner. Die Einstellung enthält keine Projektdaten. Während einer Sichtprobe bleiben die persönlichen Einstellungen unberührt.
 
-Eine `.kaufnahme` kannst du auf das Fenster ziehen. Gib die Passphrase ein, prüfe die Vorschau und wähle für die Übernahme ein lokales Depot. Fotos und Videos auf der Zeichenfläche werden als Anhänge für den Agenten vorbereitet. Für die geometrische Auswertung ziehst du die Dateien in **Aufnahmen**.
+Du kannst die verschlüsselte `.kaufnahme` auf das Fenster ziehen oder mit `kionov-survey Ort.kaufnahme` direkt zur Vorschau wechseln. Mit `kionov-survey Projekt.kplan Ort.kaufnahme` öffnest du die Aufnahme im Bezug zum gespeicherten Modell. Gib die Passphrase ein, prüfe die Vorschau und wähle für die Übernahme ein lokales Depot. Fotos und Videos auf der Zeichenfläche werden als Anhänge für den Agenten vorbereitet. Für die geometrische Auswertung ziehst du die Dateien in **Aufnahmen**.
 
 ## KI einrichten
 

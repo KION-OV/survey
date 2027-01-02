@@ -6,9 +6,13 @@
 
 ![Window F120 in the synthetic workshop building, selected in plan, elevation, 3D and the model table](../docs/Modellarbeitsplatz.png)
 
+## Which version is this?
+
+The [first release, 0.2.0](https://github.com/KION-OV/survey/releases/tag/v0.2.0), has a German desktop interface. The source on `main` is the 0.3.0 development version. Choose German, Italian or English in the File menu or start with `--lang en`. The current source adds HEIC, PLY and LAZ input, measured room outlines, sloped roof proposals and separate IFC4 exports for detailed components.
+
 ## Try the included building
 
-1. Download the package for your system. Extract the entire archive or install the Ubuntu package. The application currently uses German labels.
+1. Download the package for your system. Extract the entire archive or install the Ubuntu package. The steps below use the German menu names.
 2. Select **Ohne KI** to work locally, then open **Atelierhaus**. Search for **F120** with **Ctrl+K**. Press **Enter** to select the window on the first floor above ground.
 3. Choose **Drei Ansichten** and **Tabelle**. The window is 1.52 m wide and 1.46 m high. Its sill is 0.84 m above the floor. These are synthetic model values. The measurement log keeps them open until you supply independent evidence.
 4. Save your own draft and reopen it. The original example stays available.
@@ -18,6 +22,8 @@ The included examples run without an account, AI service or Python. Media proces
 ## In the field
 
 Extract the mobile ZIP and open **Aufmass.html** in a compatible browser. Test local storage, file access and restoring an encrypted backup on your device before fieldwork. Transfer the `.kaufnahme` file yourself. Keep the originals and protect the extracted files on your desktop.
+
+In the 0.3.0 source, select an existing PLAN window and save a `survey.retake.json` request for the active survey location. Open it on your phone, measure the sill from the finished floor and record an independent check. Bring the updated encrypted file back to SURVEY and review the two readings, their uncertainty and their sources before changing the sill.
 
 [Offline capture](../Mobil/Lesen.md) · [Import and remeasurement](../docs/Bestandsaufnahme.md) · [Registration and checks](../docs/Aufmass.md) · [Measurement log](../docs/Messbuch.md)
 

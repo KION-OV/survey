@@ -11,6 +11,9 @@ Befehl ./kionov-survey ausführen. Die portable Ausgabe setzt die gleichen
 Systembibliotheken voraus. Bei Problemen mit der 3D-Beschleunigung mit
 ./kionov-survey --cpu starten. Dafür wird OpenGL benötigt.
 
+Wähle Deutsch, Italienisch oder Englisch im Menü Datei oder starte das
+Programm zum Beispiel mit ./kionov-survey --sprache it.
+
 Erster Rundgang
 
 1. Im Einrichtungsdialog die gewünschte Verbindung auswählen. Das Beispiel

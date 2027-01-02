@@ -9,7 +9,9 @@ from zipfile import ZipFile, ZIP_DEFLATED
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def mobil(version):
+def mobil(version, stand):
+    if not re.fullmatch(r"[a-f0-9]{40}", stand):
+        raise ValueError("Für das Paket fehlt der Quellstand.")
     html = (ROOT / "Mobil/Aufmass.html").read_bytes()
     if b"{{CODE}}" in html or b"sha256-" not in html:
         raise ValueError("Mobil/Aufmass.html zuerst mit node Mobil/Bauen.cjs erstellen.")
@@ -21,8 +23,8 @@ def mobil(version):
         "Lizenz/Lucide.txt": (ROOT / "assets/Lucide-Lizenz.txt").read_bytes(),
         "Lizenz/Mobil.txt": (
             f"KIONOV.survey {version} · Mobiles Aufmaß\n"
-            f"https://github.com/KION-OV/survey/tree/v{version}/Mobil\n"
-            f"https://github.com/KION-OV/survey/archive/refs/tags/v{version}.zip\n\n"
+            f"https://github.com/KION-OV/survey/tree/{stand}/Mobil\n"
+            f"https://github.com/KION-OV/survey/archive/{stand}.zip\n\n"
             "Copyright © 2026–2027 Dietmar Siegele und Mitwirkende. GNU AGPL Version 3.\n"
             "Übernommen aus KIONOV.plan und für KIONOV.survey angepasst.\n"
             "Herkunft und Änderungen sind in Mobil/Herkunft.md dokumentiert.\n"
@@ -35,7 +37,8 @@ def paket(ordner):
         raise SystemExit("Das Paket braucht einen unveränderten Quellstand.")
     version = re.search(r'^version = "([^"]+)"$', (ROOT / "Cargo.toml").read_text(encoding="utf-8"), re.M)[1]
     ordner.mkdir(exist_ok=True, parents=True)
-    dateien = mobil(version)
+    stand = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+    dateien = mobil(version, stand)
     ziel = ordner / f"KIONOV.survey-{version}-Mobil.zip"
     with ZipFile(ziel, "x", compression=ZIP_DEFLATED, compresslevel=9) as archiv:
         for name, daten in dateien.items():

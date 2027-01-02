@@ -8,7 +8,7 @@ Aus [KIONOV.plan](https://github.com/KION-OV/KIONOV.plan), historischer Stand `b
 
 Die Raumermittlung in [konturen.rs](../src/atelier/konturen.rs) und [konturen/index.rs](../src/atelier/konturen/index.rs) basiert auf dem Raumkern von KIONOV.plan (`Plan-Rust/src/raeume.rs`, historischer Stand `12652f9c549eb67dea509a9561359e9116a51f41`). Die lokale Anpassung vom 20. Dezember 2026 nutzt die Achsen der tatsächlich übergebenen SURVEY-Wände und gleicht Beschriftungen je Ebene ab. Copyright © 2026 Dietmar Siegele und die Mitwirkenden von KIONOV.plan. Für die übernommenen Programmteile gilt die [GNU Affero General Public License Version 3](PLAN-Lizenz.txt) (AGPL-3.0-only).
 
-Die [gemeinsame 3D-Ansicht 0.2.1](../module/ansicht3d/README.md) liegt mit ihrer Lizenz, ihren Prüfwerten und dem [Versionsnachweis](../module/ansicht3d.json) im Repository. Der Build benötigt keinen benachbarten Checkout. Die Adapter für [eigene Aufmaße](../src/atelier/raum/gemeinsam.rs), [Messflächen](../src/spatial/messbild.rs) und [PLAN](../src/ansicht.rs) teilen die Darstellung. Die Fachansichten behalten ihre eigenen Kamera- und Messfunktionen.
+Die [gemeinsame 3D-Ansicht 0.2.6](../module/ansicht3d/README.md) liegt mit ihrer Lizenz, ihren Prüfwerten und dem [Versionsnachweis](../module/ansicht3d.json) im Repository. Der Build benötigt keinen benachbarten Checkout. Die Adapter für [eigene Aufmaße](../src/atelier/raum/gemeinsam.rs), [Messflächen](../src/spatial/messbild.rs) und [PLAN](../src/ansicht.rs) teilen die Darstellung. Die Fachansichten behalten ihre eigenen Kamera- und Messfunktionen.
 
 Der [Modellarbeitsplatz](Design.md#modellarbeitsplatz) orientiert sich am Projektstart, der Bauteilauswahl und der Fensteranordnung von [PLAN](https://github.com/KION-OV/KIONOV.plan/tree/1e330c315ef1432430c072f62be0f63cdf7271c9/Plan-Rust/src/rahmen). SURVEY nutzt dafür sein eigenes Modell, Messbuch und die mitgelieferte 3D-Ansicht. Die gespeicherte Anordnung liegt neben den lokalen Menüeinstellungen. Sie enthält weder Bauteilkennungen noch Projektpfade. Die Vergleichswerte einer Tabelle gelten für die laufende Sitzung im jeweiligen Projekt.
 
@@ -68,11 +68,11 @@ Die Prüfung `cargo test --locked modellanschluss_ohne_modell -- --ignored` nutz
 ~~~powershell
 $env:CARGO_ENCODED_RUSTFLAGS = @("--remap-path-prefix=$HOME=KIONOV","--remap-path-prefix=$HOME\.cargo=cargo","--remap-path-prefix=$PWD=survey") -join [char]31
 cargo build --locked --release
-python Werkzeuge/Windows-Paket.py dist
-python Werkzeuge/mobilpaket.py dist
+python Werkzeuge/Windows-Paket.py dist/Desktop --msi
+python Werkzeuge/mobilpaket.py dist/Mobil
 ~~~
 
-Das Skript verwendet einen vorhandenen gemeinsamen Cargo-Ordner, wenn CARGO_TARGET_DIR gesetzt ist. Die Ausgabe für Windows x64 wird mit dem Versionsstand aus Cargo.toml benannt. Für die Filmaufnahme gibt es eine [eigene Anleitung](Produktvideo.md).
+Für das MSI ist WiX 3 mit der UI-Erweiterung erforderlich. Ohne `--msi` entsteht das portable ZIP. Das Skript verwendet einen vorhandenen gemeinsamen Cargo-Ordner, wenn CARGO_TARGET_DIR gesetzt ist. Die Ausgabe für Windows x64 wird mit dem Versionsstand aus Cargo.toml benannt. Für die Filmaufnahme gibt es eine [eigene Anleitung](Produktvideo.md).
 
 ## Lokale Tests
 
@@ -80,7 +80,23 @@ Die Tests legen eine kleine synthetische SQLite-Datei für den Import an und pr�
 
 Zum Prüfen im Fenster das Menü wechseln, eine leere Suche testen, eine Kennung wählen, eine Notiz ändern und einen Projektwechsel abbrechen. Die Änderung muss erhalten bleiben. Entwurf als neue Datei speichern, erneut öffnen und das Originalprojekt auf identischen Inhalt prüfen. Die Statuszeile unterscheidet Beispiel und schreibgeschützte Quelle.
 
-Die Sichtprobe in diesem Repository stammt aus der nativen Windows-Anwendung. Die Layouttests arbeiten zusätzlich mit virtuellen Eingaben. Ein Cross-Check für Linux ersetzt keinen Start auf dem Zielgerät. Eine vollständige Abnahme in Grat, auf Touchgeräten, mit Screenreader und in weiteren Sprachen steht aus.
+Die Sichtprobe in diesem Repository stammt aus der nativen Windows-Anwendung. Die Layouttests arbeiten zusätzlich mit virtuellen Eingaben. Ein Cross-Check für Linux ersetzt keinen Start auf dem Zielgerät. Die UI-Proben umfassen DE, IT und EN. Eine vollständige Abnahme auf Touchgeräten und mit Screenreader steht aus.
+
+### Reproduzierbares Messfeld
+
+`python -B Werkzeuge/Messfeld.py` mit dem [Geometriewerkzeug](Werkzeuge.md) ausführen. Für COLMAP kann `SURVEY_SFM_PYTHON` auf die zweite Python-Umgebung zeigen. Ohne Auswahl läuft die Probe mit Scan, Fotos, Video und allen drei Quellen zusammen. `--lauf Scan` beschränkt sie auf die Punktwolke. Die Routine erzeugt alle Medien und Punktwolken im temporären Verzeichnis. Sie übergibt den Rechenwerkzeugen keine Wand- oder Öffnungsmaße.
+
+Die synthetische Vorderwand misst 4,40 m × 3,00 m. Zwei Rücksprünge von je 2,00 m begrenzen die Scanfläche. In den Bildern ist der Bereich zwischen x = −0,70 und 0,45 m von z = 0,88 bis 2,30 m ohne Struktur. Die Kontrollrechnung ergibt eine Breite von 0,45 − (−0,70) = 1,15 m und eine Höhe von 2,30 − 0,88 = 1,42 m. Die Bildkontur bleibt bei widersprüchlicher Tiefe ein Hinweis. Zu jeder markierten Linie müssen Original und Bildzeit wiedergefunden werden.
+
+Sechs Punktpaare pro Verband dienen der Einpassung. Die fünf zur Kontrolle zurückgehaltenen Punkte werden aus der Testgeometrie und den bekannten Kameraposen berechnet. Die Probe erfordert die Kontrolle innerhalb von 30 mm und wiederholt den Lauf mit einem um 150 mm verschobenen Kontrollpunkt. Dann muss die Ausgabe gesperrt bleiben. Diese Grenzen gelten für die synthetische Probe. Eine Freigabe am Gebäude braucht vor Ort erhobene unabhängige Maße.
+
+Beim synthetischen Lauf vom 02.01.2027 mit [SURVEY main](https://github.com/KION-OV/survey/commit/bbd12e7477327f52609d7314faee4c4b7144d519) unter Windows betrugen die größten Kontrollabweichungen 0,0 mm im idealen Scan, 5,9 mm mit neun Fotos, 14,5 mm mit acht Videobildern und 4,3 mm im kombinierten Bildverband. Die gemeinsame Kontur maß 1.149,1 × 1.421,4 mm mit einer Unterkante bei 879,9 mm. Die Öffnung blieb wegen widersprüchlicher Belege offen. Alle vier Gegenproben sperrten die Ausgabe. Die Bildzuordnung kann je nach Rechner leicht abweichen.
+
+Der gesonderte [Fensterfall](Planrueckgabe.md#prüfung-mit-gespeicherten-ständen-aus-plan) mit [PLAN main](https://github.com/KION-OV/KIONOV.plan/commit/ffb6326c78a1ed29768228820cd298f5431a3085) verwendete dessen Import- und Speicherbefehle in einer isolierten Testkopie. Aus WebKit kam die Erstaufnahme, aus Edge die Nachmessung. Für `item/2` wurden 900 mm übernommen und mit 902 mm kontrolliert. PLAN meldete die Übernahme, die spätere Änderung, das fehlende Fenster und die Rücknahme getrennt. Die 3D-Pakete beider Anwendungen stimmten für alle vier Vergleichsstände überein. Das prüft den Dateiaustausch und die Modellbefehle. Die vollständige Handbedienung auf echten Mobilgeräten mit einem vermessenen Gebäude steht aus.
+
+### Bedienoberfläche und Sprachen
+
+Mit `--sprache de`, `--sprache it` oder `--sprache en` startet ein einzelner Prozess in der gewünschten Sprache. Die Einstellung im Menü **Datei** gilt auch beim nächsten Start. Im [Sprachkatalog](../module/sprache/Katalog.tsv) steht pro Zeile zuerst der deutsche Wortlaut, dann folgen Italienisch und Englisch. Die Spalten sind durch Tabulatoren getrennt. Formatangaben müssen gleich bleiben. `sprache::satz!` übersetzt bei der Ausgabe, `sprache::meldung` behandelt die Anzeige bekannter lokaler Prüfmeldungen. Messwerte, Projekttexte und Belegkennungen bleiben in den gespeicherten Daten unverändert. Messbericht, Schnittstellenprotokolle, lokale Werkzeugdiagnosen und Antworten externer Dienste können in der Quellsprache vorliegen.
 
 ## Grenzen des aktuellen Stands
 
@@ -97,9 +113,19 @@ cargo build --locked --release
 python3 Werkzeuge/Unix-Paket.py dist/Desktop
 ```
 
-Das Ziel muss leer sein. Die Pakete enthalten das synthetische Atelierhaus, die Einstiegshilfe und den Quellverweis auf den exakten Commit. Das erzeugte SHA256SUMS bezieht sich auf die Archive. Die Prüfung startet die entpackte Anwendung, prüft das Modell gegen das enthaltene Beispiel und erzeugt GLB, Messbericht und PLAN-Zeichnung in einem temporären Ordner. Der Bericht und die PLAN-Zeichnung werden mit den Öffnungsmaßen aus dem Beispiel verglichen. Die Prüfung kontrolliert bei der Zeichnung auch die Geschosse und Wandbezüge. Unter Linux wird die Oberfläche über Xvfb geöffnet, auf dem Mac im CPU-Modus. Für die eigenen Versuche das Archiv entpacken und `Werkzeuge/Unix-Probe.py` mit dem entpackten Programmordner und einem leeren Ausgabeordner starten. Die Probe benötigt Pillow und eine grafische Sitzung, unter Linux zusätzlich Xvfb, xauth und Mesa. Für die Fachtests mit synthetischen Aufnahmen `SURVEY_PYTHON` auf das eingerichtete Python 3.12 setzen. Die zweite Umgebung wird daneben gesucht.
+Das Ziel muss leer sein. Die Pakete enthalten das synthetische Atelierhaus, die Einstiegshilfe und den Quellverweis auf den exakten Commit. SHA256SUMS erfasst die Archive und Installationspakete. Auf macOS erstellt das Skript eine ZIP-Datei und ein PKG, auf Ubuntu ein tar.gz-Archiv und ein DEB. Die Prüfung startet die entpackte Anwendung, prüft das Modell gegen das enthaltene Beispiel und erzeugt GLB, Messbericht und PLAN-Zeichnung in einem temporären Ordner. Der Bericht und die PLAN-Zeichnung werden mit den Öffnungsmaßen aus dem Beispiel verglichen. Die Prüfung kontrolliert bei der Zeichnung auch die Geschosse und Wandbezüge. Unter Linux wird die Oberfläche über Xvfb geöffnet, auf dem Mac im CPU-Modus. Für die eigenen Versuche das Archiv entpacken und `Werkzeuge/Unix-Probe.py` mit dem entpackten Programmordner und einem leeren Ausgabeordner starten. Die Probe benötigt Pillow und eine grafische Sitzung, unter Linux zusätzlich Xvfb, xauth und Mesa. Für die Fachtests mit synthetischen Aufnahmen `SURVEY_PYTHON` auf das eingerichtete Python 3.12 setzen. Die zweite Umgebung wird daneben gesucht.
 
 Der Workflow nutzt nur das Repository und synthetische Daten. Er erstellt weder einen Release noch eine Freigabe und lädt keine Projekte hoch.
+
+### Prüfung der Installationspakete und optionale Signatur
+
+Der Desktop-Workflow baut Prüfpakete ohne Herausgebersignatur. Er installiert und entfernt das MSI auf einem temporären Windows-Rechner und vergleicht die Dateien mit dem ZIP. Auf macOS entpackt er das PKG und vergleicht die App mit der aus dem ZIP. Der Ubuntu-Lauf prüft das DEB und die portable Fassung. Die Browserprüfung nutzt in Edge eine simulierte Kamera. WebKit prüft den Dateieingang ohne Kamera. Beide vergleichen eine verschlüsselte Kopie nach dem Neustart und weisen eine absichtlich veränderte Datei ab. Der Teilen-Dialog und die direkte Dateiablage sind im Test nachgebildet. Der Desktop liest die jeweiligen Dateien unter Windows und macOS ein.
+
+Die Paketwerkzeuge erwarten zum Signieren zusätzlich `--sign` und einen dafür eingerichteten Rechner. Ohne passenden Schlüssel oder bei fehlgeschlagener Prüfung bricht dieser Aufruf ab. Schlüssel und Zugangsdaten bleiben außerhalb des Quellstands.
+
+- Windows benötigt [SignTool](https://learn.microsoft.com/windows/win32/seccrypto/signtool), `SURVEY_WINDOWS_SIGNER` mit dem Fingerabdruck des Herausgeberzertifikats im persönlichen Zertifikatspeicher und `SURVEY_WINDOWS_TIMESTAMP` mit der HTTPS-Adresse des Zeitstempeldienstes. Das Werkzeug signiert die Programmkopie sowie bei `--msi` auch das MSI. Die Binärdatei im Build-Ordner bleibt unverändert.
+- Unter macOS stehen `SURVEY_MAC_APP` und `SURVEY_MAC_INSTALLER` für die vollständigen Developer-ID-Namen desselben Teams und `SURVEY_MAC_NOTARY_PROFILE` für ein hinterlegtes Schlüsselbundprofil. Der Aufruf mit `--sign` sendet die App und das PKG zur [Notarisierung an Apple](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution). Danach wird die Bestätigung angeheftet und geprüft.
+- Unter Linux wählt `SURVEY_GPG_FINGERPRINT` den genauen Signierschlüssel für die abgetrennte Signatur von SHA256SUMS. Das Programm prüft die Signatur gegen denselben Fingerabdruck.
 
 ### Lizenzbeilagen unter macOS
 

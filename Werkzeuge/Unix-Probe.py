@@ -78,8 +78,8 @@ def pruefen(ordner, erg):
         from PIL import Image
         breite, hoehe = (1440, 900) if linux else (960, 660)
         modellansicht = ["--3d"] if linux else ["--cpu", "--3d"]
-        for name, args in (("Modell", modellansicht), ("Schnitt", ["--cpu", "--schnitt", "--objekt", "F120"]),
-                           ("Arbeitsplatz", ["--cpu", "--drei-ansichten", "--tabelle", "--objekt", "F120"])):
+        for name, args in (("Modell", modellansicht), ("Schnitt", ["--sprache", "it", "--cpu", "--schnitt", "--objekt", "F120"]),
+                           ("Arbeitsplatz", ["--sprache", "en", "--cpu", "--drei-ansichten", "--tabelle", "--objekt", "F120"])):
             pfad = erg / f"{name}.png"
             start(quelle, *args, "--size", f"{breite}x{hoehe}", "--capture", pfad, fenster=True)
             with Image.open(pfad) as im:

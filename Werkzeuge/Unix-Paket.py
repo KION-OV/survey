@@ -1,5 +1,6 @@
 """Lokale Prüfpakete für Linux x86-64 und macOS auf Apple Silicon."""
 import argparse
+import os
 import hashlib
 import json
 from pathlib import Path
@@ -25,7 +26,7 @@ def aufruf(*args):
 
 
 def beilagen(ordner, system, meta, version, stand):
-    for name, daten in mobil(version).items():
+    for name, daten in mobil(version, stand).items():
         ziel = ordner / "Mobil" / name
         ziel.parent.mkdir(parents=True, exist_ok=True)
         ziel.write_bytes(daten)
@@ -46,7 +47,7 @@ def beilagen(ordner, system, meta, version, stand):
         f"https://github.com/KION-OV/survey/tree/{stand}\n"
         f"https://github.com/KION-OV/survey/archive/{stand}.zip\n\n"
         "Enthält angepassten Code aus KIONOV.plan sowie KIONOV.ansicht3d.\n"
-        "Copyright © 2026 Dietmar Siegele und Mitwirkende. GNU AGPL Version 3.\n"
+        "Copyright © 2026–2027 Dietmar Siegele und Mitwirkende. GNU AGPL Version 3.\n"
         "Die Herkunft der Module ist in docs/Entwicklung.md beschrieben.\n",
         encoding="utf-8")
 
@@ -57,7 +58,7 @@ def kopie(src, dst, modus=0o644):
     dst.chmod(modus)
 
 
-def linux(temp, ausgabe, exe, meta, version, stand):
+def linux(temp, ausgabe, exe, meta, version, stand, signed):
     name = f"{NAME}-{version}-Linux-x86_64"
     basis = temp / name
     beilagen(basis, "Linux", meta, version, stand)
@@ -99,7 +100,19 @@ def linux(temp, ausgabe, exe, meta, version, stand):
     aufruf("dpkg-deb", "--root-owner-group", "--build", deb, ausgabe / f"{name}.deb")
 
 
-def mac(temp, ausgabe, exe, meta, version, stand):
+def notarize(path, profile):
+    result = json.loads(aufruf("xcrun", "notarytool", "submit", path,
+                               "--keychain-profile", profile, "--wait", "--output-format", "json"))
+    if result.get("status") != "Accepted":
+        raise ValueError(f"Apple-Notarisierung nicht bestätigt · {result.get('id', 'ohne Vorgang')}")
+
+
+def staple(path):
+    aufruf("xcrun", "stapler", "staple", path)
+    aufruf("xcrun", "stapler", "validate", path)
+
+
+def mac(temp, ausgabe, exe, meta, version, stand, signed):
     basis = temp / "Vorschau"
     beilagen(basis, "macOS", meta, version, stand)
     app = basis / f"{NAME}.app"
@@ -121,14 +134,62 @@ def mac(temp, ausgabe, exe, meta, version, stand):
                  CFBundleShortVersionString=version, NSHighResolutionCapable=True,
                  NSSupportsAutomaticGraphicsSwitching=True, LSMinimumSystemVersion="13.0")
     (inhalt / "Info.plist").write_bytes(plistlib.dumps(plist))
-    # Explizit nur lokale Ad-hoc-Signatur, keine Entwickleridentität.
-    aufruf("codesign", "--force", "--sign", "-", "--timestamp=none", app)
+    if signed:
+        identity = os.environ.get("SURVEY_MAC_APP", "")
+        installer = os.environ.get("SURVEY_MAC_INSTALLER", "")
+        profile = os.environ.get("SURVEY_MAC_NOTARY_PROFILE", "")
+        supplier = re.fullmatch(r"Developer ID Application: .+ [(]([A-Z0-9]{10})[)]", identity)
+        if (not supplier or not profile.strip() or profile.startswith("-") or
+                not re.fullmatch(r"Developer ID Installer: .+ [(]" + supplier[1] + r"[)]", installer)):
+            raise ValueError("Für macOS beide Developer IDs desselben Teams und ein Notarprofil angeben.")
+        aufruf("codesign", "--force", "--options", "runtime", "--timestamp", "--sign", identity, app)
+        aufruf("codesign", "--verify", "--strict", app)
+        upload = temp / "application.zip"
+        aufruf("ditto", "-c", "-k", "--keepParent", app, upload)
+        notarize(upload, profile)
+        staple(app)
+        aufruf("spctl", "--assess", "--type", "execute", app)
+    else:
+        aufruf("codesign", "--force", "--sign", "-", "--timestamp=none", app)
     aufruf("codesign", "--verify", "--strict", app)
+    options = temp / "components.plist"
+    aufruf("pkgbuild", "--analyze", "--root", basis, options)
+    bundles = plistlib.loads(options.read_bytes())
+    if not any(Path(row["RootRelativeBundlePath"]) == Path(app.name) for row in bundles):
+        raise ValueError("Programm fehlt im macOS-Installationspaket.")
+    for bundle in bundles:
+        bundle["BundleIsRelocatable"] = False
+    options.write_bytes(plistlib.dumps(bundles))
+    package = temp / f"{NAME}-{version}-macOS-arm64.pkg"
+    cmd = ["pkgbuild", "--root", basis, "--component-plist", options,
+           "--install-location", f"/Applications/{NAME}", "--identifier", KENNUNG + ".pkg", "--version", version]
+    if signed:
+        cmd.extend(["--sign", installer, "--timestamp"])
+    aufruf(*cmd, package)
+    if signed:
+        aufruf("pkgutil", "--check-signature", package)
+        notarize(package, profile)
+        staple(package)
+        aufruf("spctl", "--assess", "--type", "install", package)
     aufruf("ditto", "-c", "-k", "--keepParent", basis,
            ausgabe / f"{NAME}-{version}-macOS-arm64.zip")
+    shutil.copyfile(package, ausgabe / package.name)
 
 
-def paket(ausgabe):
+def sign_linux(sums):
+    fingerprint = os.environ.get("SURVEY_GPG_FINGERPRINT", "").strip().upper()
+    if not re.fullmatch(r"(?:[A-F0-9]{40}|[A-F0-9]{64})", fingerprint):
+        raise ValueError("Vollständigen Fingerabdruck des GPG-Signierschlüssels angeben.")
+    signature = sums.with_suffix(".asc")
+    aufruf("gpg", "--batch", "--armor", "--detach-sign", "--local-user", fingerprint + "!",
+           "--output", signature, sums)
+    status = aufruf("gpg", "--batch", "--no-auto-key-retrieve", "--status-fd", "1",
+                    "--verify", signature, sums)
+    if "[GNUPG:] VALIDSIG " + fingerprint + " " not in status:
+        raise ValueError("Falscher Signierschlüssel für die Prüfliste.")
+
+
+def paket(ausgabe, signed=False):
     host = re.search(r"^host: (\S+)$", aufruf("rustc", "-vV"), re.M).group(1)
     funktion = {"x86_64-unknown-linux-gnu": linux, "aarch64-apple-darwin": mac}.get(host)
     if not funktion:
@@ -144,17 +205,34 @@ def paket(ausgabe):
     ausgabe.mkdir(parents=True, exist_ok=True)
     if any(ausgabe.iterdir()):
         raise SystemExit("Bitte ein leeres Ziel für das Prüfpaket wählen.")
+    # Erst vollständig geprüfte Pakete in den Ausgabeordner legen. Bei einer
+    # abgelehnten Signatur darf dort keine unsignierte Ausgabe zurückbleiben.
     with tempfile.TemporaryDirectory() as ort:
-        funktion(Path(ort), ausgabe, exe, meta, version, stand)
-    zeilen = []
-    for datei in sorted(ausgabe.iterdir()):
-        h = hashlib.sha256(datei.read_bytes()).hexdigest()
-        zeilen.append(f"{h}  {datei.name}\n")
-        print(datei.name, datei.stat().st_size, h)
-    (ausgabe / "SHA256SUMS").write_text("".join(zeilen), encoding="utf-8")
+        temp = Path(ort)
+        bereit = temp / "geprueft"
+        bereit.mkdir()
+        funktion(temp, bereit, exe, meta, version, stand, signed)
+        zeilen = []
+        for datei in sorted(bereit.iterdir()):
+            h = hashlib.sha256(datei.read_bytes()).hexdigest()
+            zeilen.append(f"{h}  {datei.name}\n")
+        sums = bereit / "SHA256SUMS"
+        sums.write_text("".join(zeilen), encoding="utf-8")
+        if signed and funktion is linux:
+            sign_linux(sums)
+        for datei in sorted(bereit.iterdir()):
+            with datei.open("rb") as quelle, (ausgabe / datei.name).open("xb") as ziel:
+                shutil.copyfileobj(quelle, ziel)
+            if (ausgabe / datei.name).read_bytes() != datei.read_bytes():
+                raise ValueError(f"{datei.name} · Kopie weicht vom geprüften Paket ab.")
+        print("".join(zeilen), end="")
+    print("Signatur geprüft" if signed else "Prüfpakete ohne Herausgebersignatur")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("ordner", type=Path)
-    paket(parser.parse_args().ordner)
+    parser.add_argument("--sign", action="store_true", help=(
+        "Linux-Prüfliste signieren oder unter macOS App und PKG signieren und zur Notarisierung an Apple senden"))
+    args = parser.parse_args()
+    paket(args.ordner, args.sign)
