@@ -2,6 +2,12 @@ name: Desktop-Prüfpakete
 
 on:
   workflow_dispatch:
+    inputs:
+      umfang:
+        description: Prüfumfang
+        type: choice
+        default: alle
+        options: [alle, desktop, mobil]
   push:
     branches: [feature/linux-desktop]
     paths:
@@ -22,6 +28,7 @@ permissions:
 
 jobs:
   desktop:
+    if: github.event_name != 'workflow_dispatch' || inputs.umfang != 'mobil'
     name: ${{ matrix.label }}
     strategy:
       fail-fast: false
@@ -147,6 +154,7 @@ jobs:
           retention-days: 7
 
   windows:
+    if: github.event_name != 'workflow_dispatch' || inputs.umfang != 'mobil'
     name: Windows-x64 und mobiles Aufmaß
     runs-on: windows-2025
     timeout-minutes: 90
@@ -233,3 +241,29 @@ jobs:
           compression-level: 0
           if-no-files-found: error
           retention-days: 7
+
+  mobil:
+    name: ${{ matrix.label }}
+    if: github.event_name == 'workflow_dispatch' && inputs.umfang != 'desktop'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            label: Android · Emulator
+            script: Android
+          - os: macos-15
+            label: iOS · Simulator
+            script: iOS
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 18
+    steps:
+      - name: Quellstand für die Offline-Probe
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Unveränderte Aufnahme lokal starten, schließen und erneut prüfen
+        shell: bash
+        run: |
+          node --check Werkzeuge/Mobilprobe/Bedienung.js
+          bash "Werkzeuge/Mobilprobe/${{ matrix.script }}.sh"
