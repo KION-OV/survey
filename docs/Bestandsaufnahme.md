@@ -147,6 +147,8 @@ Im Modell beim Agenten **Aufnahme und Maße** wählen. Im räumlichen Aufmaß is
 
 Für „Rekonstruiere das gesamte Erdgeschoss und zeige mir alle Stellen, an denen ich nachmessen muss“ werden die Räume und ihre offenen Punkte lokal ermittelt. Die Vorschau führt zur gemeinsamen Geschossauswahl. Der Auftrag startet erst nach Prüfung der Einstellungen. Bei nicht eindeutigem Geschoss ist eine Rückfrage nötig.
 
+„Das linke Fenster“ beschreibt die Auswahl. „Fotografiere es von links“ bezeichnet den Standpunkt. Bei einer mehrdeutigen Auswahl fragt der KI-Agent nach. Eine Zahl mit Maßeinheit liefert keine Fensternummer. In der Vorschau bezeichnet der horizontale Abstand die Station ab Wandanfang.
+
 Bei mehreren passenden Öffnungen erst das Ziel klären. Der Klick zum Speichern des Auftrags, das Laden eines Messpaares, die Bestätigung der Vorschau im Messbuch und die Übergabe sind getrennte Schritte. Die Schrägfläche kann der Agent als Dachentwurf vorlegen. Ein nicht erfasster Bereich bleibt offen. Der Agent erteilt keine Freigabe und versendet keine Nachmessaufträge. Die Übernahme in die Zeichnung lässt sich über den Bearbeitungsverlauf zurücknehmen.
 
 Bei „Fragen“ erhält das eingestellte Sprachmodell den Fragetext mit ersetzten bekannten Objektkennungen, kurzen Gesprächskontext und allgemeine Angaben zur Auswahl. Die Aufmaßfunktion hängt weder Bilddateien noch Messtabellen an. Personenbezogene Angaben im eigenen Text vor dem Senden entfernen. Für die Bildauswertung im Modell gelten die dort einzeln angezeigten Datenquellen und Freigaben.

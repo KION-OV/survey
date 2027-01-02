@@ -256,8 +256,9 @@ def infer(job,rules,props):
 
 def ordinals(text):
     """Cross-check explicit ordinals after semantic intent selection."""
-    values=[]
-    for part in re.findall(r"(?<!\w)(?:\d+\.(?!\d)|[a-zäöüß]+)",text.casefold()):
+    text=unicodedata.normalize("NFC",text).casefold()
+    values=[int(v) for v in re.findall(r"(?<!\w)(\d{1,4})(?:st|nd|rd|th|ª|º)\b",text)]
+    for part in re.findall(r"(?<!\w)(?:\d+\.(?!\d)|[a-zäöüß]+)",text):
         if part.endswith("."):
             values.append(int(part[:-1]))
             continue
@@ -271,7 +272,9 @@ def ordinals(text):
             continue
         stem=re.sub(r"e[rnms]?$","",part)
         irregular={"erst":1,"dritt":3,"siebt":7,"acht":8}
-        if part == "acht":
+        # „Erst die Lage prüfen“ wählt keine erste Öffnung. Ein
+        # gewöhnliches Zahlwort wie „acht“ kann ein Messwert sein.
+        if stem==part:
             continue
         if stem in irregular:
             values.append(irregular[stem])
@@ -284,6 +287,59 @@ def ordinals(text):
             if value>0 and value==int(value):
                 values.append(int(value))
     return values
+
+
+def listed_numbers(text):
+    """Prüfe eine vom Modell genannte Nummer unabhängig vom Messwert."""
+    text=unicodedata.normalize("NFC",text).casefold()
+    values=[]
+    for m in re.finditer(r"(?<![\w.,+\-])(\d{1,4})(?!\w|[.,]\d)",text):
+        after=text[m.end():].lstrip()
+        if not _UNITS_RE.match(after):
+            values.append(int(m[1]))
+    for match in re.finditer(r"\b(?:nummer|numero|number|nr\.?|no\.?)\s+([^\W\d_]+)\b",text):
+        if _UNITS_RE.match(text[match.end():].lstrip()):
+            continue
+        try:
+            values.append(german_number(match[1]))
+        except ValueError:
+            pass
+    return values
+
+
+# Die Aufgabe wird semantisch gewählt. Ein wörtlich belegter Hinweis zur
+# Lage eines Bauteils ist noch keine Anweisung, wo die Kamera stehen soll.
+_LOCATION = re.compile(
+    r"\b(?:link|recht)(?:e|er|es|en|em)\s+\[?(?:fenster|öffnung|laibung|brüstung|wand)\b|"
+    r"\b(?:fenster|öffnung|laibung|brüstung|wand)\]?\s+(?:ganz\s+)?(?:links|rechts)\b|"
+    r"\b(?:left|right)(?:[- ]hand)?\s+(?:window|opening|jamb|sill|wall|\[fenster\])\b|"
+    r"\b(?:window|opening|jamb|sill|wall)\s+on\s+the\s+(?:left|right)\b|"
+    r"\b(?:finestra|apertura|spalletta|davanzale|parete)\s+(?:(?:di|a)\s+)?(?:sinistr[ao]|destr[ao])\b"
+)
+_SIDE = (
+    re.compile(r"\b(?:links\w*|linke\w*|left\w*|sinistr\w*|sx)\b"),
+    re.compile(r"\b(?:rechts\w*|rechte\w*|right\w*|destr\w*|dx)\b"),
+    re.compile(r"\b(?:beid\w*|beiderseits|both|entramb\w*|tutt[ei] e due)\b")
+)
+
+def position_hint(text,choice,quote):
+    if choice in ("Ohne","Unklar"):
+        return choice
+    if len(quote)<2 or quote not in text:
+        return "Unklar"
+    clean,n=_LOCATION.subn(" ",text.casefold())
+    if n and not any(p.search(clean) for p in _SIDE):
+        return "Ohne"
+    fragment=_LOCATION.sub(" ",quote.casefold())
+    left,right,both=(bool(p.search(fragment) and p.search(clean)) for p in _SIDE)
+    if re.search(r"\b(?:nicht|not|non)\s+(?:von|from|da)\b",fragment):
+        return "Unklar"
+    if both or left and right:
+        if re.search(r"\b(?:oder|or|oppure|o)\b",fragment) or choice!="Beide":
+            return "Unklar"
+    elif choice=="Beide" or (choice=="Links" and not left) or (choice=="Rechts" and not right):
+        return "Unklar"
+    return choice
 
 
 def assistant(job):
@@ -310,12 +366,27 @@ def assistant(job):
     require(type(intent["Nummer"]) is int and 0<=intent["Nummer"]<=999,"Ungültige Objektangabe")
     tool=TOOLS[intent["Handlung"]]
     args=dict(target=TARGETS[intent["Objekt"]],ordinal=intent["Nummer"])
+    # Der Bezug wurde im Editor gegen die lokalen Räume aufgelöst.
+    # Auch ein allgemeiner Arbeitswunsch bleibt auf dieses Geschoss begrenzt.
+    if job["state"].get("storey") and tool in ("coverage","reconstruct","inspect") and args["target"] in ("level","selection"):
+        tool="storey"
     if tool in ("select","resurvey","inspect","correct","turn","lock","unlock","sill","associate","component","request","incline"):
         explicit=ordinals(job["prompt"])
-        if len(explicit)>1 or any(n<1 or n>999 for n in explicit):
+        listed=listed_numbers(job["prompt"])
+        n=args["ordinal"]
+        previous=job["state"].get("previous") or {}
+        turns=job.get("history",[])
+        same=(turns and not turns[-1].get("pending") and previous.get("target")==args["target"]
+              and previous.get("ordinal")==n)
+        if (len(explicit)>1 or len(listed)>1 or any(not 1<=v<=999 for v in explicit+listed)
+                or explicit and (n not in (0,explicit[0]) or listed and listed!=explicit)
+                or not explicit and listed and listed!=[n]
+                or n and not explicit and not listed and not same):
             return dict(tool="ask",args=dict(question="Welche einzelne Stelle soll ich zuerst bearbeiten, vom Wandanfang aus gezählt?"))
         if explicit:
             args["ordinal"]=explicit[0]
+    if tool=="select" and args["target"]=="selection":
+        return dict(tool="ask",args=dict(question="Welches Bauteil meinst du?"))
     if tool=="request":
         side=infer(job,"Ist ausdrücklich ein Standpunkt für eine neue Fensteraufnahme gewünscht? "
                    "Betrachte den Blick von vorn zum Fenster. Links, Rechts oder Beide bezeichnen, von wo fotografiert werden soll. "
@@ -326,7 +397,8 @@ def assistant(job):
                    dict(Standpunkt=options(["Ohne","Links","Rechts","Beide","Unklar"]),Wortlaut=dict(type="string")))
         choice=side["Standpunkt"]
         quote=side["Wortlaut"].strip() if isinstance(side["Wortlaut"],str) else ""
-        if choice=="Unklar" or choice!="Ohne" and (len(quote)<2 or quote not in job["prompt"]):
+        choice=position_hint(job["prompt"],choice,quote)
+        if choice=="Unklar":
             return dict(tool="ask",args=dict(question="Von welcher Seite soll das Fenster fotografiert werden?"))
         if choice!="Ohne":
             args["viewpoint"]={"Links":"left","Rechts":"right","Beide":"both"}[choice]

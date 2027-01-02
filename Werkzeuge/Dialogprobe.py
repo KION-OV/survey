@@ -53,6 +53,26 @@ def main():
         v = probe(text, "Maßänderung", field="Links", unit="cm", mode="subtract")
         assert v["tool"] == "ask", (text, v)
     assert dialog["quantity"](["40 cm", "Nein, doch 41."], "cm") is None
+    assert probe("Erst die Brüstung prüfen.", "Prüfen")["args"]["ordinal"]==0
+    for frage,nummer,ok in [
+        ("Die Brüstung um 2 cm versetzen.",2,False),
+        ("Prüfe die Brüstung.",1,False),
+        ("Check the 2nd window.",1,False),
+        ("Check the 2nd window.",2,True),
+        ("Check window number two.",2,True),
+        ("Controlla la finestra 3.",3,True),
+        ("Prüfe Fenster 3 und 4",3,False),
+        ("Prüfe Fenster 3 und 4.",4,False),
+        ("Zweite Öffnung um 3 cm versetzen.",2,True),
+    ]:
+        antwort=dialog["assistant"](dict(prompt=frage,state={},history=[],antworten=[
+            dict(Handlung="Prüfen",Objekt="Fenster",Nummer=nummer)]))
+        assert (antwort["tool"]=="inspect")==ok,(frage,antwort)
+    for aktion in ["Rekonstruieren","Aufnahmehilfe","Prüfen"]:
+        antwort=dialog["assistant"](dict(prompt="Zeige mir die offenen Punkte im [Geschoss].",
+            state=dict(storey=True),history=[],antworten=[
+                dict(Handlung=aktion,Objekt="Geschoss",Nummer=0)]))
+        assert antwort["tool"]=="storey" and antwort["args"]["target"]=="level"
     for text in ["Rekonstruiere das gesamte [Geschoss] und zeige mir alle Stellen, an denen ich nachmessen muss.",
                  "Ricostruisci i locali del [Geschoss].", "Show all missing checks across the [Geschoss]."]:
         v = probe(text, "Geschossauswertung", "Geschoss")
@@ -66,6 +86,19 @@ def main():
     ]:
         antwort = probe(text, "Nachmessauftrag", Standpunkt=pos, Wortlaut=wortlaut)
         assert antwort["args"] == dict(ordinal=0, target="window", viewpoint=wunsch)
+    # Auch ein vom Modell geliefertes wörtliches Zitat kann ein Fenster
+    # statt eines Standpunkts benennen.
+    for frage,pos in [
+        ("Bitte das linke Fenster vor Ort nachmessen, die Brüstung ist verdeckt.", "Links"),
+        ("Check the right-hand window on site.", "Rechts"),
+        ("Riprendi la finestra di sinistra.", "Links"),
+    ]:
+        v=probe(frage,"Nachmessauftrag",Standpunkt=pos,Wortlaut=frage)
+        assert v["tool"]=="request" and "viewpoint" not in v["args"]
+    frage="Bitte das linke Fenster von rechts fotografieren."
+    assert probe(frage,"Nachmessauftrag",Standpunkt="Rechts",Wortlaut=frage)["args"]["viewpoint"]=="right"
+    assert probe(frage,"Nachmessauftrag",Standpunkt="Links",Wortlaut=frage)["tool"]=="ask"
+    assert probe("Setz das kurz mal dahin.","Auswählen","Auswahl")["tool"]=="ask"
     for pos in ("Links", "Unklar"):
         assert probe("Verdeckt. Bitte eine neue Aufnahme.", "Nachmessauftrag",
                      Standpunkt=pos, Wortlaut="von links")["tool"] == "ask"

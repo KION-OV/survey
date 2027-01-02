@@ -546,7 +546,11 @@ fn prepare(
                 (old, new)
             };
             let unit = if field == "Winkel" { "°" } else { "m" };
-            let field = t(field);
+            let field = t(match (hole, field) {
+                (Some(_), "X" | "Links") => "Abstand vom Wandanfang",
+                (Some(_), "Z" | "Brüstung") => "Brüstung",
+                _ => field,
+            });
             label.push_str(&satz!(
                 " · {field} von {old:.4} auf {new:.4} {unit}. Maßkontrolle erneut erforderlich."
             ));
@@ -987,10 +991,17 @@ mod tests {
         let mut q = json!({"tool":"correct","args":{"target":"window","ordinal":0,"field":"Links","mode":"add","value":0.02}});
         assert!(prepare(&f, &p, &[0], &q, None, None).is_err());
         q["args"]["ordinal"] = json!(2);
-        let Action::Apply(after) = prepare(&f, &p, &[0], &q, None, None).unwrap().action else {
-            panic!()
-        };
-        assert_eq!(after.items[0].holes[0].rect[0], 4.02);
+        for feld in ["Links", "X"] {
+            q["args"]["field"] = json!(feld);
+            let ergebnis = prepare(&f, &p, &[0], &q, None, None).unwrap();
+            assert!(ergebnis.label.contains("Abstand vom Wandanfang"));
+            let Action::Apply(after) = ergebnis.action else {
+                panic!()
+            };
+            assert_eq!(after.items[0].holes[0].rect[0], 4.02);
+            assert_eq!(after.items[0].holes[1], f.survey.items[0].holes[1]);
+            assert_eq!(after.items[0].geom, f.survey.items[0].geom);
+        }
         f.survey.items[0].holes[0].locked = true;
         assert!(prepare(&f, &p, &[0], &q, None, None).is_err());
     }

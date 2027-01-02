@@ -59,6 +59,8 @@ Der Windows-Test `windows_liest_alle_eingebetteten_symbolgroessen` gleicht die e
 
 Die Prüfung `cargo test --locked modellanschluss_ohne_modell -- --ignored` nutzt ein synthetisches Bild und festgelegte HTTP-Antworten über einen zufälligen Loopback-Port. Sie prüft Modellliste, Textprobe, Aufmaßdialog, Modelländerung, Sperren und Begehung. Dafür muss Python mit Pillow installiert sein. Weder ein Modell noch eine ChatGPT-Sitzung sind erforderlich. Der Test belegt keine Erkennungsqualität und keine Kompatibilität mit einem bestimmten Server.
 
+Mit `python -B Werkzeuge/Dialogprobe.py` werden die örtlichen Prüfungen in drei Sprachen mit vorgegebenen Antworten getestet. Zusätzlich wurden 13 synthetische Anliegen mit Qwen3.5-9B Q4_K_M und llama.cpp b13171 lokal ausgewertet. Das Modell erhielt die Meldungen und das JSON-Schema des Aufmaßdialogs über die Kommandozeile. Bei der Wiederholung mit diesen Antworten unterschieden die Prüfungen unter anderem das linke Fenster vom Blick von links, verlangten bei unklarem Ziel eine Rückfrage und beschränkten die allgemeine Rekonstruktion auf das benannte Geschoss. Die Auswahl der Räume und das Messbuch wurden in SURVEY gesondert geprüft. Daraus folgt keine allgemeine Trefferquote.
+
 ## Windows-Paket erstellen
 
 1. Stelle eine Windows-x64-Toolchain mit Rust-Standardbibliothek und Python 3 bereit. Prüfe den gesperrten Stand wie in der [Startanleitung](../README.md#entwickeln-und-prüfen).

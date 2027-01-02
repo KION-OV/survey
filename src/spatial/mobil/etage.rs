@@ -732,6 +732,37 @@ fn geschoss_raeume_einzeln_fortsetzen() {
     let mut panel = Panel::default();
     panel.geschoss_zeigen(f, &id(1)).unwrap();
     assert!(panel.offen && panel.auswahl.zeigen);
+    // Echte aufklappbare Liste nach der bewussten Auswahl im Dialog.
+    let ctx = Context::default();
+    let mut texte = Vec::new();
+    for frame in 0..3 {
+        let ausgabe = ctx.run(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(720., 620.))),
+                time: Some(frame as f64),
+                ..Default::default()
+            },
+            |ctx| {
+                CentralPanel::default().show(ctx, |ui| panel.geschoss_ui(ui, f, &plan));
+            },
+        );
+        texte = ausgabe
+            .shapes
+            .into_iter()
+            .filter_map(|s| match s.shape {
+                epaint::Shape::Text(t) => Some(t.galley.text().to_owned()),
+                _ => None,
+            })
+            .collect();
+    }
+    assert!(texte
+        .iter()
+        .any(|t| t == "Nachmessliste für dieses Geschoss"));
+    assert!(texte.iter().any(|t| t == "Alle Orte"));
+    assert!(texte
+        .iter()
+        .any(|t| t.contains("Büro") && t.contains("Hinweise")));
+    assert!(panel.pending.is_none() && panel.auswahl.bestaetigt.is_empty());
     let a = m.orte(ebene, "m");
     assert_eq!(a.len(), 3);
     assert!(!a[2].offen(&f.survey));

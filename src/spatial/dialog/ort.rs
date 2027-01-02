@@ -264,7 +264,7 @@ fn zuordnen(
 ) -> Resultat<Preview> {
     let tool = v["tool"].as_str().unwrap_or("");
     if tool == "storey"
-        || matches!(referenz, Some(Referenz::Geschoss(_)))
+        || (matches!(referenz, Some(Referenz::Geschoss(_))) || v["args"]["target"] == "level")
             && matches!(tool, "coverage" | "reconstruct" | "inspect")
     {
         let s = &f.survey;
@@ -398,6 +398,16 @@ pub(in crate::spatial) fn fensterprobe(s: &Survey) {
     );
     assert!(preview.label.contains("900.00") && preview.label.contains("902.00"));
     assert!(preview.ticket.is_none());
+    // Auch ein reiner Prüfauftrag zeigt das richtige Messpaar. Er trägt
+    // nichts in das Formular ein und gibt kein Fenster frei.
+    let mut pruefen = v.clone();
+    pruefen["tool"] = json!("inspect");
+    let pruefen = prepare(&pruefen).unwrap();
+    assert!(
+        matches!(pruefen.action,Action::Book(Ziel::Oeffnung(ref w,ref o),false) if w=="W12" && o=="F120")
+    );
+    assert!(pruefen.label.contains("900.00") && pruefen.label.contains("902.00"));
+    assert!(pruefen.ticket.is_none());
     v["args"]["ordinal"] = json!(2);
     assert!(prepare(&v).is_err());
     v["args"]["ordinal"] = json!(0);
@@ -486,8 +496,22 @@ pub(in crate::spatial) fn fensterprobe(s: &Survey) {
 
 #[cfg(test)]
 pub(in crate::spatial) fn geschossprobe(f: &Fach, p: &Plan, id: &str) {
-    let v = json!({"tool":"storey","args":{"target":"level","ordinal":0}});
-    for anliegen in ["Rekonstruiere das gesamte Erdgeschoss und zeige mir alle Stellen, an denen ich nachmessen muss.", "Ricostruisci il piano terra.", "What checks are missing on the ground floor?"]{
+    let unbekannt = benannt(
+        &mut "Im Obergeschoss alles prüfen".to_owned(),
+        &f.survey,
+        None,
+    )
+    .unwrap();
+    assert!(unbekannt.is_none());
+    // Das Modell kann auch die allgemeine Rekonstruktion oder Prüfung
+    // benennen. Ohne eindeutige Etage darf daraus kein globaler Lauf werden.
+    for (anliegen,tool) in [
+        ("Rekonstruiere das gesamte Erdgeschoss und zeige mir alle Stellen, an denen ich nachmessen muss.","reconstruct"),
+        ("Ricostruisci il piano terra.","storey"),
+        ("What checks are missing on the ground floor?","coverage"),
+        ("Was fehlt beim Erdgeschoss?","inspect"),
+    ]{
+        let v=json!({"tool":tool,"args":{"target":"level","ordinal":0}});
         let mut prompt=anliegen.to_owned();
         let r=benannt(&mut prompt,&f.survey,None).unwrap();
         assert_eq!(r,Some(Referenz::Geschoss(id.to_string())));
@@ -496,15 +520,8 @@ pub(in crate::spatial) fn geschossprobe(f: &Fach, p: &Plan, id: &str) {
         assert!(matches!(a.action,Action::Storey(ref n) if n==id));
         assert!(a.launch.is_none() && a.ticket.is_none());
         assert!(a.label.contains("Flur") && a.label.contains("Aufnahme fehlt."));
+        assert!(vorbereiten(f, p, &[], &v, None, None, None, unbekannt.as_ref()).is_err());
     }
-    let unbekannt = benannt(
-        &mut "Im Obergeschoss alles prüfen".to_owned(),
-        &f.survey,
-        None,
-    )
-    .unwrap();
-    assert!(unbekannt.is_none());
-    assert!(vorbereiten(f, p, &[], &v, None, None, None, unbekannt.as_ref()).is_err());
 }
 
 #[cfg(test)]
