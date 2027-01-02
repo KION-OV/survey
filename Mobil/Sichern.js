@@ -29,6 +29,34 @@ async function keyring(head,pass,op){
 function sizeOnDisk(p,meta){
   return 48+meta+16+p.captures.reduce((n,f)=>n+f.bytes+Math.ceil(f.bytes/CHUNK)*16,0)
 }
+// Das KIONCAM1-Format bleibt unverändert. Der lokale Vergleich umfasst die
+// tatsächlich geschriebenen Bytes einschließlich Kopf und Authentifizierung.
+// Wie fingerprint() wird nur ein MiB gleichzeitig im Speicher gehalten.
+function writeFingerprint(size){
+  const block=new Uint8Array(CHUNK),hashes=new Uint8Array(32*Math.ceil(size/CHUNK))
+  let pos=0,at=0
+  async function flush(){
+    hashes.set(new Uint8Array(await crypto.subtle.digest('SHA-256',block.subarray(0,pos))),at)
+    at+=32;pos=0
+  }
+  return {
+    async append(value){
+      const bytes=new Uint8Array(value.buffer||value,value.byteOffset||0,value.byteLength)
+      for(let offset=0;offset<bytes.length;){
+        checked()
+        const len=Math.min(CHUNK-pos,bytes.length-offset)
+        block.set(bytes.subarray(offset,offset+len),pos)
+        pos+=len;offset+=len
+        if(pos===CHUNK)await flush()
+      }
+    },
+    async finish(){
+      if(pos)await flush()
+      if(at!==hashes.byteLength)throw Error(de('Länge stimmt nicht.','Lunghezza errata.',"Length mismatch."))
+      return hex(await crypto.subtle.digest('SHA-256',hashes))
+    }
+  }
+}
 async function pack(p,pass,handle){
   check(p);checked()
   const manifest=enc.encode(JSON.stringify(p))
@@ -37,12 +65,14 @@ async function pack(p,pass,handle){
   crypto.getRandomValues(head.subarray(20,44));view.setUint32(44,manifest.length+16,true)
   const size=sizeOnDisk(p,manifest.length)
   if(size>512*CHUNK&&!handle)throw Error(de('Über 512 MiB direkt in eine Datei schreiben oder kleinere Projekte nutzen.','Oltre 512 MiB salva direttamente in un file o usa progetti più piccoli.',"For more than 512 MiB, write directly to a file or use smaller projects."))
+  const checksum=writeFingerprint(size)
   const seal=await keyring(head,pass,'encrypt')
   const parts=[],out=handle?await handle.createWritable():null
   let done=0
   async function send(block){
     checked()
     const bytes=block.byteLength
+    await checksum.append(block)
     if(out)await out.write(block)
     else parts.push(new Blob([block]))
     done+=bytes
@@ -56,8 +86,10 @@ async function pack(p,pass,handle){
     }
     checked()
     if(size!==done)throw Error(de('Länge stimmt nicht.','Lunghezza errata.',"Length mismatch."))
+    const hash=await checksum.finish()
+    checked()
     if(out)await out.close()
-    else return new Blob(parts,{type:'application/octet-stream'})
+    return {size,hash,blob:out?null:new Blob(parts,{type:'application/octet-stream'})}
   }catch(e){if(out)await out.abort().catch(()=>{});throw e}
   finally{manifest.fill(0)}
 }
@@ -100,14 +132,88 @@ function saveBlob(blob,name){
   setTimeout(()=>URL.revokeObjectURL(url),120000)
 }
 function exportName(p){return 'Aufmass-'+p.id.slice(0,8)+'-R'+p.revision+'.kaufnahme'}
+let confirmation=null,sharedCopy=null
+function copied(record,p=current){
+  return record&&p&&record.id===p.id&&record.revision===p.revision&&record.changed===p.changed&&
+    record.scheme==='KIONCAM1-bytes/1'&&/^[a-f0-9]{64}$/.test(record.hash)&&Number.isSafeInteger(record.size)&&record.size>=66
+}
+function obsoleteCopy(){
+  return Error(de('Eine neuere Aufnahme oder Sicherung liegt vor. Öffne das Projekt erneut.','Esiste un rilievo o una copia più recente. Riapri il progetto.',"There is a newer survey or backup. Reopen this project."))
+}
+async function rememberCopy(entry,verify){
+  const key='copy:'+entry.id
+  await tx(['projects','prefs'],(s,abort)=>{
+    const p=s('projects').get(entry.id)
+    p.onsuccess=()=>{
+      if(!p.result||!copied(entry,p.result))return abort(obsoleteCopy())
+      const prior=s('prefs').get(key)
+      prior.onsuccess=()=>{
+        if(verify&&(!copied(prior.result,p.result)||prior.result.hash!==entry.hash))return abort(obsoleteCopy())
+        s('prefs').put(entry,key)
+      }
+    }
+  })
+  confirmation=entry;sharedCopy=null
+}
+function copyFailure(){
+  return Error(de('Die Datei stimmt nicht mit dieser Sicherung überein. Wähle die zuletzt gespeicherte .kaufnahme oder erstelle eine neue Kopie.','Il file non corrisponde a questa copia. Scegli l’ultimo file .kaufnahme salvato o crea una nuova copia.',"This file does not match the backup. Choose the most recently saved .kaufnahme file or create a new backup."))
+}
+async function checkCopy(file,record){
+  if(!copied(record))throw obsoleteCopy()
+  if(record.verified){
+    // Bei einer erneuten Prüfung darf eine veraltete Bestätigung weder
+    // sichtbar bleiben noch den vorherigen Dateiinhalt zum Teilen anbieten.
+    record={...record};delete record.verified
+    await rememberCopy(record,true)
+  }
+  if(!file||file.size!==record.size)throw copyFailure()
+  const hash=await fingerprint(file,(_,i)=>{
+    checked()
+    progress(de('Datei abgleichen','Confronto file',"Comparing file"),Math.min(file.size,(i+1)*CHUNK),file.size)
+  })
+  checked()
+  if(hash!==record.hash)throw copyFailure()
+  await rememberCopy({...record,verified:Date.now()},true)
+  // Nur die bestätigte verschlüsselte Datei halten, nie die Passphrase.
+  // Keine Freigabe über einen Netzwerkdienst, der Systemdialog wird erst
+  // auf eigenen Wunsch geöffnet. Der Browser kann diesen Dateityp ablehnen.
+  if(navigator.canShare&&navigator.share){
+    try{
+      const data={files:[new File([file],exportName(current),{type:'application/octet-stream'})]}
+      if(navigator.canShare(data))sharedCopy={hash,data}
+    }catch{}
+  }
+}
+async function shareCopy(){
+  if(!copied(confirmation)||!confirmation.verified||!sharedCopy||sharedCopy.hash!==confirmation.hash)throw obsoleteCopy()
+  const record=confirmation
+  const [project,latest]=await Promise.all([read('projects',record.id),read('prefs','copy:'+record.id)])
+  if(!project||!copied(latest,project)||latest.hash!==record.hash||!latest.verified||!sharedCopy)throw obsoleteCopy()
+  try{
+    await navigator.share(sharedCopy.data)
+    return de('Prüfe die Datei auf dem Zielgerät.','Controlla il file sul dispositivo di destinazione.',"Check the file on the destination device.")
+  }catch(e){
+    if(e.name==='AbortError')return
+    sharedCopy=null
+    throw Error(de('Das Gerät konnte die Datei nicht teilen. Übertrage die geprüfte Kopie per Kabel.','Il dispositivo non può condividere il file. Trasferisci la copia verificata via cavo.',"The device could not share this file. Transfer the verified copy by cable."))
+  }
+}
 async function exportProject(data){
   const p=current,pass=data.get('pass')
   if(pass!==data.get('again'))throw Error(de('Die Kennwörter stimmen nicht überein.','Le password non coincidono.',"Passwords do not match."))
   phrase(pass)
   const handle=data.has('direct')?await showSaveFilePicker({suggestedName:exportName(p),types:[{description:de('Aufnahmeprojekt','Rilievo',"Survey project"),accept:{'application/octet-stream':['.kaufnahme']}}]}):null
-  const blob=await pack(p,pass,handle)
+  const {blob,size,hash}=await pack(p,pass,handle)
+  const record={scheme:'KIONCAM1-bytes/1',id:p.id,revision:p.revision,changed:p.changed,size,hash}
   if(blob)saveBlob(blob,exportName(p))
-  prepared={id:p.id,revision:p.revision,time:Date.now()}
+  await rememberCopy(record,false)
+  if(handle){
+    let file
+    try{file=await handle.getFile()}catch{return false}
+    await checkCopy(file,record)
+    return true
+  }
+  return false
 }
 async function importProject(data){
   const file=data.get('backup')

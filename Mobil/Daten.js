@@ -1,5 +1,5 @@
 let db, current=null, tab='projects', language='de', selected='', direction='n', busy=false, menuOpen=false, slim=false
-let pending=[], library=[], selectedItem='', modalUrls=[], renderUrls=[], fileOwner=null, query='', prepared=null
+let pending=[], library=[], selectedItem='', modalUrls=[], renderUrls=[], fileOwner=null, query=''
 const CHUNK=1048576, MAX_TOTAL=128*1024**3, MAX_ITEMS=10000, MAX_META=16*1024**2
 const dirs=()=>({n:de('Nord','Nord',"North"),e:de('Ost','Est',"East"),s:de('Süd','Sud',"South"),w:de('West','Ovest',"West"),up:de('Oben','Alto',"Up"),down:de('Unten','Basso',"Down")})
 const kinds=()=>({site:de('Grundstück','Lotto',"Site"),facade:de('Fassade','Facciata',"Façade"),level:de('Geschoss','Piano',"Storey"),room:de('Raum','Locale',"Room"),link:de('Übergang','Passaggio',"Connection"),stair:de('Treppe','Scala',"Stairs"),roof:de('Dach','Tetto',"Roof"),plant:de('Anlage','Impianto',"Equipment"),detail:de('Detail','Dettaglio',"Detail")})
@@ -107,7 +107,7 @@ async function loadList(){
 }
 const back=[],forward=[]
 function setActive(p,loc,dir){
-  back.length=forward.length=0;analysis=null
+  back.length=forward.length=0;analysis=null;confirmation=null;sharedCopy=null
   check(p);current=p;selected=findArea(loc,p)?loc:p.areas[0].id;direction=Object.hasOwn(dirs(),dir)?dir:'n'
   query='';selectedItem=''
 }
@@ -194,13 +194,14 @@ async function commit(p,blobs=[],remove=[],pid=null,create=false,preserve=false)
           s('files').delete(k)
         }
         if(pid)dropPending(s,pid)
+        s('prefs').delete('copy:'+p.id)
         s('projects').put(p,p.id)
       }catch(e){abort(e)}
     }
   })
   if(blobs.length)await durable(()=>save(blobs),()=>stageFiles(p,blobs,save))
   else await save([])
-  current=p;prepared=null
+  current=p;confirmation=null;sharedCopy=null
   library=[p,...library.filter(r=>r.id!==p.id)]
   if(pid)pending=pending.filter(f=>f.id!==pid)
 }

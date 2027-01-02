@@ -48,7 +48,7 @@ async function work(task,close=false,reset=false){
     if(close)closeModal()
     render(reset)
     if(msg)toast(msg)
-  }catch(e){if(!modal.open)render();inform(e)}
+  }catch(e){if(!modal.open||tab==='export')render();inform(e)}
   finally{
     if(form)form.inert=false
     document.querySelectorAll('.progress').forEach(el=>el.remove())
@@ -171,8 +171,11 @@ modal.addEventListener('submit',e=>{
     else if(job==='forget')await discard(u)
     else if(job==='export'){
       progress(de('Schlüssel ableiten','Preparazione chiave',"Deriving key"),0,1)
-      await exportProject(data)
+      if(await exportProject(data))return
       return de('Datei am Speicherort prüfen.','Controlla il file salvato.',"Check the saved file.")
+    }else if(job==='compare'){
+      await checkCopy(data.get('backup'),confirmation)
+      return
     }else if(job==='import'){
       progress(de('Kopie prüfen','Verifica copia',"Verify backup"),0,1)
       await importProject(data)
@@ -290,11 +293,15 @@ async function action(a,u){
     case 'restore':passwordDialog(false);break
     case 'encrypt':passwordDialog(true);break
     case 'confirm':
-      if(prepared?.id===current.id&&prepared.revision===current.revision){
-        const p={...prepared,time:Date.now()}
-        await tx(['prefs'],s=>s('prefs').put(p,'copy:'+p.id))
-        confirmation=p;prepared=null;render()
-      }break
+      if(!copied(confirmation))throw obsoleteCopy()
+      dialog(de('Kopie prüfen','Verifica copia',"Verify backup"),
+        minor('lock',exportName(current)+' · '+bytes(confirmation.size))+
+        note(de('Wähle die gespeicherte Datei. Die Prüfung liest sie nur und verändert das Projekt nicht.','Scegli il file salvato. La verifica lo legge senza modificare il progetto.',"Choose the saved file. This check reads it without changing your project."))+
+        `<label class="field">${de('Gespeicherte Kopie','Copia salvata',"Saved copy")}<input type="file" name="backup" accept=".kaufnahme,application/octet-stream" required></label>`,
+        'compare',de('Datei abgleichen','Confronta file',"Compare file"))
+      break
+    case 'share-copy':
+      await work(shareCopy);break
   }
 }
 document.addEventListener('click',e=>{

@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-AZahosis//OiGGk+ef+Q4y24f+OiLgPnBCpca3k98RY='; style-src 'unsafe-inline'; font-src data:; img-src blob: data:; media-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-jb5DP7GK8K4wGy9TBAohhFJHk3ciriuPS94ongKlDFs='; style-src 'unsafe-inline'; font-src data:; img-src blob: data:; media-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#101b2c">
 <title>KIONOV.survey · Aufmaß</title>
@@ -191,6 +191,7 @@ aside>.note,aside>.minor{margin:12px 0}
 .pair b{text-align:right;font-variant-numeric:tabular-nums}
 .notices,.attention{display:grid;gap:6px;padding:12px 14px;background:#fff7e8;border-left:3px solid #c36d1d;margin:16px 0}
 .attention h3{margin:0}
+.attention.verified{border-left-color:var(--brand);background:var(--wash)}
 .solid.wide+.note,.solid.wide+.minor{margin-top:10px}
 dialog{background:white;color:var(--ink);width:min(490px,calc(100vw - 24px));max-width:100%;
  height:fit-content;max-height:calc(100dvh - var(--top) - var(--bottom) - 24px);padding:0;border:1px solid var(--line);border-radius:10px;box-shadow:0 16px 50px #06142640;overscroll-behavior:contain}
@@ -470,7 +471,7 @@ const icb=(action,icon,title,attr='')=>btn(action,icon,'','icon',`title="${esc(t
 const field=(name,title,content='',attrs='')=>`<label class="field">${esc(title)}<input name="${name}" value="${esc(content)}" ${attrs}></label>`
 const menu=(name,title,items,chosen)=>`<label class="field">${esc(title)}<select name="${name}" required>${items.map(([v,t])=>`<option value="${esc(v)}"${v===chosen?' selected':''}>${esc(t)}</option>`).join('')}</select></label>`
 let db, current=null, tab='projects', language='de', selected='', direction='n', busy=false, menuOpen=false, slim=false
-let pending=[], library=[], selectedItem='', modalUrls=[], renderUrls=[], fileOwner=null, query='', prepared=null
+let pending=[], library=[], selectedItem='', modalUrls=[], renderUrls=[], fileOwner=null, query=''
 const CHUNK=1048576, MAX_TOTAL=128*1024**3, MAX_ITEMS=10000, MAX_META=16*1024**2
 const dirs=()=>({n:de('Nord','Nord',"North"),e:de('Ost','Est',"East"),s:de('Süd','Sud',"South"),w:de('West','Ovest',"West"),up:de('Oben','Alto',"Up"),down:de('Unten','Basso',"Down")})
 const kinds=()=>({site:de('Grundstück','Lotto',"Site"),facade:de('Fassade','Facciata',"Façade"),level:de('Geschoss','Piano',"Storey"),room:de('Raum','Locale',"Room"),link:de('Übergang','Passaggio',"Connection"),stair:de('Treppe','Scala',"Stairs"),roof:de('Dach','Tetto',"Roof"),plant:de('Anlage','Impianto',"Equipment"),detail:de('Detail','Dettaglio',"Detail")})
@@ -578,7 +579,7 @@ async function loadList(){
 }
 const back=[],forward=[]
 function setActive(p,loc,dir){
-  back.length=forward.length=0;analysis=null
+  back.length=forward.length=0;analysis=null;confirmation=null;sharedCopy=null
   check(p);current=p;selected=findArea(loc,p)?loc:p.areas[0].id;direction=Object.hasOwn(dirs(),dir)?dir:'n'
   query='';selectedItem=''
 }
@@ -665,13 +666,14 @@ async function commit(p,blobs=[],remove=[],pid=null,create=false,preserve=false)
           s('files').delete(k)
         }
         if(pid)dropPending(s,pid)
+        s('prefs').delete('copy:'+p.id)
         s('projects').put(p,p.id)
       }catch(e){abort(e)}
     }
   })
   if(blobs.length)await durable(()=>save(blobs),()=>stageFiles(p,blobs,save))
   else await save([])
-  current=p;prepared=null
+  current=p;confirmation=null;sharedCopy=null
   library=[p,...library.filter(r=>r.id!==p.id)]
   if(pid)pending=pending.filter(f=>f.id!==pid)
 }
@@ -926,6 +928,34 @@ async function keyring(head,pass,op){
 function sizeOnDisk(p,meta){
   return 48+meta+16+p.captures.reduce((n,f)=>n+f.bytes+Math.ceil(f.bytes/CHUNK)*16,0)
 }
+// Das KIONCAM1-Format bleibt unverändert. Der lokale Vergleich umfasst die
+// tatsächlich geschriebenen Bytes einschließlich Kopf und Authentifizierung.
+// Wie fingerprint() wird nur ein MiB gleichzeitig im Speicher gehalten.
+function writeFingerprint(size){
+  const block=new Uint8Array(CHUNK),hashes=new Uint8Array(32*Math.ceil(size/CHUNK))
+  let pos=0,at=0
+  async function flush(){
+    hashes.set(new Uint8Array(await crypto.subtle.digest('SHA-256',block.subarray(0,pos))),at)
+    at+=32;pos=0
+  }
+  return {
+    async append(value){
+      const bytes=new Uint8Array(value.buffer||value,value.byteOffset||0,value.byteLength)
+      for(let offset=0;offset<bytes.length;){
+        checked()
+        const len=Math.min(CHUNK-pos,bytes.length-offset)
+        block.set(bytes.subarray(offset,offset+len),pos)
+        pos+=len;offset+=len
+        if(pos===CHUNK)await flush()
+      }
+    },
+    async finish(){
+      if(pos)await flush()
+      if(at!==hashes.byteLength)throw Error(de('Länge stimmt nicht.','Lunghezza errata.',"Length mismatch."))
+      return hex(await crypto.subtle.digest('SHA-256',hashes))
+    }
+  }
+}
 async function pack(p,pass,handle){
   check(p);checked()
   const manifest=enc.encode(JSON.stringify(p))
@@ -934,12 +964,14 @@ async function pack(p,pass,handle){
   crypto.getRandomValues(head.subarray(20,44));view.setUint32(44,manifest.length+16,true)
   const size=sizeOnDisk(p,manifest.length)
   if(size>512*CHUNK&&!handle)throw Error(de('Über 512 MiB direkt in eine Datei schreiben oder kleinere Projekte nutzen.','Oltre 512 MiB salva direttamente in un file o usa progetti più piccoli.',"For more than 512 MiB, write directly to a file or use smaller projects."))
+  const checksum=writeFingerprint(size)
   const seal=await keyring(head,pass,'encrypt')
   const parts=[],out=handle?await handle.createWritable():null
   let done=0
   async function send(block){
     checked()
     const bytes=block.byteLength
+    await checksum.append(block)
     if(out)await out.write(block)
     else parts.push(new Blob([block]))
     done+=bytes
@@ -953,8 +985,10 @@ async function pack(p,pass,handle){
     }
     checked()
     if(size!==done)throw Error(de('Länge stimmt nicht.','Lunghezza errata.',"Length mismatch."))
+    const hash=await checksum.finish()
+    checked()
     if(out)await out.close()
-    else return new Blob(parts,{type:'application/octet-stream'})
+    return {size,hash,blob:out?null:new Blob(parts,{type:'application/octet-stream'})}
   }catch(e){if(out)await out.abort().catch(()=>{});throw e}
   finally{manifest.fill(0)}
 }
@@ -997,14 +1031,88 @@ function saveBlob(blob,name){
   setTimeout(()=>URL.revokeObjectURL(url),120000)
 }
 function exportName(p){return 'Aufmass-'+p.id.slice(0,8)+'-R'+p.revision+'.kaufnahme'}
+let confirmation=null,sharedCopy=null
+function copied(record,p=current){
+  return record&&p&&record.id===p.id&&record.revision===p.revision&&record.changed===p.changed&&
+    record.scheme==='KIONCAM1-bytes/1'&&/^[a-f0-9]{64}$/.test(record.hash)&&Number.isSafeInteger(record.size)&&record.size>=66
+}
+function obsoleteCopy(){
+  return Error(de('Eine neuere Aufnahme oder Sicherung liegt vor. Öffne das Projekt erneut.','Esiste un rilievo o una copia più recente. Riapri il progetto.',"There is a newer survey or backup. Reopen this project."))
+}
+async function rememberCopy(entry,verify){
+  const key='copy:'+entry.id
+  await tx(['projects','prefs'],(s,abort)=>{
+    const p=s('projects').get(entry.id)
+    p.onsuccess=()=>{
+      if(!p.result||!copied(entry,p.result))return abort(obsoleteCopy())
+      const prior=s('prefs').get(key)
+      prior.onsuccess=()=>{
+        if(verify&&(!copied(prior.result,p.result)||prior.result.hash!==entry.hash))return abort(obsoleteCopy())
+        s('prefs').put(entry,key)
+      }
+    }
+  })
+  confirmation=entry;sharedCopy=null
+}
+function copyFailure(){
+  return Error(de('Die Datei stimmt nicht mit dieser Sicherung überein. Wähle die zuletzt gespeicherte .kaufnahme oder erstelle eine neue Kopie.','Il file non corrisponde a questa copia. Scegli l’ultimo file .kaufnahme salvato o crea una nuova copia.',"This file does not match the backup. Choose the most recently saved .kaufnahme file or create a new backup."))
+}
+async function checkCopy(file,record){
+  if(!copied(record))throw obsoleteCopy()
+  if(record.verified){
+    // Bei einer erneuten Prüfung darf eine veraltete Bestätigung weder
+    // sichtbar bleiben noch den vorherigen Dateiinhalt zum Teilen anbieten.
+    record={...record};delete record.verified
+    await rememberCopy(record,true)
+  }
+  if(!file||file.size!==record.size)throw copyFailure()
+  const hash=await fingerprint(file,(_,i)=>{
+    checked()
+    progress(de('Datei abgleichen','Confronto file',"Comparing file"),Math.min(file.size,(i+1)*CHUNK),file.size)
+  })
+  checked()
+  if(hash!==record.hash)throw copyFailure()
+  await rememberCopy({...record,verified:Date.now()},true)
+  // Nur die bestätigte verschlüsselte Datei halten, nie die Passphrase.
+  // Keine Freigabe über einen Netzwerkdienst, der Systemdialog wird erst
+  // auf eigenen Wunsch geöffnet. Der Browser kann diesen Dateityp ablehnen.
+  if(navigator.canShare&&navigator.share){
+    try{
+      const data={files:[new File([file],exportName(current),{type:'application/octet-stream'})]}
+      if(navigator.canShare(data))sharedCopy={hash,data}
+    }catch{}
+  }
+}
+async function shareCopy(){
+  if(!copied(confirmation)||!confirmation.verified||!sharedCopy||sharedCopy.hash!==confirmation.hash)throw obsoleteCopy()
+  const record=confirmation
+  const [project,latest]=await Promise.all([read('projects',record.id),read('prefs','copy:'+record.id)])
+  if(!project||!copied(latest,project)||latest.hash!==record.hash||!latest.verified||!sharedCopy)throw obsoleteCopy()
+  try{
+    await navigator.share(sharedCopy.data)
+    return de('Prüfe die Datei auf dem Zielgerät.','Controlla il file sul dispositivo di destinazione.',"Check the file on the destination device.")
+  }catch(e){
+    if(e.name==='AbortError')return
+    sharedCopy=null
+    throw Error(de('Das Gerät konnte die Datei nicht teilen. Übertrage die geprüfte Kopie per Kabel.','Il dispositivo non può condividere il file. Trasferisci la copia verificata via cavo.',"The device could not share this file. Transfer the verified copy by cable."))
+  }
+}
 async function exportProject(data){
   const p=current,pass=data.get('pass')
   if(pass!==data.get('again'))throw Error(de('Die Kennwörter stimmen nicht überein.','Le password non coincidono.',"Passwords do not match."))
   phrase(pass)
   const handle=data.has('direct')?await showSaveFilePicker({suggestedName:exportName(p),types:[{description:de('Aufnahmeprojekt','Rilievo',"Survey project"),accept:{'application/octet-stream':['.kaufnahme']}}]}):null
-  const blob=await pack(p,pass,handle)
+  const {blob,size,hash}=await pack(p,pass,handle)
+  const record={scheme:'KIONCAM1-bytes/1',id:p.id,revision:p.revision,changed:p.changed,size,hash}
   if(blob)saveBlob(blob,exportName(p))
-  prepared={id:p.id,revision:p.revision,time:Date.now()}
+  await rememberCopy(record,false)
+  if(handle){
+    let file
+    try{file=await handle.getFile()}catch{return false}
+    await checkCopy(file,record)
+    return true
+  }
+  return false
 }
 async function importProject(data){
   const file=data.get('backup')
@@ -1521,7 +1629,9 @@ function exportPage(){
     waiting?de('Unterbrochene Videos sind nicht in der Sicherung.','I video interrotti non sono nella copia.',"The backup excludes interrupted videos."):'',warnings?de('Belege prüfen','Prove da verificare',"Check evidence")+' · '+warnings:'',
     notyet?de('Orte ohne Beleg','Luoghi senza file',"Locations without evidence")+' · '+notyet:'',copies?'':de('Unabhängige Kontrollmaße fehlen.','Mancano misure di controllo indipendenti.',"Independent check measurements are missing.")
   ].filter(Boolean)
-  const confirmed=confirmation?.id===current.id&&confirmation.revision===current.revision
+  const expected=copied(confirmation)
+  const confirmed=expected&&Number.isFinite(confirmation.verified)
+  const sharing=confirmed&&sharedCopy&&sharedCopy.hash===confirmation.hash
   return `<section class="pane">${heading(current.name,de('Lokale Übergabe','Consegna locale',"Local transfer"))}
    <div class="columns">
    <div><h3>${de('Datei für den PC','File per il computer',"File for your computer")}</h3>
@@ -1530,8 +1640,13 @@ function exportPage(){
    ${pair(de('Maße','Misure',"Measurements"),current.controls.length)}${pair(de('Kontrollstrecken','Distanze di controllo',"Check distances"),copies)}
    ${checks.length?`<div class="notices">${checks.map(v=>minor('warn',v)).join('')}</div>`:''}
    ${btn('encrypt','lock',de('Sicherung erstellen','Crea copia cifrata',"Create backup"),'solid wide')}
-   ${prepared?.id===current.id&&prepared.revision===current.revision&&!confirmed?`<div class="attention"><h3>${de('Datei prüfen','Controlla il file',"Check file")}</h3>${note(de('Prüfe am gewählten Speicherort, ob die Datei vollständig vorhanden ist.','Verifica sul dispositivo che la copia sia completa.',"Make sure the complete file is available in the selected folder."))}${btn('confirm','check',de('Kopie geprüft','Copia verificata',"Copy checked"),'outline wide')}</div>`:''}
-   ${confirmed?minor('check',de('Kopie bestätigt','Copia confermata',"Copy confirmed")+' · '+time(confirmation.time)):note(de('Dieser Stand ist noch nicht als Kopie bestätigt.','Copia di questa revisione non ancora confermata.',"A backup of this revision has yet to be confirmed."))}
+   ${expected?`<div class="attention${confirmed?' verified':''}" role="status">
+      ${confirmed?minor('check',de('Datei abgeglichen','File verificato',"File verified")+' · '+time(confirmation.verified)):
+        note(de('Wähle die gespeicherte Datei zum Vergleich aus. Erst danach ist die Kopie überprüft.','Seleziona il file salvato per confrontarlo. La copia risulta verificata solo dopo il confronto.',"Select the saved file to verify that it exactly matches this backup."))}
+      ${minor('lock',exportName(current)+' · '+bytes(confirmation.size))}
+      ${sharing?btn('share-copy','arrow',de('Verschlüsselte Kopie teilen …','Condividi copia cifrata …',"Share encrypted copy …"),'outline wide'):''}
+      ${btn('confirm','check',confirmed?de('Erneut abgleichen','Verifica di nuovo',"Verify again"):de('Gespeicherte Datei prüfen','Verifica file salvato',"Verify saved file"),(confirmed?'plain':'outline')+' wide')}
+   </div>`:note(de('Für diese Revision liegt noch keine abgeglichene Kopie vor.','Nessuna copia verificata per questa revisione.',"This revision has no verified backup yet."))}
    ${btn('restore','turn',de('Sicherung öffnen','Apri copia cifrata',"Open backup"),'plain wide')}</div>
    <aside><h3>${de('Übergabe am Schreibtisch','Passaggio al computer',"Continue on your computer")}</h3>
    <ol><li>${de('Kennwort sicher und getrennt aufbewahren.','Conserva la password separatamente.',"Keep the password safe and separate.")}</li>
@@ -1540,7 +1655,6 @@ function exportPage(){
    ${minor('lock',de('AES-256-GCM · keine Kontodaten','AES-256-GCM · senza account',"AES-256-GCM · no account data"))}
    ${note(de('Die Kopie enthält Originaldateien mit eventuell vorhandenen Standortdaten. Vor dem Teilen prüfen.','La copia contiene gli originali con eventuali dati di posizione. Controlla prima di condividerla.',"The backup includes originals that may contain location data. Check before sharing."))}</aside></div></section>`
 }
-let confirmation=null
 function releaseUrls(list){for(const u of list)URL.revokeObjectURL(u);list.length=0}
 const trackUrl=(blob,list)=>{const u=URL.createObjectURL(blob);list.push(u);return u}
 const observer=globalThis.IntersectionObserver?new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting)thumbnail(e.target)}),{root:$('#workspace'),rootMargin:'60px'}):null
@@ -1565,6 +1679,7 @@ function positionMenu(){
 }
 function render(reset=false){
   if(!current)tab='projects'
+  if(tab!=='export')sharedCopy=null
   const main=$('#workspace'),pos=reset?0:main.scrollTop
   observer?.disconnect();releaseUrls(renderUrls)
   document.documentElement.lang=language
@@ -1596,7 +1711,14 @@ function render(reset=false){
   thumbs()
   if(tab==='export'){
     const p=current
-    read('prefs','copy:'+p.id).then(s=>{if(current===p&&tab==='export'&&s?.time!==confirmation?.time){confirmation=s;render()}}).catch(()=>{})
+    const previous=confirmation
+    read('prefs','copy:'+p.id).then(s=>{
+      const active=copied(s,p)?s:null
+      if(current===p&&tab==='export'&&previous===confirmation&&
+         (active?.hash!==previous?.hash||active?.verified!==previous?.verified)){
+        confirmation=active;sharedCopy=null;render()
+      }
+    }).catch(()=>{})
   }
 }
 let toastTimer
@@ -1649,7 +1771,7 @@ async function work(task,close=false,reset=false){
     if(close)closeModal()
     render(reset)
     if(msg)toast(msg)
-  }catch(e){if(!modal.open)render();inform(e)}
+  }catch(e){if(!modal.open||tab==='export')render();inform(e)}
   finally{
     if(form)form.inert=false
     document.querySelectorAll('.progress').forEach(el=>el.remove())
@@ -1772,8 +1894,11 @@ modal.addEventListener('submit',e=>{
     else if(job==='forget')await discard(u)
     else if(job==='export'){
       progress(de('Schlüssel ableiten','Preparazione chiave',"Deriving key"),0,1)
-      await exportProject(data)
+      if(await exportProject(data))return
       return de('Datei am Speicherort prüfen.','Controlla il file salvato.',"Check the saved file.")
+    }else if(job==='compare'){
+      await checkCopy(data.get('backup'),confirmation)
+      return
     }else if(job==='import'){
       progress(de('Kopie prüfen','Verifica copia',"Verify backup"),0,1)
       await importProject(data)
@@ -1891,11 +2016,15 @@ async function action(a,u){
     case 'restore':passwordDialog(false);break
     case 'encrypt':passwordDialog(true);break
     case 'confirm':
-      if(prepared?.id===current.id&&prepared.revision===current.revision){
-        const p={...prepared,time:Date.now()}
-        await tx(['prefs'],s=>s('prefs').put(p,'copy:'+p.id))
-        confirmation=p;prepared=null;render()
-      }break
+      if(!copied(confirmation))throw obsoleteCopy()
+      dialog(de('Kopie prüfen','Verifica copia',"Verify backup"),
+        minor('lock',exportName(current)+' · '+bytes(confirmation.size))+
+        note(de('Wähle die gespeicherte Datei. Die Prüfung liest sie nur und verändert das Projekt nicht.','Scegli il file salvato. La verifica lo legge senza modificare il progetto.',"Choose the saved file. This check reads it without changing your project."))+
+        `<label class="field">${de('Gespeicherte Kopie','Copia salvata',"Saved copy")}<input type="file" name="backup" accept=".kaufnahme,application/octet-stream" required></label>`,
+        'compare',de('Datei abgleichen','Confronta file',"Compare file"))
+      break
+    case 'share-copy':
+      await work(shareCopy);break
   }
 }
 document.addEventListener('click',e=>{

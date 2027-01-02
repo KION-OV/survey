@@ -15,10 +15,16 @@ Zugriff unterbrechen. Kamera, Sensoren und lokaler Speicher hängen von
 Browser und Gerät ab. Prüfe vor dem ersten Einsatz die Dateiauswahl
 und eine verschlüsselte Sicherung mit einem Testprojekt.
 
-Erstelle unter „Übergabe“ eine .kaufnahme-Datei. Hebe die Passphrase
-sicher und getrennt auf. Übertrage die Datei selbst auf den Rechner.
-Öffne in SURVEY „Projekt starten“ und „Mobiles Aufmaß“. Prüfe dort
+Erstelle unter „Übergabe“ eine .kaufnahme-Datei. Wähle „Gespeicherte
+Datei prüfen“ und öffne die Kopie für den Abgleich. Hebe die Passphrase
+getrennt auf. Übertrage die geprüfte Datei selbst auf den Rechner.
+Ziehe die Datei in SURVEY oder öffne „Mobiles Aufmaß“. Prüfe dort
 die Zuordnung von Raum, Quelle und Bauteil. Bewahre das Original auf.
+
+Für eine Nachmessung öffne survey.retake.json im selben Projekt und am
+selben Aufnahmestand. Prüfe Ort und Fenster, miss die Brüstung über dem
+fertigen Fußboden und erfasse eine unabhängige Kontrolle. Übertrage die
+neue .kaufnahme wieder an SURVEY und prüfe dort beide Belege.
 
 Anleitung und Quelltext
 https://github.com/KION-OV/survey/blob/main/Mobil/Lesen.md

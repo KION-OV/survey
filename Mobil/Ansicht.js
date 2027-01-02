@@ -163,7 +163,9 @@ function exportPage(){
     waiting?de('Unterbrochene Videos sind nicht in der Sicherung.','I video interrotti non sono nella copia.',"The backup excludes interrupted videos."):'',warnings?de('Belege prüfen','Prove da verificare',"Check evidence")+' · '+warnings:'',
     notyet?de('Orte ohne Beleg','Luoghi senza file',"Locations without evidence")+' · '+notyet:'',copies?'':de('Unabhängige Kontrollmaße fehlen.','Mancano misure di controllo indipendenti.',"Independent check measurements are missing.")
   ].filter(Boolean)
-  const confirmed=confirmation?.id===current.id&&confirmation.revision===current.revision
+  const expected=copied(confirmation)
+  const confirmed=expected&&Number.isFinite(confirmation.verified)
+  const sharing=confirmed&&sharedCopy&&sharedCopy.hash===confirmation.hash
   return `<section class="pane">${heading(current.name,de('Lokale Übergabe','Consegna locale',"Local transfer"))}
    <div class="columns">
    <div><h3>${de('Datei für den PC','File per il computer',"File for your computer")}</h3>
@@ -172,8 +174,13 @@ function exportPage(){
    ${pair(de('Maße','Misure',"Measurements"),current.controls.length)}${pair(de('Kontrollstrecken','Distanze di controllo',"Check distances"),copies)}
    ${checks.length?`<div class="notices">${checks.map(v=>minor('warn',v)).join('')}</div>`:''}
    ${btn('encrypt','lock',de('Sicherung erstellen','Crea copia cifrata',"Create backup"),'solid wide')}
-   ${prepared?.id===current.id&&prepared.revision===current.revision&&!confirmed?`<div class="attention"><h3>${de('Datei prüfen','Controlla il file',"Check file")}</h3>${note(de('Prüfe am gewählten Speicherort, ob die Datei vollständig vorhanden ist.','Verifica sul dispositivo che la copia sia completa.',"Make sure the complete file is available in the selected folder."))}${btn('confirm','check',de('Kopie geprüft','Copia verificata',"Copy checked"),'outline wide')}</div>`:''}
-   ${confirmed?minor('check',de('Kopie bestätigt','Copia confermata',"Copy confirmed")+' · '+time(confirmation.time)):note(de('Dieser Stand ist noch nicht als Kopie bestätigt.','Copia di questa revisione non ancora confermata.',"A backup of this revision has yet to be confirmed."))}
+   ${expected?`<div class="attention${confirmed?' verified':''}" role="status">
+      ${confirmed?minor('check',de('Datei abgeglichen','File verificato',"File verified")+' · '+time(confirmation.verified)):
+        note(de('Wähle die gespeicherte Datei zum Vergleich aus. Erst danach ist die Kopie überprüft.','Seleziona il file salvato per confrontarlo. La copia risulta verificata solo dopo il confronto.',"Select the saved file to verify that it exactly matches this backup."))}
+      ${minor('lock',exportName(current)+' · '+bytes(confirmation.size))}
+      ${sharing?btn('share-copy','arrow',de('Verschlüsselte Kopie teilen …','Condividi copia cifrata …',"Share encrypted copy …"),'outline wide'):''}
+      ${btn('confirm','check',confirmed?de('Erneut abgleichen','Verifica di nuovo',"Verify again"):de('Gespeicherte Datei prüfen','Verifica file salvato',"Verify saved file"),(confirmed?'plain':'outline')+' wide')}
+   </div>`:note(de('Für diese Revision liegt noch keine abgeglichene Kopie vor.','Nessuna copia verificata per questa revisione.',"This revision has no verified backup yet."))}
    ${btn('restore','turn',de('Sicherung öffnen','Apri copia cifrata',"Open backup"),'plain wide')}</div>
    <aside><h3>${de('Übergabe am Schreibtisch','Passaggio al computer',"Continue on your computer")}</h3>
    <ol><li>${de('Kennwort sicher und getrennt aufbewahren.','Conserva la password separatamente.',"Keep the password safe and separate.")}</li>
@@ -182,7 +189,6 @@ function exportPage(){
    ${minor('lock',de('AES-256-GCM · keine Kontodaten','AES-256-GCM · senza account',"AES-256-GCM · no account data"))}
    ${note(de('Die Kopie enthält Originaldateien mit eventuell vorhandenen Standortdaten. Vor dem Teilen prüfen.','La copia contiene gli originali con eventuali dati di posizione. Controlla prima di condividerla.',"The backup includes originals that may contain location data. Check before sharing."))}</aside></div></section>`
 }
-let confirmation=null
 function releaseUrls(list){for(const u of list)URL.revokeObjectURL(u);list.length=0}
 const trackUrl=(blob,list)=>{const u=URL.createObjectURL(blob);list.push(u);return u}
 const observer=globalThis.IntersectionObserver?new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting)thumbnail(e.target)}),{root:$('#workspace'),rootMargin:'60px'}):null
@@ -207,6 +213,7 @@ function positionMenu(){
 }
 function render(reset=false){
   if(!current)tab='projects'
+  if(tab!=='export')sharedCopy=null
   const main=$('#workspace'),pos=reset?0:main.scrollTop
   observer?.disconnect();releaseUrls(renderUrls)
   document.documentElement.lang=language
@@ -238,6 +245,13 @@ function render(reset=false){
   thumbs()
   if(tab==='export'){
     const p=current
-    read('prefs','copy:'+p.id).then(s=>{if(current===p&&tab==='export'&&s?.time!==confirmation?.time){confirmation=s;render()}}).catch(()=>{})
+    const previous=confirmation
+    read('prefs','copy:'+p.id).then(s=>{
+      const active=copied(s,p)?s:null
+      if(current===p&&tab==='export'&&previous===confirmation&&
+         (active?.hash!==previous?.hash||active?.verified!==previous?.verified)){
+        confirmation=active;sharedCopy=null;render()
+      }
+    }).catch(()=>{})
   }
 }

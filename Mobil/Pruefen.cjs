@@ -230,7 +230,49 @@ async function suite(){
   await download.saveAs(to)
   const data=fs.readFileSync(to)
   assert(!data.includes(Buffer.from('Wohnhaus'))&&data.slice(0,8).toString()==='KIONCAM1')
-  await tap('confirm');await p.locator('#workspace').getByText(/Kopie bestätigt/).waitFor()
+  // Die Datei nach einem Neustart wieder einlesen. Nur die Systemauswahl
+  // wird nachgebildet. Weder ein Dateiziel noch ein Dienst wird aufgerufen.
+  await p.reload();await p.locator('.face').first().waitFor()
+  await p.evaluate(()=>{
+    window.mockShares=[]
+    Object.defineProperties(navigator,{
+      canShare:{value:data=>data.files?.length===1&&data.files[0].name.endsWith('.kaufnahme')},
+      share:{value:async data=>{
+        const file=data.files[0]
+        const digest=await crypto.subtle.digest('SHA-256',await file.arrayBuffer())
+        window.mockShares.push([Object.keys(data),file.name,file.size,[...new Uint8Array(digest)]])
+      }}
+    })
+    Object.defineProperty(window,'showSaveFilePicker',{value:async()=>{
+      const blocks=[]
+      return {async createWritable(){return {
+        async write(b){blocks.push(new Blob([b]))},async close(){},async abort(){}
+      }},async getFile(){return new File(blocks,'Direct.kaufnahme')}}
+    }})
+  })
+  await nav('export');await tap('confirm')
+  const corrupt=Buffer.from(data);corrupt[corrupt.length-1]^=1
+  await input('backup').setInputFiles({name:'Probe.kaufnahme',mimeType:'application/octet-stream',buffer:corrupt})
+  assert.match(await submit(false),/stimmt nicht mit dieser Sicherung/)
+  assert.equal(await p.locator('[data-do=share-copy]').count(),0)
+  await input('backup').setInputFiles(to);await submit()
+  await p.locator('#workspace').getByText(/Datei abgeglichen/).waitFor()
+  await snap('Dateiabgleich',360,800)
+  assert.deepEqual(await p.evaluate(()=>window.mockShares),[])
+  await tap('share-copy');await settle()
+  const sent=await p.evaluate(()=>window.mockShares)
+  assert.equal(sent.length,1);assert.deepEqual(sent[0][0],['files'])
+  assert.match(sent[0][1],/^Aufmass-\w{8}-R\d+\.kaufnahme$/)
+  assert.equal(sent[0][2],data.length)
+  assert.deepEqual(sent[0][3],[...require('node:crypto').createHash('sha256').update(data).digest()])
+  await tap('encrypt');await form({pass,again:pass});await input('direct').check();await submit()
+  await p.locator('#workspace').getByText(/Datei abgeglichen/).waitFor()
+  await tap('confirm');await input('backup').setInputFiles(to)
+  assert.match(await submit(false),/stimmt nicht mit dieser Sicherung/)
+  await tap('close')
+  assert.equal((await p.evaluate(()=>window.mockShares)).length,1)
+  assert.equal(await p.locator('[data-do=share-copy],.verified').count(),0)
+  log('Dateiabgleich nach Neustart und Direktablage · beschädigte und andere Kopie abgelehnt · Systemdialog simuliert')
   log('Lokaler verschlüsselter Export in Bytes',data.length)
   for(const mode of ['Kennwort','Tag','Kurz','Lang','Kopf','OK']){
     await tap('restore')
