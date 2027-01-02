@@ -214,7 +214,7 @@ impl Item {
         {
             return Err("Nachbaröffnung würde überdeckt.".into());
         }
-        let text=format!("{} · Brüstung {:.4} m → {v:.4} m ab Fertigfußboden · {} · Kontrolle {} · Δ {:+.2} mm. Station und lichte Höhe bleiben erhalten. Ränder anschließend prüfen.",h.id,h.rect[1],pair.value.source,pair.control.source,(v-c)*1000.);
+        let text=crate::sprache::satz!("{} · Brüstung {:.4} m → {v:.4} m ab Fertigfußboden · {} · Kontrolle {} · Δ {:+.2} mm. Station und lichte Höhe bleiben erhalten. Ränder anschließend prüfen.",h.id,h.rect[1],pair.value.source,pair.control.source,(v-c)*1000.);
         next.changed();
         Ok((next, text))
     }
@@ -387,7 +387,7 @@ impl Item {
         }
         let old = rueckgabe::bestand(wall, o, p)?;
         let mut next = self.clone();
-        let label = format!(
+        let label = crate::sprache::satz!(
             "{} → {} an {} · PLAN {} · Aufmaß {} · Sichtbeleg {}. Nur die Zuordnung ändert sich.",
             h.id,
             token,

@@ -195,10 +195,12 @@ pub fn meldung(input: impl Into<String>) -> String {
     if let Some(neu) = MUSTER.iter().find_map(|m| m.anwenden(&s, sprache)) {
         return neu;
     }
-    s.split('\n')
-        .map(|line| line.split(" · ").map(t).collect::<Vec<_>>().join(" · "))
-        .collect::<Vec<_>>()
-        .join("\n")
+    // Ein Hinweis pro Zeile. Platzhalter eines Messbefunds dürfen
+    // niemals die Werte des nächsten Befunds mit aufnehmen.
+    if s.contains('\n') {
+        return s.split('\n').map(meldung).collect::<Vec<_>>().join("\n");
+    }
+    s.split(" · ").map(t).collect::<Vec<_>>().join(" · ")
 }
 #[cfg(test)]
 mod tests {
@@ -230,6 +232,10 @@ mod tests {
         assert_eq!(durch("W12 · F120", Sprache::En), "W12 · F120");
         Sprache::En.aktivieren();
         assert_eq!(meldung("Punkt F120"), "Point F120");
+        assert_eq!(
+            meldung("Punkt F120\nPunkt W12 · Kontrolle A weicht um 2.0 mm ab."),
+            "Point F120\nPoint W12 · Kontrolle A differs by 2.0 mm."
+        );
         assert_eq!(meldung("W12 · F120"), "W12 · F120");
         assert_eq!(
             meldung("Brüstung · 900 ± 1 mm · 902 ± 1 mm"),

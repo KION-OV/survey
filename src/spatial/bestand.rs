@@ -690,18 +690,20 @@ impl Survey {
             .map(|(i, _)| i)
             .collect::<Vec<_>>();
         if indices.is_empty() {
-            return Err(format!("Für {art:?} fehlen Messwerte. Bitte im Aufmaß die Lage, die sichtbaren Grenzen und die Kontrollmaße erfassen."));
+            let art = art.anzeige();
+            return Err(crate::sprache::satz!("Für {art} fehlen Messwerte. Bitte im Aufmaß die Lage, die sichtbaren Grenzen und die Kontrollmaße erfassen."));
         }
         if num == 0 && indices.len() > 1 || num > indices.len() {
-            return Err(format!(
-                "Welche der {} Aufnahmen für {art:?} meinst du, in Listenreihenfolge?",
+            let art = art.anzeige();
+            return Err(crate::sprache::satz!(
+                "Welche der {} Aufnahmen für {art} meinst du, in Listenreihenfolge?",
                 indices.len()
             ));
         }
         self.part = indices[num.saturating_sub(1)];
         let b = &self.parts[self.part];
         let g = self.part_shape(b, p)?;
-        Ok(format!("{} · {:?} · {} · {:.4} × {:.4} × {:.4} m · Beleg {} · Kontrolle {}. Vorschlag im Aufmaß prüfen. Keine PLAN-Übernahme.",b.room,b.kind,b.visible,g.length_m,g.width_m,g.height_m,b.source,b.check))
+        Ok(crate::sprache::satz!("{} · {} · {} · {:.4} × {:.4} × {:.4} m · Beleg {} · Kontrolle {}. Vorschlag im Aufmaß prüfen. Keine PLAN-Übernahme.",b.room,b.kind.anzeige(),b.visible,g.length_m,g.width_m,g.height_m,b.source,b.check))
     }
 }
 

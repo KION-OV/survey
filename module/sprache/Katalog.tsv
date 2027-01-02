@@ -1877,7 +1877,7 @@ Für jede bisherige Ebene genau eine gültige Zielebene angeben.	Indica un solo 
 Für klassische Wände jeden Teil einzeln übergeben. Im 3D-Paket bleiben alle Teile zusammen.	Per le pareti classiche trasferisci ogni parte singolarmente. Il pacchetto 3D mantiene tutte le parti insieme.	For conventional walls, transfer each part separately. The 3D package keeps all parts together.
 Für relative Koordinaten fehlt die gemessene Referenzstrecke.	Manca la distanza di riferimento misurata per le coordinate relative.	Relative coordinates require a measured reference distance.
 Für welche Wand brauchst du einen Fotostandpunkt?	Per quale parete ti serve una posizione di ripresa?	Which wall do you need a camera position for?
-Für {art:?} fehlen Messwerte. Bitte im Aufmaß die Lage, die sichtbaren Grenzen und die Kontrollmaße erfassen.	Mancano misure per {art:?}. Rileva posizione, limiti visibili e misure di controllo.	Measurements missing for {art:?}. Record position, visible boundaries and check dimensions in the survey.
+Für {art} fehlen Messwerte. Bitte im Aufmaß die Lage, die sichtbaren Grenzen und die Kontrollmaße erfassen.	Mancano misure per {art}. Rileva posizione, limiti visibili e misure di controllo.	Measurements missing for {art}. Record position, visible boundaries and check dimensions in the survey.
 Für Übergabe auswählen	Seleziona per il trasferimento	Select for transfer
 Für öffentliche Server HTTPS verwenden.	Usa HTTPS per i server pubblici.	Use HTTPS for public servers.
 Für „Abspielen“ bitte ffplay im Suchpfad prüfen.	Per “Riproduci” verifica che ffplay sia nel percorso di ricerca.	For “Play”, check that ffplay is on the search path.
@@ -4319,7 +4319,7 @@ Welche Wand im Aufmaß meinst du?	A quale parete del rilievo ti riferisci?	Which
 Welche Wand ist gemeint? Wähle sie im Aufmaß oder nenne ihre Reihenfolge.	Quale parete intendi? Selezionala nel rilievo o indica il suo numero nell’elenco.	Which wall do you mean? Select it in the survey or give its position in the list.
 Welche Wände und Öffnungen brauchen noch Belege? Zeige den wichtigsten Widerspruch und die passende Nachaufnahme.	Per quali pareti e aperture mancano riscontri? Mostra il conflitto più importante e la ripresa necessaria.	Which walls and openings still need evidence? Show the main conflict and the capture needed to resolve it.
 Welche Zugänge, Treppen und Podeste sind in den gewählten Aufnahmen erkennbar?	Quali accessi, scale e pianerottoli sono visibili nelle acquisizioni scelte?	Which entrances, stairs and landings can be seen in the selected captures?
-Welche der {} Aufnahmen für {art:?} meinst du, in Listenreihenfolge?	Quale dei {} rilievi per {art:?} intendi, in ordine di elenco?	Which of the {} captures for {art:?} do you mean, in list order?
+Welche der {} Aufnahmen für {art} meinst du, in Listenreihenfolge?	Quale dei {} rilievi per {art} intendi, in ordine di elenco?	Which of the {} captures for {art} do you mean, in list order?
 Welche sichtbare Strecke eignet sich als Maßstabsbezug? Wo kann ich unabhängig kontrollieren?	Quale distanza visibile è adatta come riferimento di scala? Dove posso fare un controllo indipendente?	Which visible distance works as a scale reference? Where can I take an independent check measurement?
 Welche Änderung am Aufmaß meinst du?	Quale modifica al rilievo intendi?	What change to the survey do you mean?
 Welche Öffnung soll ich anpassen?	Quale apertura devo modificare?	Which opening should I adjust?
@@ -5139,7 +5139,6 @@ zurückgestellt	rinviato	deferred
 {} · {:.1} bis {:.1} s · lokal mit ffplay öffnen	{} · da {:.1} a {:.1} s · Apri in locale con ffplay	{} · {:.1} to {:.1} s · Open locally in ffplay
 {} · {:.4} × {:.4} m · {:.3}° · Dicke offen	{} · {:.4} × {:.4} m · {:.3}° · Spessore da verificare	{} · {:.4} × {:.4} m · {:.3}° · Thickness pending
 {} · {:?} bis {:?} auf {:.5} m	{} · da {:?} a {:?} su {:.5} m	{} · {:?} to {:?} over {:.5} m
-{} · {:?} · {} · {:.4} × {:.4} × {:.4} m · Beleg {} · Kontrolle {}. Vorschlag im Aufmaß prüfen. Keine PLAN-Übernahme.	{} · {:?} · {} · {:.4} × {:.4} × {:.4} m · riscontro {} · controllo {}. Verifica la proposta nel rilievo. Nessuna importazione PLAN.	{} · {:?} · {} · {:.4} × {:.4} × {:.4} m · evidence {} · check {}. Review the proposal in the survey. No PLAN import.
 {} · {a:.2} mm ({}) · Kontrolle {c:.2} mm ({}) · Δ {:+.2} mm. {}	{} · {a:.2} mm ({}) · controllo {c:.2} mm ({}) · Δ {:+.2} mm. {}	{} · {a:.2} mm ({}) · check {c:.2} mm ({}) · Δ {:+.2} mm. {}
 {} · {anzahl} · Entwurf, Übernahme offen	{} · {anzahl} · Bozza, importazione in sospeso	{} · {anzahl} · Draft, import pending
 {} · {art} · Ausladung ab Wandachse {:.3} → {:.3} m · {}	{} · {art} · sporgenza dall’asse della parete {:.3} → {:.3} m · {}	{} · {art} · projection from wall axis {:.3} → {:.3} m · {}
@@ -5184,6 +5183,7 @@ zurückgestellt	rinviato	deferred
 {} · {} · {} von 4 Maßen	{} · {} · {} misure su 4	{} · {} · {} of 4 dimensions
 {} · {} · {} · Grenze {:.2} mm	{} · {} · {} · limite {:.2} mm	{} · {} · {} · limit {:.2} mm
 {} · {} · {} · Unterkante ab Fertigfußboden und unabhängige Kontrolle am selben Fenster. Nur der Auftrag wird lokal gespeichert.	{} · {} · {} · Misura dal pavimento finito al bordo inferiore ed esegui un controllo indipendente sulla stessa finestra. Solo la richiesta viene salvata in locale.	{} · {} · {} · Measure from the finished floor to the bottom edge and check the same window independently. Only the request is saved locally.
+{} · {} · {} · {:.4} × {:.4} × {:.4} m · Beleg {} · Kontrolle {}. Vorschlag im Aufmaß prüfen. Keine PLAN-Übernahme.	{} · {} · {} · {:.4} × {:.4} × {:.4} m · riscontro {} · controllo {}. Verifica la proposta nel rilievo. Nessuna importazione PLAN.	{} · {} · {} · {:.4} × {:.4} × {:.4} m · evidence {} · check {}. Review the proposal in the survey. No PLAN import.
 {} · {} · {} · {} · Unterkante {h} · {}{bilder}	{} · {} · {} · {} · bordo inferiore {h} · {}{bilder}	{} · {} · {} · {} · bottom edge {h} · {}{bilder}
 {} · {} · {} Öffnungen	{} · {} · {} aperture	{} · {} · {} openings
 {} · {} · {}. Als Dach zur Kontrolle vorlegen. Traufe, First, Unsicherheiten und unabhängige Maße bleiben offen.	{} · {} · {}. Proponi come tetto da verificare. Gronda, colmo, incertezze e misure indipendenti restano da definire.	{} · {} · {}. Propose as a roof for review. Eaves, ridge, uncertainties and independent dimensions remain open.

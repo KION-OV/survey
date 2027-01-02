@@ -157,22 +157,22 @@ impl Mobil {
             .collect::<Vec<_>>();
         for side in [Side::N, Side::E, Side::S, Side::W, Side::Up, Side::Down] {
             if !files.iter().any(|f| f.side == side) {
-                todo.push(format!(
+                todo.push(crate::sprache::satz!(
                     "{} · Seite aus versetzten Positionen aufnehmen.",
-                    side.label()
+                    crate::sprache::t(side.label())
                 ));
             }
         }
         for f in files {
             if f.sharpness.is_some_and(|x| x < 45.) {
-                todo.push(format!(
+                todo.push(crate::sprache::satz!(
                     "{} · {} hat wenig Kontur. Schärfe prüfen.",
-                    f.side.label(),
+                    crate::sprache::t(f.side.label()),
                     f.name
                 ))
             }
             if !f.motion.iter().any(|m| m[1..4].iter().all(Option::is_some)) {
-                todo.push(format!(
+                todo.push(crate::sprache::satz!(
                     "{} · Orientierung offen. Bezugspunkt mit aufnehmen.",
                     f.name
                 ))

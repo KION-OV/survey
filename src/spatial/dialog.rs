@@ -98,6 +98,7 @@ fn prepare(
     last: Option<&str>,
     plan_choice: Option<&str>,
 ) -> Resultat<Preview> {
+    use crate::sprache::{meldung, satz, t};
     let tool = proposal["tool"].as_str().ok_or("Absicht unklar")?;
     let a = &proposal["args"];
     if tool == "ask" {
@@ -112,7 +113,7 @@ fn prepare(
         return Ok(Preview {
             ticket: None,
             action: Action::Undo,
-            label: format!("Letzten Entwurfsschritt „{title}“ zurücknehmen?"),
+            label: satz!("Letzten Entwurfsschritt „{title}“ zurücknehmen?"),
             launch: None,
         });
     }
@@ -160,13 +161,13 @@ fn prepare(
                         .mobile_sill(n, &s.mobil, s.runs.get(&i.run), p)
                         .and_then(|task| task.pair(&s.mobil))
                     {
-                        Ok(Some(pair)) => format!(
+                        Ok(Some(pair)) => satz!(
                             "Messpaar {} und {} im Aufmaß prüfen.",
-                            pair.value.source, pair.control.source
+                            pair.value.source,
+                            pair.control.source
                         ),
-                        _ => {
-                            "Brüstung ab Fertigfußboden messen und unabhängig kontrollieren.".into()
-                        }
+                        _ => t("Brüstung ab Fertigfußboden messen und unabhängig kontrollieren.")
+                            .into(),
                     };
                     hints.insert(0, format!("{} · {} · {text}", i.level, h.id));
                 }
@@ -221,14 +222,14 @@ fn prepare(
     }
     if tool == "model" {
         if !s.ready() {
-            return Err(format!(
+            return Err(satz!(
                 "{} Soll ich zuerst die Einpassung prüfen?",
-                s.advice()
+                meldung(s.advice())
             ));
         }
-        let info = s.advice();
+        let info = meldung(s.advice());
         s.apply();
-        return Ok(apply(s, format!("{info} Als lokalen Entwurf übernehmen.")));
+        return Ok(apply(s, satz!("{info} Als lokalen Entwurf übernehmen.")));
     }
     let kind = a["target"].as_str().ok_or("Welches Bauteil meinst du?")?;
     let num = a["ordinal"].as_u64().unwrap_or_default() as usize;
@@ -249,7 +250,7 @@ fn prepare(
             }
             current(p)?;
             let (ticket, wand) = auftrag::Auftrag::planfenster(&s.mobil, p, token)?;
-            let label=format!("{} · PLAN {} · {} · Wand {} · Brüstung und unabhängige Kontrolle am selben Fenster. Nur der Auftrag wird lokal gespeichert.",s.mobil.location(),p.bezug.revision,token,wand.token);
+            let label=satz!("{} · PLAN {} · {} · Wand {} · Brüstung und unabhängige Kontrolle am selben Fenster. Nur der Auftrag wird lokal gespeichert.",s.mobil.location(),p.bezug.revision,token,wand.token);
             let mut preview = apply(s, label);
             preview.ticket = Some(ticket);
             return Ok(preview);
@@ -300,7 +301,7 @@ fn prepare(
                 let ticket = item.mobile_sill(n, &s.mobil, run, p)?;
                 let pair = ticket.pair(&s.mobil)?;
                 if tool == "request" || pair.is_none() && item.holes[n].sill.is_none() {
-                    let label=format!("{} · {} · {} · Unterkante ab Fertigfußboden und unabhängige Kontrolle am selben Fenster. Nur der Auftrag wird lokal gespeichert.",s.mobil.location(),item.id,item.holes[n].id);
+                    let label=satz!("{} · {} · {} · Unterkante ab Fertigfußboden und unabhängige Kontrolle am selben Fenster. Nur der Auftrag wird lokal gespeichert.",s.mobil.location(),item.id,item.holes[n].id);
                     s.selected = ix;
                     let mut v = apply(s, label);
                     v.ticket = Some(ticket);
@@ -329,25 +330,30 @@ fn prepare(
     }
     s.selected = ix;
     let i = &mut s.items[ix];
-    let mut label = format!("{} · {} · {}", i.level, i.kind, i.id);
+    let mut label = format!("{} · {} · {}", i.level, t(&i.kind), i.id);
     if let Some(k) = hole {
-        label.push_str(&format!(
+        label.push_str(&satz!(
             " · {} bei {:.3} m",
-            i.holes[k].kind, i.holes[k].rect[0]
+            t(&i.holes[k].kind),
+            i.holes[k].rect[0]
         ));
     }
     match tool {
         "select" | "inspect" => {
-            label.push_str(&format!(
+            label.push_str(&satz!(
                 " · {} ungeklärte Sichtstellen. {}",
                 i.proof.unresolved.len(),
-                i.valid(p, false)
-                    .and_then(|_| review::check_height(i, p))
-                    .err()
-                    .unwrap_or_else(|| "Maßprüfung im Entwurf vollständig.".into())
+                meldung(
+                    i.valid(p, false)
+                        .and_then(|_| review::check_height(i, p))
+                        .err()
+                        .unwrap_or_else(|| "Maßprüfung im Entwurf vollständig.".into())
+                )
             ));
             if i.geom[6] == 0. {
-                label.push_str(" Dicke offen. Gegenfläche und unabhängiges Kontrollmaß aufnehmen.");
+                label.push_str(t(
+                    " Dicke offen. Gegenfläche und unabhängiges Kontrollmaß aufnehmen.",
+                ));
             }
         }
         "resurvey" => {
@@ -393,7 +399,9 @@ fn prepare(
             s.follow = i.id.clone();
             s.follow_face = usize::MAX;
             s.level = i.level.clone();
-            label.push_str(&format!(" · Vorgeschlagene Kameraposition XYZ ({:.3}, {:.3}, {:.3}) m. {} Zugänglichkeit prüfen.",pos[0],pos[1],pos[2],i.note));
+            let why = t(why);
+            let ziel = satz!("Ziel XYZ ({tx:.3}, {ty:.3}, {:.3}) m. {why}", z + aim[1]);
+            label.push_str(&satz!(" · Vorgeschlagene Kameraposition XYZ ({:.3}, {:.3}, {:.3}) m. {} Zugänglichkeit prüfen.",pos[0],pos[1],pos[2],ziel));
         }
         "turn" => {
             if !review::can_turn(i) {
@@ -403,9 +411,9 @@ fn prepare(
                 );
             }
             review::turn(i);
-            label.push_str(
+            label.push_str(t(
                 " · Achse wenden und Stationen spiegeln. Die Mittelachse bleibt erhalten.",
-            );
+            ));
         }
         "lock" | "unlock" => {
             if gap.is_some() {
@@ -423,11 +431,11 @@ fn prepare(
                 i.locked = flag;
             }
             i.changed();
-            label.push_str(if flag {
+            label.push_str(t(if flag {
                 " · Geometrie fixieren"
             } else {
                 " · Sperre aufheben"
-            });
+            }));
         }
         "correct" => {
             if i.locked || gap.is_some() {
@@ -519,7 +527,8 @@ fn prepare(
                 (old, new)
             };
             let unit = if field == "Winkel" { "°" } else { "m" };
-            label.push_str(&format!(
+            let field = t(field);
+            label.push_str(&satz!(
                 " · {field} von {old:.4} auf {new:.4} {unit}. Maßkontrolle erneut erforderlich."
             ));
         }

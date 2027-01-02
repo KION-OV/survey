@@ -181,26 +181,39 @@ fn zeichnung(
     let index = Index::neu(m);
     let status = index.ergebnis(&ziel).ok_or(unklar)?;
     let messung = s.auftrag_zeichnung(m, &ziel);
-    let label = format!(
+    use crate::sprache::{meldung, satz, t};
+    let label = satz!(
         "{} · Station {:.3} m ab Wandanfang · Brüstung {}",
-        ziel.titel(),
+        ziel.anzeige(),
         station,
-        status.status[1].text()
+        t(status.status[1].text())
     );
-    let auftrag=match messung{
-        Ok(task)=>task,
-        Err(e)=>return Ok(Preview{action:Action::Book(ziel,false),label:format!("{label}. {e} Im Messbuch die Brüstung vor Ort messen und unabhängig kontrollieren."),launch:None,ticket:None})
+    let auftrag = match messung {
+        Ok(task) => task,
+        Err(e) => {
+            let e = meldung(e);
+            return Ok(Preview{
+               action:Action::Book(ziel,false),
+               label:satz!("{label}. {e} Im Messbuch die Brüstung vor Ort messen und unabhängig kontrollieren."),
+               launch:None,ticket:None
+            });
+        }
     };
     let (laden,ticket,extra)=match s.mobilwerte(&auftrag)?{
         Some((_,_,spur)) if status.reihe.and_then(|r|r.mobil.as_ref())==Some(&spur) && status.status[1]==Status::Geprueft=>
-            (false,None,"Dieses Messpaar ist bereits geprüft. Im Messbuch anzeigen.".into()),
+            (false,None,t("Dieses Messpaar ist bereits geprüft. Im Messbuch anzeigen.").to_owned()),
         Some((b,w,_))=>{
             let a=w.messung.ok_or("Messung fehlt.")?*1000.;
             let c=w.kontrolle.ok_or("Kontrolle fehlt.")?*1000.;
             let laden=v["tool"]=="sill";
-            (laden,None,format!("{} · {a:.2} mm ({}) · Kontrolle {c:.2} mm ({}) · Δ {:+.2} mm. {}",s.mobilort(),b.quelle,b.kontrolle,a-c,if laden{"Nur die Brüstung im Messbuch vorlegen. Prüfgrenze kontrollieren und Änderung dort bestätigen."}else{"Beide Beobachtungen liegen vor. Im Messbuch prüfen."}))
+            let hinweis=t(if laden{
+                "Nur die Brüstung im Messbuch vorlegen. Prüfgrenze kontrollieren und Änderung dort bestätigen."
+            }else{
+                "Beide Beobachtungen liegen vor. Im Messbuch prüfen."
+            });
+            (laden,None,satz!("{} · {a:.2} mm ({}) · Kontrolle {c:.2} mm ({}) · Δ {:+.2} mm. {}",s.mobilort(),b.quelle,b.kontrolle,a-c,hinweis))
         }
-        None=>(false,Some(auftrag),"Ab Fertigfußboden bis zur Unterkante messen. Eine zweite Beobachtung mit eigenem Beleg erfassen.".into())
+        None=>(false,Some(auftrag),t("Ab Fertigfußboden bis zur Unterkante messen. Eine zweite Beobachtung mit eigenem Beleg erfassen.").to_owned())
     };
     Ok(Preview {
         action: Action::Book(ziel, laden),
