@@ -265,9 +265,14 @@ async function suite(){
   assert.match(await p.locator('.field-notes').innerText(),/W29/)
   for(let i=0;i<4;i++)await tap('field-prev')
   await tap('field-side','e')
+  // Die Richtung war ggf. bereits aktiv. Erst das Schließen der Liste
+  // zeigt den Abschluss der Speicherung vor dem Sprachwechsel an.
+  await p.locator('.field-notes').waitFor({state:'detached'})
   await p.locator('.directions [aria-pressed=true][data-id=e]').waitFor()
   await tap('language')
+  await p.locator('html[lang=de]').waitFor({state:'attached'})
   await p.reload();await p.locator('[data-do=field-open]').waitFor()
+  assert.equal(await p.locator('html').getAttribute('lang'),'de')
   await tap('field-open');await tap('field-place',room.id)
   await loadTask(list)
   assert.equal(await p.locator('dialog[open]').count(),0)

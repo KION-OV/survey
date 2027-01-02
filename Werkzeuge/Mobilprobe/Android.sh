@@ -68,7 +68,7 @@ for step in initial reopen; do
         sleep 1
     done
     device exec-out run-as "$package" cat "files/$step.json" > "$step.json" || true
-    if ! python3 "$src/Ergebnis.py" "$folder" "$step"; then
+    if ! python3 "$src/Ergebnis.py" "$folder" "$step" android; then
         device logcat -d -s SurveyCheck AndroidRuntime | tail -c 2000
         exit 1
     fi
