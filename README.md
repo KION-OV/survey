@@ -1,14 +1,14 @@
 # KIONOV.survey
 
-**Vom Aufmaß zum bearbeitbaren Bestandsmodell** · Entwicklungsstand 0.3.0
+**Vom Aufmaß zum bearbeitbaren Bestandsmodell** · [Version 0.3.0](https://github.com/KION-OV/survey/releases/tag/v0.3.0)
 
-[Pakete und SHA-256-Prüfsummen](https://github.com/KION-OV/survey/releases) · [Windows x64](docs/Start-Windows.txt) · [Ubuntu 24.04 x86-64](docs/Start-Linux.txt) · [macOS-Vorschau für Apple Silicon](docs/Start-macOS.txt) · [Mobiles Aufmaß](Mobil/Lesen.md)
+[Pakete herunterladen](https://github.com/KION-OV/survey/releases/tag/v0.3.0) · [SHA-256-Prüfsummen](https://github.com/KION-OV/survey/releases/download/v0.3.0/SHA256SUMS.txt) · [Windows x64](docs/Start-Windows.txt) · [Ubuntu 24.04 x86-64](docs/Start-Linux.txt) · [macOS-Vorschau für Apple Silicon](docs/Start-macOS.txt) · [Mobiles Aufmaß](Mobil/Lesen.md)
 
 [Projekt und Film auf Deutsch](https://kionov.com/survey/) · [Italiano](https://kionov.com/it/survey/) · [English](https://kionov.com/en/survey/) · [English introduction](.github/README.md)
 
-Die [Version 0.2.0](https://github.com/KION-OV/survey/releases/tag/v0.2.0) hat deutsche Bedienelemente. Diese Anleitung beschreibt den Quellstand auf `main`. Unter **Datei → Sprache** oder mit `--sprache de`, `--sprache it` und `--sprache en` wählst du Deutsch, Italienisch oder Englisch. Bezeichnungen aus deinem Projekt und die Kennungen der Belege bleiben erhalten.
+Desktop und mobiles Aufmaß sind in drei Sprachen verfügbar. Am Rechner wählst du unter **Datei → Sprache** oder mit `--sprache de`, `--sprache it` und `--sprache en` Deutsch, Italienisch oder Englisch. Bezeichnungen aus deinem Projekt und die Kennungen der Belege bleiben erhalten.
 
-Öffne **Mobil/Aufmass.html** aus dem entpackten Paket im Browser. Nimm einen Raum mit dem Telefon auf und sichere die Belege als verschlüsselte `.kaufnahme`. Du kannst die Datei in SURVEY am Rechner als [mobiles Aufmaß](docs/Bestandsaufnahme.md) öffnen. [Übernahme und Importbeleg in PLAN](docs/Planrueckgabe.md) sind eigene Schritte.
+Entpacke das Mobil-ZIP und öffne **Aufmass.html** im Browser. Im Desktop-Paket liegt die Datei im Unterordner **Mobil**. Nimm einen Raum mit dem Telefon auf und sichere die Belege als verschlüsselte `.kaufnahme`. Du kannst die Datei in SURVEY am Rechner als [mobiles Aufmaß](docs/Bestandsaufnahme.md) öffnen. [Übernahme und Importbeleg in PLAN](docs/Planrueckgabe.md) sind eigene Schritte. Für den Importbeleg brauchst du eine [kompatible PLAN-Fassung](https://github.com/KION-OV/KIONOV.plan/commit/ffb6326c78a1ed29768228820cd298f5431a3085). PLAN 0.9.9 unterstützt diesen Beleg noch nicht.
 
 Öffne eine leere Zeichnung oder einen schreibgeschützten PLAN-Stand. Mit [dem KI-Agenten und dem Modellfenster](docs/Atelier.md) lassen sich fotografierte Grundrisse, Fotos und Videos zu bearbeitbaren Modellvorschlägen ausarbeiten. Das [räumliche Aufmaß](docs/Aufmass.md) registriert Kameras und Laserscans, prüft Kontrollmaße und bereitet eine objektbezogene PLAN-Rückgabe vor.
 
@@ -20,7 +20,7 @@ Am [Modellarbeitsplatz](#im-modell-arbeiten) folgen Grundriss, Wandansicht, 3D u
 
 ## In zwei Minuten ein Fenster prüfen
 
-1. Entpacke unter Windows das ZIP und starte **KIONOV.survey.exe**. Das Windows-Paket ist nicht digital signiert. Die [Startanleitung](docs/Start-Windows.txt) liegt bei.
+1. Installiere unter Windows das MSI für dein Benutzerkonto oder entpacke das ZIP vollständig und starte **KIONOV.survey.exe**. Beide Pakete sind unsigniert. Die [Startanleitung](docs/Start-Windows.txt) liegt bei.
 2. Wähle **Ohne KI → Ohne KI weiter** oder richte deine bevorzugte Verbindung ein. Für das Beispiel genügen das Programm und die enthaltenen Daten.
 3. Öffne **Datei → Atelierhaus · Aufmaßbeispiel**. Drehe das Modell mit der linken Maustaste und wähle ein Fenster. Unter **Schnitt** siehst du die Öffnung in ihrer Wand. Ändere die Brüstung in den **Eigenschaften**. Mit **Strg+Z** nimmst du die Änderung zurück.
 4. Unter **3D → Ebenen** kannst du Bauteile ausblenden. **Messen** zeigt die Entfernung zweier Modellpunkte. Eine unabhängige Maßkontrolle erfasst du im Messbuch.
